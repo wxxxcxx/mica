@@ -4,6 +4,7 @@
 pub mod error;
 pub mod model;
 pub mod parse;
+pub mod resolve;
 
 pub use error::{Diagnostic, DiagnosticKind, MicaError};
 pub use model::{
@@ -11,3 +12,4 @@ pub use model::{
     LinkOccurrence, NoteId, NoteTimestamps, ParsedNote, Span, TagOccurrence, TaskItem,
 };
 pub use parse::{FrontmatterExtraction, extract_frontmatter, parse_note};
+pub use resolve::{LinkResolution, LinkResolver, NoteRef};
