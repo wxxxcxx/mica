@@ -1,0 +1,98 @@
+# Mica
+
+Mica is a local-first Markdown knowledge base: a plain folder of Markdown files, plus thin tooling that derives metadata, links, and search from it.
+
+## Vault and notes
+
+**Vault**:
+A directory of plain `.md` files that is the single source of truth; everything else is derived from it.
+_Avoid_: library, workspace, database
+
+**Note**:
+A single Markdown file in the Vault, identified by its vault-relative path.
+_Avoid_: document, page, file
+
+**NoteId**:
+The normalized vault-relative path of a Note, using `/` separators and keeping the `.md` extension.
+_Avoid_: note path, key
+
+**Frontmatter**:
+An optional metadata block at the top of a Note, written in YAML (`---`), TOML (`+++`), or JSON (`{...}`).
+_Avoid_: header, metadata block
+
+**Inline tag**:
+A `#tag` written in a Note's body outside headings and code.
+_Avoid_: hashtag
+
+**Alias**:
+An alternative name declared in a Note's Frontmatter that links may target.
+_Avoid_: nickname
+
+**Wikilink**:
+A `[[note]]`-style link in a Note's body, optionally with `#heading` and `|alias`.
+_Avoid_: wiki link, double-bracket link
+
+**Markdown link**:
+A relative `[text](note.md)` link in a Note's body pointing at another Note.
+_Avoid_: relative link
+
+**Task**:
+A Markdown task-list item (`- [ ]` or `- [x]`) inside a Note.
+_Avoid_: todo, checkbox
+
+**Asset**:
+A local non-Markdown file (image or attachment) referenced from a Note.
+_Avoid_: attachment, resource
+
+## Links and resolution
+
+**Resolved link**:
+A link whose target uniquely identifies one Note in the Vault.
+
+**Broken link**:
+A link whose target matches no Note in the Vault.
+
+**Ambiguous link**:
+A link whose target matches multiple Notes in the Vault; it stays unresolved until made specific.
+_Avoid_: conflict link
+
+## Index and audit
+
+**Index**:
+The derived in-memory view of a Vault (metadata, link graph, BM25 search); rebuilt from Markdown and never persisted.
+_Avoid_: database, cache, index.db
+
+**Reindex**:
+A full rebuild of the Index from the Vault.
+
+**Live vault**:
+The daemon-mode coordinator that keeps the Index current from filesystem events and swaps in rebuilt indexes atomically.
+_Avoid_: runtime, daemon state
+
+**Orphan note**:
+A Note with no incoming links.
+_Avoid_: dangling note
+
+**Isolated note**:
+A Note with neither incoming nor outgoing links.
+_Avoid_: dead note
+
+**Missing asset**:
+An Asset referenced by a Note that does not exist in the Vault.
+
+**Diagnostic**:
+A recoverable parse problem attached to a Note, such as invalid or unclosed Frontmatter.
+_Avoid_: warning, error
+
+**Audit**:
+A health report of a Vault covering broken and ambiguous links, orphan and isolated notes, missing assets, and Diagnostics.
+
+## Editing
+
+**Rename plan**:
+The dry-run description of the link edits and blockers a Note rename would produce.
+_Avoid_: rename preview
+
+**Ambiguity blocker**:
+An Ambiguous link that lists the renamed Note among its candidates, preventing a safe automatic rename.
+_Avoid_: conflict
