@@ -16,9 +16,9 @@ use crate::error::MicaError;
 use crate::model::NoteId;
 use crate::store::VaultStore;
 
-pub use schema::{INDEX_DB_NAME, INDEX_DIR_NAME, SCHEMA_VERSION};
+use schema::{INDEX_DB_NAME, INDEX_DIR_NAME};
 pub use sync::{SyncReport, sync_vault};
-pub use tokenizer::{fts_query_string, fts5_tokenize_clause, tokenize_for_fts};
+use tokenizer::fts_query_string;
 
 /// Handle to the derived SQLite index for a vault.
 #[derive(Debug)]
@@ -73,7 +73,7 @@ impl VaultIndex {
             return Ok(Vec::new());
         };
         let limit = i64::try_from(limit).unwrap_or(i64::MAX);
-        let mut stmt = self.conn.prepare(
+        let mut stmt = self.connection().prepare(
             "SELECT note_id FROM notes_fts WHERE notes_fts MATCH ?1 \
              ORDER BY bm25(notes_fts), note_id LIMIT ?2",
         )?;
@@ -87,7 +87,6 @@ impl VaultIndex {
     }
 
     /// Borrow the underlying SQLite connection for sibling index modules.
-    #[allow(dead_code)] // Used by audit queries added in M2-T3.
     pub(crate) fn connection(&self) -> &Connection {
         &self.conn
     }

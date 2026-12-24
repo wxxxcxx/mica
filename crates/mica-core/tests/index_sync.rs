@@ -38,6 +38,15 @@ fn scalar_string(conn: &Connection, sql: &str) -> String {
     conn.query_row(sql, [], |row| row.get(0)).unwrap()
 }
 
+fn link_status(conn: &Connection, source: &str) -> (String, Option<String>) {
+    conn.query_row(
+        "SELECT status, target_id FROM links WHERE source_id = ?1 AND ord = 0",
+        [source],
+        |row| Ok((row.get(0)?, row.get(1)?)),
+    )
+    .unwrap()
+}
+
 #[test]
 fn cold_sync_populates_all_tables() {
     let dir = TempDir::new().unwrap();
@@ -408,14 +417,7 @@ fn target_identity_change_recomputes_broken_links_to_resolved() {
     index.sync(&store).unwrap();
 
     let conn = db_conn(&index);
-    let status: String = conn
-        .query_row(
-            "SELECT status FROM links WHERE source_id = 'source.md' AND ord = 0",
-            [],
-            |r| r.get(0),
-        )
-        .unwrap();
-    assert_eq!(status, "broken");
+    assert_eq!(link_status(&conn, "source.md").0, "broken");
     drop(conn);
 
     write_file(
@@ -428,13 +430,7 @@ fn target_identity_change_recomputes_broken_links_to_resolved() {
     assert!(report.links_recomputed);
 
     let conn = db_conn(&index);
-    let (status, target_id): (String, Option<String>) = conn
-        .query_row(
-            "SELECT status, target_id FROM links WHERE source_id = 'source.md' AND ord = 0",
-            [],
-            |r| Ok((r.get(0)?, r.get(1)?)),
-        )
-        .unwrap();
+    let (status, target_id) = link_status(&conn, "source.md");
     assert_eq!(status, "resolved");
     assert_eq!(target_id.as_deref(), Some("target.md"));
     drop(conn);
@@ -448,13 +444,7 @@ fn target_identity_change_recomputes_broken_links_to_resolved() {
     assert_eq!(alias_report.updated, 1);
     assert!(alias_report.links_recomputed);
     let conn = db_conn(&index);
-    let (status, target_id): (String, Option<String>) = conn
-        .query_row(
-            "SELECT status, target_id FROM links WHERE source_id = 'source.md' AND ord = 0",
-            [],
-            |r| Ok((r.get(0)?, r.get(1)?)),
-        )
-        .unwrap();
+    let (status, target_id) = link_status(&conn, "source.md");
     assert_eq!(status, "resolved");
     assert_eq!(target_id.as_deref(), Some("target.md"));
 }
@@ -597,26 +587,48 @@ fn ambiguous_links_store_candidates() {
 }
 
 #[test]
-fn partial_recompute_only_touches_updated_source_links() {
+fn partial_recompute_resolves_updated_source_links_only() {
     let dir = TempDir::new().unwrap();
-    write_file(dir.path(), "source.md", "[[target]]\n");
-    write_file(dir.path(), "target.md", "# Target Old\n");
+    write_file(
+        dir.path(),
+        "source.md",
+        "---\ntitle: Source\n---\n[[target]]\n",
+    );
+    write_file(dir.path(), "target.md", "# Target\n");
     write_file(dir.path(), "other.md", "See [[target]]\n");
     let store = open_store(dir.path());
     let mut index = open_index(dir.path(), TokenizerKind::CjkBigram);
     index.sync(&store).unwrap();
+    let conn = db_conn(&index);
+    assert_eq!(
+        link_status(&conn, "source.md").1.as_deref(),
+        Some("target.md")
+    );
+    assert_eq!(
+        link_status(&conn, "other.md").1.as_deref(),
+        Some("target.md")
+    );
+    drop(conn);
 
-    write_file(dir.path(), "target.md", "# Target New\n\nchanged body\n");
+    // Body-only edit keeps title/aliases stable, so only the updated note's
+    // outgoing links are recomputed.
+    write_file(
+        dir.path(),
+        "source.md",
+        "---\ntitle: Source\n---\n[[other]]\n",
+    );
     let report = index.sync(&store).unwrap();
     assert_eq!(report.updated, 1);
+    assert_eq!(report.added, 0);
+    assert_eq!(report.removed, 0);
+    assert!(!report.rebuilt);
     assert!(report.links_recomputed);
+
     let conn = db_conn(&index);
-    let resolved: i64 = conn
-        .query_row(
-            "SELECT count(*) FROM links WHERE status = 'resolved' AND target_id = 'target.md'",
-            [],
-            |r| r.get(0),
-        )
-        .unwrap();
-    assert_eq!(resolved, 2);
+    let (status, target_id) = link_status(&conn, "source.md");
+    assert_eq!(status, "resolved");
+    assert_eq!(target_id.as_deref(), Some("other.md"));
+    let (status, target_id) = link_status(&conn, "other.md");
+    assert_eq!(status, "resolved");
+    assert_eq!(target_id.as_deref(), Some("target.md"));
 }

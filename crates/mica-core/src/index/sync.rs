@@ -14,7 +14,8 @@ use crate::resolve::{LinkResolution, LinkResolver, NoteRef};
 use crate::store::VaultStore;
 
 use super::rows::{
-    ExistingNote, aliases_json, delete_note, insert_note, load_notes, parse_aliases,
+    ExistingNote, NoteStat, aliases_json, delete_note, insert_note, load_notes, parse_aliases,
+    to_json,
 };
 use super::schema::{ensure_schema, rebuild_schema};
 
@@ -60,30 +61,24 @@ pub fn sync_vault(
             None => {
                 let (content, hash) = store.read_note(&file.id)?;
                 let parsed = parse_note(file.id.clone(), &content, Some(file.timestamps.clone()));
-                insert_note(
-                    &tx,
-                    &parsed,
-                    &content,
-                    file.mtime_ns,
-                    size_to_i64(file.size),
-                    &hash,
-                    tokenizer,
-                )?;
+                let stat = NoteStat {
+                    mtime_ns: file.mtime_ns,
+                    size: size_to_i64(file.size),
+                    content_hash: hash,
+                };
+                insert_note(&tx, &parsed, &content, &stat, tokenizer)?;
                 report.added += 1;
             }
-            Some(prev) => {
-                if let Some(identity) = sync_existing(
-                    &tx,
-                    store,
-                    file,
-                    prev,
-                    tokenizer,
-                    &mut report,
-                    &mut updated_ids,
-                )? {
-                    identity_changed |= identity;
+            Some(prev) => match sync_existing(&tx, store, file, prev, tokenizer)? {
+                ExistingOutcome::Unchanged => report.unchanged += 1,
+                ExistingOutcome::Updated {
+                    identity_changed: changed,
+                } => {
+                    identity_changed |= changed;
+                    updated_ids.push(file.id.clone());
+                    report.updated += 1;
                 }
-            }
+            },
         }
     }
 
@@ -113,20 +108,23 @@ pub fn sync_vault(
     Ok(report)
 }
 
-/// Handle an existing note; returns `Ok(Some(true))` when title/aliases changed.
+/// Result of diffing one existing note against its stored index row.
+enum ExistingOutcome {
+    Unchanged,
+    Updated { identity_changed: bool },
+}
+
+/// Diff an existing note against disk; updates metadata for hash-identical files.
 fn sync_existing(
     conn: &Connection,
     store: &VaultStore,
     file: &crate::store::ScannedFile,
     prev: &ExistingNote,
     tokenizer: TokenizerKind,
-    report: &mut SyncReport,
-    updated_ids: &mut Vec<NoteId>,
-) -> Result<Option<bool>, MicaError> {
+) -> Result<ExistingOutcome, MicaError> {
     let size = size_to_i64(file.size);
     if prev.mtime_ns == file.mtime_ns && prev.size == size {
-        report.unchanged += 1;
-        return Ok(None);
+        return Ok(ExistingOutcome::Unchanged);
     }
     let (content, hash) = store.read_note(&file.id)?;
     if prev.content_hash == hash {
@@ -134,24 +132,18 @@ fn sync_existing(
             "UPDATE notes SET mtime_ns = ?1, size = ?2 WHERE id = ?3",
             params![file.mtime_ns, size, file.id.as_str()],
         )?;
-        report.unchanged += 1;
-        return Ok(None);
+        return Ok(ExistingOutcome::Unchanged);
     }
     delete_note(conn, file.id.as_str())?;
     let parsed = parse_note(file.id.clone(), &content, Some(file.timestamps.clone()));
     let identity_changed = note_identity_changed(prev, &parsed);
-    insert_note(
-        conn,
-        &parsed,
-        &content,
-        file.mtime_ns,
+    let stat = NoteStat {
+        mtime_ns: file.mtime_ns,
         size,
-        &hash,
-        tokenizer,
-    )?;
-    updated_ids.push(file.id.clone());
-    report.updated += 1;
-    Ok(Some(identity_changed))
+        content_hash: hash,
+    };
+    insert_note(conn, &parsed, &content, &stat, tokenizer)?;
+    Ok(ExistingOutcome::Updated { identity_changed })
 }
 
 fn note_identity_changed(prev: &ExistingNote, parsed: &ParsedNote) -> bool {
@@ -236,7 +228,7 @@ fn recompute_links(
             }
             LinkResolution::Broken => ("broken", None, None),
             LinkResolution::Ambiguous { candidates } => {
-                ("ambiguous", None, Some(encode_candidates(&candidates)))
+                ("ambiguous", None, Some(to_json(&candidates)))
             }
         };
         conn.execute(
@@ -246,8 +238,4 @@ fn recompute_links(
         )?;
     }
     Ok(())
-}
-
-fn encode_candidates(candidates: &[NoteId]) -> String {
-    serde_json::to_string(candidates).unwrap_or_default()
 }

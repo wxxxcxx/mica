@@ -47,14 +47,20 @@ pub(crate) fn aliases_json(parsed: &ParsedNote) -> String {
     to_json(&parsed.frontmatter.aliases)
 }
 
+/// Filesystem stat and content hash recorded for an indexed note.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct NoteStat {
+    pub mtime_ns: i64,
+    pub size: i64,
+    pub content_hash: String,
+}
+
 /// Insert a parsed note into `notes`, all child tables and `notes_fts`.
 pub(crate) fn insert_note(
     conn: &Connection,
     parsed: &ParsedNote,
     content: &str,
-    mtime_ns: i64,
-    size: i64,
-    content_hash: &str,
+    stat: &NoteStat,
     tokenizer: TokenizerKind,
 ) -> Result<(), MicaError> {
     let id = parsed.id.as_str();
@@ -68,9 +74,9 @@ pub(crate) fn insert_note(
             format_name(parsed.frontmatter.format),
             parsed.timestamps.created,
             parsed.timestamps.updated,
-            mtime_ns,
-            size,
-            content_hash,
+            stat.mtime_ns,
+            stat.size,
+            stat.content_hash,
             aliases_json(parsed),
             to_json(&parsed.frontmatter.extra),
         ],
@@ -267,7 +273,7 @@ fn diagnostic_kind_name(kind: &DiagnosticKind) -> &'static str {
     }
 }
 
-fn to_json<T: Serialize>(value: &T) -> String {
+pub(crate) fn to_json<T: Serialize>(value: &T) -> String {
     serde_json::to_string(value).unwrap_or_default()
 }
 
