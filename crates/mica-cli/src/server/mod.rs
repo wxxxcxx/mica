@@ -1,22 +1,24 @@
-//! `mica serve`: HTTP API and embedded web panel backed by the vault index.
+//! `mica serve`: HTTP API and embedded web panel backed by the live vault index.
 
 mod dto;
 mod routes;
 mod write_routes;
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
+use std::sync::Arc;
 use std::sync::mpsc::Receiver;
-use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use clap::Args;
-use mica_core::{MicaError, VaultConfig, VaultIndex, VaultStore, VaultWatchEvent, VaultWatcher};
+use mica_core::{
+    LiveVault, MicaError, VaultConfig, VaultIndex, VaultStore, VaultWatchEvent, VaultWatcher,
+};
 
 use crate::commands::CommandError;
 
-const WATCH_DEBOUNCE: Duration = Duration::from_millis(300);
+const WATCH_DEBOUNCE: Duration = Duration::from_millis(200);
 
 /// Arguments for `mica serve`.
 #[derive(Debug, Args)]
@@ -29,20 +31,14 @@ pub struct ServeArgs {
     pub root: Option<PathBuf>,
     /// Vault root directory as a positional argument.
     pub dir: Option<PathBuf>,
-}
-
-/// Shared vault handles protected by a single lock to keep `store` and `index`
-/// consistent with each other.
-pub(crate) struct VaultRuntime {
-    pub(crate) root: PathBuf,
-    pub(crate) store: VaultStore,
-    pub(crate) index: VaultIndex,
-    pub(crate) config: VaultConfig,
+    /// Seconds between periodic full reindexes (0 disables).
+    #[arg(long, default_value_t = 3600)]
+    pub reindex_interval: u64,
 }
 
 /// Axum application state.
 pub(crate) struct AppState {
-    pub(crate) vault: Arc<Mutex<VaultRuntime>>,
+    pub(crate) vault: Arc<LiveVault>,
 }
 
 /// API error mapped to an HTTP status code and plain-text body.
@@ -98,36 +94,46 @@ impl IntoResponse for ApiError {
     }
 }
 
-/// Run a blocking vault operation under the shared runtime lock.
-pub(crate) async fn run_locked<T, F>(state: &AppState, f: F) -> Result<T, ApiError>
+/// Run a blocking read-only vault operation on the blocking thread pool.
+pub(crate) async fn run_read<T, F>(state: &AppState, f: F) -> Result<T, ApiError>
 where
     T: Send + 'static,
-    F: FnOnce(&mut VaultRuntime) -> Result<T, ApiError> + Send + 'static,
+    F: FnOnce(&VaultStore, &VaultIndex, &VaultConfig) -> Result<T, MicaError> + Send + 'static,
 {
     let vault = Arc::clone(&state.vault);
-    tokio::task::spawn_blocking(move || {
-        let mut runtime = vault
-            .lock()
-            .map_err(|_| ApiError::internal("vault lock poisoned"))?;
-        f(&mut runtime)
-    })
-    .await
-    .map_err(|err| ApiError::internal(format!("vault task failed: {err}")))?
+    tokio::task::spawn_blocking(move || vault.with_read(f).map_err(ApiError::from))
+        .await
+        .map_err(|err| ApiError::internal(format!("vault task failed: {err}")))?
+}
+
+/// Run a blocking write operation serialized through the live vault.
+pub(crate) async fn run_write<T, F>(state: &AppState, f: F) -> Result<T, ApiError>
+where
+    T: Send + 'static,
+    F: FnOnce(&VaultStore, &mut VaultIndex, &VaultConfig) -> Result<T, MicaError> + Send + 'static,
+{
+    let vault = Arc::clone(&state.vault);
+    tokio::task::spawn_blocking(move || vault.with_write(f).map_err(ApiError::from))
+        .await
+        .map_err(|err| ApiError::internal(format!("vault task failed: {err}")))?
 }
 
 /// Run the local web panel server until the process is interrupted or stopped.
 pub async fn run(args: ServeArgs) -> Result<(), CommandError> {
     let root = args.root.or(args.dir).unwrap_or_else(|| PathBuf::from("."));
-    let runtime = build_runtime(&root).map_err(core_error)?;
+    let (vault, _) = LiveVault::open(&root).map_err(core_error)?;
+    let vault = Arc::new(vault);
     let state = Arc::new(AppState {
-        vault: Arc::new(Mutex::new(runtime)),
+        vault: Arc::clone(&vault),
     });
 
-    let config = VaultConfig::load(&root).map_err(core_error)?;
-    let watcher_store = VaultStore::new(&root, &config).map_err(core_error)?;
+    let watcher_store = vault
+        .with_read(|store, _, _| Ok(store.clone()))
+        .map_err(core_error)?;
     let (watcher, events) =
         VaultWatcher::start(watcher_store, WATCH_DEBOUNCE).map_err(core_error)?;
-    spawn_watch_thread(Arc::clone(&state.vault), watcher, events)?;
+    spawn_watch_thread(Arc::clone(&vault), watcher, events)?;
+    spawn_reindex_task(Arc::clone(&vault), args.reindex_interval);
 
     let app = routes::router(Arc::clone(&state));
     let addr = std::net::SocketAddr::from(([127, 0, 0, 1], args.port));
@@ -137,7 +143,7 @@ pub async fn run(args: ServeArgs) -> Result<(), CommandError> {
     let bound = listener
         .local_addr()
         .map_err(|err| CommandError::failure(format!("cannot read local address: {err}")))?;
-    println!("Mica serving {} at http://{bound}", root.display());
+    println!("Mica serving {} at http://{bound}", vault.root().display());
 
     axum::serve(listener, app)
         .with_graceful_shutdown(shutdown_signal())
@@ -145,20 +151,8 @@ pub async fn run(args: ServeArgs) -> Result<(), CommandError> {
         .map_err(|err| CommandError::failure(format!("server error: {err}")))
 }
 
-fn build_runtime(root: &Path) -> Result<VaultRuntime, MicaError> {
-    let config = VaultConfig::load(root)?;
-    let store = VaultStore::new(root, &config)?;
-    let (index, _) = VaultIndex::build(&store, config.search.tokenizer)?;
-    Ok(VaultRuntime {
-        root: store.root().to_path_buf(),
-        store,
-        index,
-        config,
-    })
-}
-
 fn spawn_watch_thread(
-    vault: Arc<Mutex<VaultRuntime>>,
+    vault: Arc<LiveVault>,
     watcher: VaultWatcher,
     events: Receiver<VaultWatchEvent>,
 ) -> Result<(), CommandError> {
@@ -169,55 +163,50 @@ fn spawn_watch_thread(
     Ok(())
 }
 
+fn spawn_reindex_task(vault: Arc<LiveVault>, interval_secs: u64) {
+    if interval_secs == 0 {
+        return;
+    }
+    let period = Duration::from_secs(interval_secs);
+    tokio::spawn(async move {
+        let mut ticker = tokio::time::interval(period);
+        ticker.tick().await;
+        loop {
+            ticker.tick().await;
+            let task_vault = Arc::clone(&vault);
+            match tokio::task::spawn_blocking(move || task_vault.rebuild_atomic()).await {
+                Ok(Ok(_)) => {}
+                Ok(Err(err)) => eprintln!("mica: periodic reindex failed: {err}"),
+                Err(err) => eprintln!("mica: periodic reindex task failed: {err}"),
+            }
+        }
+    });
+}
+
 fn watcher_loop(
-    vault: &Arc<Mutex<VaultRuntime>>,
+    vault: &Arc<LiveVault>,
     mut _watcher: VaultWatcher,
     mut events: Receiver<VaultWatchEvent>,
 ) {
     while let Ok(event) = events.recv() {
-        match event {
-            VaultWatchEvent::NoteChanged(_) | VaultWatchEvent::NoteRemoved(_) => sync_index(vault),
-            VaultWatchEvent::ConfigChanged => {
-                let Some(store) = reload_runtime(vault) else {
-                    continue;
-                };
-                match VaultWatcher::start(store, WATCH_DEBOUNCE) {
-                    Ok((restarted, restarted_events)) => {
-                        _watcher = restarted;
-                        events = restarted_events;
-                    }
-                    Err(err) => eprintln!("mica: watcher restart failed: {err}"),
-                }
+        let is_config = matches!(event, VaultWatchEvent::ConfigChanged);
+        if let Err(err) = vault.apply_watch_event(event) {
+            eprintln!("mica: watcher event failed: {err}");
+            continue;
+        }
+        if !is_config {
+            continue;
+        }
+        let Ok(store) = vault.with_read(|store, _, _| Ok(store.clone())) else {
+            eprintln!("mica: watcher cannot read reloaded store");
+            continue;
+        };
+        match VaultWatcher::start(store, WATCH_DEBOUNCE) {
+            Ok((restarted, restarted_events)) => {
+                _watcher = restarted;
+                events = restarted_events;
             }
-        }
-    }
-}
-
-fn sync_index(vault: &Arc<Mutex<VaultRuntime>>) {
-    let Ok(mut runtime) = vault.lock() else {
-        eprintln!("mica: watcher cannot lock vault runtime");
-        return;
-    };
-    let VaultRuntime { store, index, .. } = &mut *runtime;
-    if let Err(err) = index.sync(store) {
-        eprintln!("mica: watcher sync failed: {err}");
-    }
-}
-
-fn reload_runtime(vault: &Arc<Mutex<VaultRuntime>>) -> Option<VaultStore> {
-    let Ok(mut runtime) = vault.lock() else {
-        eprintln!("mica: watcher cannot lock vault runtime");
-        return None;
-    };
-    match build_runtime(&runtime.root) {
-        Ok(reloaded) => {
-            let store = reloaded.store.clone();
-            *runtime = reloaded;
-            Some(store)
-        }
-        Err(err) => {
-            eprintln!("mica: watcher config reload failed: {err}");
-            None
+            Err(err) => eprintln!("mica: watcher restart failed: {err}"),
         }
     }
 }

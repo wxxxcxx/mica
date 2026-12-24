@@ -3,9 +3,8 @@
 use std::path::PathBuf;
 
 use clap::Args;
-use mica_core::SyncReport;
 
-use crate::commands::{CommandError, dir_or_current, fail_core, open_vault};
+use crate::commands::{CommandError, dir_or_current, fail_core, open_vault, print_sync_report};
 
 /// Arguments for `mica index`.
 #[derive(Debug, Args)]
@@ -26,20 +25,6 @@ pub fn run(args: IndexArgs) -> Result<(), CommandError> {
     } else {
         fail_core(index.sync(&store))?
     };
-    print_report(&report);
+    print_sync_report(&report);
     Ok(())
-}
-
-fn print_report(report: &SyncReport) {
-    println!(
-        "index: added={} updated={} unchanged={} removed={} rebuilt={} \
-         links_recomputed={} duration_ms={}",
-        report.added,
-        report.updated,
-        report.unchanged,
-        report.removed,
-        report.rebuilt,
-        report.links_recomputed,
-        report.duration_ms,
-    );
 }

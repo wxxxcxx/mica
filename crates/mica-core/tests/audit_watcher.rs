@@ -254,3 +254,23 @@ fn watcher_deduplicates_batched_events() {
     );
     assert_eq!(event, VaultWatchEvent::NoteChanged(note_id("seed.md")));
 }
+
+#[test]
+fn watcher_emits_rescan_required_for_large_batches() {
+    let dir = TempDir::new().unwrap();
+    let root = dir.path();
+    fs::create_dir_all(root.join("bulk")).unwrap();
+    let store = open_store(root);
+    let (_watcher, rx) = VaultWatcher::start(store, Duration::from_millis(500)).unwrap();
+
+    for index in 0..55 {
+        write_file(root, &format!("bulk/n{index:02}.md"), "# Bulk\n");
+    }
+
+    let event = wait_for(
+        &rx,
+        |event| *event == VaultWatchEvent::RescanRequired,
+        Duration::from_secs(5),
+    );
+    assert_eq!(event, VaultWatchEvent::RescanRequired);
+}

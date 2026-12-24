@@ -8,6 +8,7 @@ pub mod index;
 pub mod init;
 pub mod new;
 pub mod parse;
+pub mod reindex;
 pub mod rename;
 pub mod search;
 pub mod tags;
@@ -15,7 +16,7 @@ pub mod tags;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use mica_core::{MicaError, NoteId, VaultConfig, VaultIndex, VaultStore};
+use mica_core::{MicaError, NoteId, SyncReport, VaultConfig, VaultIndex, VaultStore};
 
 /// Error raised by a subcommand, mapped to a process exit code.
 #[derive(Debug)]
@@ -62,6 +63,21 @@ pub fn to_json<T: serde::Serialize>(value: &T) -> Result<String, CommandError> {
 /// Print a serialized JSON document on stdout.
 pub fn print_json(rendered: &str) {
     println!("{rendered}");
+}
+
+/// Print a human-readable one-line summary of an index sync report.
+pub fn print_sync_report(report: &SyncReport) {
+    println!(
+        "index: added={} updated={} unchanged={} removed={} rebuilt={} \
+         links_recomputed={} duration_ms={}",
+        report.added,
+        report.updated,
+        report.unchanged,
+        report.removed,
+        report.rebuilt,
+        report.links_recomputed,
+        report.duration_ms,
+    );
 }
 
 /// Load vault config and open the store and index rooted at `dir`.

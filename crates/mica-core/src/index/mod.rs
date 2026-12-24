@@ -1,5 +1,6 @@
 //! In-memory index module exports and sync report types.
 
+mod live;
 mod memory;
 pub mod plaintext;
 mod search;
@@ -7,6 +8,7 @@ mod tantivy_tokenizer;
 
 use serde::{Deserialize, Serialize};
 
+pub use live::LiveVault;
 pub use memory::{IndexedNote, VaultIndex};
 
 /// Outcome of one index sync or rebuild run.

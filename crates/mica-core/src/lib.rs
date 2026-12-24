@@ -22,7 +22,7 @@ pub use edit::{
     render_new_note, rewrite_link_span, slugify, toggle_note_task, toggle_task, update_frontmatter,
 };
 pub use error::{Diagnostic, DiagnosticKind, MicaError};
-pub use index::{SyncReport, VaultIndex};
+pub use index::{LiveVault, SyncReport, VaultIndex};
 pub use model::{
     AssetKind, AssetRef, CodeBlock, Frontmatter, FrontmatterFormat, Heading, LinkKind,
     LinkOccurrence, NoteId, NoteTimestamps, ParsedNote, Span, TagOccurrence, TaskItem,

@@ -9,7 +9,9 @@ use clap::{Parser, Subcommand};
 mod commands;
 mod server;
 
-use commands::{audit, backlinks, edit, graph, index, init, new, parse, rename, search, tags};
+use commands::{
+    audit, backlinks, edit, graph, index, init, new, parse, reindex, rename, search, tags,
+};
 
 /// Mica: command-line manager and local web panel for a Markdown knowledge base.
 #[derive(Debug, Parser)]
@@ -33,6 +35,8 @@ enum Command {
     Rename(rename::RenameArgs),
     /// Build or incrementally sync the in-memory index.
     Index(index::IndexArgs),
+    /// Trigger an atomic full reindex on a running `mica serve` instance.
+    Reindex(reindex::ReindexArgs),
     /// Sync the index and report vault health findings.
     Audit(audit::AuditArgs),
     /// Print parsed metadata for a single Markdown note.
@@ -57,6 +61,7 @@ async fn main() -> ExitCode {
         Command::Edit(args) => commands::finish(edit::run(args)),
         Command::Rename(args) => commands::finish(rename::run(args)),
         Command::Index(args) => commands::finish(index::run(args)),
+        Command::Reindex(args) => commands::finish(reindex::run(args)),
         Command::Audit(args) => commands::finish(audit::run(args)),
         Command::Parse(args) => commands::finish(parse::run(args)),
         Command::Tags(args) => commands::finish(tags::run(args)),

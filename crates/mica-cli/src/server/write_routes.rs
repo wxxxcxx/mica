@@ -15,7 +15,7 @@ use super::dto::{
     CreateNoteRequest, NoteDetailDto, NoteSummaryDto, PatchNoteRequest, RenameRequest,
     RenameResponse, detail_dto,
 };
-use super::{ApiError, AppState, run_locked};
+use super::{ApiError, AppState, run_write};
 
 fn parse_md_note_id(raw: &str, field: &str) -> Result<NoteId, ApiError> {
     crate::commands::parse_note_id(raw)
@@ -57,14 +57,9 @@ pub(super) async fn api_create_note(
         body: request.body,
         date: request.date,
     };
-    let summary = run_locked(&state, move |runtime| {
-        let summary = create_note(
-            &runtime.store,
-            &mut runtime.index,
-            &runtime.config,
-            &options,
-        )?;
-        Ok(NoteSummaryDto::from_summary(&runtime.index, &summary))
+    let summary = run_write(&state, move |store, index, config| {
+        let summary = create_note(store, index, config, &options)?;
+        Ok(NoteSummaryDto::from_summary(index, &summary))
     })
     .await?;
     Ok((StatusCode::CREATED, Json(summary)))
@@ -87,32 +82,20 @@ pub(super) async fn api_patch_note(
             "no edits requested; provide frontmatter, toggle_task or append",
         ));
     }
-    let detail = run_locked(&state, move |runtime| {
+    let detail = run_write(&state, move |store, index, config| {
         if let Some(task) = &task {
-            crate::commands::edit::validate_task_index(&runtime.store, &id, task.index)?;
+            crate::commands::edit::validate_task_index(store, &id, task.index)?;
         }
         if patch_active {
-            patch_frontmatter(
-                &runtime.store,
-                &mut runtime.index,
-                &runtime.config,
-                &id,
-                &patch,
-            )?;
+            patch_frontmatter(store, index, config, &id, &patch)?;
         }
         if let Some(task) = &task {
-            toggle_note_task(
-                &runtime.store,
-                &mut runtime.index,
-                &id,
-                task.index,
-                task.checked,
-            )?;
+            toggle_note_task(store, index, &id, task.index, task.checked)?;
         }
         if let Some(text) = &append {
-            append_note_body(&runtime.store, &mut runtime.index, &id, text)?;
+            append_note_body(store, index, &id, text)?;
         }
-        let detail = get_note_detail(&runtime.index, &runtime.store, &id)?
+        let detail = get_note_detail(index, store, &id)?
             .ok_or_else(|| MicaError::NoteNotFound(id.clone()))?;
         Ok(detail_dto(detail))
     })
@@ -129,13 +112,13 @@ pub(super) async fn api_rename(
     let from = parse_md_note_id(&request.from, "from")?;
     let to = parse_md_note_id(&request.to, "to")?;
     let dry_run = request.dry_run;
-    let response = run_locked(&state, move |runtime| {
+    let response = run_write(&state, move |store, index, _config| {
         if dry_run {
-            runtime.index.sync(&runtime.store)?;
-            let plan = plan_rename(&runtime.index, &runtime.store, &from, &to)?;
+            index.sync(store)?;
+            let plan = plan_rename(index, store, &from, &to)?;
             return Ok(RenameResponse::Plan(plan));
         }
-        let report = rename_note(&runtime.store, &mut runtime.index, &from, &to)?;
+        let report = rename_note(store, index, &from, &to)?;
         Ok(RenameResponse::Report(report))
     })
     .await?;

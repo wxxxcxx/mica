@@ -1,9 +1,10 @@
 //! Debounced filesystem watcher translating raw events into vault events.
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 use std::sync::mpsc::{self, Receiver};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use notify::{RecommendedWatcher, RecursiveMode};
 use notify_debouncer_mini::{DebounceEventResult, DebouncedEvent, Debouncer, new_debouncer};
@@ -13,12 +14,16 @@ use crate::error::MicaError;
 use crate::model::NoteId;
 use crate::store::VaultStore;
 
+/// A single debounced batch touching this many markdown files triggers a full rescan.
+const RESCAN_BATCH_THRESHOLD: usize = 50;
+
 /// Semantic vault change emitted by [`VaultWatcher`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum VaultWatchEvent {
     NoteChanged(NoteId),
     NoteRemoved(NoteId),
     ConfigChanged,
+    RescanRequired,
 }
 
 /// Running debounced watcher; dropping it stops watching.
@@ -34,12 +39,11 @@ impl VaultWatcher {
     ) -> Result<(Self, Receiver<VaultWatchEvent>), MicaError> {
         let (sender, receiver) = mpsc::channel();
         let filter_store = store.clone();
+        let mut tracker = BatchTracker::new(debounce.saturating_mul(2));
         let mut debouncer = new_debouncer(debounce, move |result: DebounceEventResult| {
-            if let Ok(raw_events) = result {
-                for event in collect_events(&filter_store, raw_events) {
-                    if sender.send(event).is_err() {
-                        break;
-                    }
+            for event in tracker.collapse(&filter_store, result) {
+                if sender.send(event).is_err() {
+                    break;
                 }
             }
         })
@@ -54,6 +58,57 @@ impl VaultWatcher {
             },
             receiver,
         ))
+    }
+}
+
+/// Collapses bursts of markdown changes into a single rescan request.
+///
+/// The debouncer may deliver one burst across consecutive callbacks, so the
+/// tracker counts distinct markdown note ids seen within a short window.
+struct BatchTracker {
+    window: Duration,
+    recent: BTreeMap<NoteId, Instant>,
+}
+
+impl BatchTracker {
+    fn new(window: Duration) -> Self {
+        Self {
+            window,
+            recent: BTreeMap::new(),
+        }
+    }
+
+    fn collapse(
+        &mut self,
+        store: &VaultStore,
+        result: DebounceEventResult,
+    ) -> Vec<VaultWatchEvent> {
+        let Ok(raw_events) = result else {
+            self.recent.clear();
+            return vec![VaultWatchEvent::RescanRequired];
+        };
+        let events = collect_events(store, raw_events);
+        let now = Instant::now();
+        self.recent
+            .retain(|_, seen| now.saturating_duration_since(*seen) <= self.window);
+        for event in &events {
+            match event {
+                VaultWatchEvent::NoteChanged(id) | VaultWatchEvent::NoteRemoved(id) => {
+                    self.recent.insert(id.clone(), now);
+                }
+                VaultWatchEvent::ConfigChanged | VaultWatchEvent::RescanRequired => {}
+            }
+        }
+        if self.recent.len() < RESCAN_BATCH_THRESHOLD {
+            return events;
+        }
+        self.recent.clear();
+        let mut collapsed: Vec<VaultWatchEvent> = events
+            .into_iter()
+            .filter(|event| matches!(event, VaultWatchEvent::ConfigChanged))
+            .collect();
+        collapsed.push(VaultWatchEvent::RescanRequired);
+        collapsed
     }
 }
 
