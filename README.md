@@ -67,6 +67,8 @@ discards the index and the next start rebuilds from Markdown.
 | `PATCH /api/note/<path>` | — | Patch frontmatter, toggle a task (`toggle_task: {index, checked?}`) and/or `append` body text; returns the updated detail; `400` on empty/malformed/out-of-range requests, `404` if missing |
 | `POST /api/rename` | — | JSON `{from, to, dry_run?}`; returns a `RenamePlan` when `dry_run: true` (no disk changes) or a `RenameReport`; `409 Conflict` on ambiguous links or existing target |
 | `POST /api/reindex` | — | Rebuild the in-memory index atomically from Markdown and return a `SyncReport` (`added`, `updated`, `unchanged`, `removed`, `rebuilt`, `links_recomputed`, `duration_ms`) |
+| `GET /api/config` | — | Effective vault config (`frontmatter_format`, `ignore`, `search.tokenizer`, `naming.template`, `attachments.dir`) with per-field `value`, `source` (`cli`\|`env`\|`file`\|`default`) and optional `env_var` |
+| `PUT /api/config` | — | Partial config patch; persists only non-default keys to `.mica.toml` and reloads the live vault; `400` on unknown/invalid fields, `409` when a field is overridden by env or CLI |
 
 ## Web dev
 

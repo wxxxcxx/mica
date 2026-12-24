@@ -6,7 +6,10 @@ use std::time::SystemTime;
 
 use arc_swap::ArcSwap;
 
-use crate::config::VaultConfig;
+use crate::config::{
+    ConfigOverrides, ResolvedVaultConfig, VaultConfig, VaultConfigPatch, apply_config_patch,
+    resolve_vault_config_from_env,
+};
 use crate::error::MicaError;
 use crate::model::NoteId;
 use crate::store::{VaultStore, VaultWatchEvent, system_time_to_iso8601};
@@ -42,6 +45,7 @@ pub struct LiveVault {
     current: ArcSwap<RwLock<VaultIndex>>,
     store: RwLock<VaultStore>,
     config: RwLock<VaultConfig>,
+    cli_overrides: ConfigOverrides,
     write_lock: Mutex<()>,
     rebuild_lock: Mutex<()>,
     pending_events: Mutex<Option<Vec<PendingEvent>>>,
@@ -51,8 +55,16 @@ pub struct LiveVault {
 impl LiveVault {
     /// Open the vault at `root`, building the initial in-memory index.
     pub fn open(root: impl AsRef<Path>) -> Result<(Self, SyncReport), MicaError> {
+        Self::open_with_overrides(root, ConfigOverrides::default())
+    }
+
+    /// Open the vault with programmatic CLI overrides layered above env and file config.
+    pub fn open_with_overrides(
+        root: impl AsRef<Path>,
+        cli_overrides: ConfigOverrides,
+    ) -> Result<(Self, SyncReport), MicaError> {
         let root = root.as_ref();
-        let config = VaultConfig::load(root)?;
+        let (config, _) = resolve_vault_config_from_env(root, &cli_overrides)?;
         let store = VaultStore::new(root, &config)?;
         let (index, report) = VaultIndex::build(&store, config.search.tokenizer)?;
         let status = RebuildMeta {
@@ -66,6 +78,7 @@ impl LiveVault {
             current: ArcSwap::from_pointee(RwLock::new(index)),
             store: RwLock::new(store),
             config: RwLock::new(config),
+            cli_overrides,
             write_lock: Mutex::new(()),
             rebuild_lock: Mutex::new(()),
             pending_events: Mutex::new(None),
@@ -83,6 +96,26 @@ impl LiveVault {
     pub fn config(&self) -> Result<VaultConfig, MicaError> {
         let config = self.config.read().map_err(|_| lock_poisoned())?;
         Ok(config.clone())
+    }
+
+    /// Resolve the current config with per-field source metadata.
+    pub fn resolved_config(&self) -> Result<ResolvedVaultConfig, MicaError> {
+        let (_, resolved) = resolve_vault_config_from_env(&self.root, &self.cli_overrides)?;
+        Ok(resolved)
+    }
+
+    /// Apply a config patch to `.mica.toml` and atomically reload the live vault.
+    pub fn update_config(&self, patch: VaultConfigPatch) -> Result<ResolvedVaultConfig, MicaError> {
+        let rebuild = self.lock_rebuild()?;
+        apply_config_patch(
+            &self.root,
+            &self.cli_overrides,
+            |k| std::env::var(k).ok(),
+            &patch,
+        )?;
+        self.reload_config_locked(&rebuild)?;
+        let (_, resolved) = resolve_vault_config_from_env(&self.root, &self.cli_overrides)?;
+        Ok(resolved)
     }
 
     /// Run a read-only operation against the current index without blocking rebuilds.
@@ -183,9 +216,16 @@ impl LiveVault {
 
     fn reload_config_atomic(&self) -> Result<SyncReport, MicaError> {
         let _rebuild = self.lock_rebuild()?;
+        self.reload_config_locked(&_rebuild)
+    }
+
+    fn reload_config_locked(
+        &self,
+        _rebuild: &std::sync::MutexGuard<'_, ()>,
+    ) -> Result<SyncReport, MicaError> {
         let _rebuilding = self.mark_rebuilding()?;
         let mut guard = self.begin_rebuild()?;
-        let config = VaultConfig::load(&self.root)?;
+        let (config, _) = resolve_vault_config_from_env(&self.root, &self.cli_overrides)?;
         let store = VaultStore::new(&self.root, &config)?;
         let (mut index, mut report) = VaultIndex::build(&store, config.search.tokenizer)?;
         let _write = self.lock_write()?;

@@ -49,6 +49,9 @@ fn config_round_trips_through_disk() {
         naming: NamingConfig {
             template: "{{date}}-{{slug}}".to_owned(),
         },
+        attachments: mica_core::AttachmentsConfig {
+            dir: "files/".to_owned(),
+        },
     };
     let path = config.save(dir.path()).unwrap();
     assert_eq!(path, dir.path().join(CONFIG_FILE_NAME));

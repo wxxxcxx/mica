@@ -62,12 +62,19 @@ pub struct TestServer {
 
 impl TestServer {
     pub fn start(root: &Path) -> Self {
-        let mut child = Command::new(env!("CARGO_BIN_EXE_mica"))
+        Self::start_with_env(root, &[])
+    }
+
+    pub fn start_with_env(root: &Path, envs: &[(&str, &str)]) -> Self {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_mica"));
+        command
             .args(["serve", "--port", "0", "--root", root.to_str().unwrap()])
             .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .spawn()
-            .unwrap();
+            .stderr(Stdio::null());
+        for (key, value) in envs {
+            command.env(key, value);
+        }
+        let mut child = command.spawn().unwrap();
         let stdout = child.stdout.take().unwrap();
         let mut reader = BufReader::new(stdout);
         let mut line = String::new();

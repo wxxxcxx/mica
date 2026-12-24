@@ -7,8 +7,9 @@ use axum::extract::rejection::JsonRejection;
 use axum::extract::{Path as AxumPath, State};
 use axum::http::StatusCode;
 use mica_core::{
-    CreateNoteOptions, FrontmatterFormat, MicaError, NoteId, append_note_body, create_note,
-    get_note_detail, patch_frontmatter, plan_rename, rename_note, toggle_note_task,
+    CreateNoteOptions, FrontmatterFormat, MicaError, NoteId, ResolvedVaultConfig, VaultConfigPatch,
+    append_note_body, create_note, get_note_detail, patch_frontmatter, plan_rename, rename_note,
+    toggle_note_task,
 };
 
 use super::dto::{
@@ -123,4 +124,18 @@ pub(super) async fn api_rename(
     })
     .await?;
     Ok(Json(response))
+}
+
+/// `PUT /api/config`: persist a partial config patch and atomically reload the vault.
+pub(super) async fn api_put_config(
+    State(state): State<Arc<AppState>>,
+    payload: Result<Json<VaultConfigPatch>, JsonRejection>,
+) -> Result<Json<ResolvedVaultConfig>, ApiError> {
+    let patch = parse_json(payload)?;
+    let vault = Arc::clone(&state.vault);
+    let resolved = tokio::task::spawn_blocking(move || vault.update_config(patch))
+        .await
+        .map_err(|err| ApiError::internal(format!("config update task failed: {err}")))?
+        .map_err(ApiError::from)?;
+    Ok(Json(resolved))
 }

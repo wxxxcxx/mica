@@ -9,8 +9,8 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use mica_core::{
-    GraphOptions, IndexStatus, NoteFilter, NoteId, NoteSort, SyncReport, audit_vault, export_graph,
-    fuzzy_find, get_note_detail, list_notes, list_tags, search_notes,
+    GraphOptions, IndexStatus, NoteFilter, NoteId, NoteSort, ResolvedVaultConfig, SyncReport,
+    audit_vault, export_graph, fuzzy_find, get_note_detail, list_notes, list_tags, search_notes,
 };
 use rust_embed::RustEmbed;
 
@@ -40,6 +40,10 @@ pub(crate) fn router(state: Arc<AppState>) -> Router {
         .route("/api/audit", get(api_audit))
         .route("/api/reindex", post(api_reindex))
         .route("/api/index", get(api_index))
+        .route(
+            "/api/config",
+            get(api_get_config).put(write_routes::api_put_config),
+        )
         .fallback(static_handler)
         .with_state(state)
 }
@@ -213,6 +217,18 @@ async fn api_index(State(state): State<Arc<AppState>>) -> Result<Json<IndexStatu
         .map_err(|err| ApiError::internal(format!("index status task failed: {err}")))?
         .map_err(ApiError::from)?;
     Ok(Json(status))
+}
+
+/// `GET /api/config`: effective configuration with per-field source metadata.
+async fn api_get_config(
+    State(state): State<Arc<AppState>>,
+) -> Result<Json<ResolvedVaultConfig>, ApiError> {
+    let vault = Arc::clone(&state.vault);
+    let resolved = tokio::task::spawn_blocking(move || vault.resolved_config())
+        .await
+        .map_err(|err| ApiError::internal(format!("config task failed: {err}")))?
+        .map_err(ApiError::from)?;
+    Ok(Json(resolved))
 }
 
 async fn serve_asset(path: &str) -> Response {

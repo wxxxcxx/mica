@@ -56,4 +56,6 @@ pub enum MicaError {
     },
     #[error("invalid operation: {0}")]
     InvalidOperation(String),
+    #[error("config conflict: {0}")]
+    ConfigConflict(String),
 }

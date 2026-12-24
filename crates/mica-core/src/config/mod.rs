@@ -1,12 +1,22 @@
-//! Vault configuration (`.mica.toml`): schema, defaults and load/save.
+//! Vault configuration (`.mica.toml`): schema, defaults, validation and load/save.
+
+mod diff;
+mod resolved;
 
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
 use crate::error::MicaError;
 use crate::model::FrontmatterFormat;
+
+pub use diff::apply_config_patch;
+pub use resolved::{
+    AttachmentsConfigPatch, ConfigField, ConfigOverrides, ConfigSource, NamingConfigPatch,
+    ResolvedAttachmentsConfig, ResolvedNamingConfig, ResolvedSearchConfig, ResolvedVaultConfig,
+    SearchConfigPatch, VaultConfigPatch, resolve_vault_config, resolve_vault_config_from_env,
+};
 
 /// Name of the vault configuration file at the vault root.
 pub const CONFIG_FILE_NAME: &str = ".mica.toml";
@@ -28,6 +38,16 @@ impl TokenizerKind {
             Self::CjkBigram => "cjk_bigram",
             Self::Trigram => "trigram",
             Self::Unicode61 => "unicode61",
+        }
+    }
+
+    /// Parse a tokenizer name case-insensitively, trimming surrounding whitespace.
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "cjk_bigram" => Some(Self::CjkBigram),
+            "trigram" => Some(Self::Trigram),
+            "unicode61" => Some(Self::Unicode61),
+            _ => None,
         }
     }
 }
@@ -54,6 +74,22 @@ impl Default for NamingConfig {
     }
 }
 
+/// Attachment storage settings.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AttachmentsConfig {
+    /// Relative directory inside the vault for managed attachments.
+    pub dir: String,
+}
+
+impl Default for AttachmentsConfig {
+    fn default() -> Self {
+        Self {
+            dir: "assets/".to_owned(),
+        }
+    }
+}
+
 /// Vault-wide configuration persisted in `.mica.toml`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -63,6 +99,7 @@ pub struct VaultConfig {
     pub ignore: Vec<String>,
     pub search: SearchConfig,
     pub naming: NamingConfig,
+    pub attachments: AttachmentsConfig,
 }
 
 impl Default for VaultConfig {
@@ -72,6 +109,7 @@ impl Default for VaultConfig {
             ignore: Vec::new(),
             search: SearchConfig::default(),
             naming: NamingConfig::default(),
+            attachments: AttachmentsConfig::default(),
         }
     }
 }
@@ -104,6 +142,90 @@ impl VaultConfig {
         })?;
         Ok(path)
     }
+
+    /// Validate naming, attachments and ignore glob settings against the vault root.
+    pub fn validate(&self, vault_root: &Path) -> Result<(), MicaError> {
+        if self.naming.template.trim().is_empty() {
+            return Err(MicaError::InvalidOperation(
+                "naming.template must not be empty".to_owned(),
+            ));
+        }
+        validate_attachments_dir(&self.attachments.dir)?;
+        validate_ignore_globs(vault_root, &self.ignore)
+    }
+}
+
+/// Validate an attachments directory: relative, non-empty and outside internal dirs.
+pub fn validate_attachments_dir(dir: &str) -> Result<(), MicaError> {
+    let trimmed = dir.trim();
+    if trimmed.is_empty() {
+        return Err(MicaError::InvalidOperation(
+            "attachments.dir must not be empty".to_owned(),
+        ));
+    }
+    let path = Path::new(trimmed);
+    if path.is_absolute() {
+        return Err(MicaError::InvalidOperation(format!(
+            "attachments.dir must be relative: {dir}"
+        )));
+    }
+    let mut first_segment: Option<String> = None;
+    for component in path.components() {
+        match component {
+            Component::ParentDir | Component::RootDir | Component::Prefix(_) => {
+                return Err(MicaError::InvalidOperation(format!(
+                    "attachments.dir must stay inside the vault: {dir}"
+                )));
+            }
+            Component::Normal(segment) => {
+                if first_segment.is_none() {
+                    first_segment = Some(segment.to_string_lossy().into_owned());
+                }
+            }
+            Component::CurDir => {}
+        }
+    }
+    if matches!(first_segment.as_deref(), Some(".mica" | ".git")) {
+        return Err(MicaError::InvalidOperation(format!(
+            "attachments.dir must not target an internal directory: {dir}"
+        )));
+    }
+    Ok(())
+}
+
+/// Validate every configured ignore pattern using gitignore glob semantics.
+fn validate_ignore_globs(vault_root: &Path, patterns: &[String]) -> Result<(), MicaError> {
+    let mut builder = ignore::overrides::OverrideBuilder::new(vault_root);
+    for pattern in patterns {
+        builder.add(pattern).map_err(|err| {
+            MicaError::InvalidOperation(format!("invalid ignore pattern '{pattern}': {err}"))
+        })?;
+    }
+    builder
+        .build()
+        .map_err(|err| MicaError::InvalidOperation(format!("invalid ignore patterns: {err}")))?;
+    Ok(())
+}
+
+/// Lowercase name of a [`FrontmatterFormat`] as stored in TOML and JSON.
+pub(crate) fn frontmatter_format_str(format: FrontmatterFormat) -> &'static str {
+    match format {
+        FrontmatterFormat::None => "none",
+        FrontmatterFormat::Yaml => "yaml",
+        FrontmatterFormat::Toml => "toml",
+        FrontmatterFormat::Json => "json",
+    }
+}
+
+/// Parse a lowercase frontmatter format name.
+pub(crate) fn parse_frontmatter_format(raw: &str) -> Option<FrontmatterFormat> {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "none" => Some(FrontmatterFormat::None),
+        "yaml" => Some(FrontmatterFormat::Yaml),
+        "toml" => Some(FrontmatterFormat::Toml),
+        "json" => Some(FrontmatterFormat::Json),
+        _ => None,
+    }
 }
 
 /// Lowercase string serde for [`FrontmatterFormat`] without altering the model type.
@@ -116,13 +238,7 @@ mod frontmatter_format_serde {
         value: &FrontmatterFormat,
         serializer: S,
     ) -> Result<S::Ok, S::Error> {
-        let raw = match value {
-            FrontmatterFormat::None => "none",
-            FrontmatterFormat::Yaml => "yaml",
-            FrontmatterFormat::Toml => "toml",
-            FrontmatterFormat::Json => "json",
-        };
-        serializer.serialize_str(raw)
+        serializer.serialize_str(super::frontmatter_format_str(*value))
     }
 
     pub fn deserialize<'de, D: Deserializer<'de>>(

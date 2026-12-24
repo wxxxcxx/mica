@@ -15,7 +15,13 @@ pub mod store;
 pub use audit::{
     AmbiguousLink, AuditReport, AuditSummary, BrokenLink, MissingAsset, NoteDiagnostic, audit_vault,
 };
-pub use config::{CONFIG_FILE_NAME, NamingConfig, SearchConfig, TokenizerKind, VaultConfig};
+pub use config::{
+    AttachmentsConfig, AttachmentsConfigPatch, CONFIG_FILE_NAME, ConfigField, ConfigOverrides,
+    ConfigSource, NamingConfig, NamingConfigPatch, ResolvedAttachmentsConfig, ResolvedNamingConfig,
+    ResolvedSearchConfig, ResolvedVaultConfig, SearchConfig, SearchConfigPatch, TokenizerKind,
+    VaultConfig, VaultConfigPatch, apply_config_patch, resolve_vault_config,
+    resolve_vault_config_from_env,
+};
 pub use edit::{
     CreateNoteOptions, FrontmatterPatch, PlannedLinkEdit, RenamePlan, RenameReport, append_body,
     append_note_body, apply_span_edits, create_note, patch_frontmatter, plan_rename, rename_note,
