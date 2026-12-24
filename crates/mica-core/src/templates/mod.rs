@@ -13,7 +13,7 @@ use crate::edit::{
 };
 use crate::error::MicaError;
 use crate::index::{FileDiagnostic, VaultIndex};
-use crate::model::NoteId;
+use crate::model::{NoteId, validate_cover, validate_icon};
 use crate::parse::{extract_frontmatter, frontmatter_raw_map};
 use crate::store::VaultStore;
 use crate::trash::{TrashDeleteReport, trash_note};
@@ -303,12 +303,26 @@ pub(crate) fn render_template_with_created(
     let expanded_frontmatter = extraction.frontmatter;
     let tags = merge_unique(&expanded_frontmatter.tags, &extra_options.tags);
     let aliases = merge_unique(&expanded_frontmatter.aliases, &extra_options.aliases);
-    let cover = trimmed_nonempty(&extra_options.cover)
+    let cover = match trimmed_nonempty(&extra_options.cover)
         .map(str::to_owned)
-        .or_else(|| expanded_frontmatter.cover.clone());
-    let icon = trimmed_nonempty(&extra_options.icon)
+        .or_else(|| expanded_frontmatter.cover.clone())
+    {
+        Some(value) => {
+            let validated = validate_cover(&value)?;
+            (!validated.is_empty()).then_some(validated)
+        }
+        None => None,
+    };
+    let icon = match trimmed_nonempty(&extra_options.icon)
         .map(str::to_owned)
-        .or_else(|| expanded_frontmatter.icon.clone());
+        .or_else(|| expanded_frontmatter.icon.clone())
+    {
+        Some(value) => {
+            let validated = validate_icon(&value)?;
+            (!validated.is_empty()).then_some(validated)
+        }
+        None => None,
+    };
     let mut extra = expanded_frontmatter.extra.clone();
     extra.remove("title_format");
     if let Some((_, raw_map)) = frontmatter_raw_map(&expanded_content) {

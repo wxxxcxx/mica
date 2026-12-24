@@ -315,3 +315,23 @@ fn delete_protects_referenced_attachments_unless_forced() {
         "{missing}"
     );
 }
+
+#[cfg(unix)]
+#[test]
+fn save_rejects_symlinked_attachments_dir_without_creating_outside() {
+    use std::os::unix::fs::symlink;
+
+    let dir = TempDir::new().unwrap();
+    let outside = TempDir::new().unwrap();
+    symlink(outside.path(), dir.path().join("linked")).unwrap();
+    let config = VaultConfig {
+        attachments: mica_core::AttachmentsConfig {
+            dir: "linked/assets".to_owned(),
+        },
+        ..VaultConfig::default()
+    };
+    let store = VaultStore::new(dir.path(), &config).unwrap();
+    let err = save_attachment(&store, &config, Some("x.png"), Some("image/png"), b"x").unwrap_err();
+    assert!(matches!(err, MicaError::PathOutsideVault(_)), "{err}");
+    assert!(!outside.path().join("assets").exists());
+}

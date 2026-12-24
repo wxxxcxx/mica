@@ -7,7 +7,9 @@ pub mod inline;
 pub(crate) use frontmatter::frontmatter_raw_map;
 pub use frontmatter::{FrontmatterExtraction, extract_frontmatter};
 
-use crate::model::{NoteId, NoteTimestamps, ParsedNote, Span};
+use crate::model::{
+    AssetKind, AssetRef, NoteId, NoteTimestamps, ParsedNote, Span, is_http_cover_url,
+};
 
 /// Normalize an optional trimmed string into an owned non-empty value.
 pub(crate) fn non_empty(value: &str) -> Option<String> {
@@ -78,6 +80,19 @@ pub fn parse_note(
         updated: frontmatter.updated.clone().or(fallback.updated),
     };
 
+    let mut assets = elements.assets;
+    if let Some(cover) = frontmatter.cover.as_deref().map(str::trim)
+        && !cover.is_empty()
+        && !is_http_cover_url(cover)
+    {
+        assets.push(AssetRef {
+            kind: AssetKind::FrontmatterCover,
+            target: cover.to_owned(),
+            alt: None,
+            span: frontmatter.span.unwrap_or(Span { start: 0, end: 0 }),
+        });
+    }
+
     ParsedNote {
         id,
         title,
@@ -86,7 +101,7 @@ pub fn parse_note(
         headings: elements.headings,
         tags: elements.tags,
         links: elements.links,
-        assets: elements.assets,
+        assets,
         tasks: elements.tasks,
         code_blocks: elements.code_blocks,
         diagnostics: extraction.diagnostics,

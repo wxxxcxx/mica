@@ -314,3 +314,79 @@ fn patch_supports_optional_expected_hash_cas() {
     let (status, _) = server.patch("/api/note/note.md", json!({"append": "legacy"}));
     assert_eq!(status, 200);
 }
+
+#[test]
+fn write_dtos_reject_unknown_fields() {
+    let dir = TempDir::new().unwrap();
+    write_file(dir.path(), "a.md", "# A\n");
+    let server = TestServer::start(dir.path());
+
+    let (status, body) = server.post(
+        "/api/rename",
+        json!({"from": "a.md", "to": "b.md", "dryrun": true}),
+    );
+    assert_eq!(status, 400, "dryrun typo: {body}");
+    assert!(dir.path().join("a.md").is_file());
+    assert!(!dir.path().join("b.md").exists());
+
+    let (status, _) = server.post(
+        "/api/notes",
+        json!({"title": "X", "path": "x.md", "bogus": true}),
+    );
+    assert_eq!(status, 400);
+    assert!(!dir.path().join("x.md").exists());
+
+    let (status, _) = server.patch("/api/note/a.md", json!({"bogus": true}));
+    assert_eq!(status, 400);
+    let (status, _) = server.patch(
+        "/api/note/a.md",
+        json!({"frontmatter": {"covr": "assets/x.png"}}),
+    );
+    assert_eq!(status, 400);
+    let (status, _) = server.patch(
+        "/api/note/a.md",
+        json!({"toggle_task": {"index": 0, "bogus": true}}),
+    );
+    assert_eq!(status, 400);
+}
+
+#[test]
+fn yaml_patch_preserves_comments_and_warns_on_complex_fallback() {
+    let dir = TempDir::new().unwrap();
+    write_file(
+        dir.path(),
+        "comments.md",
+        "---\n# top\ntitle: Old\ntags: [a]\n# keep\ncustom: yes\n---\nBody\n",
+    );
+    write_file(
+        dir.path(),
+        "complex.md",
+        "---\ntitle: Old\nmeta:\n  nested: true\n---\nBody\n",
+    );
+    let server = TestServer::start(dir.path());
+
+    let (status, detail) = server.patch(
+        "/api/note/comments.md",
+        json!({"frontmatter": {"add_tags": ["b"], "remove_tags": ["a"]}}),
+    );
+    assert_eq!(status, 200, "{detail}");
+    assert!(detail.get("warning").is_none(), "{detail}");
+    let content = read(dir.path(), "comments.md");
+    assert!(content.contains("# top"), "{content}");
+    assert!(content.contains("# keep"), "{content}");
+    assert!(content.contains("custom: yes"), "{content}");
+    assert!(content.contains("tags: [\"b\"]"), "{content}");
+
+    let (status, detail) = server.patch(
+        "/api/note/complex.md",
+        json!({"frontmatter": {"title": "New"}}),
+    );
+    assert_eq!(status, 200, "{detail}");
+    assert!(
+        detail["warning"]
+            .as_str()
+            .is_some_and(|warning| warning.contains("rewrote entire block")),
+        "{detail}"
+    );
+    assert!(read(dir.path(), "complex.md").contains("title: New"));
+}

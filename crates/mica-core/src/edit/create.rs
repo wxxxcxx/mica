@@ -8,7 +8,7 @@ use serde_json::{Map, Value};
 use super::frontmatter::{json_string_array, render_fresh_block, trimmed_nonempty};
 use crate::config::VaultConfig;
 use crate::error::MicaError;
-use crate::model::{FrontmatterFormat, NoteId};
+use crate::model::{FrontmatterFormat, NoteId, validate_cover, validate_icon};
 use crate::store::system_time_to_iso8601;
 use crate::templates::TemplateLocale;
 
@@ -101,9 +101,16 @@ pub(crate) fn render_new_note_with_created(
             .unwrap_or_else(|| fallback_created.to_owned());
         map.insert("created".to_string(), Value::String(created.clone()));
         map.insert("updated".to_string(), Value::String(created));
-        for (key, value) in [("cover", &options.cover), ("icon", &options.icon)] {
-            if let Some(text) = trimmed_nonempty(value) {
-                map.insert(key.to_string(), Value::String(text.to_string()));
+        if let Some(text) = trimmed_nonempty(&options.cover) {
+            let validated = validate_cover(text)?;
+            if !validated.is_empty() {
+                map.insert("cover".to_string(), Value::String(validated));
+            }
+        }
+        if let Some(text) = trimmed_nonempty(&options.icon) {
+            let validated = validate_icon(text)?;
+            if !validated.is_empty() {
+                map.insert("icon".to_string(), Value::String(validated));
             }
         }
         let block = render_fresh_block(format, &map)?;

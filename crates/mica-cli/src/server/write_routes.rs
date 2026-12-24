@@ -73,6 +73,7 @@ pub(super) async fn api_create_note(
             summary: NoteSummaryDto::from_summary(index, &summary),
             cursor_offset,
             index_warning: outcome.index_warning,
+            warning: outcome.warning,
         })
     })
     .await?;
@@ -120,6 +121,7 @@ pub(super) async fn api_patch_note(
         };
         let mut dto = detail_dto(detail);
         dto.index_warning = outcome.index_warning;
+        dto.warning = outcome.warning;
         Ok(dto)
     })
     .await?;

@@ -188,7 +188,7 @@ pub fn save_attachment(
     let _lock = store.lock_writes()?;
     let dir = normalized_attachments_dir(config)?;
     let root = store.root();
-    let target_dir = root.join(&dir);
+    let (_, target_dir) = store.resolve_folder_path(&dir)?;
     fs::create_dir_all(&target_dir).map_err(|source| io_error(&target_dir, source))?;
     let canonical_dir =
         fs::canonicalize(&target_dir).map_err(|source| io_error(&target_dir, source))?;

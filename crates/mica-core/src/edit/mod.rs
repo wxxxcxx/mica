@@ -23,7 +23,7 @@ pub use folder::{
     FolderReport, MovePlan, MoveReport, NoteMovePair, move_entry, move_folder, plan_move_entry,
     plan_move_folder,
 };
-pub use frontmatter::{FrontmatterPatch, update_frontmatter};
+pub use frontmatter::{FrontmatterPatch, PatchField, update_frontmatter};
 pub(crate) use frontmatter::{json_string_array, render_fresh_block, trimmed_nonempty};
 pub use mentions::link_mention;
 pub use ops::{

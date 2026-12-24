@@ -67,7 +67,7 @@ fn create_list_detail_and_patch_cover_and_icon() {
 
     let (status, cleared) = server.patch(
         "/api/note/covered.md",
-        json!({"frontmatter": {"cover": "", "icon": ""}}),
+        json!({"frontmatter": {"cover": null, "icon": null}}),
     );
     assert_eq!(status, 200, "cleared: {cleared}");
     assert_eq!(cleared["cover"], json!(null));
@@ -75,4 +75,25 @@ fn create_list_detail_and_patch_cover_and_icon() {
     let cleared_disk = read(dir.path(), "covered.md");
     assert!(!cleared_disk.contains("cover:"), "{cleared_disk}");
     assert!(!cleared_disk.contains("icon:"), "{cleared_disk}");
+}
+
+#[test]
+fn patch_cover_null_deletes_and_empty_string_sets_empty_value() {
+    let dir = TempDir::new().unwrap();
+    write_file(
+        dir.path(),
+        "note.md",
+        "---\ntitle: Note\ncover: assets/c.png\n---\n# Note\n",
+    );
+    let server = TestServer::start(dir.path());
+    let (status, detail) = server.patch("/api/note/note.md", json!({"frontmatter": {"cover": ""}}));
+    assert_eq!(status, 200, "{detail}");
+    assert_eq!(detail["cover"], json!(""));
+    let disk = read(dir.path(), "note.md");
+    assert!(disk.contains("cover: ''"), "{disk}");
+    let (status, detail) =
+        server.patch("/api/note/note.md", json!({"frontmatter": {"cover": null}}));
+    assert_eq!(status, 200, "{detail}");
+    assert_eq!(detail["cover"], json!(null));
+    assert!(!read(dir.path(), "note.md").contains("cover:"));
 }

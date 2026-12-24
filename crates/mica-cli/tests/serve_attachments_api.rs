@@ -271,3 +271,21 @@ fn delete_returns_conflict_json_for_referenced_files_and_honors_force() {
     let (status, _) = server.call("DELETE", "/api/attachments/assets/missing.png", None);
     assert_eq!(status, 404);
 }
+
+#[test]
+fn asset_responses_include_csp_sandbox_and_nosniff() {
+    let dir = TempDir::new().unwrap();
+    write_file(dir.path(), "assets/evil.html", "<script>alert(1)</script>");
+    let server = TestServer::start(dir.path());
+    let (status, headers, _) =
+        http_request_raw(server.port, "GET", "/api/asset/assets/evil.html", None, b"");
+    assert_eq!(status, 200, "headers: {headers}");
+    assert!(
+        headers.contains("content-security-policy: default-src 'none'; sandbox"),
+        "{headers}"
+    );
+    assert!(
+        headers.contains("x-content-type-options: nosniff"),
+        "{headers}"
+    );
+}

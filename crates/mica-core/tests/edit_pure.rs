@@ -170,7 +170,7 @@ fn update_toml_preserves_comments_blank_lines_and_key_order() {
 }
 
 #[test]
-fn update_toml_rejects_null_extra_and_handles_empty_block() {
+fn update_toml_null_extra_deletes_and_handles_empty_block() {
     let id = note_id("notes/toml-err.md");
     let content = "+++\ntitle = \"X\"\n+++\nBody\n";
     let mut set_extra = BTreeMap::new();
@@ -179,12 +179,8 @@ fn update_toml_rejects_null_extra_and_handles_empty_block() {
         set_extra,
         ..FrontmatterPatch::default()
     };
-    assert_invalid(update_frontmatter(
-        &id,
-        content,
-        &patch,
-        FrontmatterFormat::Toml,
-    ));
+    let out = update_frontmatter(&id, content, &patch, FrontmatterFormat::Toml).unwrap();
+    assert_eq!(out, content);
 
     let empty = "+++\n+++\nBody\n";
     let out = update_frontmatter(
@@ -386,7 +382,7 @@ fn update_frontmatter_no_frontmatter_noop_patch_returns_unchanged() {
 }
 
 #[test]
-fn update_frontmatter_fresh_toml_rejects_null_extra() {
+fn update_frontmatter_fresh_null_extra_is_noop() {
     let id = note_id("notes/null.md");
     let mut set_extra = BTreeMap::new();
     set_extra.insert("bad".to_string(), serde_json::Value::Null);
@@ -394,12 +390,8 @@ fn update_frontmatter_fresh_toml_rejects_null_extra() {
         set_extra,
         ..FrontmatterPatch::default()
     };
-    assert_invalid(update_frontmatter(
-        &id,
-        "# Body\n",
-        &patch,
-        FrontmatterFormat::Toml,
-    ));
+    let out = update_frontmatter(&id, "# Body\n", &patch, FrontmatterFormat::Toml).unwrap();
+    assert_eq!(out, "# Body\n");
 }
 
 #[test]
@@ -898,13 +890,13 @@ fn update_frontmatter_sets_and_clears_cover_and_icon_in_all_formats() {
         "{\n  \"title\": \"Cover\",\n  \"keep\": true\n}\nBody\n",
     ];
     let set = FrontmatterPatch {
-        cover: Some(" attachments/cover.png ".to_string()),
-        icon: Some("🚀".to_string()),
+        cover: mica_core::PatchField::Set(" attachments/cover.png ".to_string()),
+        icon: mica_core::PatchField::Set("🚀".to_string()),
         ..FrontmatterPatch::default()
     };
     let clear = FrontmatterPatch {
-        cover: Some(String::new()),
-        icon: Some("  ".to_string()),
+        cover: mica_core::PatchField::Delete,
+        icon: mica_core::PatchField::Delete,
         ..FrontmatterPatch::default()
     };
     for content in blocks {

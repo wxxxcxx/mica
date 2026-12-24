@@ -14,10 +14,11 @@ use crate::resolve::LinkResolution;
 use crate::store::{MoveOp, NoteWrite, VaultStore};
 
 use super::body::rewrite_link_span;
+use super::frontmatter::update_cover_path;
 use super::index_warning;
 use super::rename::{
-    PlannedLinkEdit, plan_rename, relative_link, rename_note, validate_non_overlapping,
-    validate_planned_edits, wiki_target,
+    PlannedLinkEdit, cover_rewrite_for_move, plan_rename, relative_link, rename_note,
+    validate_non_overlapping, validate_planned_edits, wiki_target,
 };
 
 /// Result of creating a folder.
@@ -309,6 +310,14 @@ fn prepare_writes(
             .or_default()
             .push(edit);
     }
+    for (old_id, new_id) in moved_map {
+        if !grouped.contains_key(old_id) {
+            let content = store.read_existing_note(old_id)?;
+            if cover_rewrite_for_move(store, old_id, new_id, &content)?.is_some() {
+                grouped.entry(old_id.clone()).or_default();
+            }
+        }
+    }
     let mut pending = Vec::new();
     for (source_id, mut edits) in grouped {
         let content = store.read_existing_note(&source_id)?;
@@ -319,7 +328,13 @@ fn prepare_writes(
         for edit in edits {
             updated = rewrite_link_span(&updated, edit.span, edit.kind, &edit.new_target)?;
         }
-        let target_id = moved_map.get(&source_id).cloned().unwrap_or(source_id);
+        let moved_target = moved_map.get(&source_id);
+        if let Some(new_id) = moved_target
+            && let Some(new_cover) = cover_rewrite_for_move(store, &source_id, new_id, &updated)?
+        {
+            updated = update_cover_path(new_id, &updated, new_cover)?;
+        }
+        let target_id = moved_target.cloned().unwrap_or(source_id);
         pending.push(PendingWrite {
             id: target_id,
             content: updated,

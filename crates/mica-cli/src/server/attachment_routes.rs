@@ -5,7 +5,7 @@ use std::sync::Arc;
 use axum::Json;
 use axum::body::Bytes;
 use axum::extract::{Path as AxumPath, Query, State};
-use axum::http::{HeaderMap, StatusCode, header};
+use axum::http::{HeaderMap, HeaderName, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use mica_core::{
     AttachmentInUseError, AttachmentInfo, AttachmentUploadReport, MicaError, delete_attachment,
@@ -82,7 +82,15 @@ pub(super) async fn api_get_asset(
         read_asset_bytes(store, &path)
     })
     .await?;
-    Ok(([(header::CONTENT_TYPE, mime.as_ref().to_owned())], bytes).into_response())
+    let headers = [
+        (header::CONTENT_TYPE, mime.as_ref().to_owned()),
+        (header::X_CONTENT_TYPE_OPTIONS, "nosniff".to_owned()),
+        (
+            HeaderName::from_static("content-security-policy"),
+            "default-src 'none'; sandbox".to_owned(),
+        ),
+    ];
+    Ok((headers, bytes).into_response())
 }
 
 /// `DELETE /api/attachments/{*path}`: delete an attachment, returning `409` JSON if in use.

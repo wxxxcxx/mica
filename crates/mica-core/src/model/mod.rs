@@ -1,6 +1,7 @@
 //! Core domain models: identifiers, spans, timestamps, frontmatter and parsed notes.
 
 pub mod elements;
+mod fields;
 pub mod frontmatter;
 
 use std::collections::BTreeSet;
@@ -12,6 +13,7 @@ use crate::error::{Diagnostic, MicaError};
 pub use elements::{
     AssetKind, AssetRef, CodeBlock, Heading, LinkKind, LinkOccurrence, TagOccurrence, TaskItem,
 };
+pub use fields::{is_http_cover_url, validate_cover, validate_icon};
 pub use frontmatter::{Frontmatter, FrontmatterFormat};
 
 /// Vault-relative note path with normalized `/` separators.

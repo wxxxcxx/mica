@@ -4,7 +4,9 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use clap::Args;
-use mica_core::{FrontmatterPatch, MicaError, NoteId, VaultStore, apply_note_edits, parse_note};
+use mica_core::{
+    FrontmatterPatch, MicaError, NoteId, PatchField, VaultStore, apply_note_edits, parse_note,
+};
 
 use crate::commands::{
     CommandError, dir_or_current, fail_core, open_vault_with_config, parse_note_id, print_json,
@@ -101,9 +103,20 @@ pub fn run(args: EditArgs) -> Result<(), CommandError> {
                 serde_json::Value::String(warning.clone()),
             );
         }
+        if let Some(warning) = &outcome.warning
+            && let Some(object) = value.as_object_mut()
+        {
+            object.insert(
+                "warning".to_owned(),
+                serde_json::Value::String(warning.clone()),
+            );
+        }
         print_json(&to_json(&value)?);
     } else {
         if let Some(warning) = &outcome.index_warning {
+            eprintln!("mica: warning: {warning}");
+        }
+        if let Some(warning) = &outcome.warning {
             eprintln!("mica: warning: {warning}");
         }
         match task_state {
@@ -163,8 +176,8 @@ pub(crate) fn build_patch(args: &EditArgs) -> Result<FrontmatterPatch, CommandEr
         set_extra,
         unset_extra: args.unset.clone(),
         updated: args.updated.clone(),
-        cover: args.set_cover.clone(),
-        icon: args.set_icon.clone(),
+        cover: cli_patch_field(&args.set_cover),
+        icon: cli_patch_field(&args.set_icon),
     })
 }
 
@@ -177,6 +190,14 @@ pub(crate) fn patch_is_active(patch: &FrontmatterPatch) -> bool {
         || !patch.set_extra.is_empty()
         || !patch.unset_extra.is_empty()
         || patch.updated.is_some()
-        || patch.cover.is_some()
-        || patch.icon.is_some()
+        || !patch.cover.is_unchanged()
+        || !patch.icon.is_unchanged()
+}
+
+fn cli_patch_field(value: &Option<String>) -> PatchField {
+    match value {
+        None => PatchField::Unchanged,
+        Some(text) if text.trim().is_empty() => PatchField::Delete,
+        Some(text) => PatchField::Set(text.clone()),
+    }
 }

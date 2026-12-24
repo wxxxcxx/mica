@@ -9,13 +9,14 @@ use crate::audit::{AmbiguousLink, audit_vault};
 use crate::config::VaultConfig;
 use crate::error::MicaError;
 use crate::index::VaultIndex;
-use crate::model::{LinkKind, NoteId, Span};
+use crate::model::{LinkKind, NoteId, Span, is_http_cover_url};
+use crate::parse::extract_frontmatter;
 use crate::query::{NoteFilter, OutgoingLink, list_notes, outgoing_links};
 use crate::resolve::{LinkResolution, strip_md_suffix};
 use crate::store::{MoveOp, NoteWrite, VaultStore};
 
 use super::body::{link_span_matches, rewrite_link_span};
-use super::frontmatter::{FrontmatterPatch, update_frontmatter};
+use super::frontmatter::{FrontmatterPatch, update_cover_path, update_frontmatter};
 use super::index_warning;
 
 /// One link occurrence scheduled for target rewriting.
@@ -139,7 +140,11 @@ pub(crate) fn rename_note_with_patch(
             .or_default()
             .push(edit);
     }
-    if target_patch.is_some() {
+    let moved_cover = {
+        let content = store.read_existing_note(from)?;
+        cover_rewrite_for_move(store, from, to, &content)?
+    };
+    if target_patch.is_some() || moved_cover.is_some() {
         grouped.entry(from.clone()).or_default();
     }
     let mut pending: Vec<PendingWrite> = Vec::new();
@@ -152,7 +157,11 @@ pub(crate) fn rename_note_with_patch(
         for edit in edits {
             updated = rewrite_link_span(&updated, edit.span, edit.kind, &edit.new_target)?;
         }
-        let target_id = if &source_id == from {
+        let source_is_moved = &source_id == from;
+        if source_is_moved && let Some(new_cover) = &moved_cover {
+            updated = update_cover_path(to, &updated, new_cover.clone())?;
+        }
+        let target_id = if source_is_moved {
             to.clone()
         } else {
             source_id
@@ -360,4 +369,60 @@ pub(super) fn relative_link(from_dir: &str, target: &str) -> String {
     } else {
         parts.join("/")
     }
+}
+
+/// Compute a rewritten relative cover path when a note moves, or None if unchanged/external.
+pub(super) fn cover_rewrite_for_move(
+    store: &VaultStore,
+    old_id: &NoteId,
+    new_id: &NoteId,
+    content: &str,
+) -> Result<Option<String>, MicaError> {
+    let extraction = extract_frontmatter(content);
+    let Some(cover) = extraction
+        .frontmatter
+        .cover
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+    else {
+        return Ok(None);
+    };
+    if is_http_cover_url(cover) {
+        return Ok(None);
+    }
+    let asset_rel = resolve_cover_asset_rel(store, old_id.parent_dir(), cover);
+    let new_cover = relative_link(new_id.parent_dir(), &asset_rel);
+    if new_cover == cover {
+        Ok(None)
+    } else {
+        Ok(Some(new_cover))
+    }
+}
+
+fn resolve_cover_asset_rel(store: &VaultStore, old_dir: &str, cover: &str) -> String {
+    if old_dir.is_empty() {
+        return join_lexical("", cover);
+    }
+    if store.root().join(old_dir).join(cover).is_file() {
+        join_lexical(old_dir, cover)
+    } else if store.root().join(cover).is_file() {
+        join_lexical("", cover)
+    } else {
+        join_lexical(old_dir, cover)
+    }
+}
+
+fn join_lexical(dir: &str, rel: &str) -> String {
+    let mut parts: Vec<&str> = Vec::new();
+    for segment in dir.split('/').chain(rel.split('/')) {
+        match segment {
+            "" | "." => {}
+            ".." => {
+                parts.pop();
+            }
+            other => parts.push(other),
+        }
+    }
+    parts.join("/")
 }

@@ -142,6 +142,9 @@ fn edit_note(client: &RemoteClient, args: EditArgs) -> Result<(), CommandError> 
     if args.json {
         emit(&detail)
     } else {
+        if let Some(warning) = detail.get("warning").and_then(Value::as_str) {
+            eprintln!("mica: warning: {warning}");
+        }
         println!("updated {}", id.as_str());
         Ok(())
     }

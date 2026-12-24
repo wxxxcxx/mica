@@ -17,7 +17,7 @@ use crate::templates::{
 
 use super::body::{append_body, toggle_task};
 use super::create::{CreateNoteOptions, render_new_note_with_created};
-use super::frontmatter::{FrontmatterPatch, update_frontmatter};
+use super::frontmatter::{FrontmatterPatch, update_frontmatter_with_warning};
 use super::index_warning;
 
 /// Result of a disk write plus optional in-memory index warning.
@@ -25,6 +25,7 @@ use super::index_warning;
 pub struct WriteOutcome<T> {
     pub value: T,
     pub index_warning: Option<String>,
+    pub warning: Option<String>,
 }
 
 /// Result of applying a combined note edit to one note.
@@ -113,6 +114,7 @@ pub fn create_note_with_cursor_outcome(
     Ok(WriteOutcome {
         value: (summary, cursor_offset),
         index_warning,
+        warning: None,
     })
 }
 
@@ -212,8 +214,12 @@ pub fn apply_note_edits(
         }
     }
     let mut updated = original;
+    let mut warning = None;
     if let Some(patch) = patch {
-        updated = update_frontmatter(id, &updated, patch, config.frontmatter_format)?;
+        let (patched, patch_warning) =
+            update_frontmatter_with_warning(id, &updated, patch, config.frontmatter_format)?;
+        updated = patched;
+        warning = patch_warning;
     }
     let mut task_checked = None;
     if let Some((task_index, checked)) = task {
@@ -239,6 +245,7 @@ pub fn apply_note_edits(
             task_checked,
         },
         index_warning,
+        warning,
     })
 }
 

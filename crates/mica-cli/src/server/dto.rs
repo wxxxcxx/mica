@@ -48,6 +48,7 @@ pub struct GraphQuery {
 
 /// Request body for `POST /api/notes`.
 #[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct CreateNoteRequest {
     #[serde(default)]
     pub title: String,
@@ -78,10 +79,13 @@ pub struct CreateNoteResponse {
     pub cursor_offset: Option<usize>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub index_warning: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub warning: Option<String>,
 }
 
 /// Task toggle instruction inside `PATCH /api/note/{*path}`.
 #[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct TaskToggleRequest {
     pub index: usize,
     pub checked: Option<bool>,
@@ -89,6 +93,7 @@ pub struct TaskToggleRequest {
 
 /// Request body for `PATCH /api/note/{*path}`.
 #[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct PatchNoteRequest {
     #[serde(default, deserialize_with = "deserialize_patch")]
     pub frontmatter: Option<FrontmatterPatch>,
@@ -105,36 +110,19 @@ where
     let Some(value) = Option::<serde_json::Value>::deserialize(deserializer)? else {
         return Ok(None);
     };
-    let mut map = match value {
-        serde_json::Value::Object(map) => map,
-        other => {
-            return Err(D::Error::custom(format!(
-                "frontmatter patch must be an object, got {other}"
-            )));
-        }
-    };
-    for key in [
-        "add_tags",
-        "remove_tags",
-        "add_aliases",
-        "remove_aliases",
-        "unset_extra",
-    ] {
-        map.entry(key)
-            .or_insert_with(|| serde_json::Value::Array(Vec::new()));
+    if !value.is_object() {
+        return Err(D::Error::custom(format!(
+            "frontmatter patch must be an object, got {value}"
+        )));
     }
-    map.entry("set_extra")
-        .or_insert_with(|| serde_json::Value::Object(Default::default()));
-    for key in ["title", "updated", "cover", "icon"] {
-        map.entry(key).or_insert(serde_json::Value::Null);
-    }
-    serde_json::from_value(serde_json::Value::Object(map))
+    serde_json::from_value::<FrontmatterPatch>(value)
         .map(Some)
         .map_err(D::Error::custom)
 }
 
 /// Request body for `POST /api/rename`.
 #[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct RenameRequest {
     pub from: String,
     pub to: String,
@@ -206,6 +194,8 @@ pub struct NoteDetailDto {
     pub content_hash: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub index_warning: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub warning: Option<String>,
 }
 
 /// A single search result row.
@@ -279,6 +269,7 @@ pub(crate) fn detail_dto(detail: NoteDetail) -> NoteDetailDto {
         tasks: detail.tasks,
         content_hash: detail.content_hash,
         index_warning: None,
+        warning: None,
     }
 }
 

@@ -2,18 +2,65 @@
 
 use std::collections::BTreeMap;
 
-use serde::{Deserialize, Serialize};
+use serde::de::Deserializer;
+use serde::{Deserialize, Serialize, Serializer};
 use serde_json::{Map, Value};
-use toml_edit::{Array, DocumentMut, InlineTable, Item, Value as TomlValue};
 
 use crate::error::MicaError;
-use crate::model::{Frontmatter, FrontmatterFormat, NoteId};
+use crate::model::{Frontmatter, FrontmatterFormat, NoteId, validate_cover, validate_icon};
 use crate::parse::extract_frontmatter;
+
+#[path = "toml_patch.rs"]
+mod toml_patch;
+#[path = "yaml_lines.rs"]
+mod yaml_lines;
 
 const BOM: &str = "\u{feff}";
 
+/// Patch operation for a nullable scalar field (`null` deletes, `""` sets empty value).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub enum PatchField {
+    #[default]
+    Unchanged,
+    Delete,
+    Set(String),
+}
+
+impl PatchField {
+    pub fn is_unchanged(&self) -> bool {
+        matches!(self, Self::Unchanged)
+    }
+
+    pub fn set(&self) -> Option<&str> {
+        match self {
+            Self::Set(text) => Some(text.as_str()),
+            _ => None,
+        }
+    }
+}
+
+impl Serialize for PatchField {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        match self {
+            Self::Unchanged | Self::Delete => serializer.serialize_none(),
+            Self::Set(text) => serializer.serialize_str(text),
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for PatchField {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let value = Option::<String>::deserialize(deserializer)?;
+        Ok(match value {
+            Some(text) => Self::Set(text),
+            None => Self::Delete,
+        })
+    }
+}
+
 /// Fields to update in a note's frontmatter block.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
 pub struct FrontmatterPatch {
     pub title: Option<String>,
     pub add_tags: Vec<String>,
@@ -23,12 +70,53 @@ pub struct FrontmatterPatch {
     pub set_extra: BTreeMap<String, serde_json::Value>,
     pub unset_extra: Vec<String>,
     pub updated: Option<String>,
-    /// Empty or whitespace-only values clear the `cover` key.
-    #[serde(default)]
-    pub cover: Option<String>,
-    /// Empty or whitespace-only values clear the `icon` key.
-    #[serde(default)]
-    pub icon: Option<String>,
+    /// `null` deletes the key; `""` stores an empty string value.
+    #[serde(skip_serializing_if = "PatchField::is_unchanged")]
+    pub cover: PatchField,
+    /// `null` deletes the key; `""` stores an empty string value.
+    #[serde(skip_serializing_if = "PatchField::is_unchanged")]
+    pub icon: PatchField,
+}
+
+const KNOWN_KEYS: [&str; 11] = [
+    "title",
+    "tags",
+    "aliases",
+    "created",
+    "date",
+    "created_at",
+    "updated",
+    "updated_at",
+    "modified",
+    "cover",
+    "icon",
+];
+
+fn is_known_key(key: &str) -> bool {
+    KNOWN_KEYS
+        .iter()
+        .any(|known| key.eq_ignore_ascii_case(known))
+}
+
+fn validate_patch(id: &NoteId, patch: &FrontmatterPatch) -> Result<FrontmatterPatch, MicaError> {
+    for key in patch.set_extra.keys().chain(patch.unset_extra.iter()) {
+        if is_known_key(key) {
+            return Err(MicaError::InvalidOperation(format!(
+                "frontmatter extra cannot target known key `{key}`"
+            )));
+        }
+    }
+    let mut normalized = patch.clone();
+    normalized.cover = match &patch.cover {
+        PatchField::Set(text) => PatchField::Set(validate_cover(text)?),
+        other => other.clone(),
+    };
+    normalized.icon = match &patch.icon {
+        PatchField::Set(text) => PatchField::Set(validate_icon(text)?),
+        other => other.clone(),
+    };
+    let _ = id;
+    Ok(normalized)
 }
 
 /// Apply a patch to a note's frontmatter block.
@@ -38,6 +126,45 @@ pub fn update_frontmatter(
     patch: &FrontmatterPatch,
     default_format: FrontmatterFormat,
 ) -> Result<String, MicaError> {
+    update_frontmatter_with_warning(id, content, patch, default_format).map(|(content, _)| content)
+}
+
+/// Apply a patch and return an optional warning when YAML fell back to block rewrite.
+pub(crate) fn update_frontmatter_with_warning(
+    id: &NoteId,
+    content: &str,
+    patch: &FrontmatterPatch,
+    default_format: FrontmatterFormat,
+) -> Result<(String, Option<String>), MicaError> {
+    update_frontmatter_inner(id, content, patch, default_format, true)
+}
+
+/// Internally rewrite a computed relative cover path (may contain safe `..` segments).
+pub(crate) fn update_cover_path(
+    id: &NoteId,
+    content: &str,
+    cover: String,
+) -> Result<String, MicaError> {
+    let patch = FrontmatterPatch {
+        cover: PatchField::Set(cover),
+        ..FrontmatterPatch::default()
+    };
+    update_frontmatter_inner(id, content, &patch, FrontmatterFormat::Yaml, false)
+        .map(|(content, _)| content)
+}
+
+fn update_frontmatter_inner(
+    id: &NoteId,
+    content: &str,
+    patch: &FrontmatterPatch,
+    default_format: FrontmatterFormat,
+    validate: bool,
+) -> Result<(String, Option<String>), MicaError> {
+    let patch = if validate {
+        validate_patch(id, patch)?
+    } else {
+        patch.clone()
+    };
     let extraction = extract_frontmatter(content);
     if !extraction.diagnostics.is_empty() {
         let message = extraction
@@ -51,17 +178,28 @@ pub fn update_frontmatter(
             message,
         });
     }
-    if patch_is_empty(patch) {
-        return Ok(content.to_string());
+    if patch_is_empty(&patch) {
+        return Ok((content.to_string(), None));
     }
     let Some(span) = extraction.frontmatter.span else {
-        return insert_fresh_frontmatter(content, patch, default_format);
+        return Ok((
+            insert_fresh_frontmatter(content, &patch, default_format)?,
+            None,
+        ));
     };
     let block = &content[span.start..span.end];
-    let new_block = match extraction.frontmatter.format {
-        FrontmatterFormat::Toml => patch_toml(id, block, &extraction.frontmatter, patch)?,
-        FrontmatterFormat::Yaml => patch_yaml(id, block, &extraction.frontmatter, patch)?,
-        FrontmatterFormat::Json => patch_json(id, block, &extraction.frontmatter, patch)?,
+    let (new_block, warning) = match extraction.frontmatter.format {
+        FrontmatterFormat::Toml => (
+            toml_patch::patch_toml(id, block, &extraction.frontmatter, &patch)?,
+            None,
+        ),
+        FrontmatterFormat::Yaml => {
+            yaml_lines::patch_yaml_with_warning(id, block, &extraction.frontmatter, &patch)?
+        }
+        FrontmatterFormat::Json => (
+            patch_json(id, block, &extraction.frontmatter, &patch)?,
+            None,
+        ),
         FrontmatterFormat::None => {
             return Err(MicaError::InvalidOperation(
                 "frontmatter block has no format".to_string(),
@@ -72,7 +210,7 @@ pub fn update_frontmatter(
     out.push_str(&content[..span.start]);
     out.push_str(&new_block);
     out.push_str(&content[span.end..]);
-    Ok(out)
+    Ok((out, warning))
 }
 
 fn insert_fresh_frontmatter(
@@ -80,42 +218,10 @@ fn insert_fresh_frontmatter(
     patch: &FrontmatterPatch,
     default_format: FrontmatterFormat,
 ) -> Result<String, MicaError> {
-    let tags = merge_entries(&[], &patch.remove_tags, &patch.add_tags);
-    let aliases = merge_entries(&[], &patch.remove_aliases, &patch.add_aliases);
-    let extras = extras_to_set(patch);
-    let cover = trimmed_nonempty(&patch.cover);
-    let icon = trimmed_nonempty(&patch.icon);
-    if patch.title.is_none()
-        && tags.is_empty()
-        && aliases.is_empty()
-        && patch.updated.is_none()
-        && cover.is_none()
-        && icon.is_none()
-        && extras.is_empty()
-    {
-        return Ok(content.to_string());
-    }
     let mut map = Map::new();
-    if let Some(title) = &patch.title {
-        map.insert("title".to_string(), Value::String(title.clone()));
-    }
-    if !tags.is_empty() {
-        map.insert("tags".to_string(), json_string_array(&tags));
-    }
-    if !aliases.is_empty() {
-        map.insert("aliases".to_string(), json_string_array(&aliases));
-    }
-    if let Some(updated) = &patch.updated {
-        map.insert("updated".to_string(), Value::String(updated.clone()));
-    }
-    if let Some(cover) = cover {
-        map.insert("cover".to_string(), Value::String(cover.to_string()));
-    }
-    if let Some(icon) = icon {
-        map.insert("icon".to_string(), Value::String(icon.to_string()));
-    }
-    for (key, value) in extras {
-        map.insert(key.to_string(), value.clone());
+    apply_map_patch(&mut map, &Frontmatter::default(), patch);
+    if map.is_empty() {
+        return Ok(content.to_string());
     }
     let target_format = match default_format {
         FrontmatterFormat::None => FrontmatterFormat::Yaml,
@@ -132,72 +238,6 @@ fn insert_fresh_frontmatter(
     out.push_str("\n\n");
     out.push_str(body);
     Ok(out)
-}
-
-fn patch_toml(
-    id: &NoteId,
-    block: &str,
-    frontmatter: &Frontmatter,
-    patch: &FrontmatterPatch,
-) -> Result<String, MicaError> {
-    let payload = delimited_payload(block)
-        .ok_or_else(|| malformed(id, "frontmatter delimiters are malformed"))?;
-    let mut doc = payload
-        .parse::<DocumentMut>()
-        .map_err(|err| malformed(id, err.to_string()))?;
-    if let Some(title) = &patch.title {
-        set_toml_value(&mut doc, "title", TomlValue::from(title.as_str()));
-    }
-    if !patch.add_tags.is_empty() || !patch.remove_tags.is_empty() {
-        let tags = merge_entries(&frontmatter.tags, &patch.remove_tags, &patch.add_tags);
-        set_toml_value(&mut doc, "tags", toml_string_array(&tags));
-    }
-    if !patch.add_aliases.is_empty() || !patch.remove_aliases.is_empty() {
-        let aliases = merge_entries(
-            &frontmatter.aliases,
-            &patch.remove_aliases,
-            &patch.add_aliases,
-        );
-        set_toml_value(&mut doc, "aliases", toml_string_array(&aliases));
-    }
-    for (key, value) in &patch.set_extra {
-        let converted = json_to_toml_value(value)?;
-        set_toml_value(&mut doc, key, converted);
-    }
-    for key in &patch.unset_extra {
-        let _ = doc.remove(key);
-    }
-    if let Some(updated) = &patch.updated {
-        set_toml_value(&mut doc, "updated", TomlValue::from(updated.as_str()));
-    }
-    for (key, value) in [("cover", &patch.cover), ("icon", &patch.icon)] {
-        match scalar_edit(value) {
-            ScalarEdit::Set(text) => set_toml_value(&mut doc, key, TomlValue::from(text)),
-            ScalarEdit::Clear => {
-                let _ = doc.remove(key);
-            }
-            ScalarEdit::Unchanged => {}
-        }
-    }
-    Ok(render_toml(doc))
-}
-
-fn patch_yaml(
-    id: &NoteId,
-    block: &str,
-    frontmatter: &Frontmatter,
-    patch: &FrontmatterPatch,
-) -> Result<String, MicaError> {
-    let payload = delimited_payload(block)
-        .ok_or_else(|| malformed(id, "frontmatter delimiters are malformed"))?;
-    let mut map = Map::new();
-    if !payload.trim().is_empty() {
-        let parsed = serde_yaml_ng::from_str::<Value>(payload)
-            .map_err(|err| malformed(id, err.to_string()))?;
-        map = into_object(parsed, id)?;
-    }
-    apply_map_patch(&mut map, frontmatter, patch);
-    render_yaml(&map, yaml_closer(block))
 }
 
 fn patch_json(
@@ -227,12 +267,15 @@ fn apply_map_patch(
     frontmatter: &Frontmatter,
     patch: &FrontmatterPatch,
 ) {
+    normalize_map_known_keys(map);
     if let Some(title) = &patch.title {
-        map.insert("title".to_string(), Value::String(title.clone()));
+        set_map_known(map, "title", Value::String(title.clone()));
     }
     if !patch.add_tags.is_empty() || !patch.remove_tags.is_empty() {
         let tags = merge_entries(&frontmatter.tags, &patch.remove_tags, &patch.add_tags);
-        map.insert("tags".to_string(), json_string_array(&tags));
+        if !tags.is_empty() || !frontmatter.tags.is_empty() {
+            set_map_known(map, "tags", json_string_array(&tags));
+        }
     }
     if !patch.add_aliases.is_empty() || !patch.remove_aliases.is_empty() {
         let aliases = merge_entries(
@@ -240,28 +283,57 @@ fn apply_map_patch(
             &patch.remove_aliases,
             &patch.add_aliases,
         );
-        map.insert("aliases".to_string(), json_string_array(&aliases));
-    }
-    for (key, value) in &patch.set_extra {
-        map.insert(key.clone(), value.clone());
-    }
-    for key in &patch.unset_extra {
-        map.remove(key);
-    }
-    if let Some(updated) = &patch.updated {
-        map.insert("updated".to_string(), Value::String(updated.clone()));
-    }
-    for (key, value) in [("cover", &patch.cover), ("icon", &patch.icon)] {
-        match scalar_edit(value) {
-            ScalarEdit::Set(text) => {
-                map.insert(key.to_string(), Value::String(text.to_string()));
-            }
-            ScalarEdit::Clear => {
-                map.remove(key);
-            }
-            ScalarEdit::Unchanged => {}
+        if !aliases.is_empty() || !frontmatter.aliases.is_empty() {
+            set_map_known(map, "aliases", json_string_array(&aliases));
         }
     }
+    for (key, value) in &patch.set_extra {
+        remove_map_ci(map, key);
+        if !value.is_null() {
+            map.insert(key.clone(), value.clone());
+        }
+    }
+    for key in &patch.unset_extra {
+        remove_map_ci(map, key);
+    }
+    if let Some(updated) = &patch.updated {
+        set_map_known(map, "updated", Value::String(updated.clone()));
+    }
+    for (key, field) in [("cover", &patch.cover), ("icon", &patch.icon)] {
+        match field {
+            PatchField::Unchanged => {}
+            PatchField::Delete => remove_map_ci(map, key),
+            PatchField::Set(text) => set_map_known(map, key, Value::String(text.clone())),
+        }
+    }
+}
+
+fn normalize_map_known_keys(map: &mut Map<String, Value>) {
+    let old = std::mem::take(map);
+    for (key, value) in old {
+        let normalized = if is_known_key(&key) {
+            key.to_ascii_lowercase()
+        } else {
+            key
+        };
+        map.insert(normalized, value);
+    }
+}
+
+fn remove_map_ci(map: &mut Map<String, Value>, key: &str) {
+    let matches: Vec<String> = map
+        .keys()
+        .filter(|candidate| candidate.eq_ignore_ascii_case(key))
+        .cloned()
+        .collect();
+    for candidate in matches {
+        map.remove(&candidate);
+    }
+}
+
+fn set_map_known(map: &mut Map<String, Value>, key: &str, value: Value) {
+    remove_map_ci(map, key);
+    map.insert(key.to_ascii_lowercase(), value);
 }
 
 /// Render a complete frontmatter block from a fresh map, without a trailing newline.
@@ -271,14 +343,7 @@ pub(crate) fn render_fresh_block(
 ) -> Result<String, MicaError> {
     match format {
         FrontmatterFormat::Yaml => render_yaml(map, "---"),
-        FrontmatterFormat::Toml => {
-            let mut doc = DocumentMut::new();
-            for (key, value) in map {
-                let converted = json_to_toml_value(value)?;
-                set_toml_value(&mut doc, key, converted);
-            }
-            Ok(render_toml(doc))
-        }
+        FrontmatterFormat::Toml => toml_patch::render_fresh_toml(map),
         FrontmatterFormat::Json => serde_json::to_string_pretty(&Value::Object(map.clone()))
             .map_err(|err| MicaError::InvalidOperation(err.to_string())),
         FrontmatterFormat::None => Err(MicaError::InvalidOperation(
@@ -308,80 +373,6 @@ fn yaml_closer(block: &str) -> &'static str {
     }
 }
 
-fn render_toml(doc: DocumentMut) -> String {
-    let text = doc.to_string();
-    if text.trim().is_empty() {
-        return "+++\n+++".to_string();
-    }
-    let mut out = String::with_capacity(text.len() + 8);
-    out.push_str("+++\n");
-    out.push_str(&text);
-    if !out.ends_with('\n') {
-        out.push('\n');
-    }
-    out.push_str("+++");
-    out
-}
-
-fn set_toml_value(doc: &mut DocumentMut, key: &str, value: TomlValue) {
-    if let Some(item) = doc.get_mut(key) {
-        if let Some(existing) = item.as_value_mut() {
-            let decor = existing.decor().clone();
-            *existing = value;
-            *existing.decor_mut() = decor;
-            return;
-        }
-        *item = Item::Value(value);
-        return;
-    }
-    doc[key] = Item::Value(value);
-}
-
-fn toml_string_array(items: &[String]) -> TomlValue {
-    let mut array = Array::new();
-    for item in items {
-        array.push(item.as_str());
-    }
-    TomlValue::from(array)
-}
-
-fn json_to_toml_value(value: &Value) -> Result<TomlValue, MicaError> {
-    match value {
-        Value::Null => Err(MicaError::InvalidOperation(
-            "TOML frontmatter cannot encode null".to_string(),
-        )),
-        Value::Bool(flag) => Ok(TomlValue::from(*flag)),
-        Value::Number(number) => {
-            if let Some(integer) = number.as_i64() {
-                Ok(TomlValue::from(integer))
-            } else if let Some(float) = number.as_f64()
-                && number.as_u64().is_none()
-            {
-                Ok(TomlValue::from(float))
-            } else {
-                Err(MicaError::InvalidOperation(format!(
-                    "TOML frontmatter cannot encode number: {number}"
-                )))
-            }
-        }
-        Value::String(text) => Ok(TomlValue::from(text.as_str())),
-        Value::Array(items) => {
-            let mut array = Array::new();
-            for item in items {
-                array.push(json_to_toml_value(item)?);
-            }
-            Ok(TomlValue::from(array))
-        }
-        Value::Object(map) => {
-            let mut table = InlineTable::new();
-            for (key, item) in map {
-                table.insert(key.as_str(), json_to_toml_value(item)?);
-            }
-            Ok(TomlValue::from(table))
-        }
-    }
-}
-
 fn merge_entries(base: &[String], remove: &[String], add: &[String]) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     for entry in base {
@@ -397,34 +388,11 @@ fn merge_entries(base: &[String], remove: &[String], add: &[String]) -> Vec<Stri
     out
 }
 
-enum ScalarEdit<'a> {
-    Unchanged,
-    Clear,
-    Set(&'a str),
-}
-
-fn scalar_edit(value: &Option<String>) -> ScalarEdit<'_> {
-    match value.as_deref().map(str::trim) {
-        None => ScalarEdit::Unchanged,
-        Some("") => ScalarEdit::Clear,
-        Some(text) => ScalarEdit::Set(text),
-    }
-}
-
 pub(crate) fn trimmed_nonempty(value: &Option<String>) -> Option<&str> {
     value
         .as_deref()
         .map(str::trim)
         .filter(|text| !text.is_empty())
-}
-
-fn extras_to_set(patch: &FrontmatterPatch) -> Vec<(&str, &Value)> {
-    patch
-        .set_extra
-        .iter()
-        .filter(|(key, _)| !patch.unset_extra.contains(*key))
-        .map(|(key, value)| (key.as_str(), value))
-        .collect()
 }
 
 fn patch_is_empty(patch: &FrontmatterPatch) -> bool {
@@ -436,8 +404,8 @@ fn patch_is_empty(patch: &FrontmatterPatch) -> bool {
         && patch.set_extra.is_empty()
         && patch.unset_extra.is_empty()
         && patch.updated.is_none()
-        && patch.cover.is_none()
-        && patch.icon.is_none()
+        && patch.cover.is_unchanged()
+        && patch.icon.is_unchanged()
 }
 
 pub(crate) fn json_string_array(items: &[String]) -> Value {

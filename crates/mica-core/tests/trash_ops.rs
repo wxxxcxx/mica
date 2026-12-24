@@ -327,3 +327,56 @@ fn list_trash_skips_corrupt_meta_and_reports_diagnostic() {
     );
     assert!(!diagnostics[0].message.is_empty());
 }
+
+#[test]
+fn list_trash_reports_missing_meta_diagnostic() {
+    let dir = TempDir::new().unwrap();
+    let root = dir.path();
+    let (store, _index) = open_vault(root);
+    fs::create_dir_all(trash_dir(root).join("no-meta")).unwrap();
+    let (entries, diagnostics) = list_trash_with_diagnostics(&store).unwrap();
+    assert!(entries.is_empty());
+    assert!(
+        diagnostics
+            .iter()
+            .any(|d| d.path.contains("no-meta") && d.message.contains("meta")),
+        "{diagnostics:?}"
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn restore_folder_rejects_hidden_paths_and_symlink_escape() {
+    use std::os::unix::fs::symlink;
+
+    let dir = TempDir::new().unwrap();
+    let root = dir.path();
+    let outside = TempDir::new().unwrap();
+    symlink(outside.path(), root.join("linked")).unwrap();
+    let (store, mut index) = open_vault(root);
+    for (id, original) in [("hidden", ".hidden/x"), ("escape", "linked/restored")] {
+        let entry_dir = trash_dir(root).join(id);
+        fs::create_dir_all(entry_dir.join("content")).unwrap();
+        let entry = TrashEntry {
+            id: id.to_owned(),
+            original_path: original.to_owned(),
+            kind: TrashItemKind::Folder,
+            deleted_at: "2026-01-01T00:00:00Z".to_owned(),
+            title: None,
+        };
+        fs::write(
+            entry_dir.join("meta.json"),
+            serde_json::to_string(&entry).unwrap(),
+        )
+        .unwrap();
+    }
+    assert!(matches!(
+        restore_trash_entry(&store, &mut index, "hidden"),
+        Err(MicaError::InvalidOperation(_))
+    ));
+    assert!(matches!(
+        restore_trash_entry(&store, &mut index, "escape"),
+        Err(MicaError::PathOutsideVault(_))
+    ));
+    assert!(!outside.path().join("restored").exists());
+}

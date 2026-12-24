@@ -270,13 +270,15 @@ fn build_frontmatter(
         span,
         ..Frontmatter::default()
     };
-    frontmatter.title = map.get("title").and_then(scalar_string);
-    frontmatter.tags = map.get("tags").map(normalize_list).unwrap_or_default();
-    frontmatter.aliases = map.get("aliases").map(normalize_list).unwrap_or_default();
+    frontmatter.title = get_ci(map, "title").and_then(scalar_string);
+    frontmatter.tags = get_ci(map, "tags").map(normalize_list).unwrap_or_default();
+    frontmatter.aliases = get_ci(map, "aliases")
+        .map(normalize_list)
+        .unwrap_or_default();
     frontmatter.created = pick_scalar(map, CREATED_KEYS);
     frontmatter.updated = pick_scalar(map, UPDATED_KEYS);
-    frontmatter.cover = map.get("cover").and_then(scalar_string);
-    frontmatter.icon = map.get("icon").and_then(scalar_string);
+    frontmatter.cover = get_ci(map, "cover").and_then(scalar_string_allow_empty);
+    frontmatter.icon = get_ci(map, "icon").and_then(scalar_string_allow_empty);
     for (key, value) in map {
         if !is_known_key(key) {
             frontmatter.extra.insert(key.clone(), value.clone());
@@ -286,12 +288,20 @@ fn build_frontmatter(
 }
 
 fn is_known_key(key: &str) -> bool {
-    KNOWN_KEYS.contains(&key)
+    KNOWN_KEYS
+        .iter()
+        .any(|known| key.eq_ignore_ascii_case(known))
+}
+
+fn get_ci<'a>(map: &'a serde_json::Map<String, Value>, key: &str) -> Option<&'a Value> {
+    map.iter()
+        .find(|(candidate, _)| candidate.eq_ignore_ascii_case(key))
+        .map(|(_, value)| value)
 }
 
 fn pick_scalar(map: &serde_json::Map<String, Value>, keys: &[&str]) -> Option<String> {
     keys.iter()
-        .find_map(|key| map.get(*key).and_then(scalar_string))
+        .find_map(|key| get_ci(map, key).and_then(scalar_string))
         .map(|value| normalize_iso_date(&value))
 }
 
@@ -312,6 +322,15 @@ fn normalize_iso_date(value: &str) -> String {
         out
     } else {
         value.to_string()
+    }
+}
+
+fn scalar_string_allow_empty(value: &Value) -> Option<String> {
+    match value {
+        Value::String(s) => Some(s.trim().to_owned()),
+        Value::Number(n) => Some(n.to_string()),
+        Value::Bool(b) => Some(b.to_string()),
+        _ => None,
     }
 }
 

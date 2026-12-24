@@ -41,6 +41,7 @@ pub struct LinkOccurrence {
 pub enum AssetKind {
     MarkdownImage,
     WikiEmbed,
+    FrontmatterCover,
 }
 
 /// An embedded image or attachment reference.

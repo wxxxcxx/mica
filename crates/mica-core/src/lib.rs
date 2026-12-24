@@ -35,7 +35,7 @@ pub use config::{
 };
 pub use edit::{
     CreateNoteOptions, FolderReport, FrontmatterPatch, MovePlan, MoveReport, NoteEditResult,
-    NoteMovePair, PlannedLinkEdit, RenamePlan, RenameReport, TagEditSummary, TagOpPlan,
+    NoteMovePair, PatchField, PlannedLinkEdit, RenamePlan, RenameReport, TagEditSummary, TagOpPlan,
     TagOpReport, WriteOutcome, append_body, append_note_body, append_note_body_outcome,
     apply_note_edits, apply_span_edits, create_note, create_note_with_cursor,
     create_note_with_cursor_outcome, delete_tag, link_mention, merge_tags, move_entry, move_folder,
@@ -59,6 +59,7 @@ pub use index::{FileDiagnostic, IndexStatus, LiveVault, SyncReport, VaultIndex};
 pub use model::{
     AssetKind, AssetRef, CodeBlock, Frontmatter, FrontmatterFormat, Heading, LinkKind,
     LinkOccurrence, NoteId, NoteTimestamps, ParsedNote, Span, TagOccurrence, TaskItem,
+    is_http_cover_url, validate_cover, validate_icon,
 };
 pub use parse::{FrontmatterExtraction, extract_frontmatter, parse_note};
 pub use query::{

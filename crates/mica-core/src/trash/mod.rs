@@ -98,14 +98,15 @@ pub fn trash_note(
         deleted_at: system_time_to_iso8601(now),
         title,
     };
-    if let Err(err) = write_meta(&entry_dir, &entry) {
-        cleanup_entry_dir(&entry_dir);
-        return Err(err);
-    }
     let content = entry_dir.join(CONTENT_NAME);
     if let Err(source) = fs::rename(&src, &content) {
         cleanup_entry_dir(&entry_dir);
         return Err(io_error(&content, source));
+    }
+    if let Err(err) = write_meta(&entry_dir, &entry) {
+        let _ = fs::rename(&content, &src);
+        cleanup_entry_dir(&entry_dir);
+        return Err(err);
     }
     index.remove_note(id)?;
     Ok(TrashDeleteReport {
@@ -128,7 +129,10 @@ pub fn list_trash_with_diagnostics(
     for path in entry_dirs(&trash_root(store))? {
         match read_meta(&path) {
             Ok(Some(entry)) => entries.push(entry),
-            Ok(None) => {}
+            Ok(None) => diagnostics.push(FileDiagnostic {
+                path: diagnostic_path(store, &path.join(META_FILE)),
+                message: "missing meta.json".to_owned(),
+            }),
             Err(err) => diagnostics.push(FileDiagnostic {
                 path: diagnostic_path(store, &path.join(META_FILE)),
                 message: err.to_string(),
@@ -172,9 +176,11 @@ pub fn restore_trash_entry(
     };
     let dest = match &note_id {
         Some(id) => store.resolve_write_path(id)?,
-        None => store
-            .root()
-            .join(validate_folder_rel(&entry.original_path)?),
+        None => {
+            let _ = validate_folder_rel(&entry.original_path)?;
+            let (_, abs) = store.resolve_folder_path(&entry.original_path)?;
+            abs
+        }
     };
     if dest.exists() {
         return Err(MicaError::TrashRestoreConflict {
@@ -347,7 +353,7 @@ fn validate_folder_rel(raw: &str) -> Result<PathBuf, MicaError> {
         let Some(text) = name.to_str() else {
             return Err(invalid());
         };
-        if text == ".mica" || text == ".git" {
+        if text.starts_with('.') {
             return Err(invalid());
         }
         out.push(name);
