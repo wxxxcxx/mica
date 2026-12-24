@@ -1,8 +1,11 @@
 //! Inline scanning for `[[wikilinks]]`, `![[embeds]]` and `#tags` inside text runs.
 //!
-//! The scanner only sees plain text fragments emitted by `pulldown-cmark`, so
-//! code blocks, inline code, HTML and link destinations never reach it.
+//! The scanner only sees raw source slices covered by `pulldown-cmark` text
+//! events, so code blocks, inline code, HTML and link destinations never reach
+//! it. Scanning the raw slice keeps byte spans exact even when the decoded
+//! text contains entities or backslash escapes.
 
+use super::non_empty;
 use crate::model::{AssetKind, AssetRef, LinkKind, LinkOccurrence, Span, TagOccurrence};
 
 /// Inline elements collected from one contiguous text run.
@@ -22,6 +25,17 @@ pub fn scan_inline(text: &str, base_offset: usize, allow_tags: bool) -> InlineEl
     let mut i = 0usize;
     while i < text.len() {
         let rest = &text[i..];
+        let ch = match rest.chars().next() {
+            Some(ch) => ch,
+            None => break,
+        };
+        if ch == '\\' {
+            i += ch.len_utf8();
+            if let Some(escaped) = text[i..].chars().next() {
+                i += escaped.len_utf8();
+            }
+            continue;
+        }
         if rest.starts_with("![[")
             && let Some(rel) = rest[3..].find("]]")
         {
@@ -51,10 +65,6 @@ pub fn scan_inline(text: &str, base_offset: usize, allow_tags: bool) -> InlineEl
             i = end;
             continue;
         }
-        let ch = match rest.chars().next() {
-            Some(ch) => ch,
-            None => break,
-        };
         if ch == '#' && allow_tags && tag_boundary_ok(text, i) {
             let (tag_end, tag) = scan_tag(text, i + 1);
             if let Some(tag) = tag {
@@ -82,11 +92,10 @@ fn push_embed(out: &mut InlineElements, inner: &str, start: usize, end: usize) {
     if target.is_empty() {
         return;
     }
-    let alt = alt.filter(|value| !value.is_empty()).map(str::to_string);
     out.assets.push(AssetRef {
         kind: AssetKind::WikiEmbed,
         target: target.to_string(),
-        alt,
+        alt: alt.and_then(non_empty),
         span: Span { start, end },
     });
 }
@@ -103,26 +112,23 @@ fn push_wiki_link(out: &mut InlineElements, inner: &str, start: usize, end: usiz
     if target.is_empty() {
         return;
     }
-    let heading = heading
-        .filter(|value| !value.is_empty())
-        .map(str::to_string);
-    let alias = alias.filter(|value| !value.is_empty()).map(str::to_string);
     out.links.push(LinkOccurrence {
         kind: LinkKind::Wiki,
         raw_target: target.to_string(),
-        heading,
-        alias,
+        heading: heading.and_then(non_empty),
+        alias: alias.and_then(non_empty),
         span: Span { start, end },
     });
 }
 
 /// A `#` may start a tag at the beginning of text or after whitespace/punctuation
-/// that is neither alphanumeric nor `/` or `:`.
+/// that is neither alphanumeric nor `/`, `:` or another `#`.
 fn tag_boundary_ok(text: &str, hash_idx: usize) -> bool {
     match text[..hash_idx].chars().next_back() {
         None => true,
         Some(prev) => {
-            prev.is_whitespace() || (!prev.is_alphanumeric() && prev != '/' && prev != ':')
+            prev.is_whitespace()
+                || (!prev.is_alphanumeric() && prev != '/' && prev != ':' && prev != '#')
         }
     }
 }

@@ -97,7 +97,7 @@ fn extracts_nested_and_chinese_tags_with_boundaries() {
     let content = concat!(
         "# 标题 #忽略\n",
         "\n",
-        "正文 #a/b/c #中文标签 #rust-lang #123 (#括号) foo#粘连 /#斜杠 :#冒号\n",
+        "正文 #a/b/c #中文标签 #rust-lang #123 (#括号) foo#粘连 /#斜杠 :#冒号 x ##notag\n",
         "以及 [[note#sec|别名]] 和 ![[img#frag.png]]\n",
     );
     let note = parse_note(note_id("notes/tags.md"), content, None);
@@ -277,6 +277,28 @@ fn extracts_code_blocks_with_language_and_spans() {
     );
     assert_eq!(note.code_blocks[3].language, None);
     assert_eq!(slice(content, note.code_blocks[3].span), "indented code");
+}
+
+#[test]
+fn spans_stay_exact_with_entities_and_backslash_escapes() {
+    let content = "A &amp; B #tag\n\n\\#notag and \\[[notlink]] and #ok\n";
+    let note = parse_note(note_id("notes/escapes.md"), content, None);
+    assert_eq!(
+        note.tags.iter().map(|t| t.tag.as_str()).collect::<Vec<_>>(),
+        vec!["tag", "ok"]
+    );
+    assert_eq!(slice(content, note.tags[0].span), "#tag");
+    assert_eq!(slice(content, note.tags[1].span), "#ok");
+    assert!(note.links.is_empty());
+}
+
+#[test]
+fn inline_scan_can_disable_tags_while_keeping_links() {
+    let out = mica_core::parse::inline::scan_inline("#tag [[Link]]", 10, false);
+    assert!(out.tags.is_empty());
+    assert_eq!(out.links.len(), 1);
+    assert_eq!(out.links[0].raw_target, "Link");
+    assert_eq!(out.links[0].span, Span { start: 15, end: 23 });
 }
 
 #[test]

@@ -3,6 +3,7 @@
 use pulldown_cmark::{CodeBlockKind, Event, HeadingLevel, Options, Parser, Tag, TagEnd};
 
 use super::inline::scan_inline;
+use super::non_empty;
 use crate::model::{
     AssetKind, AssetRef, CodeBlock, Heading, LinkKind, LinkOccurrence, Span, TagOccurrence,
     TaskItem,
@@ -26,7 +27,7 @@ struct HeadingState {
     text: String,
 }
 
-struct CodeState {
+struct CodeBlockState {
     language: Option<String>,
     start: usize,
 }
@@ -52,6 +53,22 @@ struct ItemState {
     text: String,
 }
 
+/// A contiguous range of `pulldown-cmark` text events, kept in body coordinates.
+struct TextRun {
+    start: usize,
+    end: usize,
+}
+
+impl TextRun {
+    fn flush(self, body: &str, body_offset: usize, out: &mut BodyElements) {
+        let text = &body[self.start..self.end];
+        let scan = scan_inline(text, body_offset + self.start, true);
+        out.links.extend(scan.links);
+        out.assets.extend(scan.assets);
+        out.tags.extend(scan.tags);
+    }
+}
+
 /// Extract body elements from `body`, shifting all spans by `body_offset`.
 pub fn extract_body(body: &str, body_offset: usize) -> BodyElements {
     let options =
@@ -59,82 +76,32 @@ pub fn extract_body(body: &str, body_offset: usize) -> BodyElements {
     let parser = Parser::new_ext(body, options).into_offset_iter();
     let mut out = BodyElements::default();
     let mut heading: Option<HeadingState> = None;
-    let mut code: Option<CodeState> = None;
-    let mut in_code_block = false;
+    let mut code_block: Option<CodeBlockState> = None;
     let mut image_depth = 0usize;
     let mut images: Vec<ImageState> = Vec::new();
     let mut links: Vec<LinkState> = Vec::new();
     let mut items: Vec<ItemState> = Vec::new();
-    let mut pending = String::new();
-    let mut pending_start = 0usize;
-    let mut pending_end = 0usize;
+    let mut pending: Option<TextRun> = None;
 
     for (event, range) in parser {
         if !matches!(&event, Event::Text(_)) {
-            flush_pending(
-                &mut pending,
-                &mut pending_start,
-                &mut pending_end,
-                body_offset,
-                &mut out,
-            );
+            flush_run(&mut pending, body, body_offset, &mut out);
         }
         match event {
             Event::Text(text) => {
-                let eligible = !in_code_block && heading.is_none() && image_depth == 0;
-                if let Some(state) = heading.as_mut() {
-                    state.text.push_str(&text);
-                }
-                if let Some(state) = images.last_mut() {
-                    state.alt.push_str(&text);
-                }
-                if let Some(state) = links.last_mut() {
-                    state.text.push_str(&text);
-                }
-                if let Some(state) = items.last_mut()
-                    && state.checked.is_some()
+                append_active(&text, &mut heading, &mut images, &mut links, &mut items);
+                let eligible = code_block.is_none() && heading.is_none() && image_depth == 0;
+                if eligible
+                    && let Some((start, end)) = effective_text_range(range.start, range.end, body)
                 {
-                    state.text.push_str(&text);
-                }
-                if eligible {
-                    if pending.is_empty() {
-                        pending.push_str(&text);
-                        pending_start = range.start;
-                        pending_end = range.end;
-                    } else if range.start == pending_end {
-                        pending.push_str(&text);
-                        pending_end = range.end;
-                    } else {
-                        flush_pending(
-                            &mut pending,
-                            &mut pending_start,
-                            &mut pending_end,
-                            body_offset,
-                            &mut out,
-                        );
-                        pending.push_str(&text);
-                        pending_start = range.start;
-                        pending_end = range.end;
-                    }
+                    push_run(&mut pending, start, end, body, body_offset, &mut out);
                 }
             }
             Event::Code(code) => {
-                if let Some(state) = heading.as_mut() {
-                    state.text.push_str(&code);
-                }
-                if let Some(state) = links.last_mut() {
-                    state.text.push_str(&code);
-                }
-                if let Some(state) = items.last_mut()
-                    && state.checked.is_some()
-                {
-                    state.text.push_str(&code);
-                }
+                append_active(&code, &mut heading, &mut images, &mut links, &mut items);
             }
             Event::SoftBreak | Event::HardBreak => {
-                append_space(&mut heading.as_mut().map(|state| &mut state.text));
-                append_space(&mut links.last_mut().map(|state| &mut state.text));
-                append_space(&mut items.last_mut().map(|state| &mut state.text));
+                append_active(" ", &mut heading, &mut images, &mut links, &mut items);
             }
             Event::Start(tag) => match tag {
                 Tag::Heading { level, .. } => {
@@ -146,8 +113,7 @@ pub fn extract_body(body: &str, body_offset: usize) -> BodyElements {
                     });
                 }
                 Tag::CodeBlock(kind) => {
-                    in_code_block = true;
-                    code = Some(CodeState {
+                    code_block = Some(CodeBlockState {
                         language: code_language(kind),
                         start: range.start,
                     });
@@ -201,8 +167,7 @@ pub fn extract_body(body: &str, body_offset: usize) -> BodyElements {
                     }
                 }
                 TagEnd::CodeBlock => {
-                    in_code_block = false;
-                    if let Some(state) = code.take() {
+                    if let Some(state) = code_block.take() {
                         out.code_blocks.push(CodeBlock {
                             language: state.language,
                             span: make_span(state.start, range.end, body, body_offset),
@@ -212,11 +177,10 @@ pub fn extract_body(body: &str, body_offset: usize) -> BodyElements {
                 TagEnd::Image => {
                     image_depth = image_depth.saturating_sub(1);
                     if let Some(state) = images.pop() {
-                        let alt = state.alt.trim();
                         out.assets.push(AssetRef {
                             kind: AssetKind::MarkdownImage,
                             target: state.target.trim().to_string(),
-                            alt: (!alt.is_empty()).then(|| alt.to_string()),
+                            alt: non_empty(state.alt.trim()),
                             span: make_span(
                                 state.start,
                                 range.end.max(state.end),
@@ -230,12 +194,11 @@ pub fn extract_body(body: &str, body_offset: usize) -> BodyElements {
                     if let Some(state) = links.pop()
                         && let Some((raw_target, heading)) = parse_local_link(&state.target)
                     {
-                        let alias = state.text.trim();
                         out.links.push(LinkOccurrence {
                             kind: LinkKind::Markdown,
                             raw_target,
                             heading,
-                            alias: (!alias.is_empty()).then(|| alias.to_string()),
+                            alias: non_empty(state.text.trim()),
                             span: make_span(
                                 state.start,
                                 range.end.max(state.end),
@@ -266,39 +229,75 @@ pub fn extract_body(body: &str, body_offset: usize) -> BodyElements {
             _ => {}
         }
     }
-    flush_pending(
-        &mut pending,
-        &mut pending_start,
-        &mut pending_end,
-        body_offset,
-        &mut out,
-    );
+    flush_run(&mut pending, body, body_offset, &mut out);
     out
 }
 
-fn append_space(target: &mut Option<&mut String>) {
-    if let Some(text) = target.as_deref_mut() {
-        text.push(' ');
+fn append_active(
+    text: &str,
+    heading: &mut Option<HeadingState>,
+    images: &mut [ImageState],
+    links: &mut [LinkState],
+    items: &mut [ItemState],
+) {
+    if let Some(state) = heading.as_mut() {
+        state.text.push_str(text);
+    }
+    if let Some(state) = images.last_mut() {
+        state.alt.push_str(text);
+    }
+    if let Some(state) = links.last_mut() {
+        state.text.push_str(text);
+    }
+    if let Some(state) = items.last_mut()
+        && state.checked.is_some()
+    {
+        state.text.push_str(text);
     }
 }
 
-fn flush_pending(
-    pending: &mut String,
-    pending_start: &mut usize,
-    pending_end: &mut usize,
+/// Trim the first character of a text event when it is escaped by a backslash
+/// gap excluded from the event's source range.
+fn effective_text_range(start: usize, end: usize, body: &str) -> Option<(usize, usize)> {
+    let end = end.min(body.len());
+    let mut start = start;
+    if start >= end {
+        return None;
+    }
+    if start > 0 && body.as_bytes()[start - 1] == b'\\' {
+        let ch = body[start..end].chars().next()?;
+        start += ch.len_utf8();
+    }
+    (start < end).then_some((start, end))
+}
+
+fn push_run(
+    pending: &mut Option<TextRun>,
+    start: usize,
+    end: usize,
+    body: &str,
     body_offset: usize,
     out: &mut BodyElements,
 ) {
-    if pending.is_empty() {
-        return;
+    if let Some(run) = pending.as_mut() {
+        if run.end == start {
+            run.end = end;
+            return;
+        }
+        flush_run(pending, body, body_offset, out);
     }
-    let scan = scan_inline(pending, body_offset + *pending_start, true);
-    out.links.extend(scan.links);
-    out.assets.extend(scan.assets);
-    out.tags.extend(scan.tags);
-    pending.clear();
-    *pending_start = 0;
-    *pending_end = 0;
+    *pending = Some(TextRun { start, end });
+}
+
+fn flush_run(
+    pending: &mut Option<TextRun>,
+    body: &str,
+    body_offset: usize,
+    out: &mut BodyElements,
+) {
+    if let Some(run) = pending.take() {
+        run.flush(body, body_offset, out);
+    }
 }
 
 fn make_span(start: usize, end: usize, body: &str, body_offset: usize) -> Span {
@@ -365,8 +364,5 @@ fn parse_local_link(dest: &str) -> Option<(String, Option<String>)> {
             return None;
         }
     }
-    let heading = heading
-        .filter(|value| !value.is_empty())
-        .map(str::to_string);
-    Some((path.to_string(), heading))
+    Some((path.to_string(), heading.and_then(non_empty)))
 }

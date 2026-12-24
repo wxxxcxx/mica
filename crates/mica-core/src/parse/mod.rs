@@ -8,6 +8,15 @@ pub use frontmatter::{FrontmatterExtraction, extract_frontmatter};
 
 use crate::model::{NoteId, NoteTimestamps, ParsedNote};
 
+/// Normalize an optional trimmed string into an owned non-empty value.
+pub(crate) fn non_empty(value: &str) -> Option<String> {
+    if value.is_empty() {
+        None
+    } else {
+        Some(value.to_string())
+    }
+}
+
 /// Parse a complete note from raw content, applying title and timestamp fallbacks.
 pub fn parse_note(
     id: NoteId,
