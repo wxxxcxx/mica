@@ -1,11 +1,14 @@
 //! mica-core: parse Markdown notes into metadata (tags, dates, links).
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
+pub mod config;
 pub mod error;
 pub mod model;
 pub mod parse;
 pub mod resolve;
+pub mod store;
 
+pub use config::{CONFIG_FILE_NAME, NamingConfig, SearchConfig, TokenizerKind, VaultConfig};
 pub use error::{Diagnostic, DiagnosticKind, MicaError};
 pub use model::{
     AssetKind, AssetRef, CodeBlock, Frontmatter, FrontmatterFormat, Heading, LinkKind,
@@ -13,3 +16,4 @@ pub use model::{
 };
 pub use parse::{FrontmatterExtraction, extract_frontmatter, parse_note};
 pub use resolve::{LinkResolution, LinkResolver, NoteRef};
+pub use store::{ScannedFile, VaultStore};

@@ -1,5 +1,7 @@
 //! Error and diagnostic types shared across the core.
 
+use std::path::PathBuf;
+
 use serde::{Deserialize, Serialize};
 
 use crate::model::Span;
@@ -26,4 +28,14 @@ pub struct Diagnostic {
 pub enum MicaError {
     #[error("invalid note id: {0}")]
     InvalidNoteId(String),
+    #[error("io error at {path}: {source}")]
+    Io {
+        path: PathBuf,
+        #[source]
+        source: std::io::Error,
+    },
+    #[error("config error at {path}: {message}")]
+    Config { path: PathBuf, message: String },
+    #[error("path escapes vault root: {0}")]
+    PathOutsideVault(PathBuf),
 }
