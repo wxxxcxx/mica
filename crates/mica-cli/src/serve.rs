@@ -234,7 +234,6 @@ async fn static_handler(uri: axum::http::Uri) -> Response {
 }
 
 /// Run the local web panel server until the process is interrupted.
-#[allow(clippy::print_stdout, clippy::print_stderr)] // CLI prints the bind address and server errors.
 pub async fn run(port: u16, root: PathBuf) -> std::process::ExitCode {
     let state = Arc::new(AppState { root: root.clone() });
     let app = Router::new()

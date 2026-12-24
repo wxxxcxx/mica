@@ -5,7 +5,9 @@ use std::path::PathBuf;
 use clap::Args;
 use mica_core::{GraphOptions, NoteId, VaultGraph, export_graph};
 
-use crate::commands::{CommandError, dir_or_current, fail_core, to_json, with_synced_vault};
+use crate::commands::{
+    CommandError, dir_or_current, fail_core, print_json, to_json, with_synced_vault,
+};
 
 /// Arguments for `mica graph`.
 #[derive(Debug, Args)]
@@ -47,12 +49,6 @@ pub fn run(args: GraphArgs) -> Result<(), CommandError> {
     Ok(())
 }
 
-#[allow(clippy::print_stdout)] // CLI prints the serialized JSON graph on stdout.
-fn print_json(rendered: &str) {
-    println!("{rendered}");
-}
-
-#[allow(clippy::print_stdout)] // CLI prints the graph summary and edges on stdout.
 fn print_human(graph: &VaultGraph) {
     println!("Nodes: {}", graph.nodes.len());
     println!("Edges: {}", graph.edges.len());

@@ -5,7 +5,9 @@ use std::path::PathBuf;
 use clap::Args;
 use mica_core::{TagCount, list_tags};
 
-use crate::commands::{CommandError, dir_or_current, fail_core, to_json, with_synced_vault};
+use crate::commands::{
+    CommandError, dir_or_current, fail_core, print_json, to_json, with_synced_vault,
+};
 
 /// Arguments for `mica tags`.
 #[derive(Debug, Args)]
@@ -29,12 +31,6 @@ pub fn run(args: TagsArgs) -> Result<(), CommandError> {
     Ok(())
 }
 
-#[allow(clippy::print_stdout)] // CLI prints the serialized JSON tag list on stdout.
-fn print_json(rendered: &str) {
-    println!("{rendered}");
-}
-
-#[allow(clippy::print_stdout)] // CLI prints one tag per line on stdout.
 fn print_human(tags: &[TagCount]) {
     for entry in tags {
         println!("{} ({})", entry.tag, entry.count);

@@ -30,7 +30,6 @@ pub fn run(args: IndexArgs) -> Result<(), CommandError> {
     Ok(())
 }
 
-#[allow(clippy::print_stdout)] // CLI prints the index statistics line on stdout.
 fn print_report(report: &SyncReport) {
     println!(
         "index: added={} updated={} unchanged={} removed={} rebuilt={} \

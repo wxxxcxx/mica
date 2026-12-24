@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use clap::Args;
 use mica_core::{AuditReport, audit_vault};
 
-use crate::commands::{CommandError, dir_or_current, fail_core, open_vault, to_json};
+use crate::commands::{CommandError, dir_or_current, fail_core, open_vault, print_json, to_json};
 
 /// Arguments for `mica audit`.
 #[derive(Debug, Args)]
@@ -32,12 +32,6 @@ pub fn run(args: AuditArgs) -> Result<(), CommandError> {
     Ok(())
 }
 
-#[allow(clippy::print_stdout)] // CLI prints the serialized JSON audit report on stdout.
-fn print_json(rendered: &str) {
-    println!("{rendered}");
-}
-
-#[allow(clippy::print_stdout)] // CLI prints the human-readable audit report on stdout.
 fn print_human(report: &AuditReport) {
     let summary = &report.summary;
     println!("Notes: {}", summary.total_notes);

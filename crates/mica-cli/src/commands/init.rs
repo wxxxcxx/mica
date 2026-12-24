@@ -172,7 +172,6 @@ fn parse_ignore_list(raw: &str) -> Vec<String> {
         .collect()
 }
 
-#[allow(clippy::print_stdout)] // CLI prints the generated config path and hint on stdout.
 fn print_saved(path: &Path) {
     println!("wrote {}", path.display());
     println!("hint: add .mica/ to your .gitignore so the derived index stays untracked");

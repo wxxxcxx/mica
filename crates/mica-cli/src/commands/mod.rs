@@ -35,7 +35,6 @@ impl CommandError {
 }
 
 /// Report a subcommand outcome to stderr and map it to an exit code.
-#[allow(clippy::print_stderr)] // CLI reports subcommand failures on stderr.
 pub fn finish(result: Result<(), CommandError>) -> ExitCode {
     match result {
         Ok(()) => ExitCode::SUCCESS,
@@ -55,6 +54,11 @@ pub fn fail_core<T>(result: Result<T, MicaError>) -> Result<T, CommandError> {
 pub fn to_json<T: serde::Serialize>(value: &T) -> Result<String, CommandError> {
     serde_json::to_string_pretty(value)
         .map_err(|err| CommandError::failure(format!("cannot serialize output: {err}")))
+}
+
+/// Print a serialized JSON document on stdout.
+pub fn print_json(rendered: &str) {
+    println!("{rendered}");
 }
 
 /// Load vault config and open the store and index rooted at `dir`.

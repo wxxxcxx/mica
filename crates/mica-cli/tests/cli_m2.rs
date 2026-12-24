@@ -1,53 +1,17 @@
 //! End-to-end CLI tests for the M2 `init`, `index` and `audit` commands.
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
+mod common;
+
 use std::fs;
 use std::io::{BufRead, BufReader};
 use std::path::Path;
-use std::process::{Command, Output, Stdio};
+use std::process::{Command, Stdio};
 
+use common::{dir_str, mica, run, stderr, stdout, write_file};
 use mica_core::{FrontmatterFormat, TokenizerKind, VaultConfig};
 use serde_json::Value;
 use tempfile::TempDir;
-
-fn mica(args: &[&str]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_mica"))
-        .args(args)
-        .output()
-        .unwrap()
-}
-
-fn run(args: &[&str]) -> Output {
-    let output = mica(args);
-    assert!(
-        output.status.success(),
-        "command {args:?} failed: status={:?}\nstdout={}\nstderr={}",
-        output.status.code(),
-        String::from_utf8_lossy(&output.stdout),
-        String::from_utf8_lossy(&output.stderr)
-    );
-    output
-}
-
-fn stdout(output: &Output) -> String {
-    String::from_utf8_lossy(&output.stdout).into_owned()
-}
-
-fn stderr(output: &Output) -> String {
-    String::from_utf8_lossy(&output.stderr).into_owned()
-}
-
-fn write_file(root: &Path, rel: &str, content: &str) {
-    let path = root.join(rel);
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).unwrap();
-    }
-    fs::write(path, content).unwrap();
-}
-
-fn dir_str(dir: &TempDir) -> &str {
-    dir.path().to_str().unwrap()
-}
 
 #[test]
 fn init_yes_writes_default_config_and_hints_gitignore() {

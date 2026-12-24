@@ -5,7 +5,9 @@ use std::path::PathBuf;
 use clap::Args;
 use mica_core::{FuzzyMatch, NoteFilter, VaultIndex, fuzzy_find, search_notes};
 
-use crate::commands::{CommandError, dir_or_current, fail_core, to_json, with_synced_vault};
+use crate::commands::{
+    CommandError, dir_or_current, fail_core, print_json, to_json, with_synced_vault,
+};
 
 /// Arguments for `mica search`.
 #[derive(Debug, Args)]
@@ -83,6 +85,9 @@ fn run_fuzzy(
     tags: &[String],
     limit: usize,
 ) -> Result<Vec<FuzzyMatch>, CommandError> {
+    if tags.is_empty() {
+        return fail_core(fuzzy_find(index, query, limit));
+    }
     let matches = fail_core(fuzzy_find(index, query, usize::MAX))?;
     Ok(matches
         .into_iter()
@@ -97,12 +102,6 @@ struct Row<'a> {
     snippet: Option<&'a str>,
 }
 
-#[allow(clippy::print_stdout)] // CLI prints the serialized JSON search results on stdout.
-fn print_json(rendered: &str) {
-    println!("{rendered}");
-}
-
-#[allow(clippy::print_stdout)] // CLI prints one search result per line on stdout.
 fn print_human(rows: &[Row<'_>]) {
     for row in rows {
         println!("{}\t{}", row.id, row.title);

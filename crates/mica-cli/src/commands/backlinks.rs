@@ -5,7 +5,9 @@ use std::path::PathBuf;
 use clap::Args;
 use mica_core::{Backlink, NoteId, backlinks};
 
-use crate::commands::{CommandError, dir_or_current, fail_core, to_json, with_synced_vault};
+use crate::commands::{
+    CommandError, dir_or_current, fail_core, print_json, to_json, with_synced_vault,
+};
 
 /// Arguments for `mica backlinks`.
 #[derive(Debug, Args)]
@@ -32,12 +34,6 @@ pub fn run(args: BacklinksArgs) -> Result<(), CommandError> {
     Ok(())
 }
 
-#[allow(clippy::print_stdout)] // CLI prints the serialized JSON backlink list on stdout.
-fn print_json(rendered: &str) {
-    println!("{rendered}");
-}
-
-#[allow(clippy::print_stdout)] // CLI prints one backlink per line on stdout.
 fn print_human(links: &[Backlink]) {
     for link in links {
         println!("{}\t{}", link.source_id.as_str(), link.source_title);

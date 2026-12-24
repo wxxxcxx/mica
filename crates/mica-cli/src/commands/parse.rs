@@ -35,7 +35,6 @@ fn note_id_for_path(path: &str) -> Option<mica_core::NoteId> {
     })
 }
 
-#[allow(clippy::print_stdout, clippy::print_stderr)] // CLI prints note metadata and errors to the terminal.
 fn print_meta(path: &str, src: &str) {
     let Some(id) = note_id_for_path(path) else {
         eprintln!("mica: invalid note path: {path}");
