@@ -1,0 +1,8 @@
+[package]
+name = "mica-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Markdown knowledge-base core: frontmatter, tags, dates, links and backlinks."
+
+[dependencies]

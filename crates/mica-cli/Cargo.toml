@@ -1,0 +1,13 @@
+[package]
+name = "mica-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Command-line manager for Mica Markdown knowledge bases."
+
+[[bin]]
+name = "mica"
+path = "src/main.rs"
+
+[dependencies]
+mica-core = { path = "../mica-core" }
