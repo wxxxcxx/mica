@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { FileText, Hash, Search } from "lucide-react";
+import { FileText, Hash, RefreshCw, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
@@ -56,7 +56,26 @@ export default function App() {
   const [detail, setDetail] = useState<NoteDetail | null>(null);
   const [tag, setTag] = useState<string | null>(null);
   const [refreshTick, setRefreshTick] = useState(0);
+  const [reindexing, setReindexing] = useState(false);
+  const [reindexError, setReindexError] = useState<string | null>(null);
   const trimmed = query.trim();
+
+  async function reindex() {
+    setReindexing(true);
+    setReindexError(null);
+    try {
+      const response = await fetch("/api/reindex", { method: "POST" });
+      if (!response.ok) {
+        const body = (await response.text()).trim();
+        throw new Error(body || `HTTP ${response.status}`);
+      }
+      setRefreshTick((tick) => tick + 1);
+    } catch (err) {
+      setReindexError(err instanceof Error ? err.message : "Reindex failed");
+    } finally {
+      setReindexing(false);
+    }
+  }
 
   useEffect(() => {
     const refresh = () => setRefreshTick((tick) => tick + 1);
@@ -112,25 +131,41 @@ export default function App() {
   }, [trimmed, tag, refreshTick]);
 
   useEffect(() => {
+    setDetail(null);
+  }, [selected]);
+
+  useEffect(() => {
     if (!selected) return;
     let cancelled = false;
-    setDetail(null);
     const url = `/api/note/${selected.split("/").map(encodeURIComponent).join("/")}`;
     void getJson<NoteDetail>(url).then((d) => {
-      if (!cancelled && d) setDetail(d);
+      if (!cancelled) setDetail(d);
     });
     return () => {
       cancelled = true;
     };
-  }, [selected]);
+  }, [selected, refreshTick]);
 
   return (
     <div className="flex h-screen bg-white text-neutral-900 dark:bg-neutral-950 dark:text-neutral-100">
       {/* Sidebar */}
       <aside className="flex w-72 shrink-0 flex-col border-r border-neutral-200 dark:border-neutral-800">
-        <div className="flex items-center gap-2 px-3 py-3">
+        <div className="flex items-center justify-between gap-2 px-3 py-3">
           <span className="text-lg font-semibold tracking-tight">Mica</span>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => void reindex()}
+            disabled={reindexing}
+            title="Rebuild the in-memory index from disk"
+          >
+            <RefreshCw className={cn("size-3.5", reindexing && "animate-spin")} />
+            {reindexing ? "Reindexing…" : "Reindex"}
+          </Button>
         </div>
+        {reindexError && (
+          <p className="px-3 pb-2 text-xs text-red-600 dark:text-red-400">{reindexError}</p>
+        )}
         <div className="px-3 pb-2">
           <div className="flex items-center gap-2 rounded-md border border-neutral-200 px-2 dark:border-neutral-800">
             <Search className="size-4 text-neutral-400" />

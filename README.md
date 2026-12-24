@@ -4,9 +4,17 @@ A local-first Markdown knowledge base: thin layers of notes, peeled apart and li
 
 ## Layout
 
-- `crates/mica-core` — Rust library: parses Markdown into metadata (frontmatter, tags, dates, `[[links]]`)
+- `crates/mica-core` — Rust library: parses Markdown into metadata (frontmatter, tags, dates, `[[links]]`), builds the in-memory graph and BM25 search index, and maintains the live vault used by the server
 - `crates/mica-cli` — `mica` CLI + embedded axum web server
 - `crates/mica-web` — React + TypeScript + Tailwind + shadcn/ui panel (Vite build, embedded into the binary via `rust-embed`)
+
+## Architecture
+
+- Markdown files are the single source of truth. The index is derived purely in memory: no database and no on-disk index or cache files are written to the vault.
+- CLI mode builds the index on each invocation: a Rayon-parallel scan/parse of the vault feeds an in-RAM `tantivy` BM25 index (title boosted, filename excluded). The tokenizer is configurable in `.mica.toml` under `search.tokenizer` (`cjk_bigram` default, `trigram`, `unicode61`).
+- Daemon mode (`mica serve`) builds the full index on startup, then keeps it current incrementally from debounced `notify` events. The watcher is strictly read-only: external edits only update in-memory state (references that no longer resolve become broken), while automatic link rewriting happens only through explicit `mica rename` / `POST /api/rename`.
+- Rebuilds are atomic and lock-free for readers: a fresh index is built off-lock, buffered watch events are replayed onto it, and the live pointer is swapped. Watcher errors/overflows and large batches (50+ markdown files) trigger an automatic full rebuild.
+- Full rebuilds can also be requested manually with `POST /api/reindex`, the Web panel's Reindex button, or `mica reindex`, and periodically with `mica serve --reindex-interval <secs>` (default `3600`, `0` disables).
 
 ## Usage
 
@@ -15,16 +23,16 @@ cargo test
 
 # CLI
 cargo run -p mica-cli -- parse note.md
-cargo run -p mica-cli -- tags ./notes                      # tag counts from the index
+cargo run -p mica-cli -- tags ./notes                      # tag counts from the in-memory index
 cargo run -p mica-cli -- init ./notes                      # interactive .mica.toml wizard
 cargo run -p mica-cli -- init ./notes --yes                # non-interactive defaults
-cargo run -p mica-cli -- index ./notes                     # sync derived .mica/index.db
+cargo run -p mica-cli -- index ./notes                     # build/sync the in-memory index (add --rebuild)
 cargo run -p mica-cli -- audit ./notes                     # health report (add --json for JSON)
-cargo run -p mica-cli -- search "query" ./notes            # FTS (add --fuzzy, --tag, --limit, --json)
+cargo run -p mica-cli -- search "query" ./notes            # BM25 search (add --fuzzy, --tag, --limit, --json)
 cargo run -p mica-cli -- backlinks note.md ./notes         # notes linking to note.md (add --json)
 cargo run -p mica-cli -- graph ./notes                     # vault graph (add --center, --depth, --include-unresolved, --json)
 
-# Write commands (format-preserving, atomic, index-synced)
+# Write commands (format-preserving, atomic, memory-index-synced)
 cargo run -p mica-cli -- new "My Note" ./notes             # create (--path, --folder, --tag, --alias, --format, --body, --date, --json)
 cargo run -p mica-cli -- edit note.md ./notes --add-tag rust --toggle-task 0 --append "More"
 cargo run -p mica-cli -- rename old.md new.md ./notes --dry-run  # preview link rewrites (--json)
@@ -33,11 +41,18 @@ cargo run -p mica-cli -- rename old.md new.md ./notes    # rewrite links and mov
 # Web panel (serves the embedded UI + JSON API on 127.0.0.1:7717)
 cargo run -p mica-cli -- serve --root ./notes
 cargo run -p mica-cli -- serve ./notes --port 7717
+cargo run -p mica-cli -- serve ./notes --reindex-interval 1800  # periodic full rebuild in seconds; 0 disables
 
-# `serve` syncs the index on startup and watches the vault: new or edited notes
-# are incrementally re-indexed, and `.mica.toml` changes reload config and watcher.
-# Write endpoints update files atomically and sync the index before responding.
+# Trigger a full rebuild on a running server (defaults to http://127.0.0.1:3000)
+cargo run -p mica-cli -- reindex --server http://127.0.0.1:7717
+cargo run -p mica-cli -- reindex --server http://127.0.0.1:7717 --json
 ```
+
+`serve` builds the in-memory index on startup and watches the vault: new or edited
+notes are incrementally updated, and `.mica.toml` changes reload config, tokenizer
+and watcher. Write endpoints update files atomically and sync the in-memory index
+before responding. Nothing is persisted in the vault; stopping the process discards
+the index and the next start rebuilds from Markdown.
 
 ## API
 
@@ -45,13 +60,14 @@ cargo run -p mica-cli -- serve ./notes --port 7717
 | --- | --- | --- |
 | `GET /api/notes` | `tag`, `path_prefix`, `sort` (`path`\|`title`\|`updated`\|`created`), `limit`, `offset` | List notes with metadata |
 | `GET /api/note/<path>` | — | One note: content, tags, dates, links, resolved backlinks, outgoing links, headings, tasks |
-| `GET /api/search` | `q`, `mode` (`fts`\|`fuzzy`, default `fts`), `tag`, `limit` (default 20) | Full-text or fuzzy search with snippets |
-| `GET /api/tags` | — | Tag counts from the index |
+| `GET /api/search` | `q`, `mode` (`fts`\|`fuzzy`, default `fts`), `tag`, `limit` (default 20) | BM25 full-text (`fts`) or fuzzy search with snippets |
+| `GET /api/tags` | — | Tag counts from the in-memory index |
 | `GET /api/graph` | `center`, `depth`, `include_unresolved` | Link graph (full vault or local neighborhood) |
 | `GET /api/audit` | — | Vault health report (broken/ambiguous links, orphans, missing assets) |
 | `POST /api/notes` | — | Create a note from JSON (`title`, optional `path`, `folder`, `tags`, `aliases`, `format`, `body`, `date`); `201 Created`, `409` if it already exists, `400` for invalid `.md` path or format |
 | `PATCH /api/note/<path>` | — | Patch frontmatter, toggle a task (`toggle_task: {index, checked?}`) and/or `append` body text; returns the updated detail; `400` on empty/malformed/out-of-range requests, `404` if missing |
 | `POST /api/rename` | — | JSON `{from, to, dry_run?}`; returns a `RenamePlan` when `dry_run: true` (no disk changes) or a `RenameReport`; `409 Conflict` on ambiguous links or existing target |
+| `POST /api/reindex` | — | Rebuild the in-memory index atomically from Markdown and return a `SyncReport` (`added`, `updated`, `unchanged`, `removed`, `rebuilt`, `links_recomputed`, `duration_ms`) |
 
 ## Web dev
 
