@@ -13,7 +13,7 @@ A local-first Markdown knowledge base: thin layers of notes, peeled apart and li
 - Markdown files are the single source of truth. The index is derived purely in memory: no database and no on-disk index or cache files are written to the vault.
 - CLI mode builds the index on each invocation: a Rayon-parallel scan/parse of the vault feeds an in-RAM `tantivy` BM25 index (title boosted, filename excluded). The tokenizer is configurable in `.mica.toml` under `search.tokenizer` (`cjk_bigram` default, `trigram`, `unicode61`).
 - Daemon mode (`mica serve`) builds the full index on startup, then keeps it current incrementally from debounced `notify` events. The watcher is strictly read-only: external edits only update in-memory state (references that no longer resolve become broken), while automatic link rewriting happens only through explicit `mica rename` / `POST /api/rename`.
-- Rebuilds are atomic and lock-free for readers: a fresh index is built off-lock, buffered watch events are replayed onto it, and the live pointer is swapped. Watcher errors/overflows and large batches (50+ markdown files) trigger an automatic full rebuild.
+- Rebuilds are atomic and non-blocking for readers: a fresh index is built off-lock, buffered watch events are replayed onto it, and the live pointer is swapped. Watcher errors/overflows and large batches (50+ markdown files) trigger an automatic full rebuild.
 - Full rebuilds can also be requested manually with `POST /api/reindex`, the Web panel's Reindex button, or `mica reindex`, and periodically with `mica serve --reindex-interval <secs>` (default `3600`, `0` disables).
 
 ## Usage
@@ -43,7 +43,7 @@ cargo run -p mica-cli -- serve --root ./notes
 cargo run -p mica-cli -- serve ./notes --port 7717
 cargo run -p mica-cli -- serve ./notes --reindex-interval 1800  # periodic full rebuild in seconds; 0 disables
 
-# Trigger a full rebuild on a running server (defaults to http://127.0.0.1:3000)
+# Trigger a full rebuild on a running server (--server defaults to http://127.0.0.1:3000)
 cargo run -p mica-cli -- reindex --server http://127.0.0.1:7717
 cargo run -p mica-cli -- reindex --server http://127.0.0.1:7717 --json
 ```
@@ -51,8 +51,8 @@ cargo run -p mica-cli -- reindex --server http://127.0.0.1:7717 --json
 `serve` builds the in-memory index on startup and watches the vault: new or edited
 notes are incrementally updated, and `.mica.toml` changes reload config, tokenizer
 and watcher. Write endpoints update files atomically and sync the in-memory index
-before responding. Nothing is persisted in the vault; stopping the process discards
-the index and the next start rebuilds from Markdown.
+before responding. No index state is persisted in the vault; stopping the process
+discards the index and the next start rebuilds from Markdown.
 
 ## API
 

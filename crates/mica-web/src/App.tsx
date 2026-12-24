@@ -56,29 +56,35 @@ export default function App() {
   const [detail, setDetail] = useState<NoteDetail | null>(null);
   const [tag, setTag] = useState<string | null>(null);
   const [refreshTick, setRefreshTick] = useState(0);
-  const [reindexing, setReindexing] = useState(false);
-  const [reindexError, setReindexError] = useState<string | null>(null);
+  const [reindexState, setReindexState] = useState<{
+    pending: boolean;
+    error: string | null;
+  }>({ pending: false, error: null });
   const trimmed = query.trim();
 
-  async function reindex() {
-    setReindexing(true);
-    setReindexError(null);
+  function bumpRefresh() {
+    setRefreshTick((tick) => tick + 1);
+  }
+
+  async function runReindex() {
+    setReindexState({ pending: true, error: null });
     try {
       const response = await fetch("/api/reindex", { method: "POST" });
       if (!response.ok) {
         const body = (await response.text()).trim();
-        throw new Error(body || `HTTP ${response.status}`);
+        const message = body || `HTTP ${response.status}`;
+        throw new Error(message.length > 200 ? `${message.slice(0, 200)}…` : message);
       }
-      setRefreshTick((tick) => tick + 1);
+      bumpRefresh();
+      setReindexState({ pending: false, error: null });
     } catch (err) {
-      setReindexError(err instanceof Error ? err.message : "Reindex failed");
-    } finally {
-      setReindexing(false);
+      const message = err instanceof Error ? err.message : "Reindex failed";
+      setReindexState({ pending: false, error: message });
     }
   }
 
   useEffect(() => {
-    const refresh = () => setRefreshTick((tick) => tick + 1);
+    const refresh = () => bumpRefresh();
     window.addEventListener("focus", refresh);
     return () => window.removeEventListener("focus", refresh);
   }, []);
@@ -108,7 +114,9 @@ export default function App() {
           const d = await getJson<NoteSummary[]>(`/api/notes${qs ? `?${qs}` : ""}`);
           if (cancelled || !d) return;
           setItems(d.map((n) => ({ path: n.path, title: n.title, snippet: null })));
-          setSelected((cur) => cur ?? (d.length ? d[0].path : null));
+          setSelected((cur) =>
+            cur && d.some((n) => n.path === cur) ? cur : (d[0]?.path ?? null),
+          );
         } else {
           const params = new URLSearchParams({ q: trimmed, limit: "50" });
           if (tag) params.set("tag", tag);
@@ -139,7 +147,9 @@ export default function App() {
     let cancelled = false;
     const url = `/api/note/${selected.split("/").map(encodeURIComponent).join("/")}`;
     void getJson<NoteDetail>(url).then((d) => {
-      if (!cancelled) setDetail(d);
+      if (cancelled) return;
+      setDetail(d);
+      if (!d) setSelected((cur) => (cur === selected ? null : cur));
     });
     return () => {
       cancelled = true;
@@ -155,16 +165,20 @@ export default function App() {
           <Button
             variant="ghost"
             size="sm"
-            onClick={() => void reindex()}
-            disabled={reindexing}
+            onClick={() => void runReindex()}
+            disabled={reindexState.pending}
             title="Rebuild the in-memory index from disk"
           >
-            <RefreshCw className={cn("size-3.5", reindexing && "animate-spin")} />
-            {reindexing ? "Reindexing…" : "Reindex"}
+            <RefreshCw
+              className={cn("size-3.5", reindexState.pending && "animate-spin")}
+            />
+            {reindexState.pending ? "Reindexing…" : "Reindex"}
           </Button>
         </div>
-        {reindexError && (
-          <p className="px-3 pb-2 text-xs text-red-600 dark:text-red-400">{reindexError}</p>
+        {reindexState.error && (
+          <p className="break-words px-3 pb-2 text-xs text-red-600 dark:text-red-400">
+            {reindexState.error}
+          </p>
         )}
         <div className="px-3 pb-2">
           <div className="flex items-center gap-2 rounded-md border border-neutral-200 px-2 dark:border-neutral-800">
