@@ -5,6 +5,7 @@ mod dto;
 mod inbox_routes;
 mod multipart;
 mod routes;
+mod tag_routes;
 mod write_routes;
 
 use std::path::PathBuf;

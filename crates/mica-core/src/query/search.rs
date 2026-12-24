@@ -12,6 +12,7 @@ use crate::store::VaultStore;
 
 use super::filter::NoteFilter;
 use super::snippet::extract_snippet;
+use super::tags::strip_tag_prefix;
 use super::{NoteRecord, NoteSummary, load_records};
 
 /// A ranked full-text search hit.
@@ -116,4 +117,60 @@ pub fn fuzzy_find(
     });
     matches.truncate(limit);
     Ok(matches)
+}
+
+/// Search notes by tag: exact matches score `2.0`, prefix or child-tag
+/// matches score `1.0`, and a bare `#` matches every tagged note.
+pub fn search_by_tag(
+    index: &VaultIndex,
+    raw_query: &str,
+    filter: &NoteFilter,
+    limit: usize,
+) -> Result<Vec<SearchHit>, MicaError> {
+    if limit == 0 {
+        return Ok(Vec::new());
+    }
+    let query = strip_tag_prefix(raw_query);
+    let mut hits = Vec::new();
+    for record in load_records(index) {
+        if !filter.matches(&record) {
+            continue;
+        }
+        let tags = &record.summary.tags;
+        let score = if query.is_empty() {
+            if tags.is_empty() {
+                continue;
+            }
+            1.0
+        } else {
+            let mut best: Option<f64> = None;
+            for tag in tags {
+                let candidate = if tag == query {
+                    2.0
+                } else if tag.starts_with(query) {
+                    1.0
+                } else {
+                    continue;
+                };
+                best = Some(best.map_or(candidate, |current: f64| current.max(candidate)));
+            }
+            match best {
+                Some(score) => score,
+                None => continue,
+            }
+        };
+        hits.push(SearchHit {
+            note: record.summary,
+            score,
+            snippet: None,
+        });
+    }
+    hits.sort_by(|left, right| {
+        right
+            .score
+            .total_cmp(&left.score)
+            .then_with(|| left.note.id.as_str().cmp(right.note.id.as_str()))
+    });
+    hits.truncate(limit);
+    Ok(hits)
 }

@@ -25,6 +25,7 @@ pub enum SearchMode {
     #[default]
     Fts,
     Fuzzy,
+    Tag,
 }
 
 /// Query parameters for `GET /api/search`.

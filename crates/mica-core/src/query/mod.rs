@@ -20,8 +20,8 @@ use crate::store::VaultStore;
 pub use filter::{FrontmatterPredicate, NoteFilter, NoteSort};
 pub use graph::{GraphEdge, GraphNode, GraphOptions, VaultGraph, export_graph};
 pub use links::{Backlink, OutgoingLink, backlinks, outgoing_links};
-pub use search::{FuzzyMatch, SearchHit, fuzzy_find, search_notes};
-pub use tags::{TagCount, list_tags};
+pub use search::{FuzzyMatch, SearchHit, fuzzy_find, search_by_tag, search_notes};
+pub use tags::{TagCount, is_tag_query, list_tags, strip_tag_prefix};
 pub use tasks::{TaskFilter, TaskRecord, list_tasks};
 
 /// Structured metadata for a single note.

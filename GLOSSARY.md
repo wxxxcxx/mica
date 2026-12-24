@@ -109,6 +109,14 @@ _Avoid_: move preview
 The outcome of executing a Note or Folder move: moved Note paths, rewritten link count and updated Notes.
 _Avoid_: move result
 
+**Tag operation plan**:
+The dry-run description of a vault-wide tag rename, merge or delete: the operation, source tags, optional target tag and per-Note edit counts.
+_Avoid_: tag preview
+
+**Tag operation report**:
+The outcome of executing a vault-wide tag rename, merge or delete: updated Notes and frontmatter/inline edit counts.
+_Avoid_: tag result
+
 **Ambiguity blocker**:
 An Ambiguous link that lists a renamed or moved Note among its candidates, preventing a safe automatic rename or move.
 _Avoid_: conflict

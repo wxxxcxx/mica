@@ -3,7 +3,9 @@
 use std::path::PathBuf;
 
 use clap::Args;
-use mica_core::{FuzzyMatch, NoteFilter, VaultIndex, fuzzy_find, search_notes};
+use mica_core::{
+    FuzzyMatch, NoteFilter, VaultIndex, fuzzy_find, is_tag_query, search_by_tag, search_notes,
+};
 
 use crate::commands::{
     CommandError, dir_or_current, fail_core, print_json, to_json, with_synced_vault,
@@ -38,7 +40,22 @@ pub fn run(args: SearchArgs) -> Result<(), CommandError> {
         ..NoteFilter::default()
     };
     with_synced_vault(&dir, |store, index| {
-        if args.fuzzy {
+        if is_tag_query(&args.query) {
+            let hits = fail_core(search_by_tag(index, &args.query, &filter, args.limit))?;
+            if args.json {
+                print_json(&to_json(&hits)?);
+            } else {
+                let rows: Vec<Row<'_>> = hits
+                    .iter()
+                    .map(|hit| Row {
+                        id: hit.note.id.as_str(),
+                        title: &hit.note.title,
+                        snippet: hit.snippet.as_deref(),
+                    })
+                    .collect();
+                print_human(&rows);
+            }
+        } else if args.fuzzy {
             let matches = run_fuzzy(index, &args.query, &filter.tags_all, args.limit)?;
             if args.json {
                 print_json(&to_json(&matches)?);

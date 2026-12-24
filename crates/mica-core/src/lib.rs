@@ -32,10 +32,11 @@ pub use config::{
 };
 pub use edit::{
     CreateNoteOptions, FolderReport, FrontmatterPatch, MovePlan, MoveReport, NoteMovePair,
-    PlannedLinkEdit, RenamePlan, RenameReport, append_body, append_note_body, apply_span_edits,
-    create_note, move_entry, move_folder, patch_frontmatter, plan_move_entry, plan_move_folder,
-    plan_rename, rename_note, render_new_note, rewrite_link_span, slugify, toggle_note_task,
-    toggle_task, update_frontmatter,
+    PlannedLinkEdit, RenamePlan, RenameReport, TagEditSummary, TagOpPlan, TagOpReport, append_body,
+    append_note_body, apply_span_edits, create_note, delete_tag, merge_tags, move_entry,
+    move_folder, normalize_tag_name, patch_frontmatter, plan_delete_tag, plan_merge_tags,
+    plan_move_entry, plan_move_folder, plan_rename, plan_rename_tag, rename_note, rename_tag,
+    render_new_note, rewrite_link_span, slugify, toggle_note_task, toggle_task, update_frontmatter,
 };
 pub use error::{Diagnostic, DiagnosticKind, MicaError};
 pub use inbox::{
@@ -52,8 +53,9 @@ pub use parse::{FrontmatterExtraction, extract_frontmatter, parse_note};
 pub use query::{
     Backlink, FrontmatterPredicate, FuzzyMatch, GraphEdge, GraphNode, GraphOptions, NoteDetail,
     NoteFilter, NoteSort, NoteSummary, OutgoingLink, SearchHit, TagCount, TaskFilter, TaskRecord,
-    VaultGraph, backlinks, export_graph, fuzzy_find, get_note, get_note_detail, list_notes,
-    list_tags, list_tasks, outgoing_links, search_notes,
+    VaultGraph, backlinks, export_graph, fuzzy_find, get_note, get_note_detail, is_tag_query,
+    list_notes, list_tags, list_tasks, outgoing_links, search_by_tag, search_notes,
+    strip_tag_prefix,
 };
 pub use resolve::{LinkResolution, LinkResolver, NoteRef};
 pub use store::{ScannedFile, VaultStore, VaultWatchEvent, VaultWatcher};

@@ -10,8 +10,8 @@ use axum::routing::{delete, get, post};
 use axum::{Json, Router};
 use mica_core::{
     GraphOptions, IndexStatus, NoteFilter, NoteId, NoteSort, ResolvedVaultConfig, SyncReport,
-    TrashEntry, audit_vault, export_graph, fuzzy_find, get_note_detail, list_notes, list_tags,
-    list_trash, search_notes,
+    TrashEntry, audit_vault, export_graph, fuzzy_find, get_note_detail, is_tag_query, list_notes,
+    list_tags, list_trash, search_by_tag, search_notes, strip_tag_prefix,
 };
 use rust_embed::RustEmbed;
 
@@ -19,7 +19,9 @@ use super::dto::{
     GraphQuery, NoteDetailDto, NoteSummaryDto, NotesQuery, SearchHitDto, SearchMode, SearchQuery,
     detail_dto,
 };
-use super::{ApiError, AppState, attachment_routes, inbox_routes, run_read, write_routes};
+use super::{
+    ApiError, AppState, attachment_routes, inbox_routes, run_read, tag_routes, write_routes,
+};
 
 #[derive(RustEmbed)]
 #[folder = "../mica-web/dist/"]
@@ -61,6 +63,9 @@ pub(crate) fn router(state: Arc<AppState>) -> Router {
         )
         .route("/api/search", get(api_search))
         .route("/api/tags", get(api_tags))
+        .route("/api/tags/rename", post(tag_routes::api_rename_tag))
+        .route("/api/tags/merge", post(tag_routes::api_merge_tags))
+        .route("/api/tags/{*tag}", delete(tag_routes::api_delete_tag))
         .route("/api/graph", get(api_graph))
         .route("/api/audit", get(api_audit))
         .route("/api/reindex", post(api_reindex))
@@ -85,7 +90,7 @@ pub(crate) fn router(state: Arc<AppState>) -> Router {
 }
 
 fn normalize_tag(tag: Option<String>) -> Option<String> {
-    tag.map(|value| value.trim().to_lowercase())
+    tag.map(|value| strip_tag_prefix(&value).to_owned())
         .filter(|value| !value.is_empty())
 }
 
@@ -150,19 +155,33 @@ async fn api_search(
     let text = query.q.unwrap_or_default();
     let limit = query.limit.unwrap_or(20);
     let tag = normalize_tag(query.tag);
-    let hits = match query.mode.unwrap_or_default() {
-        SearchMode::Fts => {
-            let filter = NoteFilter {
-                tags_all: tag.into_iter().collect(),
-                ..NoteFilter::default()
-            };
-            run_read(&state, move |store, index, _config| {
-                let hits = search_notes(index, Some(store), &text, &filter, limit)?;
-                Ok(hits.into_iter().map(SearchHitDto::from_fts).collect())
-            })
-            .await?
+    let mode = query.mode.unwrap_or_default();
+    let hits = if mode == SearchMode::Tag || is_tag_query(&text) {
+        let filter = NoteFilter {
+            tags_all: tag.into_iter().collect(),
+            ..NoteFilter::default()
+        };
+        run_read(&state, move |_store, index, _config| {
+            let hits = search_by_tag(index, &text, &filter, limit)?;
+            Ok(hits.into_iter().map(SearchHitDto::from_fts).collect())
+        })
+        .await?
+    } else {
+        match mode {
+            SearchMode::Fts => {
+                let filter = NoteFilter {
+                    tags_all: tag.into_iter().collect(),
+                    ..NoteFilter::default()
+                };
+                run_read(&state, move |store, index, _config| {
+                    let hits = search_notes(index, Some(store), &text, &filter, limit)?;
+                    Ok(hits.into_iter().map(SearchHitDto::from_fts).collect())
+                })
+                .await?
+            }
+            SearchMode::Fuzzy => run_fuzzy(&state, text, tag, limit).await?,
+            SearchMode::Tag => Vec::new(),
         }
-        SearchMode::Fuzzy => run_fuzzy(&state, text, tag, limit).await?,
     };
     Ok(Json(hits))
 }

@@ -24,9 +24,13 @@ cargo test
 # CLI
 cargo run -p mica-cli -- parse note.md
 cargo run -p mica-cli -- tags ./notes                      # tag counts from the in-memory index
+cargo run -p mica-cli -- tags rename old new ./notes       # vault-wide tag rename (--dry-run, --json)
+cargo run -p mica-cli -- tags merge new --from old --from old2 ./notes  # merge tags (--dry-run, --json)
+cargo run -p mica-cli -- tags delete old ./notes           # delete a tag everywhere (--dry-run, --json)
 cargo run -p mica-cli -- index ./notes                     # build/sync the in-memory index (add --rebuild)
 cargo run -p mica-cli -- audit ./notes                     # health report (add --json for JSON)
 cargo run -p mica-cli -- search "query" ./notes            # BM25 search (add --fuzzy, --tag, --limit, --json)
+cargo run -p mica-cli -- search "#rust" ./notes            # tag search mode (exact, child and prefix matches)
 cargo run -p mica-cli -- backlinks note.md ./notes         # notes linking to note.md (add --json)
 cargo run -p mica-cli -- graph ./notes                     # vault graph (add --center, --depth, --include-unresolved, --json)
 
@@ -68,8 +72,11 @@ discards the index and the next start rebuilds from Markdown.
 | --- | --- | --- |
 | `GET /api/notes` | `tag`, `path_prefix`, `sort` (`path`\|`title`\|`updated`\|`created`), `limit`, `offset` | List notes with metadata |
 | `GET /api/note/<path>` | — | One note: content, tags, dates, links, resolved backlinks, outgoing links, headings, tasks |
-| `GET /api/search` | `q`, `mode` (`fts`\|`fuzzy`, default `fts`), `tag`, `limit` (default 20) | BM25 full-text (`fts`) or fuzzy search with snippets |
+| `GET /api/search` | `q`, `mode` (`fts`\|`fuzzy`\|`tag`, default `fts`), `tag`, `limit` (default 20) | BM25 full-text (`fts`), fuzzy search, or tag search (`mode=tag` or `q` starting with `#`) |
 | `GET /api/tags` | — | Tag counts from the in-memory index |
+| `POST /api/tags/rename` | — | JSON `{from, to, dry_run?}`; rewrites frontmatter and inline `#tag` across the vault; returns a `TagOpPlan` when `dry_run: true` or a `TagOpReport` |
+| `POST /api/tags/merge` | — | JSON `{sources, target, dry_run?}`; merges source tags into the target tag; returns a `TagOpPlan` or `TagOpReport` |
+| `DELETE /api/tags/<tag>` | `dry_run` | Delete a tag everywhere (nested tags like `rust/async` supported); returns a `TagOpPlan` when `dry_run=true` or a `TagOpReport` |
 | `GET /api/graph` | `center`, `depth`, `include_unresolved` | Link graph (full vault or local neighborhood) |
 | `GET /api/audit` | — | Vault health report (broken/ambiguous links, orphans, missing assets) |
 | `GET /api/index` | — | Live index status (`note_count`, `last_rebuilt_at`, `last_rebuild_duration_ms`, `rebuilding`, `needs_rebuild`) |
