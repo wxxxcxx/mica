@@ -9,9 +9,7 @@ use clap::{Parser, Subcommand};
 mod commands;
 mod server;
 
-use commands::{
-    audit, backlinks, edit, graph, index, init, new, parse, reindex, rename, search, tags,
-};
+use commands::{audit, backlinks, edit, graph, index, new, parse, reindex, rename, search, tags};
 
 /// Mica: command-line manager and local web panel for a Markdown knowledge base.
 #[derive(Debug, Parser)]
@@ -25,8 +23,6 @@ struct Cli {
 /// Every supported `mica` subcommand.
 #[derive(Debug, Subcommand)]
 enum Command {
-    /// Write `.mica.toml` interactively or from flags.
-    Init(init::InitArgs),
     /// Create a new Markdown note.
     New(new::NewArgs),
     /// Edit frontmatter, tasks or body of a note.
@@ -56,7 +52,6 @@ enum Command {
 #[tokio::main]
 async fn main() -> ExitCode {
     match Cli::parse().command {
-        Command::Init(args) => commands::finish(init::run(args)),
         Command::New(args) => commands::finish(new::run(args)),
         Command::Edit(args) => commands::finish(edit::run(args)),
         Command::Rename(args) => commands::finish(rename::run(args)),

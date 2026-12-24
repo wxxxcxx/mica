@@ -182,7 +182,7 @@ fn cli_reindex_command_triggers_server_rebuild() {
 }
 
 #[test]
-fn large_external_batch_triggers_automatic_rescan_rebuild() {
+fn large_external_batch_flags_needs_rebuild_until_manual_reindex() {
     let dir = TempDir::new().unwrap();
     let root = dir.path();
     fs::create_dir_all(root.join("bulk")).unwrap();
@@ -199,21 +199,59 @@ fn large_external_batch_triggers_automatic_rescan_rebuild() {
     }
     let deadline = Instant::now() + Duration::from_secs(5);
     loop {
-        let notes = server.json("/api/notes");
-        let audit = server.json("/api/audit");
-        if notes.as_array().is_some_and(|notes| notes.len() == 56)
-            && audit["summary"]["total_notes"] == 56
-        {
+        let status = server.json("/api/index");
+        if status["needs_rebuild"] == true {
             break;
         }
         assert!(
             Instant::now() < deadline,
-            "batch rescan not reflected in time"
+            "batch did not flag needs_rebuild in time: {status}"
         );
         std::thread::sleep(Duration::from_millis(50));
     }
+    assert_ne!(server.json("/api/notes").as_array().unwrap().len(), 56);
+
+    let (status, report) = server.post("/api/reindex", serde_json::json!({}));
+    assert_eq!(status, 200, "reindex report: {report}");
+    assert_eq!(report["rebuilt"], true);
+    assert_eq!(server.json("/api/notes").as_array().unwrap().len(), 56);
+    let index_status = server.json("/api/index");
+    assert_eq!(index_status["note_count"], 56);
+    assert_eq!(index_status["needs_rebuild"], false);
+    assert_eq!(index_status["rebuilding"], false);
     let detail = server.json("/api/note/bulk/n54.md");
     assert_eq!(detail["title"], "Bulk 54");
+}
+
+#[test]
+fn index_endpoint_reports_status_snapshot() {
+    let dir = TempDir::new().unwrap();
+    let root = dir.path();
+    write_file(root, "one.md", "# One\n");
+    write_file(root, "two.md", "# Two\n");
+    let server = TestServer::start(root);
+
+    let status = server.json("/api/index");
+    assert_eq!(status["note_count"], 2);
+    assert!(status["last_rebuild_duration_ms"].is_u64());
+    assert_eq!(status["rebuilding"], false);
+    assert_eq!(status["needs_rebuild"], false);
+    let rebuilt_at = status["last_rebuilt_at"].as_str().unwrap();
+    assert_eq!(rebuilt_at.len(), 20, "timestamp: {rebuilt_at}");
+    assert_eq!(&rebuilt_at[4..5], "-");
+    assert_eq!(&rebuilt_at[7..8], "-");
+    assert_eq!(&rebuilt_at[10..11], "T");
+    assert_eq!(&rebuilt_at[13..14], ":");
+    assert_eq!(&rebuilt_at[16..17], ":");
+    assert_eq!(&rebuilt_at[19..20], "Z");
+    for (start, end) in [(0, 4), (5, 7), (8, 10), (11, 13), (14, 16), (17, 19)] {
+        assert!(
+            rebuilt_at[start..end]
+                .bytes()
+                .all(|byte| byte.is_ascii_digit()),
+            "timestamp: {rebuilt_at}"
+        );
+    }
 }
 
 #[test]

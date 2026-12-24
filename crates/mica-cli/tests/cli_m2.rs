@@ -1,108 +1,15 @@
-//! End-to-end CLI tests for the M2 `init`, `index` and `audit` commands.
+//! End-to-end CLI tests for the M2 `index` and `audit` commands.
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
 mod common;
 
-use std::fs;
 use std::io::{BufRead, BufReader};
 use std::path::Path;
 use std::process::{Command, Stdio};
 
 use common::{dir_str, mica, run, stderr, stdout, write_file};
-use mica_core::{FrontmatterFormat, TokenizerKind, VaultConfig};
 use serde_json::Value;
 use tempfile::TempDir;
-
-#[test]
-fn init_yes_writes_default_config_without_stale_index_hint() {
-    let dir = TempDir::new().unwrap();
-    let output = run(&["init", dir_str(&dir), "--yes"]);
-
-    let config_path = dir.path().join(".mica.toml");
-    assert!(config_path.is_file());
-    assert_eq!(
-        VaultConfig::load(dir.path()).unwrap(),
-        VaultConfig::default()
-    );
-
-    let text = stdout(&output);
-    assert!(text.contains(".mica.toml"), "stdout: {text}");
-    assert!(!text.contains(".gitignore"), "stdout: {text}");
-    assert!(!text.contains(".mica/"), "stdout: {text}");
-    assert!(!dir.path().join(".gitignore").exists());
-}
-
-#[test]
-fn init_refuses_to_overwrite_without_force() {
-    let dir = TempDir::new().unwrap();
-    run(&["init", dir_str(&dir), "--yes"]);
-    let config_path = dir.path().join(".mica.toml");
-    let original = fs::read_to_string(&config_path).unwrap();
-
-    let output = mica(&["init", dir_str(&dir), "--yes", "--tokenizer", "trigram"]);
-
-    assert!(!output.status.success());
-    assert_eq!(output.status.code(), Some(1));
-    assert!(stderr(&output).contains(".mica.toml"));
-    assert_eq!(fs::read_to_string(&config_path).unwrap(), original);
-}
-
-#[test]
-fn init_force_applies_all_flags() {
-    let dir = TempDir::new().unwrap();
-    run(&["init", dir_str(&dir), "--yes"]);
-
-    run(&[
-        "init",
-        dir_str(&dir),
-        "--yes",
-        "--force",
-        "--tokenizer",
-        "trigram",
-        "--frontmatter",
-        "toml",
-        "--ignore",
-        "drafts",
-        "--ignore",
-        "private",
-        "--naming",
-        "{{date}}-{{slug}}",
-    ]);
-
-    let config = VaultConfig::load(dir.path()).unwrap();
-    assert_eq!(config.search.tokenizer, TokenizerKind::Trigram);
-    assert_eq!(config.frontmatter_format, FrontmatterFormat::Toml);
-    assert_eq!(
-        config.ignore,
-        vec!["drafts".to_owned(), "private".to_owned()]
-    );
-    assert_eq!(config.naming.template, "{{date}}-{{slug}}");
-}
-
-#[test]
-fn init_reports_usage_errors_with_exit_code_two() {
-    let dir = TempDir::new().unwrap();
-    let bad_flag = mica(&["init", dir_str(&dir), "--yes", "--bogus"]);
-    assert_eq!(bad_flag.status.code(), Some(2));
-    assert!(stderr(&bad_flag).contains("--bogus"));
-
-    let bad_tokenizer = mica(&["init", dir_str(&dir), "--yes", "--tokenizer", "nope"]);
-    assert_eq!(bad_tokenizer.status.code(), Some(2));
-    assert!(stderr(&bad_tokenizer).contains("nope"));
-
-    let bad_frontmatter = mica(&["init", dir_str(&dir), "--yes", "--frontmatter", "nope"]);
-    assert_eq!(bad_frontmatter.status.code(), Some(2));
-    assert!(!dir.path().join(".mica.toml").exists());
-}
-
-#[test]
-fn init_missing_directory_fails_with_exit_code_one() {
-    let dir = TempDir::new().unwrap();
-    let missing = dir.path().join("does-not-exist");
-    let output = mica(&["init", missing.to_str().unwrap(), "--yes"]);
-    assert_eq!(output.status.code(), Some(1));
-    assert!(stderr(&output).contains("does-not-exist"));
-}
 
 #[test]
 fn index_syncs_then_rebuilds_in_memory() {

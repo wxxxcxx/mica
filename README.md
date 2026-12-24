@@ -13,8 +13,8 @@ A local-first Markdown knowledge base: thin layers of notes, peeled apart and li
 - Markdown files are the single source of truth. The index is derived purely in memory: no database and no on-disk index or cache files are written to the vault.
 - CLI mode builds the index on each invocation: a Rayon-parallel scan/parse of the vault feeds an in-RAM `tantivy` BM25 index (title boosted, filename excluded). The tokenizer is configurable in `.mica.toml` under `search.tokenizer` (`cjk_bigram` default, `trigram`, `unicode61`).
 - Daemon mode (`mica serve`) builds the full index on startup, then keeps it current incrementally from debounced `notify` events. The watcher is strictly read-only: external edits only update in-memory state (references that no longer resolve become broken), while automatic link rewriting happens only through explicit `mica rename` / `POST /api/rename`.
-- Rebuilds are atomic and non-blocking for readers: a fresh index is built off-lock, buffered watch events are replayed onto it, and the live pointer is swapped. Watcher errors/overflows and large batches (50+ markdown files) trigger an automatic full rebuild.
-- Full rebuilds can also be requested manually with `POST /api/reindex`, the Web panel's Reindex button, or `mica reindex`, and periodically with `mica serve --reindex-interval <secs>` (default `3600`, `0` disables).
+- Rebuilds are atomic and non-blocking for readers: a fresh index is built off-lock, buffered watch events are replayed onto it, and the live pointer is swapped. Watcher errors/overflows and large batches (50+ markdown files) no longer rebuild automatically; they mark the index as needing a rebuild (`needs_rebuild` in `GET /api/index`).
+- Full rebuilds are requested manually with `POST /api/reindex`, the Web panel's Reindex button, or `mica reindex`, which also clears `needs_rebuild`. Optional periodic rebuilds use `mica serve --reindex-interval <secs>` (default `0` disables periodic rebuilds).
 
 ## Usage
 
@@ -24,8 +24,6 @@ cargo test
 # CLI
 cargo run -p mica-cli -- parse note.md
 cargo run -p mica-cli -- tags ./notes                      # tag counts from the in-memory index
-cargo run -p mica-cli -- init ./notes                      # interactive .mica.toml wizard
-cargo run -p mica-cli -- init ./notes --yes                # non-interactive defaults
 cargo run -p mica-cli -- index ./notes                     # build/sync the in-memory index (add --rebuild)
 cargo run -p mica-cli -- audit ./notes                     # health report (add --json for JSON)
 cargo run -p mica-cli -- search "query" ./notes            # BM25 search (add --fuzzy, --tag, --limit, --json)
@@ -64,6 +62,7 @@ discards the index and the next start rebuilds from Markdown.
 | `GET /api/tags` | — | Tag counts from the in-memory index |
 | `GET /api/graph` | `center`, `depth`, `include_unresolved` | Link graph (full vault or local neighborhood) |
 | `GET /api/audit` | — | Vault health report (broken/ambiguous links, orphans, missing assets) |
+| `GET /api/index` | — | Live index status (`note_count`, `last_rebuilt_at`, `last_rebuild_duration_ms`, `rebuilding`, `needs_rebuild`) |
 | `POST /api/notes` | — | Create a note from JSON (`title`, optional `path`, `folder`, `tags`, `aliases`, `format`, `body`, `date`); `201 Created`, `409` if it already exists, `400` for invalid `.md` path or format |
 | `PATCH /api/note/<path>` | — | Patch frontmatter, toggle a task (`toggle_task: {index, checked?}`) and/or `append` body text; returns the updated detail; `400` on empty/malformed/out-of-range requests, `404` if missing |
 | `POST /api/rename` | — | JSON `{from, to, dry_run?}`; returns a `RenamePlan` when `dry_run: true` (no disk changes) or a `RenameReport`; `409 Conflict` on ambiguous links or existing target |

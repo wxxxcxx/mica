@@ -31,8 +31,8 @@ pub struct ServeArgs {
     pub root: Option<PathBuf>,
     /// Vault root directory as a positional argument.
     pub dir: Option<PathBuf>,
-    /// Seconds between periodic full reindexes (0 disables).
-    #[arg(long, default_value_t = 3600)]
+    /// Seconds between periodic full reindexes (default 0 disables periodic rebuilds).
+    #[arg(long, default_value_t = 0)]
     pub reindex_interval: u64,
 }
 
@@ -217,4 +217,29 @@ async fn shutdown_signal() {
 
 fn core_error(err: MicaError) -> CommandError {
     CommandError::failure(err.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use clap::Parser;
+
+    use super::ServeArgs;
+
+    #[derive(Debug, Parser)]
+    struct TestCli {
+        #[command(flatten)]
+        serve: ServeArgs,
+    }
+
+    #[test]
+    fn reindex_interval_defaults_to_zero() {
+        let cli = TestCli::parse_from(["mica", "--root", "."]);
+        assert_eq!(cli.serve.reindex_interval, 0);
+    }
+
+    #[test]
+    fn reindex_interval_accepts_explicit_value() {
+        let cli = TestCli::parse_from(["mica", "--reindex-interval", "120"]);
+        assert_eq!(cli.serve.reindex_interval, 120);
+    }
 }

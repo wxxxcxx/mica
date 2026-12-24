@@ -2,15 +2,34 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, RwLock};
+use std::time::SystemTime;
 
 use arc_swap::ArcSwap;
 
 use crate::config::VaultConfig;
 use crate::error::MicaError;
 use crate::model::NoteId;
-use crate::store::{VaultStore, VaultWatchEvent};
+use crate::store::{VaultStore, VaultWatchEvent, system_time_to_iso8601};
 
-use super::{SyncReport, VaultIndex};
+use super::{IndexStatus, SyncReport, VaultIndex};
+
+/// Internal event buffered while a full rebuild is in flight.
+///
+/// Kept separate from [`VaultWatchEvent`] so config reloads never enter the buffer
+/// and external rescan requests map onto an internal full sync instead of a rebuild.
+enum PendingEvent {
+    NoteChanged(NoteId),
+    NoteRemoved(NoteId),
+    FullSync,
+}
+
+/// Mutable bookkeeping behind [`LiveVault::index_status`].
+struct RebuildMeta {
+    last_rebuilt_at: String,
+    last_rebuild_duration_ms: u64,
+    rebuilding: bool,
+    needs_rebuild: bool,
+}
 
 /// Concurrent vault coordinator for long-running modes such as `mica serve`.
 ///
@@ -25,7 +44,8 @@ pub struct LiveVault {
     config: RwLock<VaultConfig>,
     write_lock: Mutex<()>,
     rebuild_lock: Mutex<()>,
-    pending_events: Mutex<Option<Vec<VaultWatchEvent>>>,
+    pending_events: Mutex<Option<Vec<PendingEvent>>>,
+    status: RwLock<RebuildMeta>,
 }
 
 impl LiveVault {
@@ -35,6 +55,12 @@ impl LiveVault {
         let config = VaultConfig::load(root)?;
         let store = VaultStore::new(root, &config)?;
         let (index, report) = VaultIndex::build(&store, config.search.tokenizer)?;
+        let status = RebuildMeta {
+            last_rebuilt_at: system_time_to_iso8601(SystemTime::now()),
+            last_rebuild_duration_ms: report.duration_ms,
+            rebuilding: false,
+            needs_rebuild: false,
+        };
         let vault = Self {
             root: store.root().to_path_buf(),
             current: ArcSwap::from_pointee(RwLock::new(index)),
@@ -43,6 +69,7 @@ impl LiveVault {
             write_lock: Mutex::new(()),
             rebuild_lock: Mutex::new(()),
             pending_events: Mutex::new(None),
+            status: RwLock::new(status),
         };
         Ok((vault, report))
     }
@@ -70,12 +97,29 @@ impl LiveVault {
         f(&store, &index, &config)
     }
 
+    /// Snapshot the live index status: note count, last rebuild metadata and flags.
+    pub fn index_status(&self) -> Result<IndexStatus, MicaError> {
+        let note_count = {
+            let current = self.current.load_full();
+            let index = current.read().map_err(|_| lock_poisoned())?;
+            index.notes().len()
+        };
+        let meta = self.status.read().map_err(|_| lock_poisoned())?;
+        Ok(IndexStatus {
+            note_count,
+            last_rebuilt_at: meta.last_rebuilt_at.clone(),
+            last_rebuild_duration_ms: meta.last_rebuild_duration_ms,
+            rebuilding: meta.rebuilding,
+            needs_rebuild: meta.needs_rebuild,
+        })
+    }
+
     /// Run a write operation serialized against watcher events and rebuild swaps.
     pub fn with_write<R>(
         &self,
         f: impl FnOnce(&VaultStore, &mut VaultIndex, &VaultConfig) -> Result<R, MicaError>,
     ) -> Result<R, MicaError> {
-        let _write = self.begin_write(VaultWatchEvent::RescanRequired)?;
+        let _write = self.begin_write(PendingEvent::FullSync)?;
         let current = self.current.load_full();
         let mut index = current.write().map_err(|_| lock_poisoned())?;
         let store = self.store.read().map_err(|_| lock_poisoned())?;
@@ -89,8 +133,8 @@ impl LiveVault {
             VaultWatchEvent::NoteChanged(id) => self.apply_note_changed(id),
             VaultWatchEvent::NoteRemoved(id) => self.apply_note_removed(&id),
             VaultWatchEvent::RescanRequired => {
-                self.rebuild_atomic()?;
-                Ok(true)
+                self.flag_needs_rebuild()?;
+                Ok(false)
             }
             VaultWatchEvent::ConfigChanged => {
                 self.reload_config_atomic()?;
@@ -102,6 +146,7 @@ impl LiveVault {
     /// Rebuild the whole index off-lock, replay buffered events, then swap atomically.
     pub fn rebuild_atomic(&self) -> Result<SyncReport, MicaError> {
         let _rebuild = self.lock_rebuild()?;
+        let _rebuilding = self.mark_rebuilding()?;
         let guard = self.begin_rebuild()?;
         let store = self.store.read().map_err(|_| lock_poisoned())?.clone();
         let tokenizer = self
@@ -115,7 +160,7 @@ impl LiveVault {
     }
 
     fn apply_note_changed(&self, id: NoteId) -> Result<bool, MicaError> {
-        let _write = self.begin_write(VaultWatchEvent::NoteChanged(id.clone()))?;
+        let _write = self.begin_write(PendingEvent::NoteChanged(id.clone()))?;
         let current = self.current.load_full();
         let mut index = current.write().map_err(|_| lock_poisoned())?;
         let store = self.store.read().map_err(|_| lock_poisoned())?;
@@ -130,7 +175,7 @@ impl LiveVault {
     }
 
     fn apply_note_removed(&self, id: &NoteId) -> Result<bool, MicaError> {
-        let _write = self.begin_write(VaultWatchEvent::NoteRemoved(id.clone()))?;
+        let _write = self.begin_write(PendingEvent::NoteRemoved(id.clone()))?;
         let current = self.current.load_full();
         let mut index = current.write().map_err(|_| lock_poisoned())?;
         index.remove_note(id)
@@ -138,6 +183,7 @@ impl LiveVault {
 
     fn reload_config_atomic(&self) -> Result<SyncReport, MicaError> {
         let _rebuild = self.lock_rebuild()?;
+        let _rebuilding = self.mark_rebuilding()?;
         let mut guard = self.begin_rebuild()?;
         let config = VaultConfig::load(&self.root)?;
         let store = VaultStore::new(&self.root, &config)?;
@@ -150,7 +196,39 @@ impl LiveVault {
         *self.store.write().map_err(|_| lock_poisoned())? = store;
         *self.config.write().map_err(|_| lock_poisoned())? = config;
         self.current.store(Arc::new(RwLock::new(index)));
+        self.record_rebuild(&report)?;
         Ok(report)
+    }
+
+    fn flag_needs_rebuild(&self) -> Result<(), MicaError> {
+        // Serialize with swap completion so an in-flight rebuild either replays the
+        // full sync or leaves the flag set for a later manual rebuild.
+        let _write = self.lock_write()?;
+        let mut slot = self.pending_events.lock().map_err(|_| lock_poisoned())?;
+        if let Some(buffer) = slot.as_mut() {
+            buffer.push(PendingEvent::FullSync);
+        }
+        drop(slot);
+        let mut meta = self.status.write().map_err(|_| lock_poisoned())?;
+        meta.needs_rebuild = true;
+        Ok(())
+    }
+
+    fn mark_rebuilding(&self) -> Result<RebuildGuard<'_>, MicaError> {
+        let mut meta = self.status.write().map_err(|_| lock_poisoned())?;
+        meta.rebuilding = true;
+        drop(meta);
+        Ok(RebuildGuard {
+            status: &self.status,
+        })
+    }
+
+    fn record_rebuild(&self, report: &SyncReport) -> Result<(), MicaError> {
+        let mut meta = self.status.write().map_err(|_| lock_poisoned())?;
+        meta.last_rebuilt_at = system_time_to_iso8601(SystemTime::now());
+        meta.last_rebuild_duration_ms = report.duration_ms;
+        meta.needs_rebuild = false;
+        Ok(())
     }
 
     fn begin_rebuild(&self) -> Result<PendingGuard<'_>, MicaError> {
@@ -173,14 +251,12 @@ impl LiveVault {
             report.links_recomputed = true;
         }
         self.current.store(Arc::new(RwLock::new(index)));
+        self.record_rebuild(&report)?;
         Ok(report)
     }
 
     /// Acquire the write lock and record `event` if a rebuild is in flight.
-    fn begin_write(
-        &self,
-        event: VaultWatchEvent,
-    ) -> Result<std::sync::MutexGuard<'_, ()>, MicaError> {
+    fn begin_write(&self, event: PendingEvent) -> Result<std::sync::MutexGuard<'_, ()>, MicaError> {
         let guard = self.lock_write()?;
         let mut slot = self.pending_events.lock().map_err(|_| lock_poisoned())?;
         if let Some(buffer) = slot.as_mut() {
@@ -189,10 +265,7 @@ impl LiveVault {
         Ok(guard)
     }
 
-    fn take_pending(
-        &self,
-        guard: &mut PendingGuard<'_>,
-    ) -> Result<Vec<VaultWatchEvent>, MicaError> {
+    fn take_pending(&self, guard: &mut PendingGuard<'_>) -> Result<Vec<PendingEvent>, MicaError> {
         let mut slot = self.pending_events.lock().map_err(|_| lock_poisoned())?;
         let events = slot.take().unwrap_or_default();
         guard.disarm();
@@ -208,14 +281,27 @@ impl LiveVault {
     }
 }
 
+/// Resets the `rebuilding` flag when a rebuild exits, on success or error.
+struct RebuildGuard<'a> {
+    status: &'a RwLock<RebuildMeta>,
+}
+
+impl Drop for RebuildGuard<'_> {
+    fn drop(&mut self) {
+        if let Ok(mut meta) = self.status.write() {
+            meta.rebuilding = false;
+        }
+    }
+}
+
 /// Clears the pending-event slot if a rebuild fails before taking ownership.
 struct PendingGuard<'a> {
-    pending: &'a Mutex<Option<Vec<VaultWatchEvent>>>,
+    pending: &'a Mutex<Option<Vec<PendingEvent>>>,
     armed: bool,
 }
 
 impl<'a> PendingGuard<'a> {
-    fn new(pending: &'a Mutex<Option<Vec<VaultWatchEvent>>>) -> Self {
+    fn new(pending: &'a Mutex<Option<Vec<PendingEvent>>>) -> Self {
         Self {
             pending,
             armed: true,
@@ -241,12 +327,12 @@ impl Drop for PendingGuard<'_> {
 fn replay_events(
     index: &mut VaultIndex,
     store: &VaultStore,
-    events: Vec<VaultWatchEvent>,
+    events: Vec<PendingEvent>,
 ) -> Result<bool, MicaError> {
     let mut changed = false;
     for event in events {
         match event {
-            VaultWatchEvent::NoteChanged(id) => {
+            PendingEvent::NoteChanged(id) => {
                 if is_ignored(store, &id) {
                     continue;
                 }
@@ -256,13 +342,11 @@ fn replay_events(
                     Err(err) => return Err(err),
                 }
             }
-            VaultWatchEvent::NoteRemoved(id) => changed |= index.remove_note(&id)?,
-            VaultWatchEvent::RescanRequired => {
+            PendingEvent::NoteRemoved(id) => changed |= index.remove_note(&id)?,
+            PendingEvent::FullSync => {
                 let report = index.sync(store)?;
                 changed |= report.added + report.updated + report.removed > 0;
             }
-            // Config changes rebuild through the dedicated reload path, never through the buffer.
-            VaultWatchEvent::ConfigChanged => {}
         }
     }
     Ok(changed)
@@ -307,7 +391,7 @@ mod tests {
         let (index, report) = VaultIndex::build(&store, tokenizer).unwrap();
 
         fs::write(root.join("late.md"), "# Late\n").unwrap();
-        let buffered = vec![VaultWatchEvent::NoteChanged(note("late.md"))];
+        let buffered = vec![PendingEvent::NoteChanged(note("late.md"))];
         *vault.pending_events.lock().unwrap() = Some(buffered);
         let guard = PendingGuard::new(&vault.pending_events);
         vault.finish_rebuild(index, &store, report, guard).unwrap();

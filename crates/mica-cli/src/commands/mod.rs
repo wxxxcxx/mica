@@ -5,7 +5,6 @@ pub mod backlinks;
 pub mod edit;
 pub mod graph;
 pub mod index;
-pub mod init;
 pub mod new;
 pub mod parse;
 pub mod reindex;

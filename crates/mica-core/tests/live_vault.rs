@@ -208,27 +208,42 @@ fn incremental_events_update_links_broken_targets_and_orphans() {
 }
 
 #[test]
-fn rescan_required_rebuilds_all_external_changes() {
+fn rescan_required_flags_needs_rebuild_until_manual_rebuild() {
     let dir = TempDir::new().unwrap();
     let root = dir.path();
     write_file(root, "seed.md", "# Seed\n");
     let (vault, _) = LiveVault::open(root).unwrap();
-    assert_eq!(
-        vault
-            .with_read(|_, index, _| Ok(index.notes().len()))
-            .unwrap(),
-        1
-    );
+    assert_eq!(vault.index_status().unwrap().note_count, 1);
 
     write_file(root, "one.md", "# One\n\nUnique narwhal token.\n\n#fresh\n");
     write_file(root, "two.md", "# Two\n");
     fs::remove_file(root.join("seed.md")).unwrap();
 
     assert!(
-        vault
+        !vault
             .apply_watch_event(VaultWatchEvent::RescanRequired)
             .unwrap()
     );
+    let status = vault.index_status().unwrap();
+    assert!(status.needs_rebuild);
+    assert!(!status.rebuilding);
+    vault
+        .with_read(|_store, index, _config| {
+            let ids: Vec<String> = index
+                .notes()
+                .keys()
+                .map(|id| id.as_str().to_owned())
+                .collect();
+            assert_eq!(ids, vec!["seed.md"]);
+            Ok(())
+        })
+        .unwrap();
+
+    vault.rebuild_atomic().unwrap();
+    let status = vault.index_status().unwrap();
+    assert!(!status.needs_rebuild);
+    assert!(!status.rebuilding);
+    assert_eq!(status.note_count, 2);
     vault
         .with_read(|_store, index, _config| {
             let ids: Vec<String> = index
@@ -243,6 +258,48 @@ fn rescan_required_rebuilds_all_external_changes() {
             Ok(())
         })
         .unwrap();
+}
+
+#[test]
+fn open_initializes_index_status_with_valid_timestamp() {
+    let dir = TempDir::new().unwrap();
+    let root = dir.path();
+    write_file(root, "alpha.md", "# Alpha\n");
+    write_file(root, "beta.md", "# Beta\n");
+    let (vault, report) = LiveVault::open(root).unwrap();
+
+    let status = vault.index_status().unwrap();
+    assert_eq!(status.note_count, 2);
+    assert_eq!(status.last_rebuild_duration_ms, report.duration_ms);
+    assert!(!status.rebuilding);
+    assert!(!status.needs_rebuild);
+    assert_iso_utc(&status.last_rebuilt_at);
+}
+
+fn assert_iso_utc(raw: &str) {
+    assert_eq!(raw.len(), 20, "timestamp: {raw}");
+    assert_eq!(&raw[4..5], "-", "timestamp: {raw}");
+    assert_eq!(&raw[7..8], "-", "timestamp: {raw}");
+    assert_eq!(&raw[10..11], "T", "timestamp: {raw}");
+    assert_eq!(&raw[13..14], ":", "timestamp: {raw}");
+    assert_eq!(&raw[16..17], ":", "timestamp: {raw}");
+    assert_eq!(&raw[19..20], "Z", "timestamp: {raw}");
+    for (start, end) in [(0, 4), (5, 7), (8, 10), (11, 13), (14, 16), (17, 19)] {
+        assert!(
+            raw[start..end].bytes().all(|byte| byte.is_ascii_digit()),
+            "timestamp: {raw}"
+        );
+    }
+    let month: u32 = raw[5..7].parse().unwrap();
+    let day: u32 = raw[8..10].parse().unwrap();
+    let hour: u32 = raw[11..13].parse().unwrap();
+    let minute: u32 = raw[14..16].parse().unwrap();
+    let second: u32 = raw[17..19].parse().unwrap();
+    assert!((1..=12).contains(&month), "timestamp: {raw}");
+    assert!((1..=31).contains(&day), "timestamp: {raw}");
+    assert!(hour < 24, "timestamp: {raw}");
+    assert!(minute < 60, "timestamp: {raw}");
+    assert!(second < 60, "timestamp: {raw}");
 }
 
 #[test]

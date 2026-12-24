@@ -11,6 +11,21 @@ use serde::{Deserialize, Serialize};
 pub use live::LiveVault;
 pub use memory::{IndexedNote, VaultIndex};
 
+/// Snapshot of the live in-memory index status, shared by core, CLI, and HTTP API.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct IndexStatus {
+    /// Total number of indexed notes currently in memory.
+    pub note_count: usize,
+    /// ISO 8601 UTC timestamp (`YYYY-MM-DDTHH:MM:SSZ`) of the last full build/rebuild.
+    pub last_rebuilt_at: String,
+    /// Duration in milliseconds of the last full build/rebuild.
+    pub last_rebuild_duration_ms: u64,
+    /// Whether a full rebuild is currently in progress.
+    pub rebuilding: bool,
+    /// Whether watcher overflow/large batch flagged that a manual full rebuild is recommended.
+    pub needs_rebuild: bool,
+}
+
 /// Outcome of one index sync or rebuild run.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SyncReport {

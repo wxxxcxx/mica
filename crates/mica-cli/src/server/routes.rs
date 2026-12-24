@@ -9,8 +9,8 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use mica_core::{
-    GraphOptions, NoteFilter, NoteId, NoteSort, SyncReport, audit_vault, export_graph, fuzzy_find,
-    get_note_detail, list_notes, list_tags, search_notes,
+    GraphOptions, IndexStatus, NoteFilter, NoteId, NoteSort, SyncReport, audit_vault, export_graph,
+    fuzzy_find, get_note_detail, list_notes, list_tags, search_notes,
 };
 use rust_embed::RustEmbed;
 
@@ -39,6 +39,7 @@ pub(crate) fn router(state: Arc<AppState>) -> Router {
         .route("/api/graph", get(api_graph))
         .route("/api/audit", get(api_audit))
         .route("/api/reindex", post(api_reindex))
+        .route("/api/index", get(api_index))
         .fallback(static_handler)
         .with_state(state)
 }
@@ -202,6 +203,16 @@ async fn api_reindex(State(state): State<Arc<AppState>>) -> Result<Json<SyncRepo
         .map_err(|err| ApiError::internal(format!("reindex task failed: {err}")))?
         .map_err(ApiError::from)?;
     Ok(Json(report))
+}
+
+/// `GET /api/index`: snapshot of the live index status.
+async fn api_index(State(state): State<Arc<AppState>>) -> Result<Json<IndexStatus>, ApiError> {
+    let vault = Arc::clone(&state.vault);
+    let status = tokio::task::spawn_blocking(move || vault.index_status())
+        .await
+        .map_err(|err| ApiError::internal(format!("index status task failed: {err}")))?
+        .map_err(ApiError::from)?;
+    Ok(Json(status))
 }
 
 async fn serve_asset(path: &str) -> Response {

@@ -14,7 +14,7 @@ use crate::error::MicaError;
 use crate::model::NoteId;
 use crate::store::VaultStore;
 
-/// A single debounced batch touching this many markdown files triggers a full rescan.
+/// A single debounced batch touching this many markdown files emits [`VaultWatchEvent::RescanRequired`].
 const RESCAN_BATCH_THRESHOLD: usize = 50;
 
 /// Semantic vault change emitted by [`VaultWatcher`].

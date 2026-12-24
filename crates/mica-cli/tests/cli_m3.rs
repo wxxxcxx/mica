@@ -264,7 +264,6 @@ fn help_and_unknown_subcommand_exit_codes() {
     assert!(help.status.success());
     let help_text = stdout(&help);
     for name in [
-        "init",
         "index",
         "audit",
         "parse",
