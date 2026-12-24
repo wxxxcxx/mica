@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { FileText, Hash, Search } from "lucide-react";
@@ -18,46 +18,89 @@ type NoteDetail = NoteSummary & {
   backlinks: string[];
 };
 
+type SearchHit = {
+  path: string;
+  title: string;
+  tags: string[];
+  score: number;
+  snippet: string | null;
+};
+
+type ListItem = {
+  path: string;
+  title: string;
+  snippet: string | null;
+};
+
 export default function App() {
-  const [notes, setNotes] = useState<NoteSummary[]>([]);
+  const [items, setItems] = useState<ListItem[]>([]);
+  const [tags, setTags] = useState<[string, number][]>([]);
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState<string | null>(null);
   const [detail, setDetail] = useState<NoteDetail | null>(null);
   const [tag, setTag] = useState<string | null>(null);
+  const trimmed = query.trim();
 
   useEffect(() => {
-    fetch("/api/notes")
+    fetch("/api/tags")
       .then((r) => r.json())
-      .then((d: NoteSummary[]) => {
-        setNotes(d);
-        if (d.length && !selected) setSelected(d[0].path);
+      .then((d: Record<string, number>) => {
+        const entries = Object.entries(d).sort(
+          (a, b) => b[1] - a[1] || a[0].localeCompare(b[0]),
+        );
+        setTags(entries);
       })
       .catch(() => {});
   }, []);
 
   useEffect(() => {
+    let cancelled = false;
+    const timer = window.setTimeout(
+      () => {
+        if (!trimmed) {
+          const params = new URLSearchParams();
+          if (tag) params.set("tag", tag);
+          const qs = params.toString();
+          fetch(`/api/notes${qs ? `?${qs}` : ""}`)
+            .then((r) => (r.ok ? r.json() : []))
+            .then((d: NoteSummary[]) => {
+              if (cancelled) return;
+              setItems(
+                d.map((n) => ({ path: n.path, title: n.title, snippet: null })),
+              );
+              setSelected((cur) => cur ?? (d.length ? d[0].path : null));
+            })
+            .catch(() => {});
+        } else {
+          const params = new URLSearchParams({ q: trimmed, limit: "50" });
+          if (tag) params.set("tag", tag);
+          fetch(`/api/search?${params.toString()}`)
+            .then((r) => (r.ok ? r.json() : []))
+            .then((d: SearchHit[]) => {
+              if (cancelled) return;
+              setItems(
+                d.map((h) => ({ path: h.path, title: h.title, snippet: h.snippet })),
+              );
+            })
+            .catch(() => {});
+        }
+      },
+      trimmed ? 200 : 0,
+    );
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [trimmed, tag]);
+
+  useEffect(() => {
     if (!selected) return;
     setDetail(null);
     fetch(`/api/note/${selected.split("/").map(encodeURIComponent).join("/")}`)
-      .then((r) => r.json())
+      .then((r) => (r.ok ? r.json() : null))
       .then(setDetail)
       .catch(() => {});
   }, [selected]);
-
-  const tags = useMemo(() => {
-    const m = new Map<string, number>();
-    for (const n of notes) for (const t of n.tags) m.set(t, (m.get(t) ?? 0) + 1);
-    return [...m.entries()].sort((a, b) => b[1] - a[1]);
-  }, [notes]);
-
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return notes.filter(
-      (n) =>
-        (!tag || n.tags.includes(tag)) &&
-        (!q || n.title.toLowerCase().includes(q) || n.path.toLowerCase().includes(q)),
-    );
-  }, [notes, query, tag]);
 
   return (
     <div className="flex h-screen bg-white text-neutral-900 dark:bg-neutral-950 dark:text-neutral-100">
@@ -98,22 +141,29 @@ export default function App() {
           </div>
         )}
         <nav className="min-h-0 flex-1 overflow-y-auto px-2 pb-3">
-          {filtered.map((n) => (
+          {items.map((n) => (
             <button
               key={n.path}
               onClick={() => setSelected(n.path)}
               className={cn(
-                "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm",
+                "flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left text-sm",
                 selected === n.path
                   ? "bg-neutral-100 dark:bg-neutral-800"
                   : "hover:bg-neutral-50 dark:hover:bg-neutral-900",
               )}
             >
-              <FileText className="size-4 shrink-0 text-neutral-400" />
-              <span className="truncate">{n.title || n.path}</span>
+              <FileText className="mt-0.5 size-4 shrink-0 text-neutral-400" />
+              <span className="min-w-0">
+                <span className="block truncate">{n.title || n.path}</span>
+                {n.snippet && (
+                  <span className="mt-0.5 line-clamp-2 block text-xs text-neutral-400">
+                    {n.snippet}
+                  </span>
+                )}
+              </span>
             </button>
           ))}
-          {filtered.length === 0 && (
+          {items.length === 0 && (
             <p className="px-2 py-4 text-sm text-neutral-400">No notes</p>
           )}
         </nav>

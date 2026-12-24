@@ -2,13 +2,12 @@
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 #![allow(clippy::print_stdout, clippy::print_stderr)] // CLI prints command output and errors to the terminal.
 
-use std::path::PathBuf;
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
 
 mod commands;
-mod serve;
+mod server;
 
 use commands::{audit, backlinks, graph, index, init, parse, search, tags};
 
@@ -41,20 +40,7 @@ enum Command {
     /// Export the vault graph or a local neighborhood.
     Graph(graph::GraphArgs),
     /// Serve the local web panel.
-    Serve(ServeArgs),
-}
-
-/// Arguments for `mica serve` (legacy parsing preserved until M3-T4).
-#[derive(Debug, clap::Args)]
-struct ServeArgs {
-    /// Port to bind on 127.0.0.1.
-    #[arg(long, short, default_value_t = 7717)]
-    port: u16,
-    /// Vault root directory.
-    #[arg(long, short)]
-    root: Option<PathBuf>,
-    /// Vault root directory as a positional argument.
-    dir: Option<PathBuf>,
+    Serve(server::ServeArgs),
 }
 
 #[tokio::main]
@@ -68,9 +54,6 @@ async fn main() -> ExitCode {
         Command::Search(args) => commands::finish(search::run(args)),
         Command::Backlinks(args) => commands::finish(backlinks::run(args)),
         Command::Graph(args) => commands::finish(graph::run(args)),
-        Command::Serve(args) => {
-            let root = args.root.or(args.dir).unwrap_or_else(|| PathBuf::from("."));
-            serve::run(args.port, root).await
-        }
+        Command::Serve(args) => commands::finish(server::run(args).await),
     }
 }
