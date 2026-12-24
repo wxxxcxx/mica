@@ -160,7 +160,7 @@ fn insert_key(index: &mut Index, key: &str, id: &NoteId) {
 }
 
 /// Strip a trailing `.md` suffix (case-insensitive).
-fn strip_md_suffix(value: &str) -> &str {
+pub(crate) fn strip_md_suffix(value: &str) -> &str {
     match value.len().checked_sub(3) {
         Some(cut) if value.is_char_boundary(cut) && value[cut..].eq_ignore_ascii_case(".md") => {
             &value[..cut]

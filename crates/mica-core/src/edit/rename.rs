@@ -9,8 +9,8 @@ use crate::audit::{AmbiguousLink, audit_vault};
 use crate::error::MicaError;
 use crate::index::VaultIndex;
 use crate::model::{LinkKind, NoteId, Span};
-use crate::query::{NoteFilter, list_notes, outgoing_links};
-use crate::resolve::LinkResolution;
+use crate::query::{NoteFilter, OutgoingLink, list_notes, outgoing_links};
+use crate::resolve::{LinkResolution, strip_md_suffix};
 use crate::store::VaultStore;
 
 use super::body::rewrite_link_span;
@@ -41,6 +41,23 @@ pub struct RenameReport {
     pub to: NoteId,
     pub rewritten_links: usize,
     pub updated_notes: Vec<NoteId>,
+}
+
+struct PendingWrite {
+    id: NoteId,
+    content: String,
+}
+
+fn validate_non_overlapping(edits: &[PlannedLinkEdit]) -> Result<(), MicaError> {
+    for pair in edits.windows(2) {
+        if pair[1].span.end > pair[0].span.start {
+            return Err(MicaError::InvalidOperation(format!(
+                "span edits overlap at {}..{}",
+                pair[1].span.end, pair[0].span.start
+            )));
+        }
+    }
+    Ok(())
 }
 
 /// Compute what renaming `from` to `to` would rewrite without touching disk.
@@ -106,27 +123,31 @@ pub fn rename_note(
             .or_default()
             .push(edit);
     }
-    let mut pending: Vec<(NoteId, String)> = Vec::new();
+    let mut pending: Vec<PendingWrite> = Vec::new();
     for (source_id, mut edits) in grouped {
-        let (content, _) = store.read_note(&source_id)?;
+        let content = store.read_existing_note(&source_id)?;
         edits.sort_by_key(|edit| Reverse(edit.span.start));
+        validate_non_overlapping(&edits)?;
         let mut updated = content;
         for edit in edits {
             updated = rewrite_link_span(&updated, edit.span, edit.kind, &edit.new_target)?;
         }
-        let write_id = if &source_id == from {
+        let target_id = if &source_id == from {
             to.clone()
         } else {
             source_id
         };
-        pending.push((write_id, updated));
+        pending.push(PendingWrite {
+            id: target_id,
+            content: updated,
+        });
     }
 
     store.move_note(from, to)?;
     let mut updated_notes = BTreeSet::new();
-    for (write_id, content) in &pending {
-        store.write_note_atomic(write_id, content)?;
-        updated_notes.insert(write_id.clone());
+    for write in &pending {
+        store.write_note_atomic(&write.id, &write.content)?;
+        updated_notes.insert(write.id.clone());
     }
     index.sync(store)?;
     Ok(RenameReport {
@@ -179,9 +200,8 @@ fn plan_incoming_edits(
             source_id.parent_dir()
         };
         for link in outgoing_links(index, source_id)? {
-            let target = match &link.resolution {
-                LinkResolution::Resolved { target, .. } => target,
-                _ => continue,
+            let Some(target) = resolved_target(&link) else {
+                continue;
             };
             if target != from {
                 continue;
@@ -190,15 +210,7 @@ fn plan_incoming_edits(
                 LinkKind::Markdown => relative_link(effective_dir, to.as_str()),
                 LinkKind::Wiki => wiki_target(&link.raw_target, to, stem_unique),
             };
-            if new_target != link.raw_target {
-                link_edits.push(PlannedLinkEdit {
-                    source_id: source_id.clone(),
-                    kind: link.kind,
-                    span: link.span,
-                    old_target: link.raw_target,
-                    new_target,
-                });
-            }
+            push_edit(link_edits, source_id, link, new_target);
         }
     }
     Ok(())
@@ -214,35 +226,49 @@ fn plan_moved_outgoing_edits(
         if link.kind != LinkKind::Markdown {
             continue;
         }
-        let target = match &link.resolution {
-            LinkResolution::Resolved { target, .. } => target,
-            _ => continue,
+        let Some(target) = resolved_target(&link) else {
+            continue;
         };
         if target == from {
             continue;
         }
         let new_target = relative_link(to.parent_dir(), target.as_str());
-        if new_target != link.raw_target {
-            link_edits.push(PlannedLinkEdit {
-                source_id: from.clone(),
-                kind: link.kind,
-                span: link.span,
-                old_target: link.raw_target,
-                new_target,
-            });
-        }
+        push_edit(link_edits, from, link, new_target);
     }
     Ok(())
 }
 
+fn resolved_target(link: &OutgoingLink) -> Option<&NoteId> {
+    match &link.resolution {
+        LinkResolution::Resolved { target, .. } => Some(target),
+        _ => None,
+    }
+}
+
+fn push_edit(
+    link_edits: &mut Vec<PlannedLinkEdit>,
+    source_id: &NoteId,
+    link: OutgoingLink,
+    new_target: String,
+) {
+    if new_target == link.raw_target {
+        return;
+    }
+    link_edits.push(PlannedLinkEdit {
+        source_id: source_id.clone(),
+        kind: link.kind,
+        span: link.span,
+        old_target: link.raw_target,
+        new_target,
+    });
+}
+
 fn wiki_target(raw: &str, to: &NoteId, stem_unique: bool) -> String {
-    let had_md = strip_md_suffix(raw).is_some();
+    let had_md = strip_md_suffix(raw).len() != raw.len();
     let full = if had_md {
         to.as_str().to_string()
     } else {
-        strip_md_suffix(to.as_str())
-            .unwrap_or(to.as_str())
-            .to_string()
+        strip_md_suffix(to.as_str()).to_string()
     };
     let short = if had_md {
         format!("{}.md", to.stem())
@@ -253,15 +279,6 @@ fn wiki_target(raw: &str, to: &NoteId, stem_unique: bool) -> String {
         full
     } else {
         short
-    }
-}
-
-fn strip_md_suffix(value: &str) -> Option<&str> {
-    let cut = value.len().checked_sub(3)?;
-    if value.is_char_boundary(cut) && value[cut..].eq_ignore_ascii_case(".md") {
-        Some(&value[..cut])
-    } else {
-        None
     }
 }
 

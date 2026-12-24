@@ -34,7 +34,7 @@ pub fn patch_frontmatter(
     id: &NoteId,
     patch: &FrontmatterPatch,
 ) -> Result<NoteSummary, MicaError> {
-    let content = read_existing(store, id)?;
+    let content = store.read_existing_note(id)?;
     let updated = update_frontmatter(id, &content, patch, config.frontmatter_format)?;
     store.write_note_atomic(id, &updated)?;
     index.sync(store)?;
@@ -49,7 +49,7 @@ pub fn toggle_note_task(
     task_index: usize,
     checked: Option<bool>,
 ) -> Result<bool, MicaError> {
-    let content = read_existing(store, id)?;
+    let content = store.read_existing_note(id)?;
     let updated = toggle_task(&content, task_index, checked)?;
     store.write_note_atomic(id, &updated)?;
     index.sync(store)?;
@@ -67,19 +67,9 @@ pub fn append_note_body(
     id: &NoteId,
     text: &str,
 ) -> Result<(), MicaError> {
-    let content = read_existing(store, id)?;
+    let content = store.read_existing_note(id)?;
     let updated = append_body(&content, text);
     store.write_note_atomic(id, &updated)?;
     index.sync(store)?;
     Ok(())
-}
-
-fn read_existing(store: &VaultStore, id: &NoteId) -> Result<String, MicaError> {
-    match store.read_note(id) {
-        Ok((content, _)) => Ok(content),
-        Err(MicaError::Io { source, .. }) if source.kind() == std::io::ErrorKind::NotFound => {
-            Err(MicaError::NoteNotFound(id.clone()))
-        }
-        Err(err) => Err(err),
-    }
 }

@@ -191,6 +191,17 @@ impl VaultStore {
         Ok((content, hash))
     }
 
+    /// Read an existing note's content, mapping a missing file to `NoteNotFound`.
+    pub(crate) fn read_existing_note(&self, id: &NoteId) -> Result<String, MicaError> {
+        match self.read_note(id) {
+            Ok((content, _)) => Ok(content),
+            Err(MicaError::Io { source, .. }) if source.kind() == std::io::ErrorKind::NotFound => {
+                Err(MicaError::NoteNotFound(id.clone()))
+            }
+            Err(err) => Err(err),
+        }
+    }
+
     /// Deterministic blake3 hex digest of note content.
     pub fn hash_content(content: &str) -> String {
         blake3::hash(content.as_bytes()).to_hex().to_string()

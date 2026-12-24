@@ -221,8 +221,8 @@ fn toggle_note_task_updates_file_and_index() {
     assert!(content.contains("- [x] third\n"));
     assert!(list_tasks(&index, &filter).unwrap()[2].checked);
 
-    let rango = toggle_note_task(&store, &mut index, &id, 9, None).unwrap_err();
-    assert!(matches!(rango, MicaError::InvalidOperation(_)));
+    let out_of_range = toggle_note_task(&store, &mut index, &id, 9, None).unwrap_err();
+    assert!(matches!(out_of_range, MicaError::InvalidOperation(_)));
     assert_eq!(read_file(root, "tasks.md"), content);
 
     let missing = note_id("gone.md");
@@ -353,7 +353,7 @@ fn rename_across_directories_updates_incoming_and_moved_outgoing_links() {
     write_file(
         root,
         "a.md",
-        "# A\n\n[other](other.md) and [deep](sub/deep.md).\n",
+        "# A\n\n[other](other.md) and [deep](sub/deep.md) and [self](a.md).\n",
     );
     write_file(root, "other.md", "# Other\n");
     write_file(root, "ref.md", "# Ref\n\n[a](a.md) and [[a]].\n");
@@ -363,13 +363,13 @@ fn rename_across_directories_updates_incoming_and_moved_outgoing_links() {
     let to = note_id("sub/b.md");
 
     let plan = plan_rename(&index, &store, &from, &to).unwrap();
-    assert_eq!(plan.link_edits.len(), 4);
+    assert_eq!(plan.link_edits.len(), 5);
     let moved_edits: Vec<_> = plan
         .link_edits
         .iter()
         .filter(|edit| edit.source_id == from)
         .collect();
-    assert_eq!(moved_edits.len(), 2);
+    assert_eq!(moved_edits.len(), 3);
     assert!(
         moved_edits
             .iter()
@@ -380,16 +380,21 @@ fn rename_across_directories_updates_incoming_and_moved_outgoing_links() {
             .iter()
             .any(|edit| edit.old_target == "sub/deep.md" && edit.new_target == "deep.md")
     );
+    assert!(
+        moved_edits
+            .iter()
+            .any(|edit| edit.old_target == "a.md" && edit.new_target == "b.md")
+    );
 
     let report = rename_note(&store, &mut index, &from, &to).unwrap();
-    assert_eq!(report.rewritten_links, 4);
+    assert_eq!(report.rewritten_links, 5);
     assert_eq!(
         report.updated_notes,
         vec![note_id("ref.md"), note_id("sub/b.md")]
     );
     assert_eq!(
         read_file(root, "sub/b.md"),
-        "# A\n\n[other](../other.md) and [deep](deep.md).\n"
+        "# A\n\n[other](../other.md) and [deep](deep.md) and [self](b.md).\n"
     );
     assert_eq!(
         read_file(root, "ref.md"),
@@ -401,13 +406,13 @@ fn rename_across_directories_updates_incoming_and_moved_outgoing_links() {
     assert!(audit.broken_links.is_empty());
     assert!(audit.ambiguous_links.is_empty());
     let out_links = outgoing_links(&index, &to).unwrap();
-    assert_eq!(out_links.len(), 2);
+    assert_eq!(out_links.len(), 3);
     assert!(
         out_links
             .iter()
             .all(|link| matches!(&link.resolution, mica_core::LinkResolution::Resolved { .. }))
     );
-    assert_eq!(backlinks(&index, &to).unwrap().len(), 2);
+    assert_eq!(backlinks(&index, &to).unwrap().len(), 3);
 }
 
 #[test]
@@ -507,6 +512,9 @@ fn rename_rejects_missing_source_existing_target_and_same_id() {
     let err = plan_rename(&index, &store, &existing, &taken).unwrap_err();
     assert!(matches!(err, MicaError::NoteAlreadyExists(id) if id == taken));
     let err = plan_rename(&index, &store, &existing, &existing).unwrap_err();
+    assert!(matches!(err, MicaError::InvalidOperation(_)));
+    let hidden = note_id(".hidden/moved.md");
+    let err = plan_rename(&index, &store, &existing, &hidden).unwrap_err();
     assert!(matches!(err, MicaError::InvalidOperation(_)));
 
     let err = rename_note(&store, &mut index, &missing, &note_id("moved.md")).unwrap_err();

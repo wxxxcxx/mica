@@ -3,7 +3,7 @@
 use std::fs;
 use std::io::Write;
 use std::path::{Component, Path, PathBuf};
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
 
 use tempfile::NamedTempFile;
 
@@ -39,16 +39,34 @@ fn normalize_lexical(path: &Path) -> PathBuf {
     out
 }
 
-fn write_temp(parent: &Path, content: &str) -> Result<NamedTempFile, MicaError> {
+fn write_temp(
+    parent: &Path,
+    content: &str,
+    previous_mtime: Option<SystemTime>,
+) -> Result<NamedTempFile, MicaError> {
     let mut temp = NamedTempFile::new_in(parent).map_err(|source| io_error(parent, source))?;
     temp.write_all(content.as_bytes())
         .map_err(|source| io_error(temp.path(), source))?;
     // Stamp the write time explicitly so rapid same-size rewrites still carry a
-    // distinct mtime for the incremental index sync fast path.
+    // distinct mtime for the incremental index sync fast path, even on
+    // coarse-grained filesystems.
+    let now = SystemTime::now();
+    let modified = match previous_mtime {
+        Some(previous) if now <= previous => {
+            previous.checked_add(Duration::from_nanos(1)).unwrap_or(now)
+        }
+        _ => now,
+    };
     temp.as_file()
-        .set_modified(SystemTime::now())
+        .set_modified(modified)
         .map_err(|source| io_error(temp.path(), source))?;
     Ok(temp)
+}
+
+fn existing_mtime(path: &Path) -> Option<SystemTime> {
+    fs::metadata(path)
+        .ok()
+        .and_then(|meta| meta.modified().ok())
 }
 impl VaultStore {
     /// Resolve a note id to a vault-internal destination path.
@@ -117,7 +135,7 @@ impl VaultStore {
     pub fn write_note_atomic(&self, id: &NoteId, content: &str) -> Result<PathBuf, MicaError> {
         let dest = self.resolve_write_path(id)?;
         let parent = Self::prepare_parent_dir(&dest)?;
-        let temp = write_temp(&parent, content)?;
+        let temp = write_temp(&parent, content, existing_mtime(&dest))?;
         temp.persist(&dest)
             .map_err(|err| io_error(&dest, err.error))?;
         Ok(dest)
@@ -130,7 +148,7 @@ impl VaultStore {
             return Err(MicaError::NoteAlreadyExists(id.clone()));
         }
         let parent = Self::prepare_parent_dir(&dest)?;
-        let temp = write_temp(&parent, content)?;
+        let temp = write_temp(&parent, content, None)?;
         temp.persist_noclobber(&dest).map_err(|err| {
             if err.error.kind() == std::io::ErrorKind::AlreadyExists {
                 MicaError::NoteAlreadyExists(id.clone())
