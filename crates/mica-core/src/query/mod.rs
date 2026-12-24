@@ -72,11 +72,44 @@ pub fn list_notes(index: &VaultIndex, filter: &NoteFilter) -> Result<Vec<NoteSum
 
 /// Fetch a single note summary by id.
 pub fn get_note(index: &VaultIndex, id: &NoteId) -> Result<Option<NoteSummary>, MicaError> {
-    let records = load_records(index)?;
-    Ok(records
-        .into_iter()
-        .find(|record| &record.summary.id == id)
-        .map(|record| record.summary))
+    use rusqlite::{OptionalExtension, params};
+
+    let conn = index.connection();
+    let row = conn
+        .query_row(
+            "SELECT id, title, frontmatter_format, created, updated, aliases_json, extra_json \
+             FROM notes WHERE id = ?1",
+            params![id.as_str()],
+            |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, String>(2)?,
+                    row.get::<_, Option<String>>(3)?,
+                    row.get::<_, Option<String>>(4)?,
+                    row.get::<_, String>(5)?,
+                    row.get::<_, String>(6)?,
+                ))
+            },
+        )
+        .optional()?;
+    let Some((raw_id, title, format, created, updated, aliases, extra)) = row else {
+        return Ok(None);
+    };
+    let mut stmt = conn.prepare("SELECT tag FROM tags WHERE note_id = ?1 ORDER BY tag ASC")?;
+    let tags: Vec<String> = stmt
+        .query_map(params![raw_id.as_str()], |row| row.get::<_, String>(0))?
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(Some(NoteSummary {
+        id: NoteId::new(raw_id)?,
+        title,
+        frontmatter_format: parse_format(&format),
+        created,
+        updated,
+        aliases: parse_json(&aliases),
+        extra: parse_json(&extra),
+        tags,
+    }))
 }
 
 /// Fetch a note's full detail including raw Markdown content.

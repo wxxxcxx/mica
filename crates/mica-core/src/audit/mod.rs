@@ -4,7 +4,7 @@ use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 
 use crate::error::{Diagnostic, DiagnosticKind, MicaError};
-use crate::index::VaultIndex;
+use crate::index::{VaultIndex, read_span, usize_from_i64};
 use crate::model::{NoteId, Span};
 use crate::store::VaultStore;
 
@@ -240,15 +240,4 @@ fn diagnostic_kind(raw: &str) -> Option<DiagnosticKind> {
         "unclosed_frontmatter" => Some(DiagnosticKind::UnclosedFrontmatter),
         _ => None,
     }
-}
-
-fn read_span(start: i64, end: i64) -> Span {
-    Span {
-        start: usize_from_i64(start),
-        end: usize_from_i64(end),
-    }
-}
-
-fn usize_from_i64(value: i64) -> usize {
-    usize::try_from(value).unwrap_or(0)
 }

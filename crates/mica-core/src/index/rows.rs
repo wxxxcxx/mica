@@ -7,7 +7,7 @@ use serde::Serialize;
 
 use crate::config::TokenizerKind;
 use crate::error::{DiagnosticKind, MicaError};
-use crate::model::{AssetKind, FrontmatterFormat, LinkKind, ParsedNote};
+use crate::model::{AssetKind, FrontmatterFormat, LinkKind, ParsedNote, Span};
 use crate::parse::extract_frontmatter;
 
 use super::tokenizer::tokenize_for_fts;
@@ -280,4 +280,17 @@ pub(crate) fn to_json<T: Serialize>(value: &T) -> String {
 /// Parse a stored `aliases_json` column into alias strings for link resolution.
 pub(crate) fn parse_aliases(raw: &str) -> Vec<String> {
     serde_json::from_str(raw).unwrap_or_default()
+}
+
+/// Convert a SQLite integer column into a byte offset/length.
+pub(crate) fn usize_from_i64(value: i64) -> usize {
+    usize::try_from(value).unwrap_or(0)
+}
+
+/// Build a `Span` from two SQLite integer columns.
+pub(crate) fn read_span(start: i64, end: i64) -> Span {
+    Span {
+        start: usize_from_i64(start),
+        end: usize_from_i64(end),
+    }
 }

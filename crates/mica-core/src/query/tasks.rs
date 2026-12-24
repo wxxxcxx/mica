@@ -4,7 +4,7 @@ use rusqlite::params;
 use serde::{Deserialize, Serialize};
 
 use crate::error::MicaError;
-use crate::index::VaultIndex;
+use crate::index::{VaultIndex, read_span};
 use crate::model::{NoteId, Span};
 
 /// Filter for task list queries.
@@ -48,15 +48,8 @@ pub fn list_tasks(index: &VaultIndex, filter: &TaskFilter) -> Result<Vec<TaskRec
             note_title: row.get(1)?,
             checked: row.get::<_, i64>(2)? != 0,
             text: row.get(3)?,
-            span: Span {
-                start: usize_from_i64(row.get(4)?),
-                end: usize_from_i64(row.get(5)?),
-            },
+            span: read_span(row.get(4)?, row.get(5)?),
         });
     }
     Ok(tasks)
-}
-
-fn usize_from_i64(value: i64) -> usize {
-    usize::try_from(value).unwrap_or(0)
 }

@@ -16,6 +16,7 @@ use crate::error::MicaError;
 use crate::model::NoteId;
 use crate::store::VaultStore;
 
+pub(crate) use rows::{read_span, usize_from_i64};
 use schema::{INDEX_DB_NAME, INDEX_DIR_NAME};
 pub use sync::{SyncReport, sync_vault};
 use tokenizer::fts_query_string;

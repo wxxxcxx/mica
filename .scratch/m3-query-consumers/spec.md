@@ -60,6 +60,7 @@
 ```text
 crates/mica-core/src/query/
 ├── mod.rs       // Public re-exports, NoteSummary, NoteDetail, list_notes, get_note, get_note_detail
+├── detail.rs    // Internal SQL loaders for NoteDetail child tables
 ├── filter.rs    // NoteFilter, FrontmatterPredicate, NoteSort, SQL builder & post-filter
 ├── search.rs    // SearchQuery, SearchHit, FuzzyMatch, search_notes, fuzzy_find
 ├── snippet.rs   // UTF-8 safe raw-body snippet extraction
@@ -174,8 +175,8 @@ pub struct Backlink {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GraphOptions {
     pub center: Option<NoteId>,
-    pub depth: Option<usize>, // used when center is Some; default 1
-    pub include_unresolved: bool,
+    pub depth: Option<usize>, // used when center is Some; default 1; bounds resolved BFS only
+    pub include_unresolved: bool, // unresolved edges from visited sources are still added at depth 0
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

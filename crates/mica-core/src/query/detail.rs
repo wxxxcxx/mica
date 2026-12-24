@@ -3,8 +3,8 @@
 use rusqlite::params;
 
 use crate::error::{Diagnostic, DiagnosticKind, MicaError};
-use crate::index::VaultIndex;
-use crate::model::{AssetKind, AssetRef, Heading, NoteId, Span, TaskItem};
+use crate::index::{VaultIndex, read_span};
+use crate::model::{AssetKind, AssetRef, Heading, NoteId, TaskItem};
 
 pub(crate) fn load_headings(index: &VaultIndex, id: &NoteId) -> Result<Vec<Heading>, MicaError> {
     let conn = index.connection();
@@ -101,12 +101,5 @@ fn parse_diagnostic_kind(raw: &str) -> Option<DiagnosticKind> {
         "invalid_frontmatter" => Some(DiagnosticKind::InvalidFrontmatter),
         "unclosed_frontmatter" => Some(DiagnosticKind::UnclosedFrontmatter),
         _ => None,
-    }
-}
-
-fn read_span(start: i64, end: i64) -> Span {
-    Span {
-        start: usize::try_from(start).unwrap_or(0),
-        end: usize::try_from(end).unwrap_or(0),
     }
 }

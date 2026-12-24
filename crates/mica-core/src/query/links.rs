@@ -4,7 +4,7 @@ use rusqlite::params;
 use serde::{Deserialize, Serialize};
 
 use crate::error::MicaError;
-use crate::index::VaultIndex;
+use crate::index::{VaultIndex, read_span};
 use crate::model::{LinkKind, NoteId, Span};
 use crate::resolve::LinkResolution;
 
@@ -45,18 +45,19 @@ pub fn outgoing_links(index: &VaultIndex, id: &NoteId) -> Result<Vec<OutgoingLin
         let status: String = row.get(4)?;
         let target_id: Option<String> = row.get(5)?;
         let candidates_json: Option<String> = row.get(6)?;
-        let resolution =
-            parse_resolution(&status, target_id, candidates_json.as_deref(), &heading)?;
+        let resolution = parse_resolution(
+            LinkStatus::parse(&status),
+            target_id,
+            candidates_json.as_deref(),
+            &heading,
+        )?;
         links.push(OutgoingLink {
             kind: parse_link_kind(&kind),
             raw_target: row.get(1)?,
             heading,
             alias: row.get(3)?,
             resolution,
-            span: Span {
-                start: usize_from_i64(row.get(7)?),
-                end: usize_from_i64(row.get(8)?),
-            },
+            span: read_span(row.get(7)?, row.get(8)?),
         });
     }
     Ok(links)
@@ -81,30 +82,53 @@ pub fn backlinks(index: &VaultIndex, id: &NoteId) -> Result<Vec<Backlink>, MicaE
             raw_target: row.get(2)?,
             heading: row.get(3)?,
             alias: row.get(4)?,
-            span: Span {
-                start: usize_from_i64(row.get(5)?),
-                end: usize_from_i64(row.get(6)?),
-            },
+            span: read_span(row.get(5)?, row.get(6)?),
         });
     }
     Ok(links)
 }
 
+/// Index-time status of a link row.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum LinkStatus {
+    Resolved,
+    Broken,
+    Ambiguous,
+}
+
+impl LinkStatus {
+    pub(crate) fn parse(raw: &str) -> Self {
+        match raw {
+            "resolved" => Self::Resolved,
+            "ambiguous" => Self::Ambiguous,
+            _ => Self::Broken,
+        }
+    }
+
+    pub(crate) fn as_str(self) -> &'static str {
+        match self {
+            Self::Resolved => "resolved",
+            Self::Broken => "broken",
+            Self::Ambiguous => "ambiguous",
+        }
+    }
+}
+
 fn parse_resolution(
-    status: &str,
+    status: LinkStatus,
     target_id: Option<String>,
     candidates_json: Option<&str>,
     heading: &Option<String>,
 ) -> Result<LinkResolution, MicaError> {
     match status {
-        "resolved" => match target_id {
+        LinkStatus::Resolved => match target_id {
             Some(raw) => Ok(LinkResolution::Resolved {
                 target: NoteId::new(raw)?,
                 heading: heading.clone(),
             }),
             None => Ok(LinkResolution::Broken),
         },
-        "ambiguous" => {
+        LinkStatus::Ambiguous => {
             let candidates = candidates_json
                 .and_then(|raw| serde_json::from_str::<Vec<NoteId>>(raw).ok())
                 .unwrap_or_default();
@@ -119,8 +143,4 @@ pub(crate) fn parse_link_kind(raw: &str) -> LinkKind {
         "markdown" => LinkKind::Markdown,
         _ => LinkKind::Wiki,
     }
-}
-
-fn usize_from_i64(value: i64) -> usize {
-    usize::try_from(value).unwrap_or(0)
 }
