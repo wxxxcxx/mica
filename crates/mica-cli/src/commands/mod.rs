@@ -2,10 +2,13 @@
 
 pub mod audit;
 pub mod backlinks;
+pub mod edit;
 pub mod graph;
 pub mod index;
 pub mod init;
+pub mod new;
 pub mod parse;
+pub mod rename;
 pub mod search;
 pub mod tags;
 
@@ -63,10 +66,18 @@ pub fn print_json(rendered: &str) {
 
 /// Load vault config and open the store and index rooted at `dir`.
 pub fn open_vault(dir: &Path) -> Result<(VaultStore, VaultIndex), CommandError> {
+    let (_, store, index) = open_vault_with_config(dir)?;
+    Ok((store, index))
+}
+
+/// Load vault config alongside the store and index rooted at `dir`.
+pub fn open_vault_with_config(
+    dir: &Path,
+) -> Result<(VaultConfig, VaultStore, VaultIndex), CommandError> {
     let config = fail_core(VaultConfig::load(dir))?;
     let store = fail_core(VaultStore::new(dir, &config))?;
     let index = fail_core(VaultIndex::open(store.root(), config.search.tokenizer))?;
-    Ok((store, index))
+    Ok((config, store, index))
 }
 
 /// Open the vault at `dir`, sync the index, and hand both to `f`.
