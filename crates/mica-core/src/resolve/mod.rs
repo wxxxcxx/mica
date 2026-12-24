@@ -42,6 +42,7 @@ type Index = BTreeMap<String, BTreeSet<NoteId>>;
 /// Pre-built, case-insensitive index over all notes in a vault.
 #[derive(Debug, Clone, Default)]
 pub struct LinkResolver {
+    /// Case-insensitive path index; the first note wins for ids differing only by case.
     by_path: BTreeMap<String, NoteId>,
     by_stem: Index,
     by_alias: Index,
@@ -112,18 +113,12 @@ impl LinkResolver {
     ) -> Option<LinkResolution> {
         for candidate in path_candidates(source, target) {
             if let Some(id) = self.by_path.get(&candidate) {
-                return Some(LinkResolution::Resolved {
-                    target: id.clone(),
-                    heading: anchor.clone(),
-                });
+                return Some(resolved(id.clone(), anchor));
             }
             if !candidate.ends_with(".md") {
                 let with_ext = format!("{candidate}.md");
                 if let Some(id) = self.by_path.get(&with_ext) {
-                    return Some(LinkResolution::Resolved {
-                        target: id.clone(),
-                        heading: anchor.clone(),
-                    });
+                    return Some(resolved(id.clone(), anchor));
                 }
             }
         }
@@ -142,14 +137,18 @@ impl LinkResolver {
         let ids = index.get(key)?;
         if ids.len() == 1 {
             let target = ids.iter().next()?.clone();
-            return Some(LinkResolution::Resolved {
-                target,
-                heading: anchor.clone(),
-            });
+            return Some(resolved(target, anchor));
         }
         Some(LinkResolution::Ambiguous {
             candidates: ids.iter().cloned().collect(),
         })
+    }
+}
+
+fn resolved(target: NoteId, heading: &Option<String>) -> LinkResolution {
+    LinkResolution::Resolved {
+        target,
+        heading: heading.clone(),
     }
 }
 
