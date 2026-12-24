@@ -55,7 +55,7 @@ pub fn sync_mica_gitignore(vault_root: &Path, attachments_dir: &str) -> Result<(
             out
         }
         _ => {
-            let mut out = existing;
+            let mut out = existing.clone();
             if !out.is_empty() && !out.ends_with('\n') {
                 out.push('\n');
             }
@@ -63,6 +63,9 @@ pub fn sync_mica_gitignore(vault_root: &Path, attachments_dir: &str) -> Result<(
             out
         }
     };
+    if updated == existing {
+        return Ok(());
+    }
     write_atomic(vault_root, &path, &updated)
 }
 

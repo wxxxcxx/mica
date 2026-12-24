@@ -91,6 +91,19 @@ _Avoid_: warning, error
 **Audit**:
 A health report of a Vault covering broken and ambiguous links, orphan and isolated notes, missing assets, and Diagnostics.
 
+## Version history
+
+**Version history**:
+Optional git-backed history of a Vault using the system `git` binary, enabled explicitly and stored in the Vault's `.git` directory.
+_Avoid_: sync, backup service
+
+**Revision**:
+A git commit identifier used to read or restore an earlier version of a Note.
+_Avoid_: snapshot, version number
+
+**Auto-commit**:
+A silent `mica serve` background commit of pending Vault changes after a quiet debounce period, authored as `mica <mica@localhost>`; optional remote pushing is opt-in.
+
 ## Editing
 
 **Rename plan**:

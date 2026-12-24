@@ -151,7 +151,7 @@ fn load_document(path: &Path) -> Result<DocumentMut, MicaError> {
     }
 }
 
-/// Rewrite the five managed keys in `doc`, keeping only values differing from defaults.
+/// Rewrite the managed keys in `doc`, keeping only values differing from defaults.
 fn write_diff(doc: &mut DocumentMut, file: &VaultConfig) {
     let defaults = VaultConfig::default();
     let root = doc.as_table_mut();
@@ -184,18 +184,8 @@ fn write_diff(doc: &mut DocumentMut, file: &VaultConfig) {
         (file.attachments.dir != defaults.attachments.dir).then_some(file.attachments.dir.as_str());
     set_section_string(root, "attachments", "dir", dir);
 
-    let mut history = toml_edit::Table::new();
-    if let Some(remote) = &file.history.remote {
-        history["remote"] = value(remote.as_str());
-    }
-    if file.history.auto_push {
-        history["auto_push"] = value(true);
-    }
-    if history.is_empty() {
-        root.remove("history");
-    } else {
-        root.insert("history", toml_edit::Item::Table(history));
-    }
+    set_section_string(root, "history", "remote", file.history.remote.as_deref());
+    set_section_bool(root, "history", "auto_push", file.history.auto_push);
 }
 
 fn set_section_string(
@@ -229,6 +219,32 @@ fn set_section_string(
                 root.remove(section);
             }
         }
+    }
+}
+
+fn set_section_bool(root: &mut toml_edit::Table, section: &str, key: &str, enabled: bool) {
+    if enabled {
+        if !root.contains_key(section) {
+            root.insert(section, toml_edit::Item::Table(toml_edit::Table::new()));
+        }
+        if let Some(table) = root
+            .get_mut(section)
+            .and_then(toml_edit::Item::as_table_mut)
+        {
+            table[key] = value(true);
+        }
+        return;
+    }
+    let mut empty = false;
+    if let Some(table) = root
+        .get_mut(section)
+        .and_then(toml_edit::Item::as_table_mut)
+    {
+        table.remove(key);
+        empty = table.is_empty();
+    }
+    if empty {
+        root.remove(section);
     }
 }
 
