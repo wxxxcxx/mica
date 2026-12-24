@@ -1,30 +1,74 @@
 import { useEffect, useMemo, useState } from "react";
-import { List, Link2, Network, Maximize2 } from "lucide-react";
-import { apiClient } from "@/lib/api";
-import type { NoteDetail, VaultGraph } from "@/lib/types";
+import { List, Link2, Network, Maximize2, Paperclip, Unlink } from "lucide-react";
+import { apiClient, encodePath } from "@/lib/api";
+import type { AttachmentInfo, NoteDetail, UnlinkedMention, VaultGraph } from "@/lib/types";
 import type { Lang } from "@/lib/i18n";
 import { tr } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
-type Tab = "outline" | "backlinks" | "graph";
+type Tab = "outline" | "backlinks" | "attachments" | "graph";
 
 export function RightPanel({
   lang,
   note,
+  attachments,
   onOpenNote,
   onOpenGraphPage,
+  onRefreshNote,
+  onToast,
   onClose,
 }: {
   lang: Lang;
   note: NoteDetail | null;
+  attachments: AttachmentInfo[];
   onOpenNote: (path: string) => void;
   onOpenGraphPage: () => void;
+  onRefreshNote: () => void;
+  onToast: (text: string, tone?: "info" | "error" | "success") => void;
   onClose: () => void;
 }) {
   const [tab, setTab] = useState<Tab>("outline");
   const [depth, setDepth] = useState(2);
   const [graph, setGraph] = useState<VaultGraph | null>(null);
   const [graphError, setGraphError] = useState<string | null>(null);
+  const [mentions, setMentions] = useState<UnlinkedMention[]>([]);
+  const [linking, setLinking] = useState<string | null>(null);
+
+  const loadMentions = () => {
+    if (!note) {
+      setMentions([]);
+      return;
+    }
+    void apiClient
+      .mentions(note.path)
+      .then(setMentions)
+      .catch(() => setMentions([]));
+  };
+
+  useEffect(() => {
+    loadMentions();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [note?.path, note?.content_hash]);
+
+  async function convertMention(mention: UnlinkedMention) {
+    if (!note) return;
+    const key = `${mention.source_id}:${mention.span.start}`;
+    setLinking(key);
+    try {
+      await apiClient.linkMention(note.path, mention.source_id, mention.span);
+      onToast(tr(lang, "已转为双链", "Converted to link"), "success");
+      onRefreshNote();
+      loadMentions();
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : "Could not link mention", "error");
+    } finally {
+      setLinking(null);
+    }
+  }
+
+  const noteAttachments = note
+    ? attachments.filter((item) => item.referenced_by.includes(note.path))
+    : [];
 
   useEffect(() => {
     if (!note) {
@@ -85,6 +129,10 @@ export function RightPanel({
           <Link2 className="size-3.5" /> {tr(lang, "反链", "Backlinks")}
           <span className="rp-count">{note.backlinks.length}</span>
         </button>
+        <button type="button" className={cn(tab === "attachments" && "active")} onClick={() => setTab("attachments")}>
+          <Paperclip className="size-3.5" /> {tr(lang, "附件", "Files")}
+          <span className="rp-count">{noteAttachments.length}</span>
+        </button>
         <button type="button" className={cn(tab === "graph" && "active")} onClick={() => setTab("graph")}>
           <Network className="size-3.5" /> {tr(lang, "图谱", "Graph")}
         </button>
@@ -130,7 +178,7 @@ export function RightPanel({
 
         {tab === "backlinks" && (
           <>
-            <div className="rp-section-title">{tr(lang, "反向链接", "Linked from")}</div>
+            <div className="rp-section-title">{tr(lang, "已链接", "Linked from")}</div>
             {note.backlinks.length === 0 && (
               <p className="rp-empty">{tr(lang, "还没有笔记链接到这里。", "No notes link here yet.")}</p>
             )}
@@ -139,6 +187,63 @@ export function RightPanel({
                 <span className="backlink-icon">↗</span>
                 <span className="mono">{source}</span>
               </button>
+            ))}
+            <div className="rp-section-title mt-4">
+              <span className="inline-flex items-center gap-1"><Unlink className="size-3" /> {tr(lang, "未链接提及", "Unlinked mentions")}</span>
+              <span>{mentions.length}</span>
+            </div>
+            {mentions.length === 0 && (
+              <p className="rp-empty">{tr(lang, "没有未链接的提及。", "No unlinked mentions.")}</p>
+            )}
+            {mentions.map((mention) => {
+              const key = `${mention.source_id}:${mention.span.start}`;
+              return (
+                <div key={key} className="mention-card">
+                  <button type="button" className="link-btn mono text-xs" onClick={() => onOpenNote(mention.source_id)}>
+                    {mention.source_title || mention.source_id}
+                  </button>
+                  <p className="mention-snippet">{mention.snippet}</p>
+                  <div className="mention-actions">
+                    <span className="mono text-[10px] text-[var(--muted-foreground)]">{mention.source_id}</span>
+                    <button
+                      type="button"
+                      className="btn btn-outline btn-xs ml-auto"
+                      disabled={linking === key}
+                      onClick={() => void convertMention(mention)}
+                    >
+                      <Link2 className="size-3" /> {linking === key ? tr(lang, "转换中…", "Linking…") : tr(lang, "转为双链", "Link")}
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </>
+        )}
+
+        {tab === "attachments" && (
+          <>
+            <div className="rp-section-title">
+              <span>{tr(lang, "本页附件", "Attachments on this page")}</span>
+              <span>{noteAttachments.length}</span>
+            </div>
+            {noteAttachments.length === 0 && (
+              <p className="rp-empty">{tr(lang, "这篇笔记没有引用附件。", "No attachments referenced here.")}</p>
+            )}
+            {noteAttachments.map((item) => (
+              <div key={item.path} className="rp-attachment">
+                <span className="rp-attachment-icon">{item.kind === "image" ? "🖼️" : "📎"}</span>
+                <div className="min-w-0 flex-1">
+                  <div className="mono text-xs truncate">{item.path}</div>
+                  <div className="text-[10.5px] text-[var(--muted-foreground)]">{item.kind}</div>
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-xs"
+                  onClick={() => window.open(`/api/asset/${encodePath(item.path)}`, "_blank", "noopener,noreferrer")}
+                >
+                  {tr(lang, "打开", "Open")}
+                </button>
+              </div>
             ))}
           </>
         )}

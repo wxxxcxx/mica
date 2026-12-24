@@ -16,6 +16,7 @@ import {
   Paperclip,
   LayoutTemplate,
   AlertTriangle,
+  ArrowLeft,
 } from "lucide-react";
 import { apiClient } from "@/lib/api";
 import type { AuthMe, IndexStatus, ResolvedConfig } from "@/lib/types";
@@ -74,6 +75,7 @@ export function SettingsView({
   onToast: (text: string, tone?: "info" | "error" | "success") => void;
 }) {
   const [tab, setTab] = useState<Tab>("general");
+  const [mobileDetail, setMobileDetail] = useState(false);
   const [config, setConfig] = useState<ResolvedConfig | null>(null);
   const [draft, setDraft] = useState<VaultDraft>({
     searchAliases: true,
@@ -249,7 +251,7 @@ export function SettingsView({
   const modifiedShortcutCount = SHORTCUT_DEFS.filter((def) => !sameBinding(prefs.shortcuts[def.id], def.def)).length;
 
   return (
-    <div className="settings-layout">
+    <div className={cn("settings-layout", mobileDetail && "detail")}>
       <nav className="settings-nav" aria-label={tr(lang, "设置分组", "Settings sections")}>
         <div className="settings-nav-label">{tr(lang, "偏好", "Preferences")}</div>
         {tabs.filter((item) => item.section === "pref").map((item) => (
@@ -257,7 +259,10 @@ export function SettingsView({
             key={item.id}
             type="button"
             className={cn("settings-tab", tab === item.id && "active")}
-            onClick={() => setTab(item.id)}
+            onClick={() => {
+              setTab(item.id);
+              setMobileDetail(true);
+            }}
           >
             {item.icon}
             {item.label}
@@ -269,7 +274,10 @@ export function SettingsView({
             key={item.id}
             type="button"
             className={cn("settings-tab", tab === item.id && "active")}
-            onClick={() => setTab(item.id)}
+            onClick={() => {
+              setTab(item.id);
+              setMobileDetail(true);
+            }}
           >
             {item.icon}
             {item.label}
@@ -278,6 +286,9 @@ export function SettingsView({
       </nav>
 
       <div className="settings-main">
+        <button type="button" className="settings-back" onClick={() => setMobileDetail(false)}>
+          <ArrowLeft className="size-3.5" /> {tr(lang, "设置", "Settings")}
+        </button>
         <div className="settings-panels">
           {tab === "general" && (
             <section className="settings-panel">

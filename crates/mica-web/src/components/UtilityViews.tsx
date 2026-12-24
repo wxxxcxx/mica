@@ -1,4 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
+import { stripFrontmatter } from "@/lib/markdown";
 import {
   Check,
   FileText,
@@ -11,6 +14,7 @@ import {
   RotateCcw,
   Trash2,
   Upload,
+  Search,
   Copy,
   Pencil,
   X,
@@ -191,6 +195,9 @@ export function InboxView({
         <input className="setting-input" value={promoteTitle} onChange={(e) => setPromoteTitle(e.target.value)} />
         <label className="field-label mt-3">{tr(lang, "目标目录（留空为库根目录）", "Destination folder (blank for vault root)")}</label>
         <input className="setting-input" value={folder} onChange={(e) => setFolder(e.target.value)} placeholder="notes" />
+        <p className="muted-text mt-2">
+          {tr(lang, "转为笔记时会保留时间戳文件名，并登记一个时间戳别名，原有双链不会断。", "Promoting keeps the timestamp file name and registers it as an alias so existing links stay intact.")}
+        </p>
       </Modal>
 
       <ConfirmModal
@@ -396,6 +403,13 @@ export function HealthView({
               </div>
             ))}
           </HealthSection>
+          <HealthSection title={tr(lang, "孤立笔记", "Isolated notes")} count={report.isolated_notes.length}>
+            {report.isolated_notes.map((id) => (
+              <div key={id} className="health-row">
+                <button type="button" className="link-btn mono" onClick={() => onOpenNote(id)}>{id}</button>
+              </div>
+            ))}
+          </HealthSection>
           <HealthSection title={tr(lang, "缺失附件", "Missing assets")} count={report.missing_assets.length}>
             {report.missing_assets.map((item, index) => (
               <div key={index} className="health-row">
@@ -462,6 +476,9 @@ export function AttachmentsView({
 }) {
   const [items, setItems] = useState<AttachmentInfo[]>([]);
   const [orphansOnly, setOrphansOnly] = useState(false);
+  const [query, setQuery] = useState("");
+  const [kindFilter, setKindFilter] = useState("all");
+  const [previewItem, setPreviewItem] = useState<AttachmentInfo | null>(null);
   const [loading, setLoading] = useState(true);
   const [deleteItem, setDeleteItem] = useState<AttachmentInfo | null>(null);
   const [cleanupConfirm, setCleanupConfirm] = useState(false);
@@ -475,8 +492,15 @@ export function AttachmentsView({
       .finally(() => setLoading(false));
   };
   useEffect(load, []);
-  const visible = orphansOnly ? items.filter((item) => item.is_orphan) : items;
+  const q = query.trim().toLowerCase();
+  const visible = items.filter((item) => {
+    if (orphansOnly && !item.is_orphan) return false;
+    if (kindFilter !== "all" && item.kind !== kindFilter) return false;
+    if (q && !item.path.toLowerCase().includes(q) && !item.referenced_by.some((ref) => ref.toLowerCase().includes(q))) return false;
+    return true;
+  });
   const orphanCount = items.filter((item) => item.is_orphan).length;
+  const referencedCount = items.length - orphanCount;
 
   async function upload(files: FileList | null) {
     if (!files || files.length === 0) return;
@@ -510,13 +534,30 @@ export function AttachmentsView({
           </button>
         </div>
       </div>
-      <div className="filter-row">
+      <div className="filter-row attachment-filters">
+        <div className="sc-search">
+          <Search className="size-3.5" />
+          <input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder={tr(lang, "搜索附件名或引用笔记…", "Search attachments or referencing notes…")}
+            aria-label={tr(lang, "搜索附件", "Search attachments")}
+          />
+        </div>
+        <select className="setting-input kind-select" value={kindFilter} onChange={(e) => setKindFilter(e.target.value)} aria-label={tr(lang, "类型筛选", "Type filter")}>
+          <option value="all">{tr(lang, "全部类型", "All types")}</option>
+          <option value="image">{tr(lang, "图片", "Images")}</option>
+          <option value="document">{tr(lang, "文档", "Documents")}</option>
+          <option value="data">{tr(lang, "数据", "Data")}</option>
+          <option value="other">{tr(lang, "其他", "Other")}</option>
+        </select>
         <button type="button" className={cn("chip-btn", !orphansOnly && "active")} onClick={() => setOrphansOnly(false)}>
           {tr(lang, "全部", "All")} {items.length}
         </button>
         <button type="button" className={cn("chip-btn", orphansOnly && "active")} onClick={() => setOrphansOnly(true)}>
           {tr(lang, "仅孤儿", "Orphans")} {orphanCount}
         </button>
+        <span className="muted-text self-center">{tr(lang, `被引用 ${referencedCount}`, `${referencedCount} referenced`)}</span>
       </div>
       {loading && <p className="muted-text">{tr(lang, "加载中…", "Loading…")}</p>}
       {!loading && visible.length === 0 && (
@@ -528,7 +569,18 @@ export function AttachmentsView({
       <div className="attachment-list">
         {visible.map((item) => (
           <div key={item.path} className="attachment-row">
-            <div className="attachment-kind">{item.kind === "image" ? "🖼️" : item.kind === "document" ? "📄" : "📎"}</div>
+            {item.kind === "image" ? (
+              <button
+                type="button"
+                className="attachment-thumb"
+                title={tr(lang, "预览图片", "Preview image")}
+                onClick={() => setPreviewItem(item)}
+              >
+                <img src={`/api/asset/${encodePath(item.path)}`} alt={item.path.split("/").pop() ?? item.path} loading="lazy" />
+              </button>
+            ) : (
+              <div className="attachment-kind">{item.kind === "document" ? "📄" : item.kind === "data" ? "🗂️" : "📎"}</div>
+            )}
             <div className="min-w-0 flex-1">
               <div className="font-semibold truncate mono">{item.path}</div>
               <div className="text-xs text-[var(--muted-foreground)]">
@@ -575,6 +627,23 @@ export function AttachmentsView({
             .catch((err) => onToast(err instanceof Error ? err.message : "Delete failed", "error"));
         }}
       />
+      <Modal
+        open={!!previewItem}
+        title={previewItem?.path.split("/").pop() ?? ""}
+        subtitle={previewItem?.path}
+        onClose={() => setPreviewItem(null)}
+        wide
+      >
+        {previewItem && (
+          <div className="attachment-preview">
+            <img src={`/api/asset/${encodePath(previewItem.path)}`} alt={previewItem.path} />
+            <p className="muted-text mt-2">
+              {previewItem.kind} · {formatBytes(previewItem.size)}
+              {previewItem.modified ? ` · ${formatDateTime(previewItem.modified, prefs)}` : ""}
+            </p>
+          </div>
+        )}
+      </Modal>
       <ConfirmModal
         open={cleanupConfirm}
         title={tr(lang, "清理孤儿附件", "Clean orphan attachments")}
@@ -597,6 +666,39 @@ export function AttachmentsView({
   );
 }
 
+const TEMPLATE_VARS = [
+  "{{title}}",
+  "{{date}}",
+  "{{time}}",
+  "{{datetime}}",
+  "{{weekday}}",
+  "{{week}}",
+  "{{date:+1d}}",
+  "{{filename}}",
+  "{{folder}}",
+  "{{cursor}}",
+  "{{clipboard}}",
+];
+
+function previewTemplate(content: string, lang: Lang): string {
+  const body = stripFrontmatter(content);
+  const now = new Date();
+  const date = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  const time = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+  const weekday = new Intl.DateTimeFormat(lang === "zh" ? "zh-CN" : "en-US", { weekday: "long" }).format(now);
+  return body
+    .replace(/\{\{title\}\}/g, tr(lang, "示例标题", "Sample title"))
+    .replace(/\{\{date(?::[^}]*)?\}\}/g, date)
+    .replace(/\{\{time\}\}/g, time)
+    .replace(/\{\{datetime\}\}/g, `${date} ${time}`)
+    .replace(/\{\{weekday\}\}/g, weekday)
+    .replace(/\{\{week\}\}/g, "52")
+    .replace(/\{\{filename\}\}/g, "sample-note")
+    .replace(/\{\{folder\}\}/g, "notes")
+    .replace(/\{\{cursor\}\}/g, "")
+    .replace(/\{\{clipboard\}\}/g, tr(lang, "剪贴板文本", "Clipboard text"));
+}
+
 export function TemplatesView({
   lang,
   onOpenNote,
@@ -609,18 +711,34 @@ export function TemplatesView({
   onToast: (text: string, tone?: "info" | "error" | "success") => void;
 }) {
   const [templates, setTemplates] = useState<TemplateInfo[]>([]);
+  const [previews, setPreviews] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
   const [editing, setEditing] = useState<{ name: string; content: string; description: string; isNew: boolean } | null>(null);
+  const [mobileTab, setMobileTab] = useState<"edit" | "preview">("edit");
+  const [completion, setCompletion] = useState<{ start: number; end: number; query: string } | null>(null);
   const [copyFrom, setCopyFrom] = useState<TemplateInfo | null>(null);
   const [copyName, setCopyName] = useState("");
   const [deleteName, setDeleteName] = useState<string | null>(null);
   const [useTemplate, setUseTemplate] = useState<TemplateInfo | null>(null);
   const [useTitle, setUseTitle] = useState("");
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+
   const load = () => {
     setLoading(true);
     void apiClient
       .templates()
-      .then(setTemplates)
+      .then((items) => {
+        setTemplates(items);
+        void Promise.allSettled(items.map((item) => apiClient.template(item.name))).then((results) => {
+          const next: Record<string, string> = {};
+          results.forEach((result, index) => {
+            if (result.status === "fulfilled") {
+              next[items[index].name] = stripFrontmatter(result.value.content).trim().slice(0, 180);
+            }
+          });
+          setPreviews(next);
+        });
+      })
       .catch((err) => onToast(err instanceof Error ? err.message : "Templates unavailable", "error"))
       .finally(() => setLoading(false));
   };
@@ -631,8 +749,175 @@ export function TemplatesView({
       .template(tpl.name)
       .then((detail: TemplateDetail) => {
         setEditing({ name: detail.name, content: detail.content, description: detail.description ?? "", isNew: false });
+        setMobileTab("edit");
+        setCompletion(null);
       })
       .catch((err) => onToast(err instanceof Error ? err.message : "Template unavailable", "error"));
+  }
+
+  function insertText(before: string, after = "") {
+    const textarea = textareaRef.current;
+    if (!editing) return;
+    const start = textarea?.selectionStart ?? editing.content.length;
+    const end = textarea?.selectionEnd ?? editing.content.length;
+    const next = `${editing.content.slice(0, start)}${before}${editing.content.slice(start, end)}${after}${editing.content.slice(end)}`;
+    setEditing({ ...editing, content: next });
+    const cursor = start + before.length;
+    setCompletion(null);
+    requestAnimationFrame(() => {
+      textarea?.focus();
+      textarea?.setSelectionRange(cursor, cursor);
+    });
+  }
+
+  function handleContentChange(value: string, cursor: number) {
+    if (!editing) return;
+    setEditing({ ...editing, content: value });
+    const before = value.slice(0, cursor);
+    const match = before.match(/\{\{([^}\n]*)$/);
+    if (match) {
+      setCompletion({ start: cursor - match[0].length, end: cursor, query: match[1] });
+    } else {
+      setCompletion(null);
+    }
+  }
+
+  function applyCompletion(variable: string) {
+    if (!editing || !completion) return;
+    const next = `${editing.content.slice(0, completion.start)}${variable}${editing.content.slice(completion.end)}`;
+    setEditing({ ...editing, content: next });
+    const cursor = completion.start + variable.length;
+    setCompletion(null);
+    requestAnimationFrame(() => {
+      textareaRef.current?.focus();
+      textareaRef.current?.setSelectionRange(cursor, cursor);
+    });
+  }
+
+  const completionOptions = completion
+    ? TEMPLATE_VARS.filter((variable) => variable.toLowerCase().includes(completion.query.toLowerCase()))
+    : [];
+
+  if (editing) {
+    const preview = previewTemplate(editing.content, lang);
+    return (
+      <div className="utility template-editor-page">
+        <div className="utility-head">
+          <div className="flex items-center gap-3">
+            <button type="button" className="btn btn-outline btn-xs" onClick={() => setEditing(null)}>
+              ← {tr(lang, "模板管理", "Templates")}
+            </button>
+            <div>
+              <h1>{editing.isNew ? tr(lang, "新建模板", "New template") : tr(lang, "编辑模板", "Edit template")}</h1>
+              <p className="mono">{editing.name || "…"}</p>
+            </div>
+          </div>
+          <div className="utility-actions">
+            <div className="seg-control tpl-mobile-toggle">
+              <button type="button" className={mobileTab === "edit" ? "active" : undefined} onClick={() => setMobileTab("edit")}>
+                {tr(lang, "编辑", "Edit")}
+              </button>
+              <button type="button" className={mobileTab === "preview" ? "active" : undefined} onClick={() => setMobileTab("preview")}>
+                {tr(lang, "预览", "Preview")}
+              </button>
+            </div>
+            <button type="button" className="btn btn-outline" onClick={() => setEditing(null)}>
+              {tr(lang, "取消", "Cancel")}
+            </button>
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => {
+                const action = editing.isNew
+                  ? apiClient.createTemplate({
+                      name: editing.name.trim(),
+                      content: editing.content,
+                      description: editing.description.trim() || undefined,
+                    })
+                  : apiClient.updateTemplate(editing.name, {
+                      content: editing.content,
+                      description: editing.description.trim() || undefined,
+                    });
+                void action
+                  .then(() => {
+                    setEditing(null);
+                    load();
+                    onRefresh();
+                    onToast(tr(lang, "模板已保存", "Template saved"), "success");
+                  })
+                  .catch((err) => onToast(err instanceof Error ? err.message : "Save failed", "error"));
+              }}
+            >
+              {tr(lang, "保存模板", "Save template")}
+            </button>
+          </div>
+        </div>
+
+        <div className="tpl-editor-meta">
+          <label className="field-label">{tr(lang, "名称", "Name")}</label>
+          <input
+            className="setting-input"
+            value={editing.name}
+            disabled={!editing.isNew}
+            onChange={(e) => setEditing({ ...editing, name: e.target.value })}
+            placeholder="meeting"
+          />
+          <label className="field-label">{tr(lang, "说明", "Description")}</label>
+          <input
+            className="setting-input"
+            value={editing.description}
+            onChange={(e) => setEditing({ ...editing, description: e.target.value })}
+            placeholder={tr(lang, "一句话说明这个模板的用途", "One line about this template")}
+          />
+        </div>
+
+        <div className="tpl-editor-grid">
+          <section className={cn("tpl-editor-pane", mobileTab === "preview" && "mobile-hidden")}>
+            <div className="tpl-var-bar">
+              <span>{tr(lang, "插入变量", "Insert variable")}</span>
+              {TEMPLATE_VARS.slice(0, 8).map((variable) => (
+                <button key={variable} type="button" className="var-chip mono" onClick={() => insertText(variable)}>
+                  {variable}
+                </button>
+              ))}
+            </div>
+            <div className="tpl-textarea-wrap">
+              <textarea
+                ref={textareaRef}
+                className="source-editor template-editor"
+                value={editing.content}
+                onChange={(e) => handleContentChange(e.target.value, e.target.selectionStart)}
+                onClick={(e) => handleContentChange(e.currentTarget.value, e.currentTarget.selectionStart)}
+                onKeyUp={(e) => {
+                  if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(e.key)) return;
+                  handleContentChange(e.currentTarget.value, e.currentTarget.selectionStart);
+                }}
+                spellCheck={false}
+                placeholder={tr(lang, "写模板内容，输入 {{ 可补全变量", "Write template content; type {{ to complete variables")}
+              />
+              {completion && (
+                <div className="tpl-completion">
+                  {completionOptions.map((variable) => (
+                    <button key={variable} type="button" className="menu-item mono" onClick={() => applyCompletion(variable)}>
+                      {variable}
+                    </button>
+                  ))}
+                  {completionOptions.length === 0 && (
+                    <div className="muted-text p-2">{tr(lang, "没有匹配的变量", "No matching variables")}</div>
+                  )}
+                </div>
+              )}
+            </div>
+          </section>
+          <section className={cn("tpl-preview-pane", mobileTab === "edit" && "mobile-hidden")}>
+            <div className="tpl-preview-head">{tr(lang, "校样预览", "Preview")}</div>
+            <div className="tpl-preview-body">
+              <ReactMarkdown remarkPlugins={[remarkGfm]}>{preview}</ReactMarkdown>
+            </div>
+          </section>
+        </div>
+      </div>
+    );
   }
 
   return (
@@ -645,7 +930,10 @@ export function TemplatesView({
         <button
           type="button"
           className="btn btn-primary"
-          onClick={() => setEditing({ name: "", content: "# {{title}}\n", description: "", isNew: true })}
+          onClick={() => {
+            setEditing({ name: "", content: "# {{title}}\n\n{{cursor}}\n", description: "", isNew: true });
+            setMobileTab("edit");
+          }}
         >
           <Plus className="size-3.5" /> {tr(lang, "新建模板", "New template")}
         </button>
@@ -666,6 +954,13 @@ export function TemplatesView({
                 <div className="font-semibold truncate">{tpl.name}</div>
                 <div className="mono text-xs text-[var(--muted-foreground)] truncate">{tpl.path}</div>
               </div>
+            </div>
+            <div className="template-sample">
+              {previews[tpl.name] ? (
+                <pre>{previews[tpl.name]}</pre>
+              ) : (
+                <span className="muted-text">{tr(lang, "加载样张…", "Loading preview…")}</span>
+              )}
             </div>
             <p className="template-desc">{tpl.description || tr(lang, "没有说明", "No description")}</p>
             <div className="template-meta">
@@ -693,73 +988,6 @@ export function TemplatesView({
           </div>
         ))}
       </div>
-
-      <Modal
-        open={!!editing}
-        title={editing?.isNew ? tr(lang, "新建模板", "New template") : tr(lang, "编辑模板", "Edit template")}
-        onClose={() => setEditing(null)}
-        wide
-        footer={
-          <>
-            <button type="button" className="btn btn-outline" onClick={() => setEditing(null)}>
-              {tr(lang, "取消", "Cancel")}
-            </button>
-            <button
-              type="button"
-              className="btn btn-primary"
-              onClick={() => {
-                if (!editing) return;
-                const action = editing.isNew
-                  ? apiClient.createTemplate({
-                      name: editing.name.trim(),
-                      content: editing.content,
-                      description: editing.description.trim() || undefined,
-                    })
-                  : apiClient.updateTemplate(editing.name, {
-                      content: editing.content,
-                      description: editing.description.trim() || undefined,
-                    });
-                void action
-                  .then(() => {
-                    setEditing(null);
-                    load();
-                    onToast(tr(lang, "模板已保存", "Template saved"), "success");
-                  })
-                  .catch((err) => onToast(err instanceof Error ? err.message : "Save failed", "error"));
-              }}
-            >
-              {tr(lang, "保存", "Save")}
-            </button>
-          </>
-        }
-      >
-        {editing && (
-          <>
-            <label className="field-label">{tr(lang, "名称", "Name")}</label>
-            <input
-              className="setting-input"
-              value={editing.name}
-              disabled={!editing.isNew}
-              onChange={(e) => setEditing({ ...editing, name: e.target.value })}
-              placeholder="meeting"
-            />
-            <label className="field-label mt-3">{tr(lang, "说明", "Description")}</label>
-            <input
-              className="setting-input"
-              value={editing.description}
-              onChange={(e) => setEditing({ ...editing, description: e.target.value })}
-              placeholder={tr(lang, "一句话说明这个模板的用途", "One line about this template")}
-            />
-            <label className="field-label mt-3">{tr(lang, "模板内容", "Template content")}</label>
-            <textarea
-              className="source-editor template-editor"
-              value={editing.content}
-              onChange={(e) => setEditing({ ...editing, content: e.target.value })}
-              spellCheck={false}
-            />
-          </>
-        )}
-      </Modal>
 
       <Modal
         open={!!useTemplate}
@@ -816,6 +1044,7 @@ export function TemplatesView({
                   .then(() => {
                     setCopyFrom(null);
                     load();
+                    onRefresh();
                     onToast(tr(lang, "模板已复制", "Template copied"), "success");
                   })
                   .catch((err) => onToast(err instanceof Error ? err.message : "Copy failed", "error"));
@@ -843,6 +1072,7 @@ export function TemplatesView({
             .deleteTemplate(deleteName)
             .then(() => {
               load();
+              onRefresh();
               onToast(tr(lang, "模板已删除", "Template deleted"), "success");
             })
             .catch((err) => onToast(err instanceof Error ? err.message : "Delete failed", "error"));
@@ -870,6 +1100,19 @@ export function GraphView({
   const [graph, setGraph] = useState<VaultGraph | null>(null);
   const [loading, setLoading] = useState(false);
   const [layoutTick, setLayoutTick] = useState(0);
+  const [positions, setPositions] = useState<Record<string, { x: number; y: number }>>({});
+  const [transform, setTransform] = useState({ x: 0, y: 0, k: 1 });
+  const [hoverId, setHoverId] = useState<string | null>(null);
+  const posRef = useRef<Record<string, { x: number; y: number; vx: number; vy: number }>>({});
+  const alphaRef = useRef(1);
+  const svgRef = useRef<SVGSVGElement>(null);
+  const dragRef = useRef<{ id: string; moved: boolean } | null>(null);
+  const panRef = useRef<{ clientX: number; clientY: number; x: number; y: number } | null>(null);
+  const hoverRef = useRef<string | null>(null);
+  const transformRef = useRef(transform);
+  transformRef.current = transform;
+  hoverRef.current = hoverId;
+
   const load = () => {
     if (!center) {
       setGraph(null);
@@ -882,21 +1125,182 @@ export function GraphView({
       .catch((err) => onToast(err instanceof Error ? err.message : "Graph unavailable", "error"))
       .finally(() => setLoading(false));
   };
-  useEffect(load, [center, depth, layoutTick]);
+  useEffect(load, [center, depth]);
 
-  const positions = useMemo(() => {
-    const map = new Map<string, { x: number; y: number }>();
-    if (!graph) return map;
-    const centerNode = graph.nodes.find((node) => node.id === center);
+  // Initialize layout whenever graph/layout changes.
+  useEffect(() => {
+    if (!graph) {
+      posRef.current = {};
+      setPositions({});
+      return;
+    }
+    const next: Record<string, { x: number; y: number; vx: number; vy: number }> = {};
     const others = graph.nodes.filter((node) => node.id !== center);
-    if (centerNode) map.set(centerNode.id, { x: 420, y: 280 });
-    others.forEach((node, index) => {
-      const angle = (Math.PI * 2 * index) / Math.max(1, others.length) + layoutTick * 0.35;
-      const ring = index % 3 === 0 ? 190 : index % 3 === 1 ? 130 : 85;
-      map.set(node.id, { x: 420 + Math.cos(angle) * ring, y: 280 + Math.sin(angle) * ring * 0.82 });
+    graph.nodes.forEach((node) => {
+      if (node.id === center) {
+        next[node.id] = { x: 420, y: 280, vx: 0, vy: 0 };
+      }
     });
-    return map;
+    others.forEach((node, index) => {
+      const angle = (Math.PI * 2 * index) / Math.max(1, others.length);
+      const ring = 120 + (index % 3) * 45;
+      next[node.id] = {
+        x: 420 + Math.cos(angle) * ring,
+        y: 280 + Math.sin(angle) * ring * 0.8,
+        vx: 0,
+        vy: 0,
+      };
+    });
+    posRef.current = next;
+    const snapshot: Record<string, { x: number; y: number }> = {};
+    Object.entries(next).forEach(([id, pos]) => {
+      snapshot[id] = { x: pos.x, y: pos.y };
+    });
+    setPositions(snapshot);
+    setTransform({ x: 0, y: 0, k: 1 });
+    alphaRef.current = 1;
   }, [graph, center, layoutTick]);
+
+  // Force simulation loop: repulsion + edge springs + gentle centering.
+  useEffect(() => {
+    if (!graph || graph.nodes.length === 0) return;
+    let frame = 0;
+    let raf = 0;
+    const step = () => {
+      raf = requestAnimationFrame(step);
+      frame += 1;
+      const pos = posRef.current;
+      const nodes = graph.nodes;
+      const alpha = alphaRef.current;
+      if (alpha <= 0.01) return;
+      alphaRef.current = Math.max(0, alpha * 0.985);
+      const force: Record<string, { x: number; y: number }> = {};
+      for (const node of nodes) force[node.id] = { x: 0, y: 0 };
+      const centerX = 420;
+      const centerY = 280;
+      // repulsion
+      for (let i = 0; i < nodes.length; i += 1) {
+        for (let j = i + 1; j < nodes.length; j += 1) {
+          const a = pos[nodes[i].id];
+          const b = pos[nodes[j].id];
+          if (!a || !b) continue;
+          let dx = a.x - b.x;
+          let dy = a.y - b.y;
+          let dist2 = dx * dx + dy * dy;
+          if (dist2 < 1) {
+            dx = (Math.random() - 0.5) * 2;
+            dy = (Math.random() - 0.5) * 2;
+            dist2 = dx * dx + dy * dy;
+          }
+          const dist = Math.sqrt(dist2);
+          const rep = 7200 / Math.max(120, dist2);
+          const fx = (dx / dist) * rep;
+          const fy = (dy / dist) * rep;
+          force[nodes[i].id].x += fx;
+          force[nodes[i].id].y += fy;
+          force[nodes[j].id].x -= fx;
+          force[nodes[j].id].y -= fy;
+        }
+      }
+      // springs
+      for (const edge of graph.edges) {
+        const a = pos[edge.source];
+        const b = pos[edge.target];
+        if (!a || !b || !force[edge.source] || !force[edge.target]) continue;
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const dist = Math.max(1, Math.sqrt(dx * dx + dy * dy));
+        const target = 118;
+        const pull = (dist - target) * 0.018;
+        const fx = (dx / dist) * pull;
+        const fy = (dy / dist) * pull;
+        force[edge.source].x += fx;
+        force[edge.source].y += fy;
+        force[edge.target].x -= fx;
+        force[edge.target].y -= fy;
+      }
+      // center gravity
+      for (const node of nodes) {
+        const p = pos[node.id];
+        if (!p) continue;
+        force[node.id].x += (centerX - p.x) * 0.0045;
+        force[node.id].y += (centerY - p.y) * 0.0045;
+        p.vx = (p.vx + force[node.id].x * alpha) * 0.86;
+        p.vy = (p.vy + force[node.id].y * alpha) * 0.86;
+        if (node.id === center && !dragRef.current) {
+          p.vx += (centerX - p.x) * 0.08;
+          p.vy += (centerY - p.y) * 0.08;
+        }
+        p.x += p.vx;
+        p.y += p.vy;
+      }
+      if (frame % 2 === 0) {
+        const snapshot: Record<string, { x: number; y: number }> = {};
+        for (const node of nodes) {
+          const p = pos[node.id];
+          if (p) snapshot[node.id] = { x: p.x, y: p.y };
+        }
+        setPositions(snapshot);
+      }
+    };
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+  }, [graph, center]);
+
+  const hoverNeighbors = useMemo(() => {
+    const set = new Set<string>();
+    if (!graph || !hoverId) return set;
+    set.add(hoverId);
+    for (const edge of graph.edges) {
+      if (edge.source === hoverId) set.add(edge.target);
+      if (edge.target === hoverId) set.add(edge.source);
+    }
+    return set;
+  }, [graph, hoverId]);
+
+  function clientToWorld(clientX: number, clientY: number) {
+    const svg = svgRef.current;
+    if (!svg) return { x: 420, y: 280 };
+    const rect = svg.getBoundingClientRect();
+    const t = transformRef.current;
+    return {
+      x: ((clientX - rect.left) / rect.width) * 840 / t.k - t.x / t.k,
+      y: ((clientY - rect.top) / rect.height) * 560 / t.k - t.y / t.k,
+    };
+  }
+
+  function onPointerMove(event: React.PointerEvent<SVGSVGElement>) {
+    if (dragRef.current) {
+      const drag = dragRef.current;
+      const world = clientToWorld(event.clientX, event.clientY);
+      const p = posRef.current[drag.id];
+      if (p) {
+        if (Math.abs(world.x - p.x) > 1 || Math.abs(world.y - p.y) > 1) drag.moved = true;
+        p.x = world.x;
+        p.y = world.y;
+        p.vx = 0;
+        p.vy = 0;
+        setPositions((current) => ({ ...current, [drag.id]: { x: p.x, y: p.y } }));
+        alphaRef.current = Math.max(alphaRef.current, 0.35);
+      }
+      return;
+    }
+    if (panRef.current) {
+      const pan = panRef.current;
+      setTransform((t) => ({ ...t, x: pan.x + (event.clientX - pan.clientX), y: pan.y + (event.clientY - pan.clientY) }));
+    }
+  }
+
+  function onPointerUp(event: React.PointerEvent<SVGSVGElement>) {
+    if (dragRef.current) {
+      const drag = dragRef.current;
+      dragRef.current = null;
+      if (!drag.moved) onOpenNote(drag.id);
+      alphaRef.current = 1;
+    }
+    if (panRef.current) panRef.current = null;
+    event.currentTarget.releasePointerCapture?.(event.pointerId);
+  }
 
   if (!center) {
     return (
@@ -915,7 +1319,7 @@ export function GraphView({
       <div className="graph-toolbar">
         <div className="seg-control">
           <button type="button" className="active">{tr(lang, "局部图谱", "Local graph")}</button>
-          <button type="button" disabled title={tr(lang, "即将推出", "Coming soon")}>
+          <button type="button" disabled title={tr(lang, "全局图谱即将推出", "Global graph is coming soon")}>
             {tr(lang, "全局图谱 · 即将推出", "Global graph · Coming soon")}
           </button>
         </div>
@@ -927,6 +1331,13 @@ export function GraphView({
             <RefreshCw className="size-3.5" /> {tr(lang, "重新布局", "Relayout")}
           </button>
         </div>
+        <div className="graph-zoom">
+          <button type="button" className="btn btn-ghost btn-xs" onClick={() => setTransform((t) => ({ ...t, k: Math.min(2.4, t.k * 1.2) }))}>+</button>
+          <button type="button" className="btn btn-ghost btn-xs" onClick={() => setTransform((t) => ({ ...t, k: Math.max(0.45, t.k / 1.2) }))}>−</button>
+          <button type="button" className="btn btn-ghost btn-xs" onClick={() => setTransform({ x: 0, y: 0, k: 1 })}>
+            {Math.round(transform.k * 100)}%
+          </button>
+        </div>
         <div className="graph-meta">
           {graph?.nodes.length ?? 0} {tr(lang, "个节点", "nodes")} · {graph?.edges.length ?? 0} {tr(lang, "条连线", "edges")}
         </div>
@@ -934,41 +1345,77 @@ export function GraphView({
       <div className="graph-canvas">
         {loading && <div className="graph-loading">{tr(lang, "加载中…", "Loading…")}</div>}
         {graph && (
-          <svg viewBox="0 0 840 560" role="img" aria-label={tr(lang, "局部图谱", "Local graph")}>
-            {graph.edges.map((edge, index) => {
-              const from = positions.get(edge.source);
-              const to = positions.get(edge.target);
-              if (!from || !to) return null;
-              return (
-                <line
-                  key={`${edge.source}-${edge.target}-${index}`}
-                  x1={from.x}
-                  y1={from.y}
-                  x2={to.x}
-                  y2={to.y}
-                  stroke={edge.status === "resolved" ? "var(--border-strong)" : "rgba(224,62,62,.35)"}
-                  strokeWidth={1.4}
-                />
-              );
-            })}
-            {graph.nodes.map((node) => {
-              const pos = positions.get(node.id);
-              if (!pos) return null;
-              const isCenter = node.id === center;
-              const degree = graph.edges.filter((edge) => edge.source === node.id || edge.target === node.id).length;
-              const radius = isCenter ? 15 : Math.min(11, 5 + degree * 1.2);
-              return (
-                <g
-                  key={node.id}
-                  className="graph-node"
-                  transform={`translate(${pos.x}, ${pos.y})`}
-                  onClick={() => onOpenNote(node.id)}
-                >
-                  <circle r={radius} fill={isCenter ? "var(--brand1)" : node.resolved ? "var(--brand2)" : "var(--muted-foreground)"} />
-                  <text y={radius + 15} textAnchor="middle">{node.title}</text>
-                </g>
-              );
-            })}
+          <svg
+            ref={svgRef}
+            viewBox="0 0 840 560"
+            role="img"
+            aria-label={tr(lang, "局部图谱", "Local graph")}
+            onPointerMove={onPointerMove}
+            onPointerUp={onPointerUp}
+            onPointerLeave={onPointerUp}
+            onPointerDown={(event) => {
+              if ((event.target as Element).closest(".graph-node")) return;
+              panRef.current = { clientX: event.clientX, clientY: event.clientY, x: transform.x, y: transform.y };
+              event.currentTarget.setPointerCapture?.(event.pointerId);
+            }}
+            onWheel={(event) => {
+              event.preventDefault();
+              const factor = event.deltaY < 0 ? 1.1 : 0.9;
+              setTransform((t) => ({ ...t, k: Math.min(2.4, Math.max(0.45, t.k * factor)) }));
+            }}
+          >
+            <g transform={`translate(${transform.x}, ${transform.y}) scale(${transform.k})`}>
+              {graph.edges.map((edge, index) => {
+                const from = positions[edge.source];
+                const to = positions[edge.target];
+                if (!from || !to) return null;
+                const active = hoverId ? (edge.source === hoverId || edge.target === hoverId) : false;
+                return (
+                  <line
+                    key={`${edge.source}-${edge.target}-${index}`}
+                    x1={from.x}
+                    y1={from.y}
+                    x2={to.x}
+                    y2={to.y}
+                    stroke={edge.status === "resolved" ? "var(--border-strong)" : "rgba(224,62,62,.35)"}
+                    strokeWidth={active ? 2.2 : 1.3}
+                    opacity={hoverId && !active ? 0.2 : 0.9}
+                  />
+                );
+              })}
+              {graph.nodes.map((node) => {
+                const pos = positions[node.id];
+                if (!pos) return null;
+                const isCenter = node.id === center;
+                const degree = graph.edges.filter((edge) => edge.source === node.id || edge.target === node.id).length;
+                const radius = isCenter ? 15 : Math.min(11, 5.5 + degree * 1.2);
+                const dim = hoverId && !hoverNeighbors.has(node.id);
+                return (
+                  <g
+                    key={node.id}
+                    className="graph-node"
+                    transform={`translate(${pos.x}, ${pos.y})`}
+                    opacity={dim ? 0.22 : 1}
+                    onPointerDown={(event) => {
+                      event.stopPropagation();
+                      dragRef.current = { id: node.id, moved: false };
+                      event.currentTarget.ownerSVGElement?.setPointerCapture?.(event.pointerId);
+                      alphaRef.current = Math.max(alphaRef.current, 0.4);
+                    }}
+                    onPointerEnter={() => setHoverId(node.id)}
+                    onPointerLeave={() => setHoverId(null)}
+                  >
+                    <circle
+                      r={radius}
+                      fill={isCenter ? "var(--brand1)" : node.resolved ? "var(--brand2)" : "var(--muted-foreground)"}
+                      stroke={isCenter ? "var(--card)" : "transparent"}
+                      strokeWidth={2}
+                    />
+                    <text y={radius + 15} textAnchor="middle">{node.title}</text>
+                  </g>
+                );
+              })}
+            </g>
           </svg>
         )}
         {!graph && !loading && (
@@ -982,6 +1429,7 @@ export function GraphView({
         <span><i style={{ background: "var(--brand1)" }} /> {tr(lang, "当前笔记", "Current note")}</span>
         <span><i style={{ background: "var(--brand2)" }} /> {tr(lang, "已解析链接", "Resolved link")}</span>
         <span><i style={{ background: "var(--muted-foreground)" }} /> {tr(lang, "未解析", "Unresolved")}</span>
+        <span className="ml-auto">{tr(lang, "拖拽节点 / 拖拽空白平移 / 滚轮缩放", "Drag nodes · drag canvas to pan · scroll to zoom")}</span>
       </div>
     </div>
   );

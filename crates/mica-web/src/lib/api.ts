@@ -3,17 +3,25 @@ import type {
   AuditReport,
   AuthMe,
   GraphNode,
+  HistoryCommit,
+  HistoryRestoreReport,
+  HistoryRevisionContent,
+  HistoryStatus,
   InboxGroup,
   InboxItem,
   IndexStatus,
+  LinkMentionReport,
   NoteDetail,
   NoteSummary,
   ResolvedConfig,
   SearchHit,
   TagMetadata,
+  TagOpPlan,
+  TagOpReport,
   TemplateDetail,
   TemplateInfo,
   TrashEntry,
+  UnlinkedMention,
   VaultGraph,
 } from "./types";
 
@@ -208,6 +216,38 @@ export const apiClient = {
   config: () => api<ResolvedConfig>("/api/config"),
   patchConfig: (patch: Record<string, unknown>) =>
     api<ResolvedConfig>("/api/config", { method: "PUT", body: JSON.stringify(patch) }),
+
+  renameTag: (from: string, to: string, dryRun = false) =>
+    api<TagOpPlan | TagOpReport>("/api/tags/rename", {
+      method: "POST",
+      body: JSON.stringify({ from, to, dry_run: dryRun }),
+    }),
+  mergeTags: (sources: string[], target: string, dryRun = false) =>
+    api<TagOpPlan | TagOpReport>("/api/tags/merge", {
+      method: "POST",
+      body: JSON.stringify({ sources, target, dry_run: dryRun }),
+    }),
+  deleteTag: (tag: string, dryRun = false) =>
+    api<TagOpPlan | TagOpReport>(`/api/tags/${encodePath(tag)}?dry_run=${dryRun}`, {
+      method: "DELETE",
+    }),
+  historyStatus: () => api<HistoryStatus>("/api/history/status"),
+  historyInit: () => api<HistoryStatus>("/api/history/init", { method: "POST" }),
+  noteHistory: (path: string, limit = 50) =>
+    api<HistoryCommit[]>(`/api/history/note/${encodePath(path)}?limit=${limit}`),
+  noteRevision: (path: string, rev: string) =>
+    api<HistoryRevisionContent>(`/api/history/rev/${encodeURIComponent(rev)}/${encodePath(path)}`),
+  restoreRevision: (path: string, rev: string) =>
+    api<HistoryRestoreReport>(`/api/history/restore/${encodeURIComponent(rev)}/${encodePath(path)}`, {
+      method: "POST",
+      body: JSON.stringify({ confirm: true }),
+    }),
+  mentions: (path: string) => api<UnlinkedMention[]>(`/api/mentions/${encodePath(path)}`),
+  linkMention: (path: string, sourceId: string, span: { start: number; end: number }) =>
+    api<LinkMentionReport>(`/api/mentions/link/${encodePath(path)}`, {
+      method: "POST",
+      body: JSON.stringify({ source_id: sourceId, span }),
+    }),
   audit: () => api<AuditReport>("/api/audit"),
   graph: (center?: string, depth = 2) => {
     const qs = new URLSearchParams();

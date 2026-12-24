@@ -13,6 +13,7 @@ import {
   Move,
   Copy,
   LayoutTemplate,
+  History,
   ListCollapse,
   ListTree,
   Sparkles,
@@ -80,6 +81,7 @@ export function FileTree({
   selected,
   onOpen,
   onRefresh,
+  onOpenHistory,
   onToast,
 }: {
   lang: Lang;
@@ -88,6 +90,7 @@ export function FileTree({
   selected: string | null;
   onOpen: (path: string) => void;
   onRefresh: () => void;
+  onOpenHistory: (path: string) => void;
   onToast: (text: string, tone?: "info" | "error" | "success") => void;
 }) {
   const tree = useMemo(() => buildTree(notes, folders), [notes, folders]);
@@ -109,6 +112,7 @@ export function FileTree({
   const [newTitle, setNewTitle] = useState("");
   const [newTemplate, setNewTemplate] = useState("");
   const [busy, setBusy] = useState(false);
+  const [dragTarget, setDragTarget] = useState<string | null>(null);
 
   useEffect(() => {
     // Expand newly discovered folders without collapsing what the user closed.
@@ -180,6 +184,31 @@ export function FileTree({
     }
   }
 
+  function dropInto(targetFolder: string, event: React.DragEvent) {
+    event.preventDefault();
+    event.stopPropagation();
+    setDragTarget(null);
+    const raw = event.dataTransfer.getData("application/x-mica-entry");
+    if (!raw) return;
+    let payload: { path: string; isFolder: boolean };
+    try {
+      payload = JSON.parse(raw) as { path: string; isFolder: boolean };
+    } catch {
+      return;
+    }
+    if (payload.path === targetFolder) return;
+    if (payload.isFolder && targetFolder.startsWith(`${payload.path}/`)) {
+      onToast(tr(lang, "不能把目录移动到自己的子目录", "Cannot move a folder into itself"), "error");
+      return;
+    }
+    const basename = payload.path.split("/").pop() ?? payload.path;
+    const destination = targetFolder || basename;
+    void run(
+      () => apiClient.move(payload.path, destination).then(() => undefined),
+      tr(lang, "已移动", "Moved"),
+    );
+  }
+
   return (
     <div className="tree-wrap">
       <div className="tree-head">
@@ -209,7 +238,15 @@ export function FileTree({
         </div>
       </div>
 
-      <div className="tree-scroll">
+      <div
+        className="tree-scroll"
+        onDragOver={(event) => {
+          if (event.dataTransfer.types.includes("application/x-mica-entry")) event.preventDefault();
+        }}
+        onDrop={(event) => {
+          if (event.target === event.currentTarget) dropInto("", event);
+        }}
+      >
         {tree.dirs.map((dir) => (
           <TreeDir
             key={dir.path}
@@ -229,6 +266,10 @@ export function FileTree({
             onDelete={(path, isFolder) => setDialog({ kind: "delete", path, isFolder })}
             onRenameNote={(path, title) => setDialog({ kind: "rename-note", path, value: title })}
             onSaveTemplate={(path) => setDialog({ kind: "save-template", path, value: path.split("/").pop()?.replace(/\.md$/i, "") ?? "" })}
+            onOpenHistory={onOpenHistory}
+            dragTarget={dragTarget}
+            setDragTarget={setDragTarget}
+            dropInto={dropInto}
             onToast={onToast}
           />
         ))}
@@ -246,6 +287,8 @@ export function FileTree({
             onMove={(path) => setDialog({ kind: "move", path, isFolder: false })}
             onDelete={(path) => setDialog({ kind: "delete", path, isFolder: false })}
             onSaveTemplate={(path) => setDialog({ kind: "save-template", path, value: path.split("/").pop()?.replace(/\.md$/i, "") ?? "" })}
+            onHistory={onOpenHistory}
+            setDragTarget={setDragTarget}
             onToast={onToast}
           />
         ))}
@@ -500,6 +543,10 @@ function TreeDir({
   onDelete,
   onRenameNote,
   onSaveTemplate,
+  onOpenHistory,
+  dragTarget,
+  setDragTarget,
+  dropInto,
   onToast,
 }: {
   node: DirNode;
@@ -518,13 +565,36 @@ function TreeDir({
   onDelete: (path: string, isFolder: boolean) => void;
   onRenameNote: (path: string, title: string) => void;
   onSaveTemplate: (path: string) => void;
+  onOpenHistory: (path: string) => void;
+  dragTarget: string | null;
+  setDragTarget: (path: string | null) => void;
+  dropInto: (targetFolder: string, event: React.DragEvent) => void;
   onToast: (text: string, tone?: "info" | "error" | "success") => void;
 }) {
   const isOpen = expanded.has(node.path);
   const menuOpen = menuPath === `dir:${node.path}`;
   return (
     <div>
-      <div className="tree-row" style={{ paddingLeft: depth * 12 + 4 }}>
+      <div
+        className={cn("tree-row", dragTarget === node.path && "drag-over")}
+        style={{ paddingLeft: depth * 12 + 4 }}
+        draggable
+        onDragStart={(event) => {
+          event.dataTransfer.setData(
+            "application/x-mica-entry",
+            JSON.stringify({ path: node.path, isFolder: true }),
+          );
+          event.dataTransfer.effectAllowed = "move";
+        }}
+        onDragOver={(event) => {
+          if (!event.dataTransfer.types.includes("application/x-mica-entry")) return;
+          event.preventDefault();
+          event.stopPropagation();
+          setDragTarget(node.path);
+        }}
+        onDragLeave={() => setDragTarget(null)}
+        onDrop={(event) => dropInto(node.path, event)}
+      >
         <button type="button" className="tree-twist" onClick={() => onToggle(node.path)} aria-label={isOpen ? "Collapse" : "Expand"}>
           {isOpen ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />}
         </button>
@@ -583,6 +653,10 @@ function TreeDir({
               onDelete={onDelete}
               onRenameNote={onRenameNote}
               onSaveTemplate={onSaveTemplate}
+              onOpenHistory={onOpenHistory}
+              dragTarget={dragTarget}
+              setDragTarget={setDragTarget}
+              dropInto={dropInto}
               onToast={onToast}
             />
           ))}
@@ -600,6 +674,8 @@ function TreeDir({
               onMove={(path) => onMove(path, false)}
               onDelete={(path) => onDelete(path, false)}
               onSaveTemplate={onSaveTemplate}
+              onHistory={onOpenHistory}
+              setDragTarget={setDragTarget}
               onToast={onToast}
             />
           ))}
@@ -621,6 +697,8 @@ function NoteRow({
   onMove,
   onDelete,
   onSaveTemplate,
+  onHistory,
+  setDragTarget,
   onToast,
 }: {
   note: NoteSummary;
@@ -634,11 +712,25 @@ function NoteRow({
   onMove: (path: string) => void;
   onDelete: (path: string) => void;
   onSaveTemplate: (path: string) => void;
+  onHistory: (path: string) => void;
+  setDragTarget: (path: string | null) => void;
   onToast: (text: string, tone?: "info" | "error" | "success") => void;
 }) {
   const path = note.path || note.id;
   return (
-    <div className={cn("tree-row note-row", selected === path && "active")} style={{ paddingLeft: depth * 12 + 20 }}>
+    <div
+      className={cn("tree-row note-row", selected === path && "active")}
+      style={{ paddingLeft: depth * 12 + 20 }}
+      draggable
+      onDragStart={(event) => {
+        event.dataTransfer.setData(
+          "application/x-mica-entry",
+          JSON.stringify({ path, isFolder: false }),
+        );
+        event.dataTransfer.effectAllowed = "move";
+      }}
+      onDragEnd={() => setDragTarget(null)}
+    >
       <button type="button" className="tree-label" onClick={() => onOpen(path)}>
         {note.icon ? <span className="note-icon">{note.icon}</span> : <FileText className="size-4" />}
         <span className="truncate">{note.title || path}</span>
@@ -654,6 +746,9 @@ function NoteRow({
             </button>
             <button type="button" className="menu-item" onClick={() => { onMenu(null); onMove(path); }}>
               <Move className="size-3.5" /> {tr(lang, "移动", "Move")}
+            </button>
+            <button type="button" className="menu-item" onClick={() => { onMenu(null); onHistory(path); }}>
+              <History className="size-3.5" /> {tr(lang, "版本历史", "Version history")}
             </button>
             <button type="button" className="menu-item" onClick={() => { onMenu(null); onSaveTemplate(path); }}>
               <LayoutTemplate className="size-3.5" /> {tr(lang, "存为模板", "Save as template")}

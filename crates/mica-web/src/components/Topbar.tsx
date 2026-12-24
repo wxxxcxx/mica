@@ -77,6 +77,7 @@ export function Topbar({
     health: ["库健康", "Vault health"],
     attachments: ["附件管理", "Attachments"],
     trash: ["回收站", "Trash"],
+    tags: ["标签管理", "Tags"],
     settings: ["设置", "Settings"],
   };
   const [zh, en] = viewLabels[view];

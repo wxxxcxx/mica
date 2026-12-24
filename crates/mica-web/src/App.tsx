@@ -32,6 +32,9 @@ import {
   TrashView,
 } from "@/components/UtilityViews";
 import { Modal, Toasts, type ToastMessage } from "@/components/ui";
+import { TagsView } from "@/components/TagsView";
+import { HistoryModal } from "@/components/HistoryModal";
+import { Home, Inbox, Menu, Plus, Search } from "lucide-react";
 
 type HistoryEntry = { view: ViewName; selected: string | null };
 
@@ -55,7 +58,8 @@ export default function App() {
   const [offline, setOffline] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [paletteSeed, setPaletteSeed] = useState("");
-  const [rightOpen, setRightOpen] = useState(true);
+  const [rightOpen, setRightOpen] = useState(() => typeof window === "undefined" || window.innerWidth > 1024);
+  const [historyPath, setHistoryPath] = useState<string | null>(null);
   const [mobileSidebar, setMobileSidebar] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [saveState, setSaveState] = useState<SaveState>("saved");
@@ -228,6 +232,14 @@ export default function App() {
     return () => {
       cancelled = true;
     };
+  }, [selected]);
+
+  const reloadSelectedNote = useCallback(() => {
+    if (!selected) return;
+    void apiClient
+      .note(selected)
+      .then((detail) => setNote(detail))
+      .catch(() => undefined);
   }, [selected]);
 
   const navigate = useCallback(
@@ -446,6 +458,7 @@ export default function App() {
         onOpenTag={openTagSearch}
         onReindex={() => void reindex()}
         onRefresh={() => void refreshData()}
+        onOpenHistory={setHistoryPath}
         onLogout={() => void logout()}
         onToast={toast}
       />
@@ -523,6 +536,7 @@ export default function App() {
                   onWiki={(target, embed) => void handleWiki(target, embed)}
                   onOpenTag={openTagSearch}
                   onToast={toast}
+                  onOpenHistory={() => setHistoryPath(note.path)}
                   onReload={() => {
                     if (selected) {
                       void apiClient
@@ -551,6 +565,15 @@ export default function App() {
             )}
             {view === "trash" && (
               <TrashView lang={lang} prefs={prefs} onRefresh={() => void refreshData()} onToast={toast} />
+            )}
+            {view === "tags" && (
+              <TagsView
+                lang={lang}
+                prefs={prefs}
+                onOpenTag={openTagSearch}
+                onRefresh={() => void refreshData()}
+                onToast={toast}
+              />
             )}
             {view === "health" && <HealthView lang={lang} onOpenNote={openNote} onToast={toast} />}
             {view === "attachments" && (
@@ -596,8 +619,14 @@ export default function App() {
             <RightPanel
               lang={lang}
               note={note}
+              attachments={attachments}
               onOpenNote={openNote}
               onOpenGraphPage={() => navigate("graph")}
+              onRefreshNote={() => {
+                reloadSelectedNote();
+                void refreshData();
+              }}
+              onToast={toast}
               onClose={() => setRightOpen(false)}
             />
           )}
@@ -674,6 +703,49 @@ export default function App() {
           ))}
         </select>
       </Modal>
+
+      <HistoryModal
+        path={historyPath}
+        lang={lang}
+        prefs={prefs}
+        onClose={() => setHistoryPath(null)}
+        onRestored={() => {
+          void refreshData();
+          if (historyPath && historyPath === selected) reloadSelectedNote();
+        }}
+        onToast={toast}
+      />
+
+      <nav className="mobile-tabbar" aria-label={tr(lang, "底部导航", "Bottom navigation")}>
+        <button type="button" className={cn(view === "home" && "active")} onClick={() => navigate("home")}>
+          <Home className="size-5" />
+          <span>{tr(lang, "主页", "Home")}</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setPaletteSeed("");
+            setPaletteOpen(true);
+          }}
+        >
+          <Search className="size-5" />
+          <span>{tr(lang, "搜索", "Search")}</span>
+        </button>
+        <button type="button" className="tab-new" onClick={openNewNote} aria-label={tr(lang, "新建笔记", "New note")}>
+          <Plus className="size-6" />
+        </button>
+        <button type="button" className={cn(view === "inbox" && "active")} onClick={() => navigate("inbox")}>
+          <span className="tab-icon-wrap">
+            <Inbox className="size-5" />
+            {inboxCount > 0 && <span className="tab-badge">{inboxCount > 99 ? "99+" : inboxCount}</span>}
+          </span>
+          <span>{tr(lang, "收件箱", "Inbox")}</span>
+        </button>
+        <button type="button" onClick={() => setMobileSidebar(true)}>
+          <Menu className="size-5" />
+          <span>{tr(lang, "菜单", "Menu")}</span>
+        </button>
+      </nav>
 
       <Toasts items={toasts} onDismiss={(id) => setToasts((items) => items.filter((item) => item.id !== id))} />
     </div>

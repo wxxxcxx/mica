@@ -114,6 +114,7 @@ export function CommandPalette({
       { key: "cmd-health", group: "commands", label: tr(lang, "打开库健康", "Open vault health"), icon: <HeartPulse className="size-4" />, run: () => onNavigate("health") },
       { key: "cmd-attachments", group: "commands", label: tr(lang, "打开附件管理", "Open attachments"), icon: <Paperclip className="size-4" />, run: () => onNavigate("attachments") },
       { key: "cmd-trash", group: "commands", label: tr(lang, "打开回收站", "Open trash"), icon: <Trash2 className="size-4" />, run: () => onNavigate("trash") },
+      { key: "cmd-tags", group: "commands", label: tr(lang, "打开标签管理", "Open tag manager"), icon: <Hash className="size-4" />, run: () => onNavigate("tags") },
       { key: "cmd-settings", group: "commands", label: tr(lang, "打开设置", "Open settings"), icon: <Settings className="size-4" />, run: () => onNavigate("settings") },
       { key: "cmd-home", group: "commands", label: tr(lang, "回到主页", "Go home"), icon: <Home className="size-4" />, run: () => onNavigate("home") },
       { key: "cmd-reindex", group: "commands", label: tr(lang, "重建索引", "Rebuild index"), icon: <RefreshCw className="size-4" />, run: onReindex },

@@ -15,6 +15,7 @@ import {
   Check,
   AlertTriangle,
   PanelLeftClose,
+  SlidersHorizontal,
 } from "lucide-react";
 import type { AuthMe, IndexStatus, NoteSummary, TagMetadata } from "@/lib/types";
 import type { Lang } from "@/lib/i18n";
@@ -34,6 +35,7 @@ export type ViewName =
   | "health"
   | "attachments"
   | "trash"
+  | "tags"
   | "settings";
 
 export function Sidebar({
@@ -59,6 +61,7 @@ export function Sidebar({
   onOpenTag,
   onReindex,
   onRefresh,
+  onOpenHistory,
   onLogout,
   onToast,
 }: {
@@ -84,6 +87,7 @@ export function Sidebar({
   onOpenTag: (tag: string) => void;
   onReindex: () => void;
   onRefresh: () => void;
+  onOpenHistory: (path: string) => void;
   onLogout: () => void;
   onToast: (text: string, tone?: "info" | "error" | "success") => void;
 }) {
@@ -166,6 +170,7 @@ export function Sidebar({
             onCloseMobile();
           }}
           onRefresh={onRefresh}
+          onOpenHistory={onOpenHistory}
           onToast={onToast}
         />
 
@@ -177,6 +182,18 @@ export function Sidebar({
                 {showAllTags ? tr(lang, "收起", "Less") : tr(lang, "全部", "All")}
               </button>
             )}
+            <button
+              type="button"
+              className="mini-btn ml-auto"
+              title={tr(lang, "标签管理", "Manage tags")}
+              aria-label={tr(lang, "标签管理", "Manage tags")}
+              onClick={() => {
+                onNavigate("tags");
+                onCloseMobile();
+              }}
+            >
+              <SlidersHorizontal className="size-3.5" />
+            </button>
           </div>
           <div className="sb-tag-cloud">
             {visibleTags.map((tag) => {

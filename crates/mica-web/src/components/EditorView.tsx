@@ -62,6 +62,7 @@ export function EditorView({
   onOpenTag,
   onToast,
   onReload,
+  onOpenHistory,
   onSaveStateChange,
 }: {
   lang: Lang;
@@ -75,6 +76,7 @@ export function EditorView({
   onOpenTag: (tag: string) => void;
   onToast: (text: string, tone?: "info" | "error" | "success") => void;
   onReload: () => void;
+  onOpenHistory: () => void;
   onSaveStateChange: (state: SaveState) => void;
 }) {
   const originalBody = useMemo(() => stripFrontmatter(note.content), [note.content]);
@@ -178,6 +180,15 @@ export function EditorView({
       }
     }
   }
+
+  useEffect(() => {
+    if (!dirty || saveState === "saving" || saveState === "error" || conflict) return;
+    const timer = window.setTimeout(() => {
+      void save();
+    }, 1600);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dirty, title, tags, aliases, cover, icon, body, saveState, conflict]);
 
   async function toggleTask(index: number, checked: boolean) {
     try {
@@ -370,6 +381,9 @@ export function EditorView({
         <div className="editor-toolbar-actions">
           <button type="button" className="btn btn-ghost btn-xs" onClick={() => setPropsOpen((v) => !v)}>
             {tr(lang, "属性", "Properties")}
+          </button>
+          <button type="button" className="btn btn-ghost btn-xs" onClick={onOpenHistory}>
+            {tr(lang, "历史", "History")}
           </button>
           <button
             type="button"

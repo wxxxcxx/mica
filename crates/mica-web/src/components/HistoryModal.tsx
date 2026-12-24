@@ -1,0 +1,260 @@
+import { useEffect, useState } from "react";
+import { GitCommit, History, RefreshCw, RotateCcw, AlertTriangle, Check } from "lucide-react";
+import { apiClient } from "@/lib/api";
+import type { HistoryCommit, HistoryRevisionContent, HistoryStatus } from "@/lib/types";
+import type { Lang } from "@/lib/i18n";
+import { tr } from "@/lib/i18n";
+import type { Prefs } from "@/lib/prefs";
+import { formatDateTime } from "@/lib/format";
+import { ConfirmModal, Modal } from "./ui";
+
+export function HistoryModal({
+  path,
+  lang,
+  prefs,
+  onClose,
+  onRestored,
+  onToast,
+}: {
+  path: string | null;
+  lang: Lang;
+  prefs: Prefs;
+  onClose: () => void;
+  onRestored: () => void;
+  onToast: (text: string, tone?: "info" | "error" | "success") => void;
+}) {
+  const [status, setStatus] = useState<HistoryStatus | null>(null);
+  const [commits, setCommits] = useState<HistoryCommit[]>([]);
+  const [selectedRev, setSelectedRev] = useState<string | null>(null);
+  const [revision, setRevision] = useState<HistoryRevisionContent | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [initializing, setInitializing] = useState(false);
+  const [restoreRev, setRestoreRev] = useState<string | null>(null);
+  const [restoring, setRestoring] = useState(false);
+
+  const load = () => {
+    if (!path) return;
+    setLoading(true);
+    void apiClient
+      .historyStatus()
+      .then((nextStatus) => {
+        setStatus(nextStatus);
+        if (!nextStatus.enabled) {
+          setCommits([]);
+          setSelectedRev(null);
+          setRevision(null);
+          return;
+        }
+        return apiClient.noteHistory(path, 50).then((items) => {
+          setCommits(items);
+          setSelectedRev((current) => current ?? items[0]?.rev ?? null);
+        });
+      })
+      .catch((err) => onToast(err instanceof Error ? err.message : "History unavailable", "error"))
+      .finally(() => setLoading(false));
+  };
+
+  useEffect(() => {
+    setStatus(null);
+    setCommits([]);
+    setRevision(null);
+    setSelectedRev(null);
+    load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [path]);
+
+  useEffect(() => {
+    if (!path || !selectedRev) {
+      setRevision(null);
+      return;
+    }
+    let cancelled = false;
+    void apiClient
+      .noteRevision(path, selectedRev)
+      .then((content) => {
+        if (!cancelled) setRevision(content);
+      })
+      .catch((err) => {
+        if (!cancelled) onToast(err instanceof Error ? err.message : "Revision unavailable", "error");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [path, selectedRev, lang, onToast]);
+
+  async function initHistory() {
+    setInitializing(true);
+    try {
+      const next = await apiClient.historyInit();
+      setStatus(next);
+      load();
+      onRestored();
+      onToast(tr(lang, "版本历史已开启", "Version history enabled"), "success");
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : "Could not enable history", "error");
+    } finally {
+      setInitializing(false);
+    }
+  }
+
+  async function restore() {
+    if (!path || !restoreRev) return;
+    setRestoring(true);
+    try {
+      const report = await apiClient.restoreRevision(path, restoreRev);
+      setRestoreRev(null);
+      onRestored();
+      load();
+      onToast(
+        report.pre_restore_commit
+          ? tr(lang, "已恢复到旧版本（当前修改已先自动记录）", "Restored (current edits were saved first)")
+          : tr(lang, "已恢复到旧版本", "Restored to older version"),
+        "success",
+      );
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : "Restore failed", "error");
+    } finally {
+      setRestoring(false);
+    }
+  }
+
+  return (
+    <>
+      <Modal
+        open={!!path}
+        title={tr(lang, "版本历史", "Version history")}
+        subtitle={path ?? undefined}
+        onClose={onClose}
+        wide
+        footer={
+          <button type="button" className="btn btn-outline" onClick={onClose}>
+            {tr(lang, "关闭", "Close")}
+          </button>
+        }
+      >
+        {loading && !status && <p className="muted-text">{tr(lang, "正在读取历史…", "Loading history…")}</p>}
+        {status && !status.enabled && (
+          <div className="history-off">
+            <div className="empty-icon"><History className="size-7" /></div>
+            <h3>{tr(lang, "版本历史尚未开启", "Version history is off")}</h3>
+            <p>
+              {status.git_available
+                ? tr(lang, "开启后，停止编辑 5 分钟会自动记录一个版本；也可以随时查看和恢复旧版本。", "Once enabled, a version is recorded 5 minutes after you stop editing, and older versions can be restored.")
+                : tr(lang, "这台设备上没有找到 Git，无法开启版本历史。", "Git was not found on this machine, so history cannot be enabled.")}
+            </p>
+            {status.warnings.map((warning) => (
+              <p key={warning} className="history-warning"><AlertTriangle className="size-3.5" /> {warning}</p>
+            ))}
+            <div className="flex gap-2 justify-center mt-3">
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={!status.git_available || initializing}
+                onClick={() => void initHistory()}
+              >
+                {initializing ? tr(lang, "正在开启…", "Enabling…") : tr(lang, "开启版本历史", "Enable version history")}
+              </button>
+              <button type="button" className="btn btn-outline" onClick={load}>
+                <RefreshCw className="size-3.5" /> {tr(lang, "刷新", "Refresh")}
+              </button>
+            </div>
+          </div>
+        )}
+        {status?.enabled && (
+          <div className="history-layout">
+            <div className="history-status-grid">
+              <div className="history-stat">
+                <span>{tr(lang, "自动提交", "Auto commit")}</span>
+                <strong>{status.last_auto_commit_at ? formatDateTime(status.last_auto_commit_at, prefs) : tr(lang, "尚无记录", "Not yet")}</strong>
+              </div>
+              <div className="history-stat">
+                <span>{tr(lang, "未提交修改", "Uncommitted")}</span>
+                <strong>{status.dirty_files}</strong>
+              </div>
+              <div className="history-stat">
+                <span>{tr(lang, "远程推送", "Remote push")}</span>
+                <strong className={status.last_push_error ? "text-[var(--destructive)]" : undefined}>
+                  {status.last_push_error ? status.last_push_error : tr(lang, "无错误", "No errors")}
+                </strong>
+              </div>
+              {status.in_progress_op && (
+                <div className="history-stat warn">
+                  <span>{tr(lang, "进行中的 Git 操作", "Git operation in progress")}</span>
+                  <strong>{status.in_progress_op}</strong>
+                </div>
+              )}
+            </div>
+            {status.warnings.length > 0 && (
+              <div className="history-warnings">
+                {status.warnings.map((warning) => (
+                  <div key={warning} className="history-warning"><AlertTriangle className="size-3.5" /> {warning}</div>
+                ))}
+              </div>
+            )}
+            <div className="history-columns">
+              <div className="history-commits">
+                <div className="history-col-head">
+                  <span>{tr(lang, "提交记录", "Commits")}</span>
+                  <button type="button" className="btn btn-ghost btn-xs" onClick={load} disabled={loading}>
+                    <RefreshCw className={loading ? "size-3.5 animate-spin" : "size-3.5"} />
+                  </button>
+                </div>
+                {commits.length === 0 && (
+                  <p className="muted-text p-2">{tr(lang, "这篇笔记还没有历史记录。", "No history for this note yet.")}</p>
+                )}
+                {commits.map((commit) => (
+                  <button
+                    key={commit.rev}
+                    type="button"
+                    className={selectedRev === commit.rev ? "history-commit active" : "history-commit"}
+                    onClick={() => setSelectedRev(commit.rev)}
+                  >
+                    <GitCommit className="size-3.5" />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate font-medium">{commit.message}</span>
+                      <span className="block text-xs text-[var(--muted-foreground)]">
+                        {commit.short_rev} · {commit.author_name} · {formatDateTime(commit.timestamp, prefs)}
+                      </span>
+                    </span>
+                  </button>
+                ))}
+              </div>
+              <div className="history-preview">
+                <div className="history-col-head">
+                  <span>
+                    {revision
+                      ? `${tr(lang, "旧版本预览", "Preview")} · ${revision.rev.slice(0, 8)}`
+                      : tr(lang, "旧版本预览", "Preview")}
+                  </span>
+                  {selectedRev && (
+                    <button type="button" className="btn btn-outline btn-xs" onClick={() => setRestoreRev(selectedRev)}>
+                      <RotateCcw className="size-3.5" /> {tr(lang, "恢复到此版本", "Restore this version")}
+                    </button>
+                  )}
+                </div>
+                {revision ? (
+                  <pre className="history-content">{revision.content}</pre>
+                ) : (
+                  <p className="muted-text p-2">{tr(lang, "选择一条提交查看当时的内容。", "Pick a commit to view the note at that time.")}</p>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+      </Modal>
+      <ConfirmModal
+        open={!!restoreRev}
+        title={tr(lang, "恢复到旧版本", "Restore older version")}
+        message={tr(
+          lang,
+          "恢复会覆盖当前笔记内容；如果当前有未提交的修改，会先自动记录一个版本。确定继续吗？",
+          "Restoring replaces the current note content. Uncommitted edits are recorded first. Continue?",
+        )}
+        confirmLabel={restoring ? tr(lang, "恢复中…", "Restoring…") : tr(lang, "确认恢复", "Restore")}
+        onClose={() => setRestoreRev(null)}
+        onConfirm={() => void restore()}
+      />
+      <span className="sr-only"><Check className="size-3" /></span>
+    </>
+  );
+}

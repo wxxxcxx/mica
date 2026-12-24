@@ -149,3 +149,69 @@ export type AuditReport = {
   parse_diagnostics: { path: string; message: string }[];
   file_diagnostics?: { path: string; message: string }[];
 };
+
+export type TagOpPlan = {
+  op: string;
+  from: string[];
+  to?: string | null;
+  affected_notes: { note_id?: string; id?: string; frontmatter_updates?: number; inline_updates?: number }[];
+};
+
+export type TagOpReport = {
+  op: string;
+  from: string[];
+  to?: string | null;
+  updated_notes: string[];
+  frontmatter_updates: number;
+  inline_updates: number;
+  index_warning?: string;
+};
+
+export type HistoryStatus = {
+  enabled: boolean;
+  git_available: boolean;
+  dirty_files: number;
+  in_progress_op?: string;
+  last_auto_commit_at?: string;
+  last_push_error?: string;
+  warnings: string[];
+};
+
+export type HistoryCommit = {
+  rev: string;
+  short_rev: string;
+  author_name: string;
+  author_email: string;
+  timestamp: string;
+  message: string;
+};
+
+export type HistoryRevisionContent = {
+  path: string;
+  rev: string;
+  content: string;
+};
+
+export type HistoryRestoreReport = {
+  path: string;
+  rev: string;
+  restored: boolean;
+  pre_restore_commit?: string;
+};
+
+export type UnlinkedMention = {
+  source_id: string;
+  source_title: string;
+  target_id: string;
+  matched_text: string;
+  span: { start: number; end: number };
+  snippet: string;
+};
+
+export type LinkMentionReport = {
+  source_id: string;
+  target_id: string;
+  replacement: string;
+  span: { start: number; end: number };
+  index_warning?: string;
+};
