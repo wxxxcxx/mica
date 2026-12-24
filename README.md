@@ -7,6 +7,7 @@ A local-first Markdown knowledge base: thin layers of notes, peeled apart and li
 - `crates/mica-core` — Rust library: parses Markdown into metadata (frontmatter, tags, dates, `[[links]]`), builds the in-memory graph and BM25 search index, and maintains the live vault used by the server
 - `crates/mica-cli` — `mica` CLI + embedded axum web server
 - `crates/mica-web` — React + TypeScript + Tailwind + shadcn/ui panel (Vite build, embedded into the binary via `rust-embed`)
+- `docs/skills/mica-cli/SKILL.md` — practical `mica` CLI manual for shell agents (command flags, JSON shapes, remote mode, serve auth)
 
 ## Architecture
 
@@ -51,15 +52,21 @@ cargo run -p mica-cli -- trash empty ./notes               # permanently delete 
 cargo run -p mica-cli -- attachments list ./notes          # list managed attachments (--json)
 cargo run -p mica-cli -- attachments orphans ./notes       # list unreferenced attachments (--json)
 
-# Web panel (serves the embedded UI + JSON API on 127.0.0.1:7717)
+# Web panel (serves the embedded UI + JSON API on 127.0.0.1:7717 by default)
 cargo run -p mica-cli -- serve --root ./notes
 cargo run -p mica-cli -- serve ./notes --port 7717
+MICA_API_TOKEN=secret cargo run -p mica-cli -- serve ./notes --host 0.0.0.0  # non-loopback requires an API token (prefer env over --api-token)
+cargo run -p mica-cli -- serve ./notes --auth-username me --auth-password secret  # enables panel login
 cargo run -p mica-cli -- serve ./notes --reindex-interval 1800  # periodic full rebuild in seconds; 0 disables
 cargo run -p mica-cli -- serve ./notes --auto-commit-debounce 300  # silent git auto-commit after N quiet seconds; 0 disables
 
-# Trigger a full rebuild on a running server (--server defaults to http://127.0.0.1:3000)
-cargo run -p mica-cli -- reindex --server http://127.0.0.1:7717
+# Trigger a full rebuild on a running server (--server defaults to http://127.0.0.1:7717)
+cargo run -p mica-cli -- reindex --json
 cargo run -p mica-cli -- reindex --server http://127.0.0.1:7717 --json
+
+# Remote mode: forward commands to a running server (requires MICA_API_TOKEN; never pass tokens in argv)
+MICA_SERVER=http://127.0.0.1:7717 MICA_API_TOKEN=secret cargo run -p mica-cli -- tags --json
+MICA_SERVER=http://127.0.0.1:7717 MICA_API_TOKEN=secret cargo run -p mica-cli -- search "query" --json
 ```
 
 `serve` builds the in-memory index on startup and watches the vault: new or edited
@@ -68,10 +75,39 @@ and watcher. Write endpoints update files atomically and sync the in-memory inde
 before responding. No index state is persisted in the vault; stopping the process
 discards the index and the next start rebuilds from Markdown.
 
+## Remote mode
+
+Any vault command can target a running `mica serve` instance instead of opening a local vault.
+
+- Target resolution: global `--server <url>` flag > `MICA_SERVER` environment variable > local direct access to the vault directory argument.
+- Remote mode requires a non-empty `MICA_API_TOKEN` environment variable; tokens are never passed in command-line arguments, and the CLI sends `Authorization: Bearer <token>` on every request.
+- Server URLs must be `http://host[:port][/base]` (default port 80); `https://` is rejected.
+- Forwarded commands: `new`, `edit`, `rename`, `mv`, `folder`, `audit`, `tags`, `search`, `backlinks`, `graph`, `trash`, `attachments`, `capture`, `reindex`.
+- Local-only commands: `parse`, `index`, `serve`. In remote mode all three fail with `command is only available in local mode`.
+- The positional vault directory argument is ignored in remote mode; the server's vault root is used.
+- `mica reindex` defaults to `http://127.0.0.1:7717` (`--server <url>` or `MICA_SERVER` overrides). The CLI does not require `MICA_API_TOKEN` for `reindex`, but attaches the Bearer header when `MICA_API_TOKEN` is set (needed when the server has auth enabled).
+- Remote `--json` output mirrors the server API DTOs and differs from local output for a few commands: `tags --json` returns an object map remotely vs `[{tag,count}]` locally, and `new --json` returns a summary with `path` remotely vs `id` locally. `docs/skills/mica-cli/SKILL.md` has the full shape table.
+
+## Serve auth and binding
+
+`mica serve` binds `127.0.0.1:7717` by default (`--host` takes an IP address, `--port` defaults to 7717). Binding a non-loopback address such as `0.0.0.0` refuses to start unless an API token is configured.
+
+- Credentials resolve in order CLI flags (`--auth-username`, `--auth-nickname`, `--auth-password`, `--api-token`) > environment variables (`MICA_AUTH_USERNAME`, `MICA_AUTH_NICKNAME`, `MICA_AUTH_PASSWORD`, `MICA_API_TOKEN`) > `<vault>/.mica/auth.toml` `[auth]` table (`username`, `nickname`, `password`, `token`).
+- `[auth]` credentials never live in `.mica.toml`; `.mica.toml` stays vault config and `GET /api/config` never returns secrets.
+- Auth is enabled when a token or a password is configured. When enabled, every `/api/*` endpoint except the auth endpoints requires `Authorization: Bearer <token>` or a valid `mica_session` session cookie, otherwise it returns `401 unauthorized`; static web-panel assets stay reachable.
+- `POST /api/auth/login` (JSON `{username, password}`) sets an `HttpOnly` `mica_session` cookie (`SameSite=Lax; Path=/`) and returns `{auth_enabled, authenticated, username, nickname}`; wrong credentials return `401`, and a token-only setup (no password) returns `400 login is not configured`.
+- `GET /api/auth/me` reports `{auth_enabled, authenticated, username, nickname}`; `POST /api/auth/logout` invalidates the session cookie (`Max-Age=0`).
+- Sessions live in memory: restarting the server invalidates panel sessions, while API tokens keep working.
+
 ## API
+
+All `/api/*` endpoints except the `/api/auth/*` routes require `Authorization: Bearer <token>` or a valid `mica_session` cookie when auth is enabled (see Serve auth and binding).
 
 | Endpoint | Query parameters | Description |
 | --- | --- | --- |
+| `GET /api/auth/me` | — | Current auth state: `auth_enabled`, `authenticated`, `username`, `nickname` |
+| `POST /api/auth/login` | — | JSON `{username, password}`; sets an `HttpOnly` `mica_session` cookie and returns `{auth_enabled, authenticated, username, nickname}`; `401` on invalid credentials, `400` when login is not configured |
+| `POST /api/auth/logout` | — | Invalidate the current `mica_session` session and clear the cookie (`Max-Age=0`); empty body |
 | `GET /api/notes` | `tag`, `path_prefix`, `sort` (`path`\|`title`\|`updated`\|`created`), `limit`, `offset` | List notes with metadata |
 | `GET /api/note/<path>` | — | One note: content, tags, dates, links, resolved backlinks, outgoing links, headings, tasks |
 | `GET /api/search` | `q`, `mode` (`fts`\|`fuzzy`\|`tag`, default `fts`), `tag`, `limit` (default 20) | BM25 full-text (`fts`), fuzzy search, or tag search (`mode=tag` or `q` starting with `#`) |

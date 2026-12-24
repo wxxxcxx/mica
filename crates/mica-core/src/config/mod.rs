@@ -22,6 +22,44 @@ pub use resolved::{
 /// Name of the vault configuration file at the vault root.
 pub const CONFIG_FILE_NAME: &str = ".mica.toml";
 
+/// Relative path of the local serve-auth file inside a vault.
+pub const LOCAL_AUTH_FILE: &str = ".mica/auth.toml";
+
+/// Single-user credentials stored in `<vault_root>/.mica/auth.toml`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct LocalAuthFile {
+    pub username: Option<String>,
+    pub nickname: Option<String>,
+    pub password: Option<String>,
+    pub token: Option<String>,
+}
+
+/// Top-level shape of `.mica/auth.toml`: an optional `[auth]` table.
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+struct LocalAuthFileDocument {
+    auth: LocalAuthFile,
+}
+
+/// Load `<vault_root>/.mica/auth.toml`, returning defaults when the file is absent.
+pub fn load_local_auth_toml(vault_root: &Path) -> Result<LocalAuthFile, MicaError> {
+    let path = vault_root.join(LOCAL_AUTH_FILE);
+    let raw = match fs::read_to_string(&path) {
+        Ok(raw) => raw,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+            return Ok(LocalAuthFile::default());
+        }
+        Err(source) => return Err(MicaError::Io { path, source }),
+    };
+    let document: LocalAuthFileDocument =
+        toml::from_str(&raw).map_err(|err| MicaError::Config {
+            path: path.clone(),
+            message: err.to_string(),
+        })?;
+    Ok(document.auth)
+}
+
 /// Search tokenizer strategy for note search.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]

@@ -3,10 +3,10 @@
 use std::path::PathBuf;
 
 use clap::{Args, Subcommand};
-use mica_core::{AttachmentInfo, VaultConfig, list_attachments, list_orphan_attachments};
+use mica_core::{AttachmentInfo, list_attachments, list_orphan_attachments};
 
 use crate::commands::{
-    CommandError, dir_or_current, fail_core, print_json, to_json, with_synced_vault,
+    CommandError, dir_or_current, fail_core, open_vault_with_config, print_json, to_json,
 };
 
 /// Arguments for `mica attachments`.
@@ -45,15 +45,13 @@ pub fn run(args: AttachmentsArgs) -> Result<(), CommandError> {
 
 fn run_list(args: AttachmentsListArgs, orphans_only: bool) -> Result<(), CommandError> {
     let dir = dir_or_current(args.dir);
-    let config = fail_core(VaultConfig::load(&dir))?;
-    let items = with_synced_vault(&dir, |store, index| {
-        let result = if orphans_only {
-            list_orphan_attachments(store, index, &config)
-        } else {
-            list_attachments(store, index, &config)
-        };
-        fail_core(result)
-    })?;
+    let (config, store, mut index) = open_vault_with_config(&dir)?;
+    fail_core(index.sync(&store))?;
+    let items = if orphans_only {
+        fail_core(list_orphan_attachments(&store, &index, &config))?
+    } else {
+        fail_core(list_attachments(&store, &index, &config))?
+    };
     if args.json {
         print_json(&to_json(&items)?);
     } else if items.is_empty() {

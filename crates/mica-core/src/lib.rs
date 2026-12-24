@@ -26,10 +26,11 @@ pub use audit::{
 };
 pub use config::{
     AttachmentsConfig, AttachmentsConfigPatch, CONFIG_FILE_NAME, ConfigField, ConfigOverrides,
-    ConfigSource, HistoryConfig, HistoryConfigPatch, NamingConfig, NamingConfigPatch,
-    ResolvedAttachmentsConfig, ResolvedHistoryConfig, ResolvedNamingConfig, ResolvedSearchConfig,
-    ResolvedVaultConfig, SearchConfig, SearchConfigPatch, TokenizerKind, VaultConfig,
-    VaultConfigPatch, apply_config_patch, resolve_vault_config, resolve_vault_config_from_env,
+    ConfigSource, HistoryConfig, HistoryConfigPatch, LocalAuthFile, NamingConfig,
+    NamingConfigPatch, ResolvedAttachmentsConfig, ResolvedHistoryConfig, ResolvedNamingConfig,
+    ResolvedSearchConfig, ResolvedVaultConfig, SearchConfig, SearchConfigPatch, TokenizerKind,
+    VaultConfig, VaultConfigPatch, apply_config_patch, load_local_auth_toml, resolve_vault_config,
+    resolve_vault_config_from_env,
 };
 pub use edit::{
     CreateNoteOptions, FolderReport, FrontmatterPatch, MovePlan, MoveReport, NoteMovePair,
@@ -70,3 +71,8 @@ pub use trash::{
     TrashDeleteReport, TrashEmptyReport, TrashEntry, TrashItemKind, TrashRestoreReport,
     empty_trash, list_trash, purge_trash_entry, restore_trash_entry, trash_note, validate_trash_id,
 };
+
+/// Hex-encoded BLAKE3 digest of `input`, used for stable content and session hashes.
+pub fn hash_hex(input: &[u8]) -> String {
+    blake3::hash(input).to_hex().to_string()
+}

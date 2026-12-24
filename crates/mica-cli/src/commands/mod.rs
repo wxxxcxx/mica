@@ -12,6 +12,7 @@ pub mod mv;
 pub mod new;
 pub mod parse;
 pub mod reindex;
+pub mod remote;
 pub mod rename;
 pub mod search;
 pub mod tags;
@@ -20,7 +21,10 @@ pub mod trash;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use mica_core::{MicaError, NoteId, SyncReport, VaultConfig, VaultIndex, VaultStore};
+use mica_core::{
+    ConfigOverrides, MicaError, NoteId, SyncReport, VaultConfig, VaultIndex, VaultStore,
+    resolve_vault_config_from_env,
+};
 
 /// Error raised by a subcommand, mapped to a process exit code.
 #[derive(Debug)]
@@ -100,7 +104,10 @@ pub fn open_vault_with_config(
 }
 
 fn load_config_and_store(dir: &Path) -> Result<(VaultConfig, VaultStore), CommandError> {
-    let config = fail_core(VaultConfig::load(dir))?;
+    let (config, _) = fail_core(resolve_vault_config_from_env(
+        dir,
+        &ConfigOverrides::default(),
+    ))?;
     let store = fail_core(VaultStore::new(dir, &config))?;
     Ok((config, store))
 }

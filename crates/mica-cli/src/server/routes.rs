@@ -20,8 +20,8 @@ use super::dto::{
     detail_dto,
 };
 use super::{
-    ApiError, AppState, attachment_routes, history_routes, inbox_routes, mention_routes, run_read,
-    tag_routes, write_routes,
+    ApiError, AppState, attachment_routes, auth, history_routes, inbox_routes, mention_routes,
+    run_read, tag_routes, write_routes,
 };
 
 #[derive(RustEmbed)]
@@ -36,6 +36,9 @@ pub(crate) fn router(state: Arc<AppState>) -> Router {
     let patch_note = write_routes::api_patch_note;
     let delete_note = write_routes::api_delete_note;
     Router::new()
+        .route("/api/auth/me", get(auth::api_me))
+        .route("/api/auth/login", post(auth::api_login))
+        .route("/api/auth/logout", post(auth::api_logout))
         .route("/api/notes", notes.post(create_note))
         .route(
             "/api/note/{*path}",
@@ -112,6 +115,10 @@ pub(crate) fn router(state: Arc<AppState>) -> Router {
             post(mention_routes::api_link_mention),
         )
         .fallback(static_handler)
+        .layer(axum::middleware::from_fn_with_state(
+            Arc::clone(&state),
+            auth::require_auth,
+        ))
         .with_state(state)
 }
 

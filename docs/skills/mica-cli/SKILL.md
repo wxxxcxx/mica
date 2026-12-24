@@ -1,0 +1,248 @@
+# Mica CLI skill (for shell agents)
+
+`mica` is the single binary for a Mica vault: a plain folder of Markdown files that is the only
+source of truth. It runs one-shot CLI commands (locally or forwarded to a server) and hosts the
+embedded web panel plus JSON API via `mica serve`.
+
+- Local mode (default): commands open the vault directory directly (`[DIR]`, default `.`).
+- Remote mode: commands are forwarded over HTTP to a running `mica serve` instance.
+- `mica --help` and `mica <command> --help` are the authoritative flag reference.
+
+## Output and exit conventions
+
+- `--json` prints pretty-printed JSON on stdout and nothing else on stdout.
+- Without `--json`, commands print concise human lines (tabs between columns).
+- Runtime failures print one line `mica: <message>` to stderr and exit with code 1; stdout stays
+  empty, so `--json` output can be piped straight into `jq` or `python3`.
+- Remote HTTP failures surface as `mica: server returned <status>: <body>` with exit code 1.
+- Malformed CLI usage is rejected by clap with a usage error on stderr before the command runs.
+
+## Local vs remote mode
+
+Remote target resolution for forwarded commands, highest precedence first: global flag
+`mica --server <url> <command>`, then environment variable `MICA_SERVER`, then local direct
+access to `[DIR]`.
+
+Remote mode rules:
+
+- `MICA_API_TOKEN` must be set and non-empty, otherwise the command fails with
+  `mica: MICA_API_TOKEN environment variable is required in remote mode`. Tokens are read from
+  the environment only and sent as `Authorization: Bearer <token>`; never pass tokens in
+  command-line arguments (they leak into shell history and `ps`).
+- Server URLs must be `http://host[:port][/base]` (default port 80). `https://` is rejected:
+  `unsupported server URL (expected http://host:port): ...`.
+- The positional `[DIR]` argument is ignored in remote mode; the server's vault root is used.
+- Forwarded commands: `new`, `edit`, `rename`, `mv`, `folder`, `audit`, `tags`, `search`,
+  `backlinks`, `graph`, `trash`, `attachments`, `capture`, `reindex`.
+- Local-only commands: `parse`, `index`, `serve`. In remote mode all three fail with
+  `mica: command is only available in local mode`.
+- `mica reindex` is special: it always targets a running server and defaults to
+  `http://127.0.0.1:7717` (`--server <url>` or `MICA_SERVER` overrides it). The CLI never requires
+  `MICA_API_TOKEN` for `reindex` and attaches the Bearer header only when `MICA_API_TOKEN` is
+  set, so it works against an unauthenticated local server; set the variable when the server
+  has auth enabled.
+
+```sh
+export MICA_SERVER=http://127.0.0.1:7717
+export MICA_API_TOKEN=secret-token
+mica tags --json
+mica --server http://127.0.0.1:7717 search "release checklist" --json
+```
+
+## Command reference
+
+`[DIR]` is the vault directory (default: current directory). `NOTE_ID` is a vault-relative path
+ending in `.md`, for example `inbox/2025-01-01-thought.md`.
+
+### Read and query
+
+- `mica parse <FILE>` — local-only; print parsed `title`, `tags`, `dates`, `links` for one
+  Markdown file. No `--json` output.
+- `mica index [DIR] [--rebuild]` — local-only; build/sync the in-memory index (`--rebuild` drops
+  it first). No `--json`; prints one `index: added=...` summary line.
+- `mica audit [DIR] [--json]` — health report (broken/ambiguous links, orphan/isolated notes,
+  missing assets, parse diagnostics). Human output starts with `Notes: <N>`.
+- `mica search <QUERY> [DIR] [--tag <TAG>]... [--fuzzy] [--limit <N>] [--json]` — BM25
+  full-text search; `--fuzzy` switches to fuzzy matching; `--limit` defaults to 20; a query
+  starting with `#` runs tag search mode. Locally `--tag` is repeatable (all must match);
+  remote mode forwards only the first `--tag`.
+- `mica backlinks <NOTE_ID> [DIR] [--json]` — notes linking to `NOTE_ID`. Local human output is
+  `source_id<TAB>source_title`; remote human output is one source path per line.
+- `mica tags [DIR] [--json]` — list tags with distinct-note counts. Human output is
+  `tag (count)`. Local JSON is `[{"tag":"rust","count":3}]`; remote JSON is `{"rust":3}`.
+- `mica graph [DIR] [--center <NOTE_ID>] [--depth <N>] [--include-unresolved] [--json]` — full
+  vault graph or the neighborhood of `--center` (`--depth` defaults to 1).
+
+### Create, edit, move
+
+- `mica new <TITLE> [DIR] [--path <NOTE_ID>] [--folder <FOLDER>] [--tag <TAG>]... [--alias
+  <ALIAS>]... [--format <yaml|toml|json|none>] [--body <TEXT>] [--date <YYYY-MM-DD>]
+  [--cover <PATH|URL>] [--icon <EMOJI|PATH>] [--json]` — create a note. Human: `created <id>`.
+- `mica edit <NOTE_ID> [DIR] [--set-title <TITLE>] [--add-tag <TAG>]... [--remove-tag <TAG>]...
+  [--add-alias <ALIAS>]... [--remove-alias <ALIAS>]... [--set <KEY=VALUE>]... [--unset <KEY>]...
+  [--updated <DATE>] [--set-cover <PATH|"">] [--set-icon <ICON|"">] [--toggle-task <INDEX>]
+  [--append <TEXT>] [--json]` — patch frontmatter, toggle the zero-based task index and/or
+  append body text. At least one edit flag is required. `--set` parses JSON values and falls
+  back to strings; empty `--set-cover`/`--set-icon` clears the field. Human: `updated <id>`
+  (local output adds `(task <N>: checked|unchecked)` when toggling).
+- `mica capture <TEXT> [DIR] [--title <TITLE>] [--tag <TAG>]... [--json]` — create a timestamped
+  note in `inbox/` (collisions get `-2`/`-3` suffixes). Human: `captured <path>`.
+- `mica rename <FROM> <TO> [DIR] [--dry-run] [--json]` — rewrite links and move a note
+  atomically. Refuses ambiguous links. Human plan: `plan: <from> -> <to> (<N> link edits)`.
+- `mica mv <FROM> <TO> [DIR] [--dry-run] [--json]` — move a note (keeps its filename when `TO`
+  is a folder or ends with `/`) or a folder, rewriting links in both cases.
+- `mica folder create <PATH> [DIR] [--json]` — create a folder and missing parents. Human:
+  `created folder <path>`.
+- `mica folder list [DIR] [--json]` — all folders including empty ones. Human: one path per line
+  or `no folders`.
+
+### Tags, trash, attachments
+
+- `mica tags rename <FROM> <TO> [DIR] [--dry-run] [--json]`
+- `mica tags merge <TARGET> --from <SOURCE> [--from <SOURCE>...] [DIR] [--dry-run] [--json]`
+- `mica tags delete <TAG> [DIR] [--dry-run] [--json]`
+
+All three rewrite frontmatter tags and inline `#tag` occurrences across the vault; nested tags
+like `rust/async` are supported. `--dry-run` returns a `TagOpPlan` (`op`, `from`, `to`,
+`affected_notes`); executing returns a `TagOpReport` (`updated_notes`, `frontmatter_updates`,
+`inline_updates`).
+
+- `mica trash list [DIR] [--json]` — soft-deleted entries (`id`, `original_path`, `kind`,
+  `deleted_at`, optional `title`), newest first. Human: `trash is empty` or one line per entry.
+- `mica trash restore <ID> [DIR] [--json]` — restore an entry to its original path.
+- `mica trash empty [DIR] [--json]` — permanently delete all trash entries.
+- `mica attachments list [DIR] [--json]` — managed attachments (`path`, `size`, `referenced_by`,
+  `is_orphan`).
+- `mica attachments orphans [DIR] [--json]` — only unreferenced attachments.
+
+### Server
+
+- `mica serve [DIR] [--root <DIR>|-r <DIR>] [--port <PORT>|-p <PORT>] [--host <IP>]
+  [--reindex-interval <SECS>] [--auto-commit-debounce <SECS>] [--api-token <TOKEN>]
+  [--auth-username <NAME>] [--auth-nickname <NAME>] [--auth-password <PASSWORD>]` — always
+  local. `--root` overrides positional `DIR`; `--port` defaults to 7717; `--host` defaults to
+  `127.0.0.1`; `--reindex-interval` defaults to 0 (disabled); `--auto-commit-debounce` defaults
+  to 300 (0 disables). Prints `Mica serving <root> at http://<bound>`.
+- `mica reindex [--server <URL>] [--json]` — trigger an atomic full rebuild on a running server
+  and return the `SyncReport`. Defaults to `http://127.0.0.1:7717`; `--server <URL>` (accepted
+  before or after `reindex`) or `MICA_SERVER` overrides the target. Bearer token attached when `MICA_API_TOKEN`
+  is set; the token is not required.
+
+## `mica serve`: binding and auth
+
+- `--host <IP>` accepts an IP address (`127.0.0.1`, `::1`, `0.0.0.0`, ...). Binding a
+  non-loopback address without an API token refuses to start: `mica: refusing to bind
+  non-loopback address without API token (set MICA_API_TOKEN or --api-token)`.
+- Credentials resolve in this order, first non-empty value wins:
+  1. CLI flags: `--auth-username`, `--auth-nickname`, `--auth-password`, `--api-token`
+  2. Environment: `MICA_AUTH_USERNAME`, `MICA_AUTH_NICKNAME`, `MICA_AUTH_PASSWORD`, `MICA_API_TOKEN`
+  3. `<vault>/.mica/auth.toml` `[auth]` table with keys `username`, `nickname`, `password`, `token`
+- `[auth]` credentials never live in `.mica.toml`; `.mica.toml` stays vault config
+  (`frontmatter_format`, `ignore`, `search.tokenizer`, `naming.template`, `attachments.dir`,
+  `history.*`) and `GET /api/config` never returns secrets. Prefer `MICA_API_TOKEN` or
+  `.mica/auth.toml` over `--api-token` when launching the server so secrets do not land in shell
+  history or the process list.
+- Auth is enabled when a token or a password is configured (username/nickname alone do not
+  enable it). When enabled:
+  - `Authorization: Bearer <token>` authenticates API and CLI clients.
+  - `POST /api/auth/login` with JSON `{"username":"...","password":"..."}` (exact keys) sets an
+    `HttpOnly` `mica_session` cookie (`SameSite=Lax; Path=/`) and returns
+    `{"auth_enabled":true,"authenticated":true,"username":...,"nickname":...}`. Wrong
+    credentials return `401 invalid credentials`; with no password configured it returns
+    `400 login is not configured`. If no username is configured, any username is accepted.
+  - `GET /api/auth/me` returns
+    `{"auth_enabled":...,"authenticated":...,"username":...,"nickname":...}` and is always
+    reachable without credentials.
+  - `POST /api/auth/logout` invalidates the session referenced by the `mica_session` cookie and
+    clears it (`Max-Age=0`), returning `200` with an empty body.
+  - Every other `/api/*` request without a valid Bearer token or session cookie returns
+    `401 unauthorized`. Static web-panel assets (non-`/api/` paths) stay reachable.
+- Sessions live in memory: restarting `mica serve` invalidates panel sessions; API tokens keep
+  working.
+
+## Typical agent workflows
+
+Export `MICA_SERVER` and `MICA_API_TOKEN` once when targeting a running server; omit them and
+pass `[DIR]` for local mode.
+
+Read workflows (search, then read the note and its backlinks):
+
+```sh
+# Local: Markdown files are the source of truth
+mica search "release checklist" ./notes --json | jq -r '.[].note.id'
+cat ./notes/projects/roadmap.md
+mica backlinks projects/roadmap.md ./notes --json | jq -r '.[].source_id'
+
+# Remote: search and backlinks through the CLI, full note through the JSON API
+mica search "release checklist" --json | jq -r '.[].path'
+mica search "#rust" --limit 10 --json    # tag search mode when the query starts with #
+mica search "checklist" --fuzzy --json
+mica backlinks projects/roadmap.md --json | jq -r '.[]'
+curl -s -H "Authorization: Bearer $MICA_API_TOKEN" \
+  "$MICA_SERVER/api/note/projects/roadmap.md" | jq '{title, tags, content, backlinks}'
+```
+
+Write workflows (create, edit tags, capture, rename/move; dry-run first for moves):
+
+```sh
+mica new "Release checklist" ./notes --folder projects \
+  --tag rust --tag release --body "Steps for the next release." --json
+mica edit projects/release-checklist.md ./notes --add-tag rust --remove-tag draft --json
+mica capture "Quick thought about search ranking" ./notes --tag inbox --json
+
+mica tags rename old new ./notes --dry-run --json   # then repeat without --dry-run
+mica tags merge archive --from old --from old2 ./notes --dry-run --json
+mica tags delete old ./notes --dry-run --json
+
+mica rename inbox/todo.md archive/todo.md ./notes --dry-run --json
+mica mv inbox/todo.md archive/ ./notes --dry-run --json  # existing folder or trailing / keeps filename
+mica mv projects docs/projects ./notes --dry-run --json  # folder move rewrites links
+```
+
+Inspect `ambiguous_blockers` in the dry-run plan before executing; ambiguous links abort the
+real operation (exit 1 locally, HTTP 409 remotely).
+
+Server workflows (reindex, health audit):
+
+```sh
+mica reindex --json                                # http://127.0.0.1:7717
+mica reindex --server http://127.0.0.1:7718 --json
+MICA_API_TOKEN=secret mica reindex --json          # Bearer header attached when set
+mica audit ./notes --json | jq '.summary'
+mica audit ./notes --json | jq '.broken_links[] | {source_id, raw_target}'
+```
+
+## JSON parsing tips for shell agents
+
+- Always pass `--json` and parse stdout with `jq` or `python3`; never scrape human output.
+- Check the exit status first: failures exit 1 with `mica: ...` on stderr and empty stdout.
+- Note ids are vault-relative paths ending in `.md` (`inbox/2025-01-01-thought.md`). They are
+  the `NOTE_ID` / `FROM` / `TO` arguments and the `path` / `id` / `source_id` / `backlinks`
+  values in JSON.
+- Local and remote `--json` shapes differ for a few commands:
+
+| Command | Local `--json` | Remote `--json` |
+| --- | --- | --- |
+| `tags` | `[{"tag":"rust","count":3}]` | `{"rust":3}` (object map from `GET /api/tags`) |
+| `new` | note summary with `id` (`id`, `frontmatter_format`, `extra`, ...) | note summary with `path` (`path`, `dates`, `links`, ...) |
+| `edit` | note summary with `id` | note detail (`path`, `content`, `backlinks`, `outgoing_links`, `headings`, `tasks`) |
+| `search` | `[{"note":{...},"score":N,"snippet":...}]` (fuzzy: `[{"note":...,"score":N}]`) | `[{"path":...,"title":...,"tags":[...],"score":N,"snippet":...}]` |
+| `backlinks` | `[{"source_id":...,"source_title":...,"raw_target":...,"span":...}]` | `["source.md", ...]` (note detail `backlinks`) |
+
+  `rename`, `mv`, `folder`, `audit`, `tags rename|merge|delete`, `trash`, `attachments`,
+  `capture`, `graph` and `reindex` return the same shapes locally and remotely.
+- Portable snippets:
+
+```sh
+# Tag names (local array vs remote object map)
+mica tags --json | jq -r 'if type == "object" then keys[] else .[].tag end'
+
+# Note ids from search (local .note.id vs remote .path)
+mica search "roadmap" --json | jq -r '.[] | (.path // .note.id)'
+
+# Created note id (local .id vs remote .path)
+mica new "Title" ./notes --json | jq -r '.path // .id'
+
+# Same tag extraction with python3
+mica tags --json | python3 -c 'import json,sys; d=json.load(sys.stdin); print("\n".join(d if isinstance(d, dict) else [t["tag"] for t in d]))'
+```

@@ -7,11 +7,22 @@ use std::process::{Command, Output};
 
 use tempfile::TempDir;
 
+/// Auth and remote env vars that tests must not inherit from the host shell.
+const ISOLATED_ENV: &[&str] = &[
+    "MICA_SERVER",
+    "MICA_API_TOKEN",
+    "MICA_AUTH_USERNAME",
+    "MICA_AUTH_NICKNAME",
+    "MICA_AUTH_PASSWORD",
+];
+
 pub fn mica(args: &[&str]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_mica"))
-        .args(args)
-        .output()
-        .unwrap()
+    let mut command = Command::new(env!("CARGO_BIN_EXE_mica"));
+    command.args(args);
+    for key in ISOLATED_ENV {
+        command.env_remove(key);
+    }
+    command.output().unwrap()
 }
 
 pub fn run(args: &[&str]) -> Output {
@@ -81,6 +92,9 @@ impl TestServer {
             .args(["--port", "0", "--root", root.to_str().unwrap()])
             .stdout(Stdio::piped())
             .stderr(Stdio::null());
+        for key in ISOLATED_ENV {
+            command.env_remove(key);
+        }
         for (key, value) in envs {
             command.env(key, value);
         }

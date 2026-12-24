@@ -128,7 +128,7 @@ pub(crate) fn validate_task_index(
     Ok(())
 }
 
-fn build_patch(args: &EditArgs) -> Result<FrontmatterPatch, CommandError> {
+pub(crate) fn build_patch(args: &EditArgs) -> Result<FrontmatterPatch, CommandError> {
     let mut set_extra = BTreeMap::new();
     for entry in &args.set {
         let (key, value) = entry.split_once('=').ok_or_else(|| {

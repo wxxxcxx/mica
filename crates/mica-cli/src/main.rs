@@ -9,15 +9,19 @@ use clap::{Parser, Subcommand};
 mod commands;
 mod server;
 
+use commands::remote::RemoteClient;
 use commands::{
-    attachments, audit, backlinks, capture, edit, folder, graph, index, mv, new, parse, reindex,
-    rename, search, tags, trash,
+    CommandError, attachments, audit, backlinks, capture, edit, folder, graph, index, mv, new,
+    parse, reindex, rename, search, tags, trash,
 };
 
 /// Mica: command-line manager and local web panel for a Markdown knowledge base.
 #[derive(Debug, Parser)]
 #[command(name = "mica", version, about)]
 struct Cli {
+    /// Remote Mica server URL (overrides MICA_SERVER; requires MICA_API_TOKEN).
+    #[arg(long, global = true)]
+    server: Option<String>,
     /// Subcommand to execute.
     #[command(subcommand)]
     command: Command,
@@ -64,23 +68,68 @@ enum Command {
 
 #[tokio::main]
 async fn main() -> ExitCode {
-    match Cli::parse().command {
-        Command::New(args) => commands::finish(new::run(args)),
-        Command::Edit(args) => commands::finish(edit::run(args)),
-        Command::Rename(args) => commands::finish(rename::run(args)),
-        Command::Mv(args) => commands::finish(mv::run(args)),
-        Command::Folder(args) => commands::finish(folder::run(args)),
-        Command::Index(args) => commands::finish(index::run(args)),
-        Command::Reindex(args) => commands::finish(reindex::run(args)),
-        Command::Audit(args) => commands::finish(audit::run(args)),
-        Command::Parse(args) => commands::finish(parse::run(args)),
-        Command::Tags(args) => commands::finish(tags::run(args)),
-        Command::Search(args) => commands::finish(search::run(args)),
-        Command::Backlinks(args) => commands::finish(backlinks::run(args)),
-        Command::Graph(args) => commands::finish(graph::run(args)),
-        Command::Trash(args) => commands::finish(trash::run(args)),
-        Command::Attachments(args) => commands::finish(attachments::run(args)),
-        Command::Capture(args) => commands::finish(capture::run(args)),
-        Command::Serve(args) => commands::finish(server::run(args).await),
+    let cli = Cli::parse();
+    let env_server = std::env::var("MICA_SERVER")
+        .ok()
+        .filter(|value| !value.trim().is_empty());
+    commands::finish(run(cli.command, cli.server, env_server).await)
+}
+
+async fn run(
+    command: Command,
+    cli_server: Option<String>,
+    env_server: Option<String>,
+) -> Result<(), CommandError> {
+    let remote_url = cli_server.clone().or_else(|| env_server.clone());
+    match command {
+        Command::Serve(args) => match remote_url {
+            Some(_) => Err(CommandError::failure(
+                "command is only available in local mode",
+            )),
+            None => server::run(args).await,
+        },
+        Command::Reindex(args) => {
+            let url = args
+                .server
+                .clone()
+                .or(remote_url)
+                .unwrap_or_else(|| reindex::DEFAULT_SERVER.to_owned());
+            let client = RemoteClient::new(&url, commands::remote::env_api_token())?;
+            reindex::run_with_client(&client, args.json)
+        }
+        other => match remote_url {
+            Some(url) => run_remote(&url, other),
+            None => run_local(other).await,
+        },
+    }
+}
+
+fn run_remote(url: &str, command: Command) -> Result<(), CommandError> {
+    let token = commands::remote::env_api_token().ok_or_else(|| {
+        CommandError::failure("MICA_API_TOKEN environment variable is required in remote mode")
+    })?;
+    let client = RemoteClient::new(url, Some(token))?;
+    commands::remote::dispatch(&client, command)
+}
+
+async fn run_local(command: Command) -> Result<(), CommandError> {
+    match command {
+        Command::New(args) => new::run(args),
+        Command::Edit(args) => edit::run(args),
+        Command::Rename(args) => rename::run(args),
+        Command::Mv(args) => mv::run(args),
+        Command::Folder(args) => folder::run(args),
+        Command::Index(args) => index::run(args),
+        Command::Reindex(args) => reindex::run(args),
+        Command::Audit(args) => audit::run(args),
+        Command::Parse(args) => parse::run(args),
+        Command::Tags(args) => tags::run(args),
+        Command::Search(args) => search::run(args),
+        Command::Backlinks(args) => backlinks::run(args),
+        Command::Graph(args) => graph::run(args),
+        Command::Trash(args) => trash::run(args),
+        Command::Attachments(args) => attachments::run(args),
+        Command::Capture(args) => capture::run(args),
+        Command::Serve(args) => server::run(args).await,
     }
 }

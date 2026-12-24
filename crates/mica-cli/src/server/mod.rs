@@ -1,6 +1,7 @@
 //! `mica serve`: HTTP API and embedded web panel backed by the live vault index.
 
 mod attachment_routes;
+mod auth;
 mod dto;
 mod history_routes;
 mod inbox_routes;
@@ -10,6 +11,7 @@ mod routes;
 mod tag_routes;
 mod write_routes;
 
+use std::net::{IpAddr, SocketAddr};
 use std::path::PathBuf;
 use std::sync::mpsc::Receiver;
 use std::sync::{Arc, Mutex};
@@ -30,9 +32,12 @@ const WATCH_DEBOUNCE: Duration = Duration::from_millis(200);
 /// Arguments for `mica serve`.
 #[derive(Debug, Args)]
 pub struct ServeArgs {
-    /// Port to bind on 127.0.0.1.
+    /// Port to bind on `--host`.
     #[arg(long, short, default_value_t = 7717)]
     pub port: u16,
+    /// Address to bind; non-loopback addresses require an API token.
+    #[arg(long, default_value = "127.0.0.1")]
+    pub host: String,
     /// Vault root directory.
     #[arg(long, short)]
     pub root: Option<PathBuf>,
@@ -44,6 +49,18 @@ pub struct ServeArgs {
     /// Seconds of write quiescence before a silent auto-commit (0 disables).
     #[arg(long, default_value_t = 300)]
     pub auto_commit_debounce: u64,
+    /// Login username for the single-user panel auth.
+    #[arg(long)]
+    pub auth_username: Option<String>,
+    /// Display nickname shown after login.
+    #[arg(long)]
+    pub auth_nickname: Option<String>,
+    /// Login password for the single-user panel auth.
+    #[arg(long)]
+    pub auth_password: Option<String>,
+    /// API token accepted as `Authorization: Bearer <token>`.
+    #[arg(long)]
+    pub api_token: Option<String>,
 }
 
 /// Mutable runtime bookkeeping for background auto-commits.
@@ -57,6 +74,7 @@ pub(crate) struct HistoryRuntime {
 pub(crate) struct AppState {
     pub(crate) vault: Arc<LiveVault>,
     pub(crate) history_runtime: Arc<Mutex<HistoryRuntime>>,
+    pub(crate) auth: Arc<auth::AuthState>,
 }
 
 /// API error mapped to an HTTP status code and plain-text body.
@@ -144,13 +162,29 @@ where
 
 /// Run the local web panel server until the process is interrupted or stopped.
 pub async fn run(args: ServeArgs) -> Result<(), CommandError> {
-    let root = args.root.or(args.dir).unwrap_or_else(|| PathBuf::from("."));
+    let root = args
+        .root
+        .clone()
+        .or_else(|| args.dir.clone())
+        .unwrap_or_else(|| PathBuf::from("."));
+    let ip = args
+        .host
+        .parse::<IpAddr>()
+        .map_err(|err| CommandError::failure(format!("invalid --host '{}': {err}", args.host)))?;
+    let auth_config = auth::load_auth_config(&args, &root)?;
+    if !ip.is_loopback() && auth_config.token.is_none() {
+        return Err(CommandError::failure(
+            "refusing to bind non-loopback address without API token \
+             (set MICA_API_TOKEN or --api-token)",
+        ));
+    }
     let (vault, _) = LiveVault::open(&root).map_err(core_error)?;
     let vault = Arc::new(vault);
     let history_runtime = Arc::new(Mutex::new(HistoryRuntime::default()));
     let state = Arc::new(AppState {
         vault: Arc::clone(&vault),
         history_runtime: Arc::clone(&history_runtime),
+        auth: Arc::new(auth::AuthState::new(auth_config)),
     });
 
     let watcher_store = vault
@@ -169,7 +203,7 @@ pub async fn run(args: ServeArgs) -> Result<(), CommandError> {
     );
 
     let app = routes::router(Arc::clone(&state));
-    let addr = std::net::SocketAddr::from(([127, 0, 0, 1], args.port));
+    let addr = SocketAddr::new(ip, args.port);
     let listener = tokio::net::TcpListener::bind(addr)
         .await
         .map_err(|err| CommandError::failure(format!("cannot bind {addr}: {err}")))?;
