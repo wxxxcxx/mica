@@ -28,6 +28,12 @@ _Avoid_: hashtag
 An alternative name declared in a Note's Frontmatter that links may target.
 _Avoid_: nickname
 
+**Cover**:
+A first-class Frontmatter visual field holding a Vault-relative image path or URL for a Note.
+
+**Icon**:
+A first-class Frontmatter visual field holding an emoji or Vault-relative asset path for a Note.
+
 **Wikilink**:
 A `[[note]]`-style link in a Note's body, optionally with `#heading` and `|alias`.
 _Avoid_: wiki link, double-bracket link
@@ -48,6 +54,28 @@ _Avoid_: resource
 A Vault Asset managed under `attachments.dir` with upload, reference tracking and protected deletion.
 _Avoid_: resource, file
 
+**Orphan attachment**:
+An Attachment under `attachments.dir` not referenced by any Note in the Vault.
+_Avoid_: unused asset, dangling file
+
+**Template**:
+A plain Markdown file under `templates.dir` used to create new Notes via pure variable substitution and Frontmatter merging; excluded from the Index and link graph while visible in the folder tree.
+_Avoid_: snippet, macro
+
+**Inbox**:
+The `inbox/` folder holding timestamped quick-capture Notes awaiting organization.
+_Avoid_: scratchpad, daily note
+
+**Capture**:
+Creating a timestamped Note in the Inbox (`inbox/YYYY-MM-DD-HHmm.md`) from quick input.
+
+**Promote**:
+Moving an Inbox Note out of `inbox/` while keeping its timestamp filename and registering that timestamp as an Alias.
+
+**Trash entry**:
+A soft-deleted Note or Folder moved atomically under `.mica/trash/`; excluded from the Index and link graph, never rewrites other Notes' links, and purged only manually.
+_Avoid_: recycle bin, soft-delete, deleted note
+
 ## Links and resolution
 
 **Resolved link**:
@@ -59,6 +87,10 @@ A link whose target matches no Note in the Vault.
 **Ambiguous link**:
 A link whose target matches multiple Notes in the Vault; it stays unresolved until made specific.
 _Avoid_: conflict link
+
+**Unlinked mention**:
+A plain-text occurrence of a Note's title or Alias in another Note's body outside code, HTML, and existing links.
+_Avoid_: implicit link, plain mention
 
 ## Index and audit
 

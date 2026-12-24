@@ -1,0 +1,3 @@
+# Templates are plain Markdown files with pure variable substitution
+
+Templates live as ordinary Markdown files under `templates.dir` (default `templates/`), so users, external editors, and agents can manage them directly as files. Creation performs pure `{{var}}` substitution (dates, offsets, note metadata, `{{cursor}}`, `{{clipboard}}`) and Frontmatter merging with no conditionals, loops, includes, or scripting; dynamic generation belongs in agents calling the CLI. Template files are excluded from the Index, link graph, and orphan-note audit so unfinished template placeholders do not pollute search or diagnostics, while `templates/` remains visible in the folder tree.

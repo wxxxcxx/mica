@@ -1,0 +1,3 @@
+# Agents access Mica via CLI and remote forwarding instead of MCP
+
+Mica does not ship an MCP server. Both local and remote agents use the `mica` CLI with `--json` output and a companion CLI skill document (`docs/skills/mica-cli/SKILL.md`), with `--server` / `MICA_SERVER` + `MICA_API_TOKEN` forwarding commands to the same HTTP API that backs the web panel. Because core operations already expose shared DTOs through thin CLI and HTTP shells, reusing the CLI avoids maintaining a third protocol surface and fits shell-capable agents directly, at the cost of not appearing in MCP-only client registries.
