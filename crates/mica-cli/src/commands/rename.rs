@@ -3,11 +3,11 @@
 use std::path::PathBuf;
 
 use clap::Args;
-use mica_core::{
-    AmbiguousLink, MicaError, NoteId, RenamePlan, RenameReport, plan_rename, rename_note,
-};
+use mica_core::{AmbiguousLink, MicaError, RenamePlan, RenameReport, plan_rename, rename_note};
 
-use crate::commands::{CommandError, dir_or_current, fail_core, open_vault, print_json, to_json};
+use crate::commands::{
+    CommandError, dir_or_current, fail_core, open_vault, parse_note_id, print_json, to_json,
+};
 
 /// Arguments for `mica rename`.
 #[derive(Debug, Args)]
@@ -29,8 +29,8 @@ pub struct RenameArgs {
 /// Entry point for `mica rename`.
 pub fn run(args: RenameArgs) -> Result<(), CommandError> {
     let dir = dir_or_current(args.dir);
-    let from = fail_core(NoteId::new(args.from.clone()))?;
-    let to = fail_core(NoteId::new(args.to.clone()))?;
+    let from = parse_note_id(&args.from)?;
+    let to = parse_note_id(&args.to)?;
     let (store, mut index) = open_vault(&dir)?;
     if args.dry_run {
         fail_core(index.sync(&store))?;
@@ -53,14 +53,17 @@ pub fn run(args: RenameArgs) -> Result<(), CommandError> {
             }
             Ok(())
         }
-        Err(MicaError::AmbiguousRename {
-            from: blocked_from,
-            blockers,
-        }) => Err(CommandError::failure(format_ambiguous(
-            &blocked_from,
-            &blockers,
-        ))),
-        Err(err) => Err(CommandError::failure(err.to_string())),
+        Err(err) => {
+            if let MicaError::AmbiguousRename { blockers, .. } = &err {
+                let mut message = err.to_string();
+                for blocker in blockers {
+                    message.push_str("\n  ");
+                    message.push_str(&format_blocker(blocker));
+                }
+                return Err(CommandError::failure(message));
+            }
+            fail_core(Err(err))
+        }
     }
 }
 
@@ -97,19 +100,6 @@ fn print_report(report: &RenameReport) {
         report.rewritten_links,
         report.updated_notes.len()
     );
-}
-
-fn format_ambiguous(from: &NoteId, blockers: &[AmbiguousLink]) -> String {
-    let mut message = format!(
-        "ambiguous links block renaming {} ({} blockers)",
-        from.as_str(),
-        blockers.len()
-    );
-    for blocker in blockers {
-        message.push_str("\n  ");
-        message.push_str(&format_blocker(blocker));
-    }
-    message
 }
 
 fn format_blocker(blocker: &AmbiguousLink) -> String {

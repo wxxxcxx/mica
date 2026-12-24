@@ -121,6 +121,39 @@ fn new_rejects_duplicates_and_invalid_format() {
         stderr(&bad_format)
     );
     assert!(!dir.path().join("other.md").exists());
+
+    let bad_path = mica(&["new", "Orphan", dir_str(&dir), "--path", "notes/orphan.txt"]);
+    assert!(!bad_path.status.success());
+    assert!(
+        stderr(&bad_path).contains("must end with .md"),
+        "stderr: {}",
+        stderr(&bad_path)
+    );
+    assert!(!dir.path().join("notes/orphan.txt").exists());
+}
+
+#[test]
+fn new_supports_explicit_json_and_toml_formats() {
+    let dir = TempDir::new().unwrap();
+    let json = run(&[
+        "new",
+        "Json Format",
+        dir_str(&dir),
+        "--format",
+        "json",
+        "--tag",
+        "t",
+    ]);
+    assert!(stdout(&json).contains("created json-format.md"));
+    let content = read(dir.path(), "json-format.md");
+    assert!(content.starts_with("{\n"), "content: {content}");
+    assert!(content.contains("\"title\": \"Json Format\""), "{content}");
+
+    let toml = run(&["new", "Toml Format", dir_str(&dir), "--format", "toml"]);
+    assert!(stdout(&toml).contains("created toml-format.md"));
+    let content = read(dir.path(), "toml-format.md");
+    assert!(content.starts_with("+++\n"), "content: {content}");
+    assert!(content.contains("title = \"Toml Format\""), "{content}");
 }
 
 #[test]
@@ -262,6 +295,46 @@ fn edit_toggles_tasks_and_appends_body() {
         "stderr: {}",
         stderr(&out_of_range)
     );
+}
+
+#[test]
+fn edit_adds_frontmatter_to_plain_note_and_validates_before_writing() {
+    let dir = TempDir::new().unwrap();
+    write_file(dir.path(), "plain.md", "# Plain\n\nBody.\n");
+    let out = run(&[
+        "edit",
+        "plain.md",
+        dir_str(&dir),
+        "--set-title",
+        "Plain",
+        "--add-tag",
+        "cli",
+    ]);
+    assert_eq!(stdout(&out).trim(), "updated plain.md");
+    let content = read(dir.path(), "plain.md");
+    assert!(content.starts_with("---\n"), "content: {content}");
+    assert!(content.contains("title: Plain"), "{content}");
+    assert!(content.contains("- cli"), "{content}");
+    assert!(content.ends_with("# Plain\n\nBody.\n"), "{content}");
+
+    write_file(dir.path(), "tasks.md", "# T\n\n- [ ] one\n");
+    let before = read(dir.path(), "tasks.md");
+    let partial = mica(&[
+        "edit",
+        "tasks.md",
+        dir_str(&dir),
+        "--set-title",
+        "Changed",
+        "--toggle-task",
+        "9",
+    ]);
+    assert!(!partial.status.success());
+    assert!(
+        stderr(&partial).contains("out of range"),
+        "stderr: {}",
+        stderr(&partial)
+    );
+    assert_eq!(read(dir.path(), "tasks.md"), before);
 }
 
 #[test]
@@ -470,4 +543,14 @@ fn rename_rejects_existing_target_and_missing_source() {
         stderr(&missing)
     );
     assert!(!dir.path().join("c.md").exists());
+
+    let non_markdown = mica(&["rename", "a.md", "b.txt", dir_str(&dir)]);
+    assert!(!non_markdown.status.success());
+    assert!(
+        stderr(&non_markdown).contains("must end with .md"),
+        "stderr: {}",
+        stderr(&non_markdown)
+    );
+    assert!(dir.path().join("a.md").is_file());
+    assert!(!dir.path().join("b.txt").exists());
 }

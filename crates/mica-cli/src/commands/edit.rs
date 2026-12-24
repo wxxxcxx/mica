@@ -5,11 +5,13 @@ use std::path::PathBuf;
 
 use clap::Args;
 use mica_core::{
-    FrontmatterPatch, NoteId, append_note_body, get_note, patch_frontmatter, toggle_note_task,
+    FrontmatterPatch, MicaError, NoteId, VaultStore, append_note_body, get_note, parse_note,
+    patch_frontmatter, toggle_note_task,
 };
 
 use crate::commands::{
-    CommandError, dir_or_current, fail_core, open_vault_with_config, print_json, to_json,
+    CommandError, dir_or_current, fail_core, open_vault_with_config, parse_note_id, print_json,
+    to_json,
 };
 
 /// Arguments for `mica edit`.
@@ -56,16 +58,19 @@ pub struct EditArgs {
 
 /// Entry point for `mica edit`.
 pub fn run(args: EditArgs) -> Result<(), CommandError> {
-    if !has_any_edit(&args) {
+    let dir = dir_or_current(args.dir.clone());
+    let id = parse_note_id(&args.note_id)?;
+    let patch = build_patch(&args)?;
+    if !patch_is_active(&patch) && args.toggle_task.is_none() && args.append.is_none() {
         return Err(CommandError::failure(
             "no edits requested; pass at least one edit flag",
         ));
     }
-    let dir = dir_or_current(args.dir.clone());
-    let id = fail_core(NoteId::new(args.note_id.clone()))?;
     let (config, store, mut index) = open_vault_with_config(&dir)?;
+    if let Some(task_index) = args.toggle_task {
+        validate_task_index(&store, &id, task_index)?;
+    }
 
-    let patch = build_patch(&args)?;
     if patch_is_active(&patch) {
         fail_core(patch_frontmatter(&store, &mut index, &config, &id, &patch))?;
     }
@@ -78,8 +83,9 @@ pub fn run(args: EditArgs) -> Result<(), CommandError> {
         fail_core(append_note_body(&store, &mut index, &id, text))?;
     }
 
-    let summary = fail_core(get_note(&index, &id))?
-        .ok_or_else(|| CommandError::failure(format!("note not found: {}", id.as_str())))?;
+    let summary = fail_core(
+        get_note(&index, &id).and_then(|note| note.ok_or(MicaError::NoteNotFound(id.clone()))),
+    )?;
     if args.json {
         let rendered = to_json(&summary)?;
         print_json(&rendered);
@@ -95,17 +101,28 @@ pub fn run(args: EditArgs) -> Result<(), CommandError> {
     Ok(())
 }
 
-fn has_any_edit(args: &EditArgs) -> bool {
-    args.set_title.is_some()
-        || !args.add_tag.is_empty()
-        || !args.remove_tag.is_empty()
-        || !args.add_alias.is_empty()
-        || !args.remove_alias.is_empty()
-        || !args.set.is_empty()
-        || !args.unset.is_empty()
-        || args.updated.is_some()
-        || args.toggle_task.is_some()
-        || args.append.is_some()
+fn validate_task_index(
+    store: &VaultStore,
+    id: &NoteId,
+    task_index: usize,
+) -> Result<(), CommandError> {
+    let content = match store.read_note(id) {
+        Ok((content, _)) => content,
+        Err(MicaError::Io { source, .. }) if source.kind() == std::io::ErrorKind::NotFound => {
+            return Err(CommandError::failure(
+                MicaError::NoteNotFound(id.clone()).to_string(),
+            ));
+        }
+        Err(err) => return Err(CommandError::failure(err.to_string())),
+    };
+    let parsed = parse_note(id.clone(), &content, None);
+    if task_index >= parsed.tasks.len() {
+        return Err(CommandError::failure(
+            MicaError::InvalidOperation(format!("task index {task_index} is out of range"))
+                .to_string(),
+        ));
+    }
+    Ok(())
 }
 
 fn build_patch(args: &EditArgs) -> Result<FrontmatterPatch, CommandError> {

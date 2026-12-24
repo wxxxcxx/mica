@@ -3,10 +3,11 @@
 use std::path::PathBuf;
 
 use clap::Args;
-use mica_core::{CreateNoteOptions, FrontmatterFormat, NoteId, create_note};
+use mica_core::{CreateNoteOptions, FrontmatterFormat, create_note};
 
 use crate::commands::{
-    CommandError, dir_or_current, fail_core, open_vault_with_config, print_json, to_json,
+    CommandError, dir_or_current, fail_core, open_vault_with_config, parse_note_id, print_json,
+    to_json,
 };
 
 /// Arguments for `mica new`.
@@ -50,7 +51,7 @@ pub fn run(args: NewArgs) -> Result<(), CommandError> {
         None => None,
     };
     let path = match &args.path {
-        Some(raw) => Some(fail_core(NoteId::new(raw.clone()))?),
+        Some(raw) => Some(parse_note_id(raw)?),
         None => None,
     };
     let (config, store, mut index) = open_vault_with_config(&dir)?;

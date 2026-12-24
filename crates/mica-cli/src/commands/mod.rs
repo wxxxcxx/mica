@@ -15,7 +15,7 @@ pub mod tags;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use mica_core::{MicaError, VaultConfig, VaultIndex, VaultStore};
+use mica_core::{MicaError, NoteId, VaultConfig, VaultIndex, VaultStore};
 
 /// Error raised by a subcommand, mapped to a process exit code.
 #[derive(Debug)]
@@ -88,6 +88,18 @@ pub fn with_synced_vault<T>(
     let (store, mut index) = open_vault(dir)?;
     fail_core(index.sync(&store))?;
     f(&store, &index)
+}
+
+/// Parse a CLI note id argument, requiring a `.md` suffix.
+pub fn parse_note_id(raw: &str) -> Result<NoteId, CommandError> {
+    let id = fail_core(NoteId::new(raw.to_string()))?;
+    if !id.as_str().to_ascii_lowercase().ends_with(".md") {
+        return Err(CommandError::failure(format!(
+            "note id must end with .md: {}",
+            id.as_str()
+        )));
+    }
+    Ok(id)
 }
 
 /// Resolve an optional CLI directory argument, defaulting to the current directory.
