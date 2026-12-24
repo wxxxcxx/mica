@@ -1,9 +1,10 @@
 //! mica-core: parse Markdown notes into metadata (tags, dates, links).
 
+use serde::Serialize;
 use std::collections::BTreeSet;
 
 /// Metadata extracted from one Markdown note.
-#[derive(Debug, Default, Clone)]
+#[derive(Debug, Default, Clone, Serialize)]
 pub struct NoteMeta {
     /// Note title (first H1, else file stem).
     pub title: String,

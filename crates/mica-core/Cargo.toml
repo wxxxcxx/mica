@@ -6,3 +6,4 @@ license.workspace = true
 description = "Markdown knowledge-base core: frontmatter, tags, dates, links and backlinks."
 
 [dependencies]
+serde = { version = "1", features = ["derive"] }

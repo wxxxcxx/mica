@@ -3,7 +3,7 @@ name = "mica-cli"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "Command-line manager for Mica Markdown knowledge bases."
+description = "Command-line manager and local web panel for Mica Markdown knowledge bases."
 
 [[bin]]
 name = "mica"
@@ -11,3 +11,9 @@ path = "src/main.rs"
 
 [dependencies]
 mica-core = { path = "../mica-core" }
+axum = "0.8"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal"] }
+rust-embed = "8"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+mime_guess = "2"
