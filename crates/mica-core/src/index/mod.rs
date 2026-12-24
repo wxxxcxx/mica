@@ -1,7 +1,11 @@
-//! Derived SQLite + FTS5 vault index (`.mica/index.db`).
+//! Derived SQLite + FTS5 vault index (`.mica/index.db`) and the in-memory engine.
 
+pub mod memory;
+pub mod plaintext;
 pub mod schema;
+mod search;
 pub mod sync;
+pub mod tantivy_tokenizer;
 pub mod tokenizer;
 
 mod rows;
@@ -16,6 +20,8 @@ use crate::error::MicaError;
 use crate::model::NoteId;
 use crate::store::VaultStore;
 
+pub use memory::{IndexedNote, MemoryIndex};
+pub use plaintext::extract_plain_text;
 pub(crate) use rows::{read_span, usize_from_i64};
 use schema::{INDEX_DB_NAME, INDEX_DIR_NAME};
 pub use sync::{SyncReport, sync_vault};

@@ -20,6 +20,9 @@ notify = "7"
 notify-debouncer-mini = "0.5"
 tempfile = "3"
 toml_edit = "0.22"
+rayon = "1"
+tantivy = "0.22"
+arc-swap = "1"
 
 [lints]
 workspace = true

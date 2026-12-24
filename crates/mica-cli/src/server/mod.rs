@@ -86,6 +86,7 @@ impl From<MicaError> for ApiError {
             MicaError::Io { .. }
             | MicaError::Config { .. }
             | MicaError::Sqlite(_)
+            | MicaError::Index(_)
             | MicaError::Watch(_) => StatusCode::INTERNAL_SERVER_ERROR,
         };
         Self::with_status(status, err.to_string())

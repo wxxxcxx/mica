@@ -41,6 +41,8 @@ pub enum MicaError {
     PathOutsideVault(PathBuf),
     #[error("sqlite error: {0}")]
     Sqlite(#[from] rusqlite::Error),
+    #[error("index error: {0}")]
+    Index(String),
     #[error("watch error: {0}")]
     Watch(String),
     #[error("note not found: {0}")]
