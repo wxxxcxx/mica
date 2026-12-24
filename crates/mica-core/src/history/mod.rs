@@ -1,6 +1,7 @@
 //! Git-backed version history: status, manual init, note history, restore and auto-commit.
 
 mod gitignore;
+mod scope;
 
 use std::path::Path;
 use std::process::{Command, Output};
@@ -15,6 +16,9 @@ use crate::model::NoteId;
 use crate::store::{VaultStore, system_time_to_iso8601};
 
 pub use gitignore::sync_mica_gitignore;
+pub use scope::tracked_sensitive_warnings;
+
+use scope::{commit_paths, stage_allowed_paths};
 
 const GIT_AUTHOR_NAME: &str = "mica";
 const GIT_AUTHOR_EMAIL: &str = "mica@localhost";
@@ -31,6 +35,8 @@ pub struct HistoryStatus {
     pub last_auto_commit_at: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub last_push_error: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub warnings: Vec<String>,
 }
 
 /// One commit touching a note.
@@ -58,6 +64,8 @@ pub struct HistoryRestoreReport {
     pub path: NoteId,
     pub rev: String,
     pub restored: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pre_restore_commit: Option<String>,
 }
 
 /// Result of one debounced auto-commit attempt.
@@ -91,6 +99,11 @@ pub fn history_status(
     } else {
         0
     };
+    let warnings = if enabled && git_available {
+        tracked_sensitive_warnings(vault_root)?
+    } else {
+        Vec::new()
+    };
     Ok(HistoryStatus {
         enabled,
         git_available,
@@ -98,21 +111,28 @@ pub fn history_status(
         in_progress_op,
         last_auto_commit_at,
         last_push_error,
+        warnings,
     })
 }
 
 /// Initialize a git repository in the vault and create the initial commit.
 pub fn init_history(vault_root: &Path, config: &VaultConfig) -> Result<HistoryStatus, MicaError> {
+    let _lock = crate::store::lock_vault_root(vault_root)?;
     if vault_root.join(".git").exists() {
-        return Err(MicaError::InvalidOperation(
-            "version history is already enabled".to_owned(),
-        ));
+        let has_head = git(vault_root, &["rev-parse", "--verify", "HEAD"])
+            .is_ok_and(|output| output.status.success());
+        if has_head {
+            return Err(MicaError::InvalidOperation(
+                "version history is already enabled".to_owned(),
+            ));
+        }
+    } else {
+        git_ok(vault_root, &["init", "-q"])?;
     }
-    git_ok(vault_root, &["init", "-q"])?;
     sync_mica_gitignore(vault_root, &config.attachments.dir)?;
-    git_ok(vault_root, &["add", "-A"])?;
-    if !porcelain_lines(vault_root)?.is_empty() {
-        commit_all(vault_root, "mica: initial commit")?;
+    let staged = stage_allowed_paths(vault_root, true)?;
+    if !staged.is_empty() {
+        commit_paths(vault_root, "mica: initial commit", &staged)?;
     }
     history_status(vault_root, None, None)
 }
@@ -208,14 +228,38 @@ pub fn restore_note_revision(
     id: &NoteId,
     rev: &str,
 ) -> Result<HistoryRestoreReport, MicaError> {
+    let _lock = crate::store::lock_vault_root(store.root())?;
     let content = read_note_revision(store, id, rev)?.content;
+    let mut pre_restore_commit = None;
+    if note_has_uncommitted_changes(store.root(), id)? {
+        let (config, _) = crate::config::resolve_vault_config_from_env(
+            store.root(),
+            &crate::config::ConfigOverrides::default(),
+        )?;
+        let outcome = auto_commit_vault(store.root(), &config)?;
+        if outcome.committed {
+            pre_restore_commit = outcome.rev;
+        } else if outcome.skipped_reason.as_deref() != Some("clean") {
+            return Err(MicaError::InvalidOperation(format!(
+                "cannot restore {}: uncommitted changes were not committed ({})",
+                id.as_str(),
+                outcome.skipped_reason.unwrap_or_default()
+            )));
+        }
+    }
     store.write_note_atomic(id, &content)?;
     index.upsert_note(store, id)?;
     Ok(HistoryRestoreReport {
         path: id.clone(),
         rev: rev.to_owned(),
         restored: true,
+        pre_restore_commit,
     })
+}
+
+fn note_has_uncommitted_changes(vault_root: &Path, id: &NoteId) -> Result<bool, MicaError> {
+    let output = git(vault_root, &["status", "--porcelain", "--", id.as_str()])?;
+    Ok(output.status.success() && !String::from_utf8_lossy(&output.stdout).trim().is_empty())
 }
 
 /// Commit pending vault changes as `mica <mica@localhost>` and optionally push.
@@ -227,6 +271,7 @@ pub fn auto_commit_vault(
     vault_root: &Path,
     config: &VaultConfig,
 ) -> Result<AutoCommitOutcome, MicaError> {
+    let _lock = crate::store::lock_vault_root(vault_root)?;
     if !vault_root.join(".git").exists() {
         return Ok(AutoCommitOutcome {
             committed: false,
@@ -246,8 +291,8 @@ pub fn auto_commit_vault(
         });
     }
     sync_mica_gitignore(vault_root, &config.attachments.dir)?;
-    git_ok(vault_root, &["add", "-A"])?;
-    let changed_files = porcelain_lines(vault_root)?.len();
+    let staged = stage_allowed_paths(vault_root, false)?;
+    let changed_files = staged.len();
     if changed_files == 0 {
         return Ok(AutoCommitOutcome {
             committed: false,
@@ -259,7 +304,7 @@ pub fn auto_commit_vault(
     }
     let timestamp = system_time_to_iso8601(SystemTime::now());
     let message = format!("mica: {timestamp}, {changed_files} files changed");
-    commit_all(vault_root, &message)?;
+    commit_paths(vault_root, &message, &staged)?;
     let rev_output = git_ok(vault_root, &["rev-parse", "HEAD"])?;
     let rev = String::from_utf8_lossy(&rev_output.stdout)
         .trim()
@@ -353,16 +398,4 @@ fn porcelain_lines(vault_root: &Path) -> Result<Vec<String>, MicaError> {
         .filter(|line| !line.is_empty())
         .map(str::to_owned)
         .collect())
-}
-
-fn commit_all(vault_root: &Path, message: &str) -> Result<(), MicaError> {
-    let name_arg = format!("user.name={GIT_AUTHOR_NAME}");
-    let email_arg = format!("user.email={GIT_AUTHOR_EMAIL}");
-    git_ok(
-        vault_root,
-        &[
-            "-c", &name_arg, "-c", &email_arg, "commit", "-q", "-m", message,
-        ],
-    )?;
-    Ok(())
 }

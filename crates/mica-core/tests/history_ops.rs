@@ -10,6 +10,7 @@ use mica_core::{
     HistoryConfig, HistoryConfigPatch, MicaError, NoteId, VaultConfig, VaultConfigPatch,
     VaultIndex, VaultStore, apply_config_patch, auto_commit_vault, get_note_detail, history_status,
     init_history, note_history, read_note_revision, resolve_vault_config, restore_note_revision,
+    tracked_sensitive_warnings,
 };
 use tempfile::TempDir;
 
@@ -344,4 +345,139 @@ fn config_env_and_patch_handle_history_section() {
     assert_eq!(resolved.history.remote.source, ConfigSource::Default);
     let raw = fs::read_to_string(root.join(CONFIG_FILE_NAME)).unwrap_or_default();
     assert!(!raw.contains("[history]"));
+}
+
+#[test]
+fn restore_auto_commits_uncommitted_note_changes_before_overwriting() {
+    let dir = TempDir::new().unwrap();
+    let root = dir.path();
+    write_file(root, "note.md", "# Note\n\nv1\n");
+    let config = VaultConfig::default();
+    init_history(root, &config).unwrap();
+    let store = VaultStore::new(root, &config).unwrap();
+    let id = NoteId::new("note.md").unwrap();
+    let v1_rev = git_out(root, &["rev-parse", "HEAD"]).trim().to_owned();
+
+    write_file(root, "note.md", "# Note\n\nv2\n");
+    write_file(root, "note.md", "# Note\n\nuncommitted v3\n");
+    let (mut index, _) = VaultIndex::build(&store, config.search.tokenizer).unwrap();
+    let report = restore_note_revision(&store, &mut index, &id, &v1_rev).unwrap();
+    assert!(report.restored);
+    let backup_rev = report.pre_restore_commit.clone().unwrap();
+    assert_eq!(
+        read_note_revision(&store, &id, &backup_rev)
+            .unwrap()
+            .content,
+        "# Note\n\nuncommitted v3\n"
+    );
+    assert_eq!(
+        fs::read_to_string(root.join("note.md")).unwrap(),
+        "# Note\n\nv1\n"
+    );
+}
+
+#[test]
+fn init_recovers_partial_git_init_without_initial_commit() {
+    let dir = TempDir::new().unwrap();
+    let root = dir.path();
+    write_file(root, "note.md", "# Note\n");
+    let output = Command::new("git")
+        .current_dir(root)
+        .args(["init", "-q"])
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    let config = VaultConfig::default();
+    let status = init_history(root, &config).unwrap();
+    assert!(status.enabled);
+    assert!(git_out(root, &["ls-files"]).contains("note.md"));
+    assert_eq!(
+        git_out(root, &["log", "-1", "--format=%s"]).trim(),
+        "mica: initial commit"
+    );
+}
+
+#[test]
+fn auto_commit_only_stages_markdown_and_config_not_sensitive_or_user_staged_files() {
+    let dir = TempDir::new().unwrap();
+    let root = dir.path();
+    write_file(root, "note.md", "# Note\n\nv1\n");
+    write_file(root, ".env", "SECRET=one\n");
+    write_file(root, "scratch.txt", "keep me out\n");
+    let config = VaultConfig::default();
+    init_history(root, &config).unwrap();
+    let tracked = git_out(root, &["ls-files"]);
+    assert!(tracked.contains("note.md"));
+    assert!(!tracked.contains(".env"), "{tracked}");
+    assert!(!tracked.contains("scratch.txt"), "{tracked}");
+
+    // Manually track .env to exercise the sensitive-file warning path.
+    let add_env = Command::new("git")
+        .current_dir(root)
+        .args(["add", ".env"])
+        .output()
+        .unwrap();
+    assert!(add_env.status.success());
+    let commit_env = Command::new("git")
+        .current_dir(root)
+        .args([
+            "-c",
+            "user.name=u",
+            "-c",
+            "user.email=u@e",
+            "commit",
+            "-q",
+            "-m",
+            "track env",
+        ])
+        .output()
+        .unwrap();
+    assert!(commit_env.status.success());
+    let status = history_status(root, None, None).unwrap();
+    assert!(
+        status
+            .warnings
+            .iter()
+            .any(|warning| warning.contains(".env")),
+        "warnings: {:?}",
+        status.warnings
+    );
+    assert!(
+        tracked_sensitive_warnings(root)
+            .unwrap()
+            .iter()
+            .any(|warning| warning.contains(".env"))
+    );
+
+    write_file(root, "note.md", "# Note\n\nv2\n");
+    write_file(root, "new-note.md", "# New\n");
+    write_file(root, ".mica.toml", "ignore = [\"drafts\"]\n");
+    write_file(root, ".env", "SECRET=two\n");
+    write_file(root, "scratch.txt", "user staged change\n");
+    let stage_user = Command::new("git")
+        .current_dir(root)
+        .args(["add", "scratch.txt"])
+        .output()
+        .unwrap();
+    assert!(stage_user.status.success());
+
+    let outcome = auto_commit_vault(root, &config).unwrap();
+    assert!(outcome.committed);
+    assert_eq!(outcome.changed_files, 3);
+    let committed_files = git_out(root, &["show", "--name-only", "--format=", "HEAD"]);
+    assert!(committed_files.contains("note.md"), "{committed_files}");
+    assert!(committed_files.contains("new-note.md"), "{committed_files}");
+    assert!(committed_files.contains(".mica.toml"), "{committed_files}");
+    assert!(!committed_files.contains(".env"), "{committed_files}");
+    assert!(
+        !committed_files.contains("scratch.txt"),
+        "{committed_files}"
+    );
+    assert!(!committed_files.contains("write.lock"), "{committed_files}");
+
+    let env_head = git_out(root, &["show", "HEAD:.env"]);
+    assert_eq!(env_head, "SECRET=one\n");
+    let porcelain = git_out(root, &["status", "--porcelain"]);
+    assert!(porcelain.contains(".env"), "{porcelain}");
+    assert!(porcelain.contains("scratch.txt"), "{porcelain}");
 }

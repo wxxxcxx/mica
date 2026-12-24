@@ -273,5 +273,9 @@ fn write_preserves_existing_permissions_and_new_files_default_to_0644() {
         0o640
     );
     assert_eq!(fs::read_to_string(&path).unwrap(), "second");
-    assert_eq!(entry_names(dir.path()), vec!["perm.md"]);
+    let names: Vec<String> = entry_names(dir.path())
+        .into_iter()
+        .filter(|name| name != ".mica")
+        .collect();
+    assert_eq!(names, vec!["perm.md"]);
 }

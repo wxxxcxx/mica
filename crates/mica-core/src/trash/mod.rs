@@ -77,6 +77,7 @@ pub fn trash_note(
     index: &mut VaultIndex,
     id: &NoteId,
 ) -> Result<TrashDeleteReport, MicaError> {
+    let _lock = store.lock_writes()?;
     let src = store.resolve_write_path(id)?;
     if !src.exists() {
         return Err(MicaError::NoteNotFound(id.clone()));
@@ -157,6 +158,7 @@ pub fn restore_trash_entry(
     index: &mut VaultIndex,
     trash_id: &str,
 ) -> Result<TrashRestoreReport, MicaError> {
+    let _lock = store.lock_writes()?;
     validate_trash_id(trash_id)?;
     let entry_dir = trash_root(store).join(trash_id);
     let entry = load_meta(&entry_dir, trash_id)?;
@@ -202,6 +204,7 @@ pub fn restore_trash_entry(
 
 /// Permanently delete one trash entry and return its metadata.
 pub fn purge_trash_entry(store: &VaultStore, trash_id: &str) -> Result<TrashEntry, MicaError> {
+    let _lock = store.lock_writes()?;
     validate_trash_id(trash_id)?;
     let entry_dir = trash_root(store).join(trash_id);
     let entry = load_meta(&entry_dir, trash_id)?;
@@ -211,6 +214,7 @@ pub fn purge_trash_entry(store: &VaultStore, trash_id: &str) -> Result<TrashEntr
 
 /// Permanently delete every trash entry.
 pub fn empty_trash(store: &VaultStore) -> Result<TrashEmptyReport, MicaError> {
+    let _lock = store.lock_writes()?;
     let mut removed_count = 0;
     for path in entry_dirs(&trash_root(store))? {
         fs::remove_dir_all(&path).map_err(|source| io_error(&path, source))?;

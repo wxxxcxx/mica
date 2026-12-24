@@ -33,6 +33,7 @@ fn managed_block(attachments_dir: &str) -> String {
 /// User-authored lines outside the `# mica managed start` / `# mica managed end`
 /// markers are always preserved.
 pub fn sync_mica_gitignore(vault_root: &Path, attachments_dir: &str) -> Result<(), MicaError> {
+    let _lock = crate::store::lock_vault_root(vault_root)?;
     let path = vault_root.join(".gitignore");
     let existing = match fs::read_to_string(&path) {
         Ok(raw) => raw,

@@ -43,5 +43,10 @@ fn commit_failure_rolls_back_already_committed_writes_and_cleans_temps() {
         "original a"
     );
     assert!(dir.path().join("b.md").is_dir());
-    assert_eq!(entry_names(dir.path()), vec!["a.md", "b.md"]);
+    let mut names: Vec<String> = entry_names(dir.path())
+        .into_iter()
+        .filter(|name| name != ".mica")
+        .collect();
+    names.sort();
+    assert_eq!(names, vec!["a.md", "b.md"]);
 }

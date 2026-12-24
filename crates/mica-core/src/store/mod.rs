@@ -12,10 +12,12 @@ use crate::config::{CONFIG_FILE_NAME, VaultConfig, validate_templates_dir};
 use crate::error::MicaError;
 use crate::model::{NoteId, NoteTimestamps};
 
+mod lock;
 mod txn;
 pub mod watcher;
 mod write;
 
+pub(crate) use lock::lock_vault_root;
 pub(crate) use txn::{MoveOp, NoteWrite};
 
 pub use watcher::{VaultWatchEvent, VaultWatcher};

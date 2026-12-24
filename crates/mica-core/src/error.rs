@@ -62,6 +62,8 @@ pub enum MicaError {
     },
     #[error("invalid operation: {0}")]
     InvalidOperation(String),
+    #[error("content hash mismatch: current hash is {current}")]
+    ContentHashMismatch { current: String },
     #[error("config conflict: {0}")]
     ConfigConflict(String),
     #[error("trash entry not found: {0}")]

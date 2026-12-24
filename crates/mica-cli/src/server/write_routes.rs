@@ -87,6 +87,7 @@ pub(super) async fn api_patch_note(
 ) -> Result<Json<NoteDetailDto>, ApiError> {
     let request = parse_json(payload)?;
     let id = parse_md_note_id(raw_path.trim_start_matches('/'), "path")?;
+    let expected_hash = request.expected_hash;
     let patch = request.frontmatter.unwrap_or_default();
     let patch_active = crate::commands::edit::patch_is_active(&patch);
     let append = request.append.filter(|text| !text.is_empty());
@@ -109,6 +110,7 @@ pub(super) async fn api_patch_note(
             patch_active.then_some(&patch),
             task_spec,
             append.as_deref(),
+            expected_hash.as_deref(),
         )?;
         let detail = if outcome.index_warning.is_some() {
             note_detail_from_disk(store, &id)?

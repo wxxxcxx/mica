@@ -44,6 +44,7 @@ impl VaultStore {
         move_op: Option<&MoveOp>,
         writes: Vec<NoteWrite>,
     ) -> Result<(), MicaError> {
+        let _lock = self.lock_writes()?;
         if let Some(op) = move_op {
             self.apply_move(op)?;
         }

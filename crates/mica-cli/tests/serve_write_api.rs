@@ -281,3 +281,36 @@ fn rename_refuses_ambiguous_links_with_409_and_no_disk_changes() {
     assert_eq!(read(dir.path(), "source.md"), source_before);
     assert!(dir.path().join("b/dup.md").exists());
 }
+
+#[test]
+fn patch_supports_optional_expected_hash_cas() {
+    let dir = TempDir::new().unwrap();
+    write_file(dir.path(), "note.md", "# Note\n\nbody\n");
+    let server = TestServer::start(dir.path());
+    let detail = server.json("/api/note/note.md");
+    let original_hash = detail["content_hash"].as_str().unwrap().to_owned();
+    assert_eq!(original_hash.len(), 64, "hash: {original_hash}");
+    let before = read(dir.path(), "note.md");
+
+    let (status, body) = server.patch(
+        "/api/note/note.md",
+        json!({"append": "blocked", "expected_hash": "deadbeef"}),
+    );
+    assert_eq!(status, 409, "mismatch: {body}");
+    let text = body.as_str().unwrap_or_default();
+    assert!(text.contains(&original_hash), "body: {text}");
+    assert_eq!(read(dir.path(), "note.md"), before);
+
+    let (status, updated) = server.patch(
+        "/api/note/note.md",
+        json!({"append": "allowed", "expected_hash": original_hash}),
+    );
+    assert_eq!(status, 200, "match: {updated}");
+    assert!(updated["content"].as_str().unwrap().contains("allowed"));
+    let new_hash = updated["content_hash"].as_str().unwrap();
+    assert_ne!(new_hash, original_hash);
+    assert!(read(dir.path(), "note.md").contains("allowed"));
+
+    let (status, _) = server.patch("/api/note/note.md", json!({"append": "legacy"}));
+    assert_eq!(status, 200);
+}

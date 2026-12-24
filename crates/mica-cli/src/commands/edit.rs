@@ -54,6 +54,9 @@ pub struct EditArgs {
     /// Append text to the note body.
     #[arg(long)]
     pub append: Option<String>,
+    /// Expected current BLAKE3 content hash for optimistic concurrency control.
+    #[arg(long)]
+    pub expected_hash: Option<String>,
     /// Emit the updated note summary as JSON.
     #[arg(long)]
     pub json: bool,
@@ -82,6 +85,7 @@ pub fn run(args: EditArgs) -> Result<(), CommandError> {
         patch_is_active(&patch).then_some(&patch),
         task_spec,
         args.append.as_deref(),
+        args.expected_hash.as_deref(),
     ))?;
     let summary = outcome.value.summary;
     let task_state =

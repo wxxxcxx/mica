@@ -124,6 +124,8 @@ impl LiveVault {
     /// config file is persisted, so a reload failure leaves both file and memory unchanged.
     pub fn update_config(&self, patch: VaultConfigPatch) -> Result<ResolvedVaultConfig, MicaError> {
         let _rebuild = self.lock_rebuild()?;
+        let lock_store = self.store.read().map_err(|_| lock_poisoned())?.clone();
+        let _file_lock = lock_store.lock_writes()?;
         let (config, rendered) = plan_config_patch(
             &self.root,
             &self.cli_overrides,
@@ -206,6 +208,8 @@ impl LiveVault {
         &self,
         f: impl FnOnce(&VaultStore, &mut VaultIndex, &VaultConfig) -> Result<R, MicaError>,
     ) -> Result<R, MicaError> {
+        let lock_store = self.store.read().map_err(|_| lock_poisoned())?.clone();
+        let _file_lock = lock_store.lock_writes()?;
         let _write = self.begin_write(PendingEvent::FullSync)?;
         let current = self.current.load_full();
         let mut index = current.write().map_err(|_| lock_poisoned())?;

@@ -242,6 +242,7 @@ impl VaultStore {
 
     /// Create a folder (and any missing parents), returning its normalized path.
     pub fn create_folder(&self, raw: &str) -> Result<String, MicaError> {
+        let _lock = self.lock_writes()?;
         let (normalized, abs) = self.resolve_folder_path(raw)?;
         if abs.is_dir() {
             return Err(MicaError::FolderAlreadyExists(normalized));
@@ -293,6 +294,7 @@ impl VaultStore {
         from: &str,
         to: &str,
     ) -> Result<(String, String), MicaError> {
+        let _lock = self.lock_writes()?;
         let (from_norm, to_norm, from_abs, to_abs) = self.validate_folder_move(from, to)?;
         Self::prepare_parent_dir(&to_abs)?;
         fs::rename(&from_abs, &to_abs).map_err(|source| io_error(&to_abs, source))?;
@@ -317,6 +319,7 @@ impl VaultStore {
 
     /// Write `content` to `id`, replacing any existing file atomically.
     pub fn write_note_atomic(&self, id: &NoteId, content: &str) -> Result<PathBuf, MicaError> {
+        let _lock = self.lock_writes()?;
         let dest = self.resolve_write_path(id)?;
         let parent = Self::prepare_parent_dir(&dest)?;
         let temp = write_temp(
@@ -333,6 +336,7 @@ impl VaultStore {
 
     /// Write `content` to `id`, failing if the note already exists.
     pub fn create_note_atomic(&self, id: &NoteId, content: &str) -> Result<PathBuf, MicaError> {
+        let _lock = self.lock_writes()?;
         let dest = self.resolve_write_path(id)?;
         if dest.exists() {
             return Err(MicaError::NoteAlreadyExists(id.clone()));
@@ -352,6 +356,7 @@ impl VaultStore {
 
     /// Move note `from` to `to`, creating missing destination directories.
     pub fn move_note(&self, from: &NoteId, to: &NoteId) -> Result<PathBuf, MicaError> {
+        let _lock = self.lock_writes()?;
         let src = self.resolve_write_path(from)?;
         let dst = self.resolve_write_path(to)?;
         if !src.exists() {
@@ -371,6 +376,7 @@ impl VaultStore {
 
     /// Delete note `id` from the vault.
     pub fn delete_note(&self, id: &NoteId) -> Result<(), MicaError> {
+        let _lock = self.lock_writes()?;
         let dest = self.resolve_write_path(id)?;
         if !dest.exists() {
             return Err(MicaError::NoteNotFound(id.clone()));

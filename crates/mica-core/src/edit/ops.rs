@@ -121,7 +121,7 @@ pub fn patch_frontmatter_outcome(
     id: &NoteId,
     patch: &FrontmatterPatch,
 ) -> Result<WriteOutcome<NoteEditResult>, MicaError> {
-    apply_note_edits(store, index, config, id, Some(patch), None, None)
+    apply_note_edits(store, index, config, id, Some(patch), None, None, None)
 }
 
 /// Toggle a note task by index and return its new checked state.
@@ -153,6 +153,7 @@ pub fn toggle_note_task_outcome(
         None,
         Some((task_index, checked)),
         None,
+        None,
     )
 }
 
@@ -174,7 +175,7 @@ pub fn append_note_body_outcome(
     text: &str,
 ) -> Result<WriteOutcome<NoteEditResult>, MicaError> {
     let config = VaultConfig::default();
-    apply_note_edits(store, index, &config, id, None, None, Some(text))
+    apply_note_edits(store, index, &config, id, None, None, Some(text), None)
 }
 
 /// Apply frontmatter, task and append edits in memory, then write and index once.
@@ -186,8 +187,15 @@ pub fn apply_note_edits(
     patch: Option<&FrontmatterPatch>,
     task: Option<(usize, Option<bool>)>,
     append: Option<&str>,
+    expected_hash: Option<&str>,
 ) -> Result<WriteOutcome<NoteEditResult>, MicaError> {
     let original = store.read_existing_note(id)?;
+    if let Some(expected) = expected_hash {
+        let current = VaultStore::hash_content(&original);
+        if !current.eq_ignore_ascii_case(expected.trim()) {
+            return Err(MicaError::ContentHashMismatch { current });
+        }
+    }
     let mut updated = original;
     if let Some(patch) = patch {
         updated = update_frontmatter(id, &updated, patch, config.frontmatter_format)?;

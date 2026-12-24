@@ -185,6 +185,7 @@ pub fn save_attachment(
     content_type: Option<&str>,
     bytes: &[u8],
 ) -> Result<AttachmentUploadReport, MicaError> {
+    let _lock = store.lock_writes()?;
     let dir = normalized_attachments_dir(config)?;
     let root = store.root();
     let target_dir = root.join(&dir);
@@ -347,6 +348,7 @@ pub fn delete_attachment(
     rel_path: &str,
     force: bool,
 ) -> Result<AttachmentDeleteReport, MicaError> {
+    let _lock = store.lock_writes()?;
     let dir = normalized_attachments_dir(config)?;
     let rel = validate_rel_path(rel_path)?;
     let within_dir = rel_path == dir

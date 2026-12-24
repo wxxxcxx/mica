@@ -48,7 +48,7 @@ pub use error::{Diagnostic, DiagnosticKind, MicaError};
 pub use history::{
     AutoCommitOutcome, HistoryCommit, HistoryRestoreReport, HistoryRevisionContent, HistoryStatus,
     auto_commit_vault, history_status, init_history, note_history, read_note_revision,
-    restore_note_revision, sync_mica_gitignore,
+    restore_note_revision, sync_mica_gitignore, tracked_sensitive_warnings,
 };
 pub use inbox::{
     INBOX_DIR, InboxCaptureRequest, InboxDateGroup, InboxItem, InboxPromoteReport,

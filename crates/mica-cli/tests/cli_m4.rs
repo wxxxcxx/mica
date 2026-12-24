@@ -608,3 +608,39 @@ fn new_and_edit_support_cover_and_icon() {
     assert!(!content.contains("cover:"), "{content}");
     assert!(!content.contains("icon:"), "{content}");
 }
+
+#[test]
+fn edit_supports_expected_hash_cas() {
+    let dir = TempDir::new().unwrap();
+    write_file(dir.path(), "note.md", "# Note\n\nbody\n");
+    let before = read(dir.path(), "note.md");
+    let current = mica_core::VaultStore::hash_content(&before);
+
+    let mismatch = mica(&[
+        "edit",
+        "note.md",
+        dir_str(&dir),
+        "--append",
+        "blocked",
+        "--expected-hash",
+        "deadbeef",
+    ]);
+    assert_eq!(mismatch.status.code(), Some(1));
+    assert!(
+        stderr(&mismatch).contains(&current),
+        "stderr: {}",
+        stderr(&mismatch)
+    );
+    assert_eq!(read(dir.path(), "note.md"), before);
+
+    run(&[
+        "edit",
+        "note.md",
+        dir_str(&dir),
+        "--append",
+        "allowed",
+        "--expected-hash",
+        &current,
+    ]);
+    assert!(read(dir.path(), "note.md").contains("allowed"));
+}

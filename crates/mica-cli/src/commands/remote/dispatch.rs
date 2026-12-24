@@ -123,6 +123,12 @@ fn edit_note(client: &RemoteClient, args: EditArgs) -> Result<(), CommandError> 
     if let Some(append) = &args.append {
         body.insert("append".to_owned(), Value::String(append.clone()));
     }
+    if let Some(expected_hash) = &args.expected_hash {
+        body.insert(
+            "expected_hash".to_owned(),
+            Value::String(expected_hash.clone()),
+        );
+    }
     let path = format!("/api/note/{}", encode_path_value(id.as_str()));
     let detail: Value = client.patch_json(&path, &Value::Object(body))?;
     if args.json {

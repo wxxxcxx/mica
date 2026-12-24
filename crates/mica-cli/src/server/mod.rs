@@ -123,7 +123,8 @@ impl From<MicaError> for ApiError {
             | MicaError::AmbiguousRename { .. }
             | MicaError::ConfigConflict(_)
             | MicaError::TrashRestoreConflict { .. }
-            | MicaError::AttachmentInUse { .. } => StatusCode::CONFLICT,
+            | MicaError::AttachmentInUse { .. }
+            | MicaError::ContentHashMismatch { .. } => StatusCode::CONFLICT,
             MicaError::InvalidNoteId(_)
             | MicaError::MalformedFrontmatter { .. }
             | MicaError::InvalidOperation(_)
@@ -180,6 +181,14 @@ pub async fn run(args: ServeArgs) -> Result<(), CommandError> {
         .map_err(|err| CommandError::failure(format!("invalid --host '{}': {err}", args.host)))?;
     let auth_config = auth::load_auth_config(&args);
     auth::warn_startup(&root, &auth_config);
+    match mica_core::tracked_sensitive_warnings(&root) {
+        Ok(warnings) => {
+            for warning in warnings {
+                eprintln!("mica: warning: {warning}");
+            }
+        }
+        Err(err) => eprintln!("mica: warning: cannot inspect tracked sensitive files: {err}"),
+    }
     if !ip.is_loopback() && auth_config.token.is_none() {
         return Err(CommandError::failure(
             "refusing to bind non-loopback address without API token \

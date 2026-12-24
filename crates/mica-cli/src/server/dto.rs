@@ -93,6 +93,7 @@ pub struct PatchNoteRequest {
     pub frontmatter: Option<FrontmatterPatch>,
     pub toggle_task: Option<TaskToggleRequest>,
     pub append: Option<String>,
+    pub expected_hash: Option<String>,
 }
 
 fn deserialize_patch<'de, D>(deserializer: D) -> Result<Option<FrontmatterPatch>, D::Error>
@@ -201,6 +202,8 @@ pub struct NoteDetailDto {
     pub headings: Vec<Heading>,
     pub tasks: Vec<TaskItem>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub content_hash: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub index_warning: Option<String>,
 }
 
@@ -273,6 +276,7 @@ pub(crate) fn detail_dto(detail: NoteDetail) -> NoteDetailDto {
         outgoing_links: detail.outgoing_links,
         headings: detail.headings,
         tasks: detail.tasks,
+        content_hash: detail.content_hash,
         index_warning: None,
     }
 }

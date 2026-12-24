@@ -47,6 +47,8 @@ pub struct NoteSummary {
 pub struct NoteDetail {
     pub summary: NoteSummary,
     pub content: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub content_hash: Option<String>,
     pub headings: Vec<Heading>,
     pub outgoing_links: Vec<OutgoingLink>,
     pub backlinks: Vec<Backlink>,
@@ -90,10 +92,11 @@ pub fn get_note_detail(
     let Some(note) = index.get_note(id) else {
         return Ok(None);
     };
-    let (content, _hash) = store.read_note(id)?;
+    let (content, hash) = store.read_note(id)?;
     Ok(Some(NoteDetail {
         summary: note.summary.clone(),
         content,
+        content_hash: Some(hash),
         headings: note.headings.clone(),
         outgoing_links: outgoing_links(index, id)?,
         backlinks: backlinks(index, id)?,
@@ -107,6 +110,7 @@ pub fn get_note_detail(
 pub fn note_detail_from_disk(store: &VaultStore, id: &NoteId) -> Result<NoteDetail, MicaError> {
     let content = store.read_existing_note(id)?;
     let stat = store.stat_note(id)?;
+    let content_hash = VaultStore::hash_content(&content);
     let parsed = parse_note(id.clone(), &content, Some(stat.timestamps));
     let tags = parsed.all_tags().into_iter().collect();
     let summary = NoteSummary {
@@ -124,6 +128,7 @@ pub fn note_detail_from_disk(store: &VaultStore, id: &NoteId) -> Result<NoteDeta
     Ok(NoteDetail {
         summary,
         content,
+        content_hash: Some(content_hash),
         headings: parsed.headings,
         outgoing_links: Vec::new(),
         backlinks: Vec::new(),

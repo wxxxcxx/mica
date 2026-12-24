@@ -25,6 +25,7 @@ pub fn apply_config_patch(
     patch: &VaultConfigPatch,
 ) -> Result<(VaultConfig, super::ResolvedVaultConfig), MicaError> {
     let (file, rendered) = plan_config_patch(vault_root, cli, &env_lookup, patch)?;
+    let _lock = crate::store::lock_vault_root(vault_root)?;
     persist_config_rendered(vault_root, &rendered)?;
     if vault_root.join(".git").exists() {
         crate::history::sync_mica_gitignore(vault_root, &file.attachments.dir)?;
@@ -55,6 +56,7 @@ pub(crate) fn plan_config_patch(
 
 /// Persist already-rendered `.mica.toml` content (or remove it when empty).
 pub(crate) fn persist_config_rendered(vault_root: &Path, rendered: &str) -> Result<(), MicaError> {
+    let _lock = crate::store::lock_vault_root(vault_root)?;
     let path = vault_root.join(CONFIG_FILE_NAME);
     persist_rendered(vault_root, &path, rendered)
 }
