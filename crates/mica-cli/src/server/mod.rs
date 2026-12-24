@@ -1,6 +1,8 @@
 //! `mica serve`: HTTP API and embedded web panel backed by the live vault index.
 
+mod attachment_routes;
 mod dto;
+mod multipart;
 mod routes;
 mod write_routes;
 
@@ -71,11 +73,14 @@ impl ApiError {
 impl From<MicaError> for ApiError {
     fn from(err: MicaError) -> Self {
         let status = match &err {
-            MicaError::NoteNotFound(_) | MicaError::TrashEntryNotFound(_) => StatusCode::NOT_FOUND,
+            MicaError::NoteNotFound(_)
+            | MicaError::TrashEntryNotFound(_)
+            | MicaError::AttachmentNotFound(_) => StatusCode::NOT_FOUND,
             MicaError::NoteAlreadyExists(_)
             | MicaError::AmbiguousRename { .. }
             | MicaError::ConfigConflict(_)
-            | MicaError::TrashRestoreConflict { .. } => StatusCode::CONFLICT,
+            | MicaError::TrashRestoreConflict { .. }
+            | MicaError::AttachmentInUse { .. } => StatusCode::CONFLICT,
             MicaError::InvalidNoteId(_)
             | MicaError::MalformedFrontmatter { .. }
             | MicaError::InvalidOperation(_)

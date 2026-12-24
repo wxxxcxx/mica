@@ -62,4 +62,11 @@ pub enum MicaError {
     TrashEntryNotFound(String),
     #[error("cannot restore trash entry {id}: destination already exists at {path}")]
     TrashRestoreConflict { id: String, path: String },
+    #[error("attachment not found: {0}")]
+    AttachmentNotFound(String),
+    #[error("attachment {path} is referenced by {} note(s)", referenced_by.len())]
+    AttachmentInUse {
+        path: String,
+        referenced_by: Vec<NoteId>,
+    },
 }

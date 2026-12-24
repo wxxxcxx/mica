@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use axum::extract::{Path as AxumPath, Query, State};
+use axum::extract::{DefaultBodyLimit, Path as AxumPath, Query, State};
 use axum::http::{StatusCode, Uri, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, post};
@@ -19,7 +19,7 @@ use super::dto::{
     GraphQuery, NoteDetailDto, NoteSummaryDto, NotesQuery, SearchHitDto, SearchMode, SearchQuery,
     detail_dto,
 };
-use super::{ApiError, AppState, run_read, write_routes};
+use super::{ApiError, AppState, attachment_routes, run_read, write_routes};
 
 #[derive(RustEmbed)]
 #[folder = "../mica-web/dist/"]
@@ -56,6 +56,17 @@ pub(crate) fn router(state: Arc<AppState>) -> Router {
             "/api/config",
             get(api_get_config).put(write_routes::api_put_config),
         )
+        .route(
+            "/api/attachments",
+            get(attachment_routes::api_list_attachments)
+                .post(attachment_routes::api_upload_attachment)
+                .layer(DefaultBodyLimit::max(50 * 1024 * 1024)),
+        )
+        .route(
+            "/api/attachments/{*path}",
+            delete(attachment_routes::api_delete_attachment),
+        )
+        .route("/api/asset/{*path}", get(attachment_routes::api_get_asset))
         .fallback(static_handler)
         .with_state(state)
 }

@@ -135,57 +135,78 @@ pub fn http_request(
     path: &str,
     body: Option<Value>,
 ) -> (u16, String, String) {
-    let mut stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
-    stream
-        .set_read_timeout(Some(Duration::from_secs(5)))
-        .unwrap();
     let payload = body
         .as_ref()
         .map(|value| value.to_string())
         .unwrap_or_default();
+    let content_type = body.as_ref().map(|_| "application/json");
+    let (status, head, body) =
+        http_request_raw(port, method, path, content_type, payload.as_bytes());
+    (status, head, String::from_utf8_lossy(&body).into_owned())
+}
+
+/// Send a raw HTTP request with an explicit content type and byte body.
+pub fn http_request_raw(
+    port: u16,
+    method: &str,
+    path: &str,
+    content_type: Option<&str>,
+    payload: &[u8],
+) -> (u16, String, Vec<u8>) {
+    let mut stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
+    stream
+        .set_read_timeout(Some(Duration::from_secs(5)))
+        .unwrap();
     let mut request =
         format!("{method} {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n");
-    if body.is_some() {
-        request.push_str("Content-Type: application/json\r\n");
+    if let Some(content_type) = content_type {
+        request.push_str(&format!("Content-Type: {content_type}\r\n"));
     }
     request.push_str(&format!("Content-Length: {}\r\n\r\n", payload.len()));
-    request.push_str(&payload);
     stream.write_all(request.as_bytes()).unwrap();
+    stream.write_all(payload).unwrap();
     let mut raw = Vec::new();
     stream.read_to_end(&mut raw).unwrap();
-    let text = String::from_utf8_lossy(&raw).into_owned();
-    let (head, body) = text.split_once("\r\n\r\n").unwrap_or((&text, ""));
+    let Some(split) = raw.windows(4).position(|window| window == b"\r\n\r\n") else {
+        return (0, String::new(), Vec::new());
+    };
+    let head = String::from_utf8_lossy(&raw[..split]).into_owned();
+    let lowercase_head = head.to_ascii_lowercase();
+    let body = &raw[split + 4..];
+    let body = if lowercase_head.contains("transfer-encoding: chunked") {
+        decode_chunked_bytes(body)
+    } else {
+        body.to_vec()
+    };
     let status = head
         .split_whitespace()
         .nth(1)
         .and_then(|code| code.parse().ok())
         .unwrap_or(0);
-    let lowercase_head = head.to_ascii_lowercase();
-    let chunked = lowercase_head.contains("transfer-encoding: chunked");
-    let body = if chunked {
-        decode_chunked(body)
-    } else {
-        body.to_owned()
-    };
     (status, lowercase_head, body)
 }
 
-fn decode_chunked(raw: &str) -> String {
-    let mut out = String::new();
+fn decode_chunked_bytes(raw: &[u8]) -> Vec<u8> {
+    let mut out = Vec::new();
     let mut rest = raw;
-    while let Some((size_line, tail)) = rest.split_once("\r\n") {
+    while let Some(split) = rest.windows(2).position(|window| window == b"\r\n") {
+        let size_line = String::from_utf8_lossy(&rest[..split]);
         let Ok(size) = usize::from_str_radix(size_line.trim(), 16) else {
             break;
         };
         if size == 0 {
             break;
         }
-        if tail.len() < size {
-            out.push_str(tail);
+        let start = split + 2;
+        if rest.len() < start + size {
+            out.extend_from_slice(&rest[start..]);
             break;
         }
-        out.push_str(&tail[..size]);
-        rest = tail[size..].strip_prefix("\r\n").unwrap_or(&tail[size..]);
+        out.extend_from_slice(&rest[start..start + size]);
+        rest = &rest[start + size..];
+        if rest.starts_with(b"\r\n") {
+            rest = &rest[2..];
+        }
     }
     out
 }

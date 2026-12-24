@@ -1,0 +1,123 @@
+//! HTTP routes for attachment upload, listing, raw asset serving and protected deletion.
+
+use std::sync::Arc;
+
+use axum::Json;
+use axum::body::Bytes;
+use axum::extract::{Path as AxumPath, Query, State};
+use axum::http::{HeaderMap, StatusCode, header};
+use axum::response::{IntoResponse, Response};
+use mica_core::{
+    AttachmentInUseError, AttachmentInfo, AttachmentUploadReport, MicaError, delete_attachment,
+    list_attachments, list_orphan_attachments, read_asset_bytes, save_attachment,
+};
+use serde::Deserialize;
+
+use super::multipart::{MultipartFile, parse_multipart_file};
+use super::{ApiError, AppState, run_read, run_write};
+
+#[derive(Debug, Deserialize)]
+pub(super) struct AttachmentListQuery {
+    pub orphans: Option<bool>,
+}
+
+#[derive(Debug, Deserialize)]
+pub(super) struct AttachmentDeleteQuery {
+    pub force: Option<bool>,
+}
+
+/// `POST /api/attachments`: store a multipart file upload under `attachments.dir`.
+pub(super) async fn api_upload_attachment(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Result<(StatusCode, Json<AttachmentUploadReport>), ApiError> {
+    let request_content_type = headers
+        .get(header::CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or_default();
+    let MultipartFile {
+        filename,
+        content_type,
+        bytes,
+    } = parse_multipart_file(request_content_type, &body)?;
+    let report = run_write(&state, move |store, _index, config| {
+        save_attachment(
+            store,
+            config,
+            filename.as_deref(),
+            content_type.as_deref(),
+            &bytes,
+        )
+    })
+    .await?;
+    Ok((StatusCode::CREATED, Json(report)))
+}
+
+/// `GET /api/attachments`: list attachments, optionally filtering to orphans.
+pub(super) async fn api_list_attachments(
+    State(state): State<Arc<AppState>>,
+    Query(query): Query<AttachmentListQuery>,
+) -> Result<Json<Vec<AttachmentInfo>>, ApiError> {
+    let orphans_only = query.orphans.unwrap_or(false);
+    let items = run_read(&state, move |store, index, config| {
+        if orphans_only {
+            list_orphan_attachments(store, index, config)
+        } else {
+            list_attachments(store, index, config)
+        }
+    })
+    .await?;
+    Ok(Json(items))
+}
+
+/// `GET /api/asset/{*path}`: stream raw vault file bytes with a guessed content type.
+pub(super) async fn api_get_asset(
+    State(state): State<Arc<AppState>>,
+    AxumPath(raw_path): AxumPath<String>,
+) -> Result<Response, ApiError> {
+    let path = raw_path.trim_start_matches('/').to_owned();
+    let mime = mime_guess::from_path(&path).first_or_octet_stream();
+    let bytes = run_read(&state, move |store, _index, _config| {
+        read_asset_bytes(store, &path)
+    })
+    .await?;
+    Ok(([(header::CONTENT_TYPE, mime.as_ref().to_owned())], bytes).into_response())
+}
+
+/// `DELETE /api/attachments/{*path}`: delete an attachment, returning `409` JSON if in use.
+pub(super) async fn api_delete_attachment(
+    State(state): State<Arc<AppState>>,
+    AxumPath(raw_path): AxumPath<String>,
+    Query(query): Query<AttachmentDeleteQuery>,
+) -> Result<Response, ApiError> {
+    let path = raw_path.trim_start_matches('/').to_owned();
+    let force = query.force.unwrap_or(false);
+    let vault = Arc::clone(&state.vault);
+    let result = tokio::task::spawn_blocking(move || {
+        vault.with_write(|store, index, config| {
+            delete_attachment(store, index, config, &path, force)
+        })
+    })
+    .await
+    .map_err(|err| ApiError::internal(format!("vault task failed: {err}")))?;
+    match result {
+        Ok(report) => Ok((StatusCode::OK, Json(report)).into_response()),
+        Err(MicaError::AttachmentInUse {
+            path,
+            referenced_by,
+        }) => {
+            let message = format!(
+                "attachment {path} is referenced by {} note(s)",
+                referenced_by.len()
+            );
+            let payload = AttachmentInUseError {
+                path,
+                referenced_by,
+                message,
+            };
+            Ok((StatusCode::CONFLICT, Json(payload)).into_response())
+        }
+        Err(err) => Err(ApiError::from(err)),
+    }
+}

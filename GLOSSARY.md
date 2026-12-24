@@ -41,8 +41,12 @@ A Markdown task-list item (`- [ ]` or `- [x]`) inside a Note.
 _Avoid_: todo, checkbox
 
 **Asset**:
-A local non-Markdown file (image or attachment) referenced from a Note.
-_Avoid_: attachment, resource
+A local non-Markdown file (image or binary) referenced from a Note.
+_Avoid_: resource
+
+**Attachment**:
+A Vault Asset managed under `attachments.dir` with upload, reference tracking and protected deletion.
+_Avoid_: resource, file
 
 ## Links and resolution
 

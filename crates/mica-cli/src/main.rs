@@ -10,7 +10,8 @@ mod commands;
 mod server;
 
 use commands::{
-    audit, backlinks, edit, graph, index, new, parse, reindex, rename, search, tags, trash,
+    attachments, audit, backlinks, edit, graph, index, new, parse, reindex, rename, search, tags,
+    trash,
 };
 
 /// Mica: command-line manager and local web panel for a Markdown knowledge base.
@@ -49,6 +50,8 @@ enum Command {
     Graph(graph::GraphArgs),
     /// List, restore or empty soft-deleted vault entries.
     Trash(trash::TrashArgs),
+    /// List managed attachments or orphaned ones.
+    Attachments(attachments::AttachmentsArgs),
     /// Serve the local web panel.
     Serve(server::ServeArgs),
 }
@@ -68,6 +71,7 @@ async fn main() -> ExitCode {
         Command::Backlinks(args) => commands::finish(backlinks::run(args)),
         Command::Graph(args) => commands::finish(graph::run(args)),
         Command::Trash(args) => commands::finish(trash::run(args)),
+        Command::Attachments(args) => commands::finish(attachments::run(args)),
         Command::Serve(args) => commands::finish(server::run(args).await),
     }
 }

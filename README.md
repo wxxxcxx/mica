@@ -38,6 +38,8 @@ cargo run -p mica-cli -- rename old.md new.md ./notes    # rewrite links and mov
 cargo run -p mica-cli -- trash list ./notes                # list soft-deleted entries (--json)
 cargo run -p mica-cli -- trash restore <id> ./notes        # restore entry to original path (--json)
 cargo run -p mica-cli -- trash empty ./notes               # permanently delete all entries (--json)
+cargo run -p mica-cli -- attachments list ./notes          # list managed attachments (--json)
+cargo run -p mica-cli -- attachments orphans ./notes       # list unreferenced attachments (--json)
 
 # Web panel (serves the embedded UI + JSON API on 127.0.0.1:7717)
 cargo run -p mica-cli -- serve --root ./notes
@@ -77,6 +79,10 @@ discards the index and the next start rebuilds from Markdown.
 | `POST /api/reindex` | — | Rebuild the in-memory index atomically from Markdown and return a `SyncReport` (`added`, `updated`, `unchanged`, `removed`, `rebuilt`, `links_recomputed`, `duration_ms`) |
 | `GET /api/config` | — | Effective vault config (`frontmatter_format`, `ignore`, `search.tokenizer`, `naming.template`, `attachments.dir`) with per-field `value`, `source` (`cli`\|`env`\|`file`\|`default`) and optional `env_var` |
 | `PUT /api/config` | — | Partial config patch; persists only non-default keys to `.mica.toml` and reloads the live vault; `400` on unknown/invalid fields, `409` when a field is overridden by env or CLI |
+| `POST /api/attachments` | — | Upload a `multipart/form-data` file into `attachments.dir`; preserves the original name, adds `-2`/`-3` suffixes on collisions, generates timestamped names for unnamed pastes; returns `201 Created` with `AttachmentUploadReport` (`path`, `filename`, `size`) |
+| `GET /api/attachments` | `orphans` | List managed attachments with `path`, `size`, `referenced_by` and `is_orphan`; `?orphans=true` returns only unreferenced files |
+| `GET /api/asset/<path>` | — | Serve raw bytes of a vault file with a guessed `Content-Type`; `400` on traversal or hidden paths, `404` if missing |
+| `DELETE /api/attachments/<path>` | `force` | Delete an attachment inside `attachments.dir`; returns `409 Conflict` with JSON `AttachmentInUseError` (`path`, `referenced_by`, `message`) when still referenced unless `?force=true` |
 
 ## Web dev
 

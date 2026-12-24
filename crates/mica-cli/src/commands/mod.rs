@@ -1,5 +1,6 @@
 //! Subcommand implementations for the mica CLI.
 
+pub mod attachments;
 pub mod audit;
 pub mod backlinks;
 pub mod edit;

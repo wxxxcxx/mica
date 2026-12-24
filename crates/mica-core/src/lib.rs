@@ -1,6 +1,7 @@
 //! mica-core: parse Markdown notes into metadata (tags, dates, links).
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
+pub mod attachments;
 pub mod audit;
 pub mod config;
 pub mod edit;
@@ -13,6 +14,11 @@ pub mod resolve;
 pub mod store;
 pub mod trash;
 
+pub use attachments::{
+    AttachmentDeleteReport, AttachmentInUseError, AttachmentInfo, AttachmentUploadReport,
+    delete_attachment, list_attachments, list_orphan_attachments, read_asset_bytes,
+    save_attachment,
+};
 pub use audit::{
     AmbiguousLink, AuditReport, AuditSummary, BrokenLink, MissingAsset, NoteDiagnostic, audit_vault,
 };
