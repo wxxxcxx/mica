@@ -47,6 +47,10 @@ pub enum MicaError {
     NoteNotFound(NoteId),
     #[error("note already exists: {0}")]
     NoteAlreadyExists(NoteId),
+    #[error("folder not found: {0}")]
+    FolderNotFound(String),
+    #[error("folder already exists: {0}")]
+    FolderAlreadyExists(String),
     #[error("malformed frontmatter in {id}: {message}")]
     MalformedFrontmatter { id: NoteId, message: String },
     #[error("ambiguous links block renaming {from} ({} blockers)", blockers.len())]

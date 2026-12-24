@@ -35,6 +35,10 @@ cargo run -p mica-cli -- new "My Note" ./notes             # create (--path, --f
 cargo run -p mica-cli -- edit note.md ./notes --add-tag rust --toggle-task 0 --append "More"
 cargo run -p mica-cli -- rename old.md new.md ./notes --dry-run  # preview link rewrites (--json)
 cargo run -p mica-cli -- rename old.md new.md ./notes    # rewrite links and move atomically (--json)
+cargo run -p mica-cli -- mv inbox/todo.md archive ./notes --dry-run  # move a note or folder, preview rewrites (--json)
+cargo run -p mica-cli -- mv projects docs/projects ./notes  # move/rename a folder and rewrite links (--json)
+cargo run -p mica-cli -- folder create notes/daily ./notes  # create a folder (--json)
+cargo run -p mica-cli -- folder list ./notes              # list folders including empty ones (--json)
 cargo run -p mica-cli -- trash list ./notes                # list soft-deleted entries (--json)
 cargo run -p mica-cli -- trash restore <id> ./notes        # restore entry to original path (--json)
 cargo run -p mica-cli -- trash empty ./notes               # permanently delete all entries (--json)
@@ -75,7 +79,10 @@ discards the index and the next start rebuilds from Markdown.
 | `POST /api/trash/<id>/restore` | — | Restore a trashed note or folder to its original path; returns `TrashRestoreReport`; `404` if missing, `409 Conflict` if the destination exists |
 | `DELETE /api/trash/<id>` | — | Permanently delete one trash entry and return its metadata; `404` if missing |
 | `POST /api/trash/empty` | — | Permanently delete all trash entries and return `TrashEmptyReport` (`removed_count`) |
-| `POST /api/rename` | — | JSON `{from, to, dry_run?}`; returns a `RenamePlan` when `dry_run: true` (no disk changes) or a `RenameReport`; `409 Conflict` on ambiguous links or existing target |
+| `POST /api/rename` | — | JSON `{from, to, dry_run?}`; note ids (`.md`) return a `RenamePlan` when `dry_run: true` (no disk changes) or a `RenameReport`; existing folder paths return a `MovePlan`/`MoveReport` for folder rename with link rewriting; `409 Conflict` on ambiguous links or existing target |
+| `GET /api/folders` | — | List all vault folders (including empty ones) sorted lexicographically |
+| `POST /api/folders` | — | JSON `{path}` (`deny_unknown_fields`); creates the folder and any missing parents; `201 Created` with `FolderReport` (`path`), `409` if it exists, `400` for unsafe/hidden/ignored paths |
+| `POST /api/move` | — | JSON `{from, to, dry_run?}`; moves a note (auto-keeps the filename when `to` is an existing folder or ends with `/`) or a folder and rewrites links; returns a `MovePlan` when `dry_run: true` or a `MoveReport`; `409` on ambiguous links or existing target, `400` on self-nesting/unsafe paths |
 | `POST /api/reindex` | — | Rebuild the in-memory index atomically from Markdown and return a `SyncReport` (`added`, `updated`, `unchanged`, `removed`, `rebuilt`, `links_recomputed`, `duration_ms`) |
 | `GET /api/config` | — | Effective vault config (`frontmatter_format`, `ignore`, `search.tokenizer`, `naming.template`, `attachments.dir`) with per-field `value`, `source` (`cli`\|`env`\|`file`\|`default`) and optional `env_var` |
 | `PUT /api/config` | — | Partial config patch; persists only non-default keys to `.mica.toml` and reloads the live vault; `400` on unknown/invalid fields, `409` when a field is overridden by env or CLI |

@@ -97,6 +97,18 @@ A health report of a Vault covering broken and ambiguous links, orphan and isola
 The dry-run description of the link edits and blockers a Note rename would produce.
 _Avoid_: rename preview
 
+**Folder**:
+A vault-relative directory grouping Notes; it can be created, listed, moved or renamed, and folder moves rewrite links including inbound and outbound Markdown links.
+_Avoid_: directory
+
+**Move plan**:
+The dry-run description of a Note or Folder move: the moved Note paths, the link edits and the Ambiguity blockers it would produce.
+_Avoid_: move preview
+
+**Move report**:
+The outcome of executing a Note or Folder move: moved Note paths, rewritten link count and updated Notes.
+_Avoid_: move result
+
 **Ambiguity blocker**:
-An Ambiguous link that lists the renamed Note among its candidates, preventing a safe automatic rename.
+An Ambiguous link that lists a renamed or moved Note among its candidates, preventing a safe automatic rename or move.
 _Avoid_: conflict

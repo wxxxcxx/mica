@@ -10,8 +10,8 @@ mod commands;
 mod server;
 
 use commands::{
-    attachments, audit, backlinks, edit, graph, index, new, parse, reindex, rename, search, tags,
-    trash,
+    attachments, audit, backlinks, edit, folder, graph, index, mv, new, parse, reindex, rename,
+    search, tags, trash,
 };
 
 /// Mica: command-line manager and local web panel for a Markdown knowledge base.
@@ -32,6 +32,10 @@ enum Command {
     Edit(edit::EditArgs),
     /// Safely rename or move a note and rewrite links.
     Rename(rename::RenameArgs),
+    /// Move a note or folder and rewrite links.
+    Mv(mv::MvArgs),
+    /// Create vault folders or list every folder.
+    Folder(folder::FolderArgs),
     /// Build or incrementally sync the in-memory index.
     Index(index::IndexArgs),
     /// Trigger an atomic full reindex on a running `mica serve` instance.
@@ -62,6 +66,8 @@ async fn main() -> ExitCode {
         Command::New(args) => commands::finish(new::run(args)),
         Command::Edit(args) => commands::finish(edit::run(args)),
         Command::Rename(args) => commands::finish(rename::run(args)),
+        Command::Mv(args) => commands::finish(mv::run(args)),
+        Command::Folder(args) => commands::finish(folder::run(args)),
         Command::Index(args) => commands::finish(index::run(args)),
         Command::Reindex(args) => commands::finish(reindex::run(args)),
         Command::Audit(args) => commands::finish(audit::run(args)),

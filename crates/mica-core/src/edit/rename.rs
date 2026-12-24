@@ -48,7 +48,7 @@ struct PendingWrite {
     content: String,
 }
 
-fn validate_non_overlapping(edits: &[PlannedLinkEdit]) -> Result<(), MicaError> {
+pub(super) fn validate_non_overlapping(edits: &[PlannedLinkEdit]) -> Result<(), MicaError> {
     for pair in edits.windows(2) {
         if pair[1].span.end > pair[0].span.start {
             return Err(MicaError::InvalidOperation(format!(
@@ -263,7 +263,7 @@ fn push_edit(
     });
 }
 
-fn wiki_target(raw: &str, to: &NoteId, stem_unique: bool) -> String {
+pub(super) fn wiki_target(raw: &str, to: &NoteId, stem_unique: bool) -> String {
     let had_md = strip_md_suffix(raw).len() != raw.len();
     let full = if had_md {
         to.as_str().to_string()
@@ -283,7 +283,7 @@ fn wiki_target(raw: &str, to: &NoteId, stem_unique: bool) -> String {
 }
 
 /// Compute a vault-relative link from `from_dir` to `target` using `../` hops.
-fn relative_link(from_dir: &str, target: &str) -> String {
+pub(super) fn relative_link(from_dir: &str, target: &str) -> String {
     let from_segments: Vec<&str> = from_dir
         .split('/')
         .filter(|part| !part.is_empty())

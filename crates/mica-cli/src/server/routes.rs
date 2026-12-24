@@ -46,6 +46,11 @@ pub(crate) fn router(state: Arc<AppState>) -> Router {
             post(write_routes::api_restore_trash),
         )
         .route("/api/rename", post(write_routes::api_rename))
+        .route(
+            "/api/folders",
+            get(api_list_folders).post(write_routes::api_create_folder),
+        )
+        .route("/api/move", post(write_routes::api_move))
         .route("/api/search", get(api_search))
         .route("/api/tags", get(api_tags))
         .route("/api/graph", get(api_graph))
@@ -220,6 +225,14 @@ async fn api_audit(
 ) -> Result<Json<mica_core::AuditReport>, ApiError> {
     let report = run_read(&state, |store, index, _config| audit_vault(index, store)).await?;
     Ok(Json(report))
+}
+
+/// `GET /api/folders`: list all vault folders (including empty ones).
+async fn api_list_folders(
+    State(state): State<Arc<AppState>>,
+) -> Result<Json<Vec<String>>, ApiError> {
+    let folders = run_read(&state, |store, _index, _config| store.list_folders()).await?;
+    Ok(Json(folders))
 }
 
 /// `GET /api/trash`: list trash entries, newest first.

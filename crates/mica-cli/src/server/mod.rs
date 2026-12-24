@@ -74,9 +74,11 @@ impl From<MicaError> for ApiError {
     fn from(err: MicaError) -> Self {
         let status = match &err {
             MicaError::NoteNotFound(_)
+            | MicaError::FolderNotFound(_)
             | MicaError::TrashEntryNotFound(_)
             | MicaError::AttachmentNotFound(_) => StatusCode::NOT_FOUND,
             MicaError::NoteAlreadyExists(_)
+            | MicaError::FolderAlreadyExists(_)
             | MicaError::AmbiguousRename { .. }
             | MicaError::ConfigConflict(_)
             | MicaError::TrashRestoreConflict { .. }

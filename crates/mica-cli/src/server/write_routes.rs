@@ -7,15 +7,16 @@ use axum::extract::rejection::JsonRejection;
 use axum::extract::{Path as AxumPath, State};
 use axum::http::StatusCode;
 use mica_core::{
-    CreateNoteOptions, FrontmatterFormat, MicaError, NoteId, ResolvedVaultConfig,
+    CreateNoteOptions, FolderReport, FrontmatterFormat, MicaError, NoteId, ResolvedVaultConfig,
     TrashDeleteReport, TrashEmptyReport, TrashEntry, TrashRestoreReport, VaultConfigPatch,
-    append_note_body, create_note, empty_trash, get_note_detail, patch_frontmatter, plan_rename,
-    purge_trash_entry, rename_note, restore_trash_entry, toggle_note_task, trash_note,
+    append_note_body, create_note, empty_trash, get_note_detail, move_entry, move_folder,
+    patch_frontmatter, plan_move_entry, plan_move_folder, plan_rename, purge_trash_entry,
+    rename_note, restore_trash_entry, toggle_note_task, trash_note,
 };
 
 use super::dto::{
-    CreateNoteRequest, NoteDetailDto, NoteSummaryDto, PatchNoteRequest, RenameRequest,
-    RenameResponse, detail_dto,
+    CreateFolderRequest, CreateNoteRequest, MoveRequest, MoveResponse, NoteDetailDto,
+    NoteSummaryDto, PatchNoteRequest, RenameRequest, RenameResponse, detail_dto,
 };
 use super::{ApiError, AppState, run_write};
 
@@ -150,15 +151,69 @@ pub(super) async fn api_empty_trash(
     Ok(Json(report))
 }
 
+/// `POST /api/folders`: create a folder and return its normalized path.
+pub(super) async fn api_create_folder(
+    State(state): State<Arc<AppState>>,
+    payload: Result<Json<CreateFolderRequest>, JsonRejection>,
+) -> Result<(StatusCode, Json<FolderReport>), ApiError> {
+    let request = parse_json(payload)?;
+    let path = run_write(&state, move |store, _index, _config| {
+        store.create_folder(&request.path)
+    })
+    .await?;
+    Ok((StatusCode::CREATED, Json(FolderReport { path })))
+}
+
+/// `POST /api/move`: plan (`dry_run: true`) or execute moving a note or folder.
+pub(super) async fn api_move(
+    State(state): State<Arc<AppState>>,
+    payload: Result<Json<MoveRequest>, JsonRejection>,
+) -> Result<Json<MoveResponse>, ApiError> {
+    let request = parse_json(payload)?;
+    let response = run_write(&state, move |store, index, _config| {
+        if request.dry_run {
+            index.sync(store)?;
+            let plan = plan_move_entry(index, store, &request.from, &request.to)?;
+            return Ok(MoveResponse::Plan(plan));
+        }
+        let report = move_entry(store, index, &request.from, &request.to)?;
+        Ok(MoveResponse::Report(report))
+    })
+    .await?;
+    Ok(Json(response))
+}
+
 /// `POST /api/rename`: plan a rename (`dry_run: true`) or execute it.
+///
+/// Accepts note ids (`.md`) for backward-compatible single-note renames and
+/// existing folder paths for folder renames with link rewriting.
 pub(super) async fn api_rename(
     State(state): State<Arc<AppState>>,
     payload: Result<Json<RenameRequest>, JsonRejection>,
 ) -> Result<Json<RenameResponse>, ApiError> {
     let request = parse_json(payload)?;
+    let dry_run = request.dry_run;
+    if !request.from.trim().to_ascii_lowercase().ends_with(".md") {
+        let response = run_write(&state, move |store, index, _config| {
+            if store.existing_folder(&request.from).is_none() {
+                return Err(MicaError::InvalidOperation(format!(
+                    "invalid from: note id must end with .md or name an existing folder: {}",
+                    request.from
+                )));
+            }
+            if dry_run {
+                index.sync(store)?;
+                let plan = plan_move_folder(index, store, &request.from, &request.to)?;
+                return Ok(RenameResponse::MovePlan(plan));
+            }
+            let report = move_folder(store, index, &request.from, &request.to)?;
+            Ok(RenameResponse::MoveReport(report))
+        })
+        .await?;
+        return Ok(Json(response));
+    }
     let from = parse_md_note_id(&request.from, "from")?;
     let to = parse_md_note_id(&request.to, "to")?;
-    let dry_run = request.dry_run;
     let response = run_write(&state, move |store, index, _config| {
         if dry_run {
             index.sync(store)?;

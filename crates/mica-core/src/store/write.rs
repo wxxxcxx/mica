@@ -7,7 +7,7 @@ use std::time::{Duration, SystemTime};
 
 use tempfile::NamedTempFile;
 
-use super::{VaultStore, has_ignored_segment};
+use super::{VaultStore, has_ignored_segment, is_hard_ignored};
 use crate::error::MicaError;
 use crate::model::NoteId;
 
@@ -68,6 +68,39 @@ fn existing_mtime(path: &Path) -> Option<SystemTime> {
         .ok()
         .and_then(|meta| meta.modified().ok())
 }
+
+fn normalize_folder_rel(raw: &str) -> Result<String, MicaError> {
+    let replaced = raw.trim().replace('\\', "/");
+    let trimmed = replaced.trim_matches('/');
+    if trimmed.is_empty() {
+        return Err(MicaError::InvalidOperation(
+            "folder path must not be empty".to_string(),
+        ));
+    }
+    if Path::new(trimmed).components().any(is_unsafe_component) {
+        return Err(MicaError::InvalidOperation(format!(
+            "folder path `{raw}` contains an unsafe path component"
+        )));
+    }
+    let mut segments = Vec::new();
+    for segment in trimmed.split('/') {
+        match segment {
+            "" | "." | ".." => {
+                return Err(MicaError::InvalidOperation(format!(
+                    "folder path `{raw}` contains an unsafe path component"
+                )));
+            }
+            other => segments.push(other),
+        }
+    }
+    let normalized = segments.join("/");
+    if has_ignored_segment(Path::new(&normalized)) {
+        return Err(MicaError::InvalidOperation(format!(
+            "folder path `{raw}` targets a hidden or ignored path"
+        )));
+    }
+    Ok(normalized)
+}
 impl VaultStore {
     /// Resolve a note id to a vault-internal destination path.
     ///
@@ -88,14 +121,20 @@ impl VaultStore {
                 id.as_str()
             )));
         }
-        // Walk existing prefixes so a symlink anywhere along the path cannot
-        // redirect the write outside the vault.
+        self.ensure_confined(rel)?;
+        Ok(self.root.join(rel))
+    }
+
+    /// Reject any existing prefix of `rel` that resolves outside the vault root.
+    ///
+    /// Walks existing prefixes so a symlink anywhere along the path cannot
+    /// redirect a write or rename outside the vault. Dangling symlinks have no
+    /// canonical target, so their link destination is resolved lexically.
+    fn ensure_confined(&self, rel: &Path) -> Result<(), MicaError> {
         let mut prefix = self.root.clone();
         for component in rel.components() {
             prefix.push(component);
             let Ok(canonical) = fs::canonicalize(&prefix) else {
-                // A dangling symlink has no canonical target, so resolve its
-                // link destination lexically to reject escapes before replacing it.
                 if let Ok(meta) = fs::symlink_metadata(&prefix)
                     && meta.file_type().is_symlink()
                     && let Ok(target) = fs::read_link(&prefix)
@@ -116,7 +155,107 @@ impl VaultStore {
                 return Err(MicaError::PathOutsideVault(canonical));
             }
         }
-        Ok(self.root.join(rel))
+        Ok(())
+    }
+
+    /// Validate and normalize a vault-relative folder path.
+    ///
+    /// Rejects empty paths, `.`/`..` segments, absolute or prefixed components,
+    /// hidden or hard-ignored segments and symlink prefixes escaping the vault.
+    pub(crate) fn resolve_folder_path(&self, raw: &str) -> Result<(String, PathBuf), MicaError> {
+        let normalized = normalize_folder_rel(raw)?;
+        let abs = self.root.join(&normalized);
+        self.ensure_confined(Path::new(&normalized))?;
+        Ok((normalized, abs))
+    }
+
+    /// Return the normalized path when `raw` names an existing vault folder.
+    pub fn existing_folder(&self, raw: &str) -> Option<String> {
+        let Ok((normalized, abs)) = self.resolve_folder_path(raw) else {
+            return None;
+        };
+        if abs.is_dir() { Some(normalized) } else { None }
+    }
+
+    /// Validate a folder move and return `(from_norm, to_norm, from_abs, to_abs)`.
+    pub(crate) fn validate_folder_move(
+        &self,
+        from: &str,
+        to: &str,
+    ) -> Result<(String, String, PathBuf, PathBuf), MicaError> {
+        let (from_norm, from_abs) = self.resolve_folder_path(from)?;
+        let (to_norm, to_abs) = self.resolve_folder_path(to)?;
+        if !from_abs.is_dir() {
+            return Err(MicaError::FolderNotFound(from_norm));
+        }
+        if to_norm == from_norm || to_norm.starts_with(&format!("{from_norm}/")) {
+            return Err(MicaError::InvalidOperation(format!(
+                "cannot move folder `{from_norm}` into `{to_norm}`"
+            )));
+        }
+        if to_abs.exists() {
+            return Err(MicaError::FolderAlreadyExists(to_norm));
+        }
+        Ok((from_norm, to_norm, from_abs, to_abs))
+    }
+
+    /// Create a folder (and any missing parents), returning its normalized path.
+    pub fn create_folder(&self, raw: &str) -> Result<String, MicaError> {
+        let (normalized, abs) = self.resolve_folder_path(raw)?;
+        if abs.is_dir() {
+            return Err(MicaError::FolderAlreadyExists(normalized));
+        }
+        if abs.exists() {
+            return Err(MicaError::InvalidOperation(format!(
+                "path `{normalized}` exists and is not a folder"
+            )));
+        }
+        fs::create_dir_all(&abs).map_err(|source| io_error(&abs, source))?;
+        Ok(normalized)
+    }
+
+    /// Recursively list vault folders (including empty ones) sorted lexicographically.
+    pub fn list_folders(&self) -> Result<Vec<String>, MicaError> {
+        let overrides = self.build_overrides()?;
+        let mut builder = ignore::WalkBuilder::new(&self.root);
+        builder
+            .hidden(true)
+            .git_ignore(true)
+            .git_global(false)
+            .git_exclude(false)
+            .require_git(false)
+            .overrides(overrides)
+            .filter_entry(|entry| entry.depth() == 0 || !is_hard_ignored(entry.file_name()));
+        let mut folders = Vec::new();
+        for result in builder.build() {
+            let entry = result.map_err(|err| self.walk_error(err))?;
+            if entry.depth() == 0 || !entry.file_type().is_some_and(|kind| kind.is_dir()) {
+                continue;
+            }
+            let Ok(relative) = entry.path().strip_prefix(&self.root) else {
+                continue;
+            };
+            if self.is_ignored_rel(relative) {
+                continue;
+            }
+            if let Some(text) = relative.to_str() {
+                folders.push(text.replace('\\', "/"));
+            }
+        }
+        folders.sort();
+        Ok(folders)
+    }
+
+    /// Move a folder to a new vault-relative path, creating missing parents.
+    pub(crate) fn move_folder_raw(
+        &self,
+        from: &str,
+        to: &str,
+    ) -> Result<(String, String), MicaError> {
+        let (from_norm, to_norm, from_abs, to_abs) = self.validate_folder_move(from, to)?;
+        Self::prepare_parent_dir(&to_abs)?;
+        fs::rename(&from_abs, &to_abs).map_err(|source| io_error(&to_abs, source))?;
+        Ok((from_norm, to_norm))
     }
 
     /// Create the parent directory of `dest`, returning that directory.

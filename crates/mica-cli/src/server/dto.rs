@@ -3,8 +3,8 @@
 use std::collections::BTreeSet;
 
 use mica_core::{
-    FrontmatterPatch, FuzzyMatch, Heading, NoteDetail, NoteSummary, OutgoingLink, RenamePlan,
-    RenameReport, SearchHit, TaskItem, VaultIndex, outgoing_links,
+    FrontmatterPatch, FuzzyMatch, Heading, MovePlan, MoveReport, NoteDetail, NoteSummary,
+    OutgoingLink, RenamePlan, RenameReport, SearchHit, TaskItem, VaultIndex, outgoing_links,
 };
 use serde::{Deserialize, Deserializer, Serialize};
 
@@ -120,12 +120,39 @@ pub struct RenameRequest {
     pub dry_run: bool,
 }
 
+/// Request body for `POST /api/folders`.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CreateFolderRequest {
+    pub path: String,
+}
+
+/// Request body for `POST /api/move`.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MoveRequest {
+    pub from: String,
+    pub to: String,
+    #[serde(default)]
+    pub dry_run: bool,
+}
+
 /// JSON response for `POST /api/rename`.
 #[derive(Debug, Serialize)]
 #[serde(untagged)]
 pub enum RenameResponse {
     Plan(RenamePlan),
     Report(RenameReport),
+    MovePlan(MovePlan),
+    MoveReport(MoveReport),
+}
+
+/// JSON response for `POST /api/move`.
+#[derive(Debug, Serialize)]
+#[serde(untagged)]
+pub enum MoveResponse {
+    Plan(MovePlan),
+    Report(MoveReport),
 }
 
 /// Backward-compatible note summary DTO.

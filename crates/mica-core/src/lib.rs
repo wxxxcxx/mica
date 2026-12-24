@@ -30,9 +30,11 @@ pub use config::{
     resolve_vault_config_from_env,
 };
 pub use edit::{
-    CreateNoteOptions, FrontmatterPatch, PlannedLinkEdit, RenamePlan, RenameReport, append_body,
-    append_note_body, apply_span_edits, create_note, patch_frontmatter, plan_rename, rename_note,
-    render_new_note, rewrite_link_span, slugify, toggle_note_task, toggle_task, update_frontmatter,
+    CreateNoteOptions, FolderReport, FrontmatterPatch, MovePlan, MoveReport, NoteMovePair,
+    PlannedLinkEdit, RenamePlan, RenameReport, append_body, append_note_body, apply_span_edits,
+    create_note, move_entry, move_folder, patch_frontmatter, plan_move_entry, plan_move_folder,
+    plan_rename, rename_note, render_new_note, rewrite_link_span, slugify, toggle_note_task,
+    toggle_task, update_frontmatter,
 };
 pub use error::{Diagnostic, DiagnosticKind, MicaError};
 pub use index::{IndexStatus, LiveVault, SyncReport, VaultIndex};
