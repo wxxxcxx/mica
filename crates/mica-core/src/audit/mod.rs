@@ -10,6 +10,17 @@ use crate::store::VaultStore;
 
 const EXTERNAL_URL_PREFIXES: [&str; 4] = ["http://", "https://", "data:", "mailto:"];
 
+const INCOMING_FROM_OTHER: &str = "NOT EXISTS ( \
+    SELECT 1 FROM links l \
+    WHERE l.status = 'resolved' AND l.target_id = n.id AND l.source_id != l.target_id \
+)";
+
+const OUTGOING_TO_OTHER: &str = "NOT EXISTS ( \
+    SELECT 1 FROM links l \
+    WHERE l.status = 'resolved' AND l.source_id = n.id \
+      AND l.target_id IS NOT NULL AND l.target_id != n.id \
+)";
+
 /// A link whose target could not be resolved.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BrokenLink {
@@ -141,33 +152,19 @@ fn load_ambiguous_links(conn: &Connection) -> Result<Vec<AmbiguousLink>, MicaErr
 }
 
 fn load_orphan_notes(conn: &Connection) -> Result<Vec<NoteId>, MicaError> {
-    let mut stmt = conn.prepare(
-        "SELECT id FROM notes n \
-         WHERE NOT EXISTS ( \
-             SELECT 1 FROM links l \
-             WHERE l.status = 'resolved' AND l.target_id = n.id AND l.source_id != l.target_id \
-         ) ORDER BY id",
-    )?;
-    let mut rows = stmt.query([])?;
-    let mut ids = Vec::new();
-    while let Some(row) = rows.next()? {
-        ids.push(NoteId::new(row.get::<_, String>(0)?)?);
-    }
-    Ok(ids)
+    let sql = format!("SELECT id FROM notes n WHERE {INCOMING_FROM_OTHER} ORDER BY id");
+    collect_note_ids(conn, &sql)
 }
 
 fn load_isolated_notes(conn: &Connection) -> Result<Vec<NoteId>, MicaError> {
-    let mut stmt = conn.prepare(
-        "SELECT id FROM notes n \
-         WHERE NOT EXISTS ( \
-             SELECT 1 FROM links l \
-             WHERE l.status = 'resolved' AND l.target_id = n.id AND l.source_id != l.target_id \
-         ) AND NOT EXISTS ( \
-             SELECT 1 FROM links l \
-             WHERE l.status = 'resolved' AND l.source_id = n.id \
-               AND l.target_id IS NOT NULL AND l.target_id != n.id \
-         ) ORDER BY id",
-    )?;
+    let sql = format!(
+        "SELECT id FROM notes n WHERE {INCOMING_FROM_OTHER} AND {OUTGOING_TO_OTHER} ORDER BY id"
+    );
+    collect_note_ids(conn, &sql)
+}
+
+fn collect_note_ids(conn: &Connection, sql: &str) -> Result<Vec<NoteId>, MicaError> {
+    let mut stmt = conn.prepare(sql)?;
     let mut rows = stmt.query([])?;
     let mut ids = Vec::new();
     while let Some(row) = rows.next()? {
@@ -224,13 +221,7 @@ fn load_parse_diagnostics(conn: &Connection) -> Result<Vec<NoteDiagnostic>, Mica
         };
         let start: Option<i64> = row.get(3)?;
         let end: Option<i64> = row.get(4)?;
-        let span = match (start, end) {
-            (Some(start), Some(end)) => Some(Span {
-                start: usize_from_i64(start),
-                end: usize_from_i64(end),
-            }),
-            _ => None,
-        };
+        let span = start.zip(end).map(|(start, end)| read_span(start, end));
         diagnostics.push(NoteDiagnostic {
             note_id: NoteId::new(row.get::<_, String>(0)?)?,
             diagnostic: Diagnostic {

@@ -1,8 +1,7 @@
 //! Debounced filesystem watcher translating raw events into vault events.
 
-use std::ffi::OsStr;
 use std::fs;
-use std::path::{Component, Path};
+use std::path::Path;
 use std::sync::mpsc::{self, Receiver};
 use std::time::Duration;
 
@@ -76,10 +75,10 @@ fn classify(store: &VaultStore, abs_path: &Path) -> Option<VaultWatchEvent> {
     if rel == Path::new(CONFIG_FILE_NAME) {
         return Some(VaultWatchEvent::ConfigChanged);
     }
-    if has_ignored_segment(rel) || store.is_ignored_rel(rel) {
+    if super::has_ignored_segment(rel) || store.is_ignored_rel(rel) {
         return None;
     }
-    if !is_markdown(rel) {
+    if !super::is_markdown_path(rel) {
         return None;
     }
     let id = NoteId::new(rel.to_str()?).ok()?;
@@ -91,19 +90,6 @@ fn classify(store: &VaultStore, abs_path: &Path) -> Option<VaultWatchEvent> {
         Some(_) => None,
         None => Some(VaultWatchEvent::NoteRemoved(id)),
     }
-}
-
-fn has_ignored_segment(rel: &Path) -> bool {
-    rel.components().any(|component| match component {
-        Component::Normal(name) => super::is_hard_ignored(name),
-        _ => false,
-    })
-}
-
-fn is_markdown(rel: &Path) -> bool {
-    rel.extension()
-        .and_then(OsStr::to_str)
-        .is_some_and(|ext| ext.eq_ignore_ascii_case("md"))
 }
 
 fn watch_error(err: notify::Error) -> MicaError {

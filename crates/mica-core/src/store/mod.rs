@@ -69,12 +69,24 @@ impl VaultStore {
             .map_err(|err| self.config_error(format!("invalid ignore configuration: {err}")))
     }
 
-    /// Whether a vault-relative path is matched by configured ignore patterns.
+    /// Whether a vault-relative path or any ancestor directory matches configured ignores.
     pub(crate) fn is_ignored_rel(&self, rel: &Path) -> bool {
-        match self.build_overrides() {
-            Ok(overrides) => overrides.matched(self.root.join(rel), false).is_ignore(),
-            Err(_) => false,
+        let Ok(overrides) = self.build_overrides() else {
+            return false;
+        };
+        let components: Vec<_> = rel.components().collect();
+        let mut prefix = PathBuf::new();
+        for (index, component) in components.iter().enumerate() {
+            prefix.push(component);
+            let is_dir = index + 1 < components.len();
+            if overrides
+                .matched(self.root.join(&prefix), is_dir)
+                .is_ignore()
+            {
+                return true;
+            }
         }
+        false
     }
 
     fn config_error(&self, message: String) -> MicaError {
@@ -210,6 +222,21 @@ impl VaultStore {
     }
 }
 
+/// Whether any path segment is a hard-ignored or hidden name.
+pub(crate) fn has_ignored_segment(rel: &Path) -> bool {
+    rel.components().any(|component| match component {
+        std::path::Component::Normal(name) => is_hard_ignored(name),
+        _ => false,
+    })
+}
+
+/// Whether a path has a case-insensitive `.md` extension.
+pub(crate) fn is_markdown_path(path: &Path) -> bool {
+    path.extension()
+        .and_then(OsStr::to_str)
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("md"))
+}
+
 fn is_hard_ignored(name: &OsStr) -> bool {
     if name.as_encoded_bytes().starts_with(b".") {
         return true;
@@ -224,9 +251,7 @@ fn entry_is_candidate(path: &Path, file_type: Option<fs::FileType>) -> bool {
     if file_type.is_some_and(|kind| kind.is_dir()) {
         return false;
     }
-    path.extension()
-        .and_then(OsStr::to_str)
-        .is_some_and(|ext| ext.eq_ignore_ascii_case("md"))
+    is_markdown_path(path)
 }
 
 fn error_path(err: &ignore::Error) -> Option<PathBuf> {
@@ -286,7 +311,27 @@ fn civil_from_days(days: i64) -> (i64, i64, i64) {
 mod tests {
     use std::time::{Duration, UNIX_EPOCH};
 
-    use super::{civil_from_days, system_time_to_iso8601};
+    use std::path::Path;
+
+    use tempfile::TempDir;
+
+    use crate::config::VaultConfig;
+
+    use super::{VaultStore, civil_from_days, system_time_to_iso8601};
+
+    #[test]
+    fn is_ignored_rel_checks_ancestor_dirs_and_leaf_globs() {
+        let dir = TempDir::new().unwrap();
+        let config = VaultConfig {
+            ignore: vec!["drafts".to_owned(), "*.draft.md".to_owned()],
+            ..VaultConfig::default()
+        };
+        let store = VaultStore::new(dir.path(), &config).unwrap();
+        assert!(store.is_ignored_rel(Path::new("drafts/secret.md")));
+        assert!(store.is_ignored_rel(Path::new("nested/drafts/secret.md")));
+        assert!(store.is_ignored_rel(Path::new("notes/entry.draft.md")));
+        assert!(!store.is_ignored_rel(Path::new("notes/entry.md")));
+    }
 
     #[test]
     fn civil_from_days_matches_known_dates() {
