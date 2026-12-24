@@ -20,13 +20,24 @@ pub(crate) fn extract_snippet(
         return None;
     }
     let chars: Vec<char> = collapsed.chars().collect();
-    let lower_chars: Vec<char> = chars.iter().flat_map(|ch| ch.to_lowercase()).collect();
+    let mut lower_chars = Vec::with_capacity(chars.len());
+    let mut lower_to_orig = Vec::with_capacity(chars.len());
+    for (idx, ch) in chars.iter().enumerate() {
+        for lower in ch.to_lowercase() {
+            lower_chars.push(lower);
+            lower_to_orig.push(idx);
+        }
+    }
     let terms: Vec<Vec<char>> = raw_query
         .split_whitespace()
         .map(|term| term.to_lowercase().chars().collect())
         .filter(|term: &Vec<char>| !term.is_empty())
         .collect();
-    let hit = find_earliest(&lower_chars, &terms);
+    let hit = find_earliest(&lower_chars, &terms).map(|(pos, len)| {
+        let start = lower_to_orig.get(pos).copied().unwrap_or(0);
+        let last = lower_to_orig.get(pos + len - 1).copied().unwrap_or(start);
+        (start, last.saturating_sub(start) + 1)
+    });
     let total = chars.len();
     let (start, end) = window(hit, total, max_chars);
     let mut out = String::new();

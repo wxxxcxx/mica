@@ -9,6 +9,9 @@ use serde_json::Value;
 use super::{NoteRecord, NoteSummary};
 
 /// Predicate evaluated against a note's frontmatter view.
+///
+/// Standard keys `title`, `created` and `updated` are always resolved from
+/// the note summary; every other key is looked up in `NoteSummary::extra`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum FrontmatterPredicate {
     KeyExists(String),
@@ -175,24 +178,46 @@ fn option_string(value: &Option<String>) -> Value {
 fn contains_value(value: &Value, needle: &str) -> bool {
     let needle_lower = needle.to_lowercase();
     match value {
-        Value::String(text) => text.to_lowercase().contains(&needle_lower),
-        Value::Array(items) => items.iter().any(|item| match item {
-            Value::String(text) => text.to_lowercase().contains(&needle_lower),
-            other => other == &Value::String(needle.to_owned()),
-        }),
+        Value::Array(items) => items
+            .iter()
+            .any(|item| leaf_contains(item, needle, &needle_lower)),
         Value::Null => false,
-        other => other == &Value::String(needle.to_owned()),
+        other => leaf_contains(other, needle, &needle_lower),
     }
 }
 
+fn leaf_contains(value: &Value, needle: &str, needle_lower: &str) -> bool {
+    if let Value::String(text) = value {
+        text.to_lowercase().contains(needle_lower)
+    } else {
+        value.to_string().to_lowercase().contains(needle_lower)
+            || value == &Value::String(needle.to_owned())
+    }
+}
+
+/// Compare ISO dates, treating a date-only bound as inclusive of that whole day.
+fn compare_bound(value: &str, bound: &str) -> Ordering {
+    if bound.len() == 10 && value.len() > 10 && value.starts_with(bound) {
+        return Ordering::Equal;
+    }
+    value.cmp(bound)
+}
+
+/// Notes without a timestamp never match a date-range bound.
 fn in_range(value: &Option<String>, after: &Option<String>, before: &Option<String>) -> bool {
     let Some(value) = value else {
         return after.is_none() && before.is_none();
     };
-    if after.as_ref().is_some_and(|bound| value < bound) {
+    if after
+        .as_ref()
+        .is_some_and(|bound| compare_bound(value, bound) == Ordering::Less)
+    {
         return false;
     }
-    if before.as_ref().is_some_and(|bound| value > bound) {
+    if before
+        .as_ref()
+        .is_some_and(|bound| compare_bound(value, bound) == Ordering::Greater)
+    {
         return false;
     }
     true

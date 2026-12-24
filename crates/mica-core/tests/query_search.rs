@@ -320,6 +320,18 @@ fn list_notes_filters_frontmatter_predicates() {
         ids(&list_notes(&index, &contains_cjk).unwrap()),
         vec!["alpha.md"]
     );
+
+    let contains_scalar = NoteFilter {
+        frontmatter: vec![FrontmatterPredicate::Contains {
+            key: "numbered".into(),
+            needle: "4".into(),
+        }],
+        ..NoteFilter::default()
+    };
+    assert_eq!(
+        ids(&list_notes(&index, &contains_scalar).unwrap()),
+        vec!["alpha.md"]
+    );
 }
 
 #[test]

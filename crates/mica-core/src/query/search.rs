@@ -16,6 +16,9 @@ use super::snippet::extract_snippet;
 use super::{NoteRecord, NoteSummary, load_records};
 
 /// A ranked full-text search hit.
+///
+/// `score` is the raw SQLite `bm25()` value: more negative means more
+/// relevant, and hits are returned in ascending score order.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SearchHit {
     pub note: NoteSummary,
