@@ -1,4 +1,4 @@
-//! Tag aggregation over the derived index.
+//! Tag aggregation over the in-memory index.
 
 use serde::{Deserialize, Serialize};
 
@@ -14,19 +14,19 @@ pub struct TagCount {
 
 /// List every tag with its distinct-note count, ordered by count desc then tag asc.
 pub fn list_tags(index: &VaultIndex) -> Result<Vec<TagCount>, MicaError> {
-    let conn = index.connection();
-    let mut stmt = conn.prepare(
-        "SELECT tag, COUNT(DISTINCT note_id) AS cnt FROM tags \
-         GROUP BY tag ORDER BY cnt DESC, tag ASC",
-    )?;
-    let mut rows = stmt.query([])?;
-    let mut tags = Vec::new();
-    while let Some(row) = rows.next()? {
-        let count: i64 = row.get(1)?;
-        tags.push(TagCount {
-            tag: row.get(0)?,
-            count: usize::try_from(count).unwrap_or(0),
-        });
-    }
+    let mut tags: Vec<TagCount> = index
+        .tags()
+        .iter()
+        .map(|(tag, ids)| TagCount {
+            tag: tag.clone(),
+            count: ids.len(),
+        })
+        .collect();
+    tags.sort_by(|left, right| {
+        right
+            .count
+            .cmp(&left.count)
+            .then_with(|| left.tag.cmp(&right.tag))
+    });
     Ok(tags)
 }

@@ -1,4 +1,4 @@
-//! `mica index`: build or incrementally sync the SQLite index.
+//! `mica index`: build or incrementally sync the in-memory index.
 
 use std::path::PathBuf;
 

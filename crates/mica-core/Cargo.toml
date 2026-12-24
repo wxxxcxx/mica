@@ -15,7 +15,6 @@ thiserror = "2"
 ignore = "0.4"
 blake3 = "1"
 nucleo-matcher = "0.3"
-rusqlite = { version = "0.32", features = ["bundled"] }
 notify = "7"
 notify-debouncer-mini = "0.5"
 tempfile = "3"

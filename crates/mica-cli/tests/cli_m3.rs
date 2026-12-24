@@ -61,7 +61,8 @@ fn tags_uses_index_and_handles_empty_vault() {
 
     let output = run(&["tags", dir_str(&dir)]);
     assert_eq!(stdout(&output).trim(), "");
-    assert!(dir.path().join(".mica/index.db").is_file());
+    assert!(!dir.path().join(".mica/index.db").exists());
+    assert!(!dir.path().join(".mica").exists());
 
     let empty = TempDir::new().unwrap();
     let empty_out = run(&["tags", dir_str(&empty), "--json"]);
@@ -70,7 +71,7 @@ fn tags_uses_index_and_handles_empty_vault() {
 }
 
 #[test]
-fn search_fts_handles_english_and_chinese_without_bigram_artifacts() {
+fn search_handles_english_and_chinese_without_bigram_artifacts() {
     let dir = TempDir::new().unwrap();
     search_fixture(dir.path());
 

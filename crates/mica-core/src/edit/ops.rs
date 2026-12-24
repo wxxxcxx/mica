@@ -22,8 +22,8 @@ pub fn create_note(
 ) -> Result<NoteSummary, MicaError> {
     let (id, content) = render_new_note(options, config)?;
     store.create_note_atomic(&id, &content)?;
-    index.sync(store)?;
-    get_note(index, &id)?.ok_or_else(|| MicaError::NoteNotFound(id))
+    index.upsert_note(store, &id)?;
+    get_note(index, &id)?.ok_or(MicaError::NoteNotFound(id))
 }
 
 /// Patch a note's frontmatter, preserving its format and body, then sync the index.
@@ -37,7 +37,7 @@ pub fn patch_frontmatter(
     let content = store.read_existing_note(id)?;
     let updated = update_frontmatter(id, &content, patch, config.frontmatter_format)?;
     store.write_note_atomic(id, &updated)?;
-    index.sync(store)?;
+    index.upsert_note(store, id)?;
     get_note(index, id)?.ok_or_else(|| MicaError::NoteNotFound(id.clone()))
 }
 
@@ -52,7 +52,7 @@ pub fn toggle_note_task(
     let content = store.read_existing_note(id)?;
     let updated = toggle_task(&content, task_index, checked)?;
     store.write_note_atomic(id, &updated)?;
-    index.sync(store)?;
+    index.upsert_note(store, id)?;
     let parsed = parse_note(id.clone(), &updated, None);
     let task = parsed.tasks.get(task_index).ok_or_else(|| {
         MicaError::InvalidOperation(format!("task index {task_index} is out of range"))
@@ -70,6 +70,6 @@ pub fn append_note_body(
     let content = store.read_existing_note(id)?;
     let updated = append_body(&content, text);
     store.write_note_atomic(id, &updated)?;
-    index.sync(store)?;
+    index.upsert_note(store, id)?;
     Ok(())
 }

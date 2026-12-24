@@ -1,25 +1,14 @@
 //! Index-backed vault audit engine.
 
-use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 
-use crate::error::{Diagnostic, DiagnosticKind, MicaError};
-use crate::index::{VaultIndex, read_span, usize_from_i64};
+use crate::error::{Diagnostic, MicaError};
+use crate::index::VaultIndex;
 use crate::model::{NoteId, Span};
+use crate::resolve::LinkResolution;
 use crate::store::VaultStore;
 
 const EXTERNAL_URL_PREFIXES: [&str; 4] = ["http://", "https://", "data:", "mailto:"];
-
-const INCOMING_FROM_OTHER: &str = "NOT EXISTS ( \
-    SELECT 1 FROM links l \
-    WHERE l.status = 'resolved' AND l.target_id = n.id AND l.source_id != l.target_id \
-)";
-
-const OUTGOING_TO_OTHER: &str = "NOT EXISTS ( \
-    SELECT 1 FROM links l \
-    WHERE l.status = 'resolved' AND l.source_id = n.id \
-      AND l.target_id IS NOT NULL AND l.target_id != n.id \
-)";
 
 /// A link whose target could not be resolved.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -79,14 +68,13 @@ pub struct AuditReport {
 
 /// Audit the indexed vault state against the vault store.
 pub fn audit_vault(index: &VaultIndex, store: &VaultStore) -> Result<AuditReport, MicaError> {
-    let conn = index.connection();
-    let total_notes = count_notes(conn)?;
-    let broken_links = load_broken_links(conn)?;
-    let ambiguous_links = load_ambiguous_links(conn)?;
-    let orphan_notes = load_orphan_notes(conn)?;
-    let isolated_notes = load_isolated_notes(conn)?;
-    let missing_assets = load_missing_assets(conn, store)?;
-    let parse_diagnostics = load_parse_diagnostics(conn)?;
+    let total_notes = index.notes().len();
+    let broken_links = collect_broken_links(index);
+    let ambiguous_links = collect_ambiguous_links(index);
+    let orphan_notes = collect_orphan_notes(index);
+    let isolated_notes = collect_isolated_notes(index);
+    let missing_assets = collect_missing_assets(index, store);
+    let parse_diagnostics = collect_parse_diagnostics(index);
     let summary = AuditSummary {
         total_notes,
         broken_link_count: broken_links.len(),
@@ -107,97 +95,103 @@ pub fn audit_vault(index: &VaultIndex, store: &VaultStore) -> Result<AuditReport
     })
 }
 
-fn count_notes(conn: &Connection) -> Result<usize, MicaError> {
-    let total: i64 = conn.query_row("SELECT count(*) FROM notes", [], |row| row.get(0))?;
-    Ok(usize_from_i64(total))
-}
-
-fn load_broken_links(conn: &Connection) -> Result<Vec<BrokenLink>, MicaError> {
-    let mut stmt = conn.prepare(
-        "SELECT source_id, raw_target, span_start, span_end FROM links \
-         WHERE status = 'broken' ORDER BY source_id, span_start, ord",
-    )?;
-    let mut rows = stmt.query([])?;
+fn collect_broken_links(index: &VaultIndex) -> Vec<BrokenLink> {
     let mut links = Vec::new();
-    while let Some(row) = rows.next()? {
-        links.push(BrokenLink {
-            source_id: NoteId::new(row.get::<_, String>(0)?)?,
-            raw_target: row.get(1)?,
-            span: read_span(row.get(2)?, row.get(3)?),
-        });
-    }
-    Ok(links)
-}
-
-fn load_ambiguous_links(conn: &Connection) -> Result<Vec<AmbiguousLink>, MicaError> {
-    let mut stmt = conn.prepare(
-        "SELECT source_id, raw_target, candidates_json, span_start, span_end FROM links \
-         WHERE status = 'ambiguous' ORDER BY source_id, span_start, ord",
-    )?;
-    let mut rows = stmt.query([])?;
-    let mut links = Vec::new();
-    while let Some(row) = rows.next()? {
-        let raw_candidates: Option<String> = row.get(2)?;
-        let candidates = raw_candidates
-            .and_then(|raw| serde_json::from_str::<Vec<NoteId>>(&raw).ok())
-            .unwrap_or_default();
-        links.push(AmbiguousLink {
-            source_id: NoteId::new(row.get::<_, String>(0)?)?,
-            raw_target: row.get(1)?,
-            candidates,
-            span: read_span(row.get(3)?, row.get(4)?),
-        });
-    }
-    Ok(links)
-}
-
-fn load_orphan_notes(conn: &Connection) -> Result<Vec<NoteId>, MicaError> {
-    let sql = format!("SELECT id FROM notes n WHERE {INCOMING_FROM_OTHER} ORDER BY id");
-    collect_note_ids(conn, &sql)
-}
-
-fn load_isolated_notes(conn: &Connection) -> Result<Vec<NoteId>, MicaError> {
-    let sql = format!(
-        "SELECT id FROM notes n WHERE {INCOMING_FROM_OTHER} AND {OUTGOING_TO_OTHER} ORDER BY id"
-    );
-    collect_note_ids(conn, &sql)
-}
-
-fn collect_note_ids(conn: &Connection, sql: &str) -> Result<Vec<NoteId>, MicaError> {
-    let mut stmt = conn.prepare(sql)?;
-    let mut rows = stmt.query([])?;
-    let mut ids = Vec::new();
-    while let Some(row) = rows.next()? {
-        ids.push(NoteId::new(row.get::<_, String>(0)?)?);
-    }
-    Ok(ids)
-}
-
-fn load_missing_assets(
-    conn: &Connection,
-    store: &VaultStore,
-) -> Result<Vec<MissingAsset>, MicaError> {
-    let mut stmt = conn.prepare(
-        "SELECT note_id, target, span_start, span_end FROM assets \
-         ORDER BY note_id, span_start, ord",
-    )?;
-    let mut rows = stmt.query([])?;
-    let mut missing = Vec::new();
-    while let Some(row) = rows.next()? {
-        let source_id = NoteId::new(row.get::<_, String>(0)?)?;
-        let target: String = row.get(1)?;
-        if is_external_url(&target) {
-            continue;
+    for source_id in index.notes().keys() {
+        for link in index.outgoing_links(source_id) {
+            if link.resolution == LinkResolution::Broken {
+                links.push(BrokenLink {
+                    source_id: source_id.clone(),
+                    raw_target: link.raw_target.clone(),
+                    span: link.span,
+                });
+            }
         }
-        if !store.asset_exists(&source_id, &target) {
-            missing.push(MissingAsset {
-                source_id,
-                target,
-                span: read_span(row.get(2)?, row.get(3)?),
+    }
+    links
+}
+
+fn collect_ambiguous_links(index: &VaultIndex) -> Vec<AmbiguousLink> {
+    let mut links = Vec::new();
+    for source_id in index.notes().keys() {
+        for link in index.outgoing_links(source_id) {
+            if let LinkResolution::Ambiguous { candidates } = &link.resolution {
+                links.push(AmbiguousLink {
+                    source_id: source_id.clone(),
+                    raw_target: link.raw_target.clone(),
+                    candidates: candidates.clone(),
+                    span: link.span,
+                });
+            }
+        }
+    }
+    links
+}
+
+fn collect_orphan_notes(index: &VaultIndex) -> Vec<NoteId> {
+    index
+        .notes()
+        .keys()
+        .filter(|id| !has_incoming_from_other(index, id))
+        .cloned()
+        .collect()
+}
+
+fn collect_isolated_notes(index: &VaultIndex) -> Vec<NoteId> {
+    index
+        .notes()
+        .keys()
+        .filter(|id| !has_incoming_from_other(index, id) && !has_outgoing_to_other(index, id))
+        .cloned()
+        .collect()
+}
+
+fn has_incoming_from_other(index: &VaultIndex, id: &NoteId) -> bool {
+    index
+        .backlinks(id)
+        .iter()
+        .any(|backlink| &backlink.source_id != id)
+}
+
+fn has_outgoing_to_other(index: &VaultIndex, id: &NoteId) -> bool {
+    index.outgoing_links(id).iter().any(|link| {
+        matches!(
+            &link.resolution,
+            LinkResolution::Resolved { target, .. } if target != id
+        )
+    })
+}
+
+fn collect_missing_assets(index: &VaultIndex, store: &VaultStore) -> Vec<MissingAsset> {
+    let mut missing = Vec::new();
+    for (source_id, note) in index.notes() {
+        for asset in &note.assets {
+            if is_external_url(&asset.target) {
+                continue;
+            }
+            if !store.asset_exists(source_id, &asset.target) {
+                missing.push(MissingAsset {
+                    source_id: source_id.clone(),
+                    target: asset.target.clone(),
+                    span: asset.span,
+                });
+            }
+        }
+    }
+    missing
+}
+
+fn collect_parse_diagnostics(index: &VaultIndex) -> Vec<NoteDiagnostic> {
+    let mut diagnostics = Vec::new();
+    for (note_id, note) in index.notes() {
+        for diagnostic in &note.diagnostics {
+            diagnostics.push(NoteDiagnostic {
+                note_id: note_id.clone(),
+                diagnostic: diagnostic.clone(),
             });
         }
     }
-    Ok(missing)
+    diagnostics
 }
 
 fn is_external_url(target: &str) -> bool {
@@ -205,39 +199,4 @@ fn is_external_url(target: &str) -> bool {
     EXTERNAL_URL_PREFIXES
         .iter()
         .any(|prefix| lower.starts_with(prefix))
-}
-
-fn load_parse_diagnostics(conn: &Connection) -> Result<Vec<NoteDiagnostic>, MicaError> {
-    let mut stmt = conn.prepare(
-        "SELECT note_id, kind, message, span_start, span_end FROM diagnostics \
-         ORDER BY note_id, ord",
-    )?;
-    let mut rows = stmt.query([])?;
-    let mut diagnostics = Vec::new();
-    while let Some(row) = rows.next()? {
-        let raw_kind: String = row.get(1)?;
-        let Some(kind) = diagnostic_kind(&raw_kind) else {
-            continue;
-        };
-        let start: Option<i64> = row.get(3)?;
-        let end: Option<i64> = row.get(4)?;
-        let span = start.zip(end).map(|(start, end)| read_span(start, end));
-        diagnostics.push(NoteDiagnostic {
-            note_id: NoteId::new(row.get::<_, String>(0)?)?,
-            diagnostic: Diagnostic {
-                kind,
-                message: row.get(2)?,
-                span,
-            },
-        });
-    }
-    Ok(diagnostics)
-}
-
-fn diagnostic_kind(raw: &str) -> Option<DiagnosticKind> {
-    match raw {
-        "invalid_frontmatter" => Some(DiagnosticKind::InvalidFrontmatter),
-        "unclosed_frontmatter" => Some(DiagnosticKind::UnclosedFrontmatter),
-        _ => None,
-    }
 }

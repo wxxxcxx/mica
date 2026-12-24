@@ -39,8 +39,6 @@ pub enum MicaError {
     Config { path: PathBuf, message: String },
     #[error("path escapes vault root: {0}")]
     PathOutsideVault(PathBuf),
-    #[error("sqlite error: {0}")]
-    Sqlite(#[from] rusqlite::Error),
     #[error("index error: {0}")]
     Index(String),
     #[error("watch error: {0}")]

@@ -31,7 +31,7 @@ enum Command {
     Edit(edit::EditArgs),
     /// Safely rename or move a note and rewrite links.
     Rename(rename::RenameArgs),
-    /// Build or incrementally sync the SQLite index.
+    /// Build or incrementally sync the in-memory index.
     Index(index::IndexArgs),
     /// Sync the index and report vault health findings.
     Audit(audit::AuditArgs),

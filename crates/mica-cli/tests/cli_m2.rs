@@ -14,7 +14,7 @@ use serde_json::Value;
 use tempfile::TempDir;
 
 #[test]
-fn init_yes_writes_default_config_and_hints_gitignore() {
+fn init_yes_writes_default_config_without_stale_index_hint() {
     let dir = TempDir::new().unwrap();
     let output = run(&["init", dir_str(&dir), "--yes"]);
 
@@ -27,7 +27,8 @@ fn init_yes_writes_default_config_and_hints_gitignore() {
 
     let text = stdout(&output);
     assert!(text.contains(".mica.toml"), "stdout: {text}");
-    assert!(text.contains(".gitignore"), "stdout: {text}");
+    assert!(!text.contains(".gitignore"), "stdout: {text}");
+    assert!(!text.contains(".mica/"), "stdout: {text}");
     assert!(!dir.path().join(".gitignore").exists());
 }
 
@@ -104,19 +105,22 @@ fn init_missing_directory_fails_with_exit_code_one() {
 }
 
 #[test]
-fn index_syncs_then_rebuilds() {
+fn index_syncs_then_rebuilds_in_memory() {
     let dir = TempDir::new().unwrap();
     write_file(dir.path(), "alpha.md", "# Alpha\n\n[[beta]]\n");
     write_file(dir.path(), "beta.md", "# Beta\n");
 
     let first = run(&["index", dir_str(&dir)]);
-    assert!(dir.path().join(".mica/index.db").is_file());
+    assert!(!dir.path().join(".mica/index.db").exists());
+    assert!(!dir.path().join(".mica").exists());
     let first_text = stdout(&first);
     assert!(first_text.contains("added=2"), "stdout: {first_text}");
 
+    // Each short-lived CLI run rebuilds the in-memory index from scratch.
     let second = run(&["index", dir_str(&dir)]);
     let second_text = stdout(&second);
-    assert!(second_text.contains("unchanged=2"), "stdout: {second_text}");
+    assert!(second_text.contains("added=2"), "stdout: {second_text}");
+    assert!(second_text.contains("unchanged=0"), "stdout: {second_text}");
 
     let rebuilt = run(&["index", dir_str(&dir), "--rebuild"]);
     let rebuilt_text = stdout(&rebuilt);
@@ -125,6 +129,7 @@ fn index_syncs_then_rebuilds() {
         "stdout: {rebuilt_text}"
     );
     assert!(rebuilt_text.contains("added=2"), "stdout: {rebuilt_text}");
+    assert!(!dir.path().join(".mica").exists());
 }
 
 fn write_audit_fixture(root: &Path) {

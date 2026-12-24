@@ -85,7 +85,6 @@ impl From<MicaError> for ApiError {
             | MicaError::PathOutsideVault(_) => StatusCode::BAD_REQUEST,
             MicaError::Io { .. }
             | MicaError::Config { .. }
-            | MicaError::Sqlite(_)
             | MicaError::Index(_)
             | MicaError::Watch(_) => StatusCode::INTERNAL_SERVER_ERROR,
         };
@@ -149,8 +148,7 @@ pub async fn run(args: ServeArgs) -> Result<(), CommandError> {
 fn build_runtime(root: &Path) -> Result<VaultRuntime, MicaError> {
     let config = VaultConfig::load(root)?;
     let store = VaultStore::new(root, &config)?;
-    let mut index = VaultIndex::open(store.root(), config.search.tokenizer)?;
-    index.sync(&store)?;
+    let (index, _) = VaultIndex::build(&store, config.search.tokenizer)?;
     Ok(VaultRuntime {
         root: store.root().to_path_buf(),
         store,

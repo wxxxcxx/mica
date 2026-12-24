@@ -31,8 +31,7 @@ fn note_id(raw: &str) -> NoteId {
 
 fn synced_report(root: &Path) -> AuditReport {
     let store = open_store(root);
-    let mut index = VaultIndex::open(root, VaultConfig::default().search.tokenizer).unwrap();
-    index.sync(&store).unwrap();
+    let (index, _) = VaultIndex::build(&store, VaultConfig::default().search.tokenizer).unwrap();
     audit_vault(&index, &store).unwrap()
 }
 

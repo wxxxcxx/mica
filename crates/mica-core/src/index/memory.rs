@@ -32,7 +32,7 @@ pub struct IndexedNote {
 }
 
 /// In-memory index over a whole vault: graph, tags, metadata and BM25 search.
-pub struct MemoryIndex {
+pub struct VaultIndex {
     tokenizer: TokenizerKind,
     notes: BTreeMap<NoteId, IndexedNote>,
     outgoing: BTreeMap<NoteId, Vec<OutgoingLink>>,
@@ -47,7 +47,7 @@ struct ParsedFile {
     search_title: String,
 }
 
-impl MemoryIndex {
+impl VaultIndex {
     /// Create an empty index with the given tokenizer.
     pub fn new(tokenizer: TokenizerKind) -> Result<Self, MicaError> {
         Ok(Self {

@@ -1,4 +1,4 @@
-//! Full-text search (FTS5 `bm25`) and fuzzy matching over indexed notes.
+//! Full-text search (Tantivy BM25) and fuzzy matching over indexed notes.
 
 use std::collections::BTreeMap;
 
@@ -8,7 +8,6 @@ use serde::{Deserialize, Serialize};
 
 use crate::error::MicaError;
 use crate::index::VaultIndex;
-use crate::index::tokenizer::fts_query_string;
 use crate::store::VaultStore;
 
 use super::filter::NoteFilter;
@@ -17,8 +16,8 @@ use super::{NoteRecord, NoteSummary, load_records};
 
 /// A ranked full-text search hit.
 ///
-/// `score` is the raw SQLite `bm25()` value: more negative means more
-/// relevant, and hits are returned in ascending score order.
+/// `score` is the raw BM25 score: a higher value means more relevant, and
+/// hits are returned in descending score order.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SearchHit {
     pub note: NoteSummary,
@@ -33,7 +32,7 @@ pub struct FuzzyMatch {
     pub score: u32,
 }
 
-/// Search notes through `notes_fts`, applying `filter` and relevance order.
+/// Search notes through the in-memory BM25 index, applying `filter` and relevance order.
 pub fn search_notes(
     index: &VaultIndex,
     store: Option<&VaultStore>,
@@ -44,23 +43,15 @@ pub fn search_notes(
     if limit == 0 {
         return Ok(Vec::new());
     }
-    let Some(expression) = fts_query_string(query, index.tokenizer()) else {
-        return Ok(Vec::new());
-    };
+    let fetch_limit = index.notes().len().max(1);
+    let ranked = index.search_bm25(query, fetch_limit)?;
     let records: BTreeMap<String, NoteRecord> = load_records(index)?
         .into_iter()
         .map(|record| (record.summary.id.as_str().to_owned(), record))
         .collect();
-    let mut stmt = index.connection().prepare(
-        "SELECT note_id, bm25(notes_fts) FROM notes_fts \
-         WHERE notes_fts MATCH ?1 ORDER BY bm25(notes_fts), note_id",
-    )?;
-    let mut rows = stmt.query(rusqlite::params![expression])?;
     let mut hits = Vec::new();
-    while let Some(row) = rows.next()? {
-        let raw_id: String = row.get(0)?;
-        let score: f64 = row.get(1)?;
-        let Some(record) = records.get(&raw_id) else {
+    for (note_id, score) in ranked {
+        let Some(record) = records.get(note_id.as_str()) else {
             continue;
         };
         if !filter.matches(record) {

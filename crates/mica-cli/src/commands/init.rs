@@ -174,5 +174,4 @@ fn parse_ignore_list(raw: &str) -> Vec<String> {
 
 fn print_saved(path: &Path) {
     println!("wrote {}", path.display());
-    println!("hint: add .mica/ to your .gitignore so the derived index stays untracked");
 }

@@ -118,8 +118,7 @@ fn setup() -> (TempDir, VaultStore, VaultIndex) {
     write_file(root, "loop.md", LOOP);
     write_file(root, "unclosed.md", UNCLOSED);
     let store = VaultStore::new(root, &VaultConfig::default()).unwrap();
-    let mut index = VaultIndex::open(root, TokenizerKind::CjkBigram).unwrap();
-    index.sync(&store).unwrap();
+    let (index, _) = VaultIndex::build(&store, TokenizerKind::CjkBigram).unwrap();
     (dir, store, index)
 }
 

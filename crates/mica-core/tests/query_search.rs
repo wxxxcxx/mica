@@ -96,8 +96,7 @@ fn setup(tokenizer: TokenizerKind) -> (TempDir, VaultStore, VaultIndex) {
     write_file(root, "dir/gamma.md", GAMMA);
     write_file(root, "dir/sub/unicode.md", UNICODE);
     let store = VaultStore::new(root, &VaultConfig::default()).unwrap();
-    let mut index = VaultIndex::open(root, tokenizer).unwrap();
-    index.sync(&store).unwrap();
+    let (index, _) = VaultIndex::build(&store, tokenizer).unwrap();
     (dir, store, index)
 }
 
@@ -416,8 +415,7 @@ fn get_note_reports_none_format_for_plain_markdown() {
     let dir = TempDir::new().unwrap();
     write_file(dir.path(), "plain.md", "# Plain\n\nJust text.\n");
     let store = VaultStore::new(dir.path(), &VaultConfig::default()).unwrap();
-    let mut index = VaultIndex::open(dir.path(), TokenizerKind::CjkBigram).unwrap();
-    index.sync(&store).unwrap();
+    let (index, _) = VaultIndex::build(&store, TokenizerKind::CjkBigram).unwrap();
     let summary = get_note(&index, &note_id("plain.md")).unwrap().unwrap();
     assert_eq!(summary.frontmatter_format, FrontmatterFormat::None);
     assert!(summary.tags.is_empty());

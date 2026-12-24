@@ -7,9 +7,9 @@ use serde::{Deserialize, Serialize};
 use crate::error::MicaError;
 use crate::index::VaultIndex;
 use crate::model::{LinkKind, NoteId};
+use crate::resolve::LinkResolution;
 
 use super::filter::NoteFilter;
-use super::links::{LinkStatus, parse_link_kind};
 use super::{NoteSummary, list_notes};
 
 /// Options controlling graph scope and unresolved link inclusion.
@@ -56,6 +56,23 @@ pub fn export_graph(index: &VaultIndex, options: &GraphOptions) -> Result<VaultG
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum LinkStatus {
+    Resolved,
+    Broken,
+    Ambiguous,
+}
+
+impl LinkStatus {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Resolved => "resolved",
+            Self::Broken => "broken",
+            Self::Ambiguous => "ambiguous",
+        }
+    }
+}
+
 struct LinkRecord {
     source_id: String,
     kind: LinkKind,
@@ -81,7 +98,7 @@ impl GraphSource {
         Ok(Self {
             summaries,
             indexed,
-            links: load_links(index)?,
+            links: load_links(index),
             include_unresolved,
         })
     }
@@ -195,26 +212,27 @@ impl GraphSource {
     }
 }
 
-fn load_links(index: &VaultIndex) -> Result<Vec<LinkRecord>, MicaError> {
-    let conn = index.connection();
-    let mut stmt = conn.prepare(
-        "SELECT source_id, kind, raw_target, status, target_id \
-         FROM links ORDER BY source_id ASC, ord ASC",
-    )?;
-    let mut rows = stmt.query([])?;
+fn load_links(index: &VaultIndex) -> Vec<LinkRecord> {
     let mut links = Vec::new();
-    while let Some(row) = rows.next()? {
-        let kind: String = row.get(1)?;
-        let status: String = row.get(3)?;
-        links.push(LinkRecord {
-            source_id: row.get(0)?,
-            kind: parse_link_kind(&kind),
-            raw_target: row.get(2)?,
-            status: LinkStatus::parse(&status),
-            target_id: row.get(4)?,
-        });
+    for source_id in index.notes().keys() {
+        for outgoing in index.outgoing_links(source_id) {
+            let (status, target_id) = match &outgoing.resolution {
+                LinkResolution::Resolved { target, .. } => {
+                    (LinkStatus::Resolved, Some(target.as_str().to_owned()))
+                }
+                LinkResolution::Broken => (LinkStatus::Broken, None),
+                LinkResolution::Ambiguous { .. } => (LinkStatus::Ambiguous, None),
+            };
+            links.push(LinkRecord {
+                source_id: source_id.as_str().to_owned(),
+                kind: outgoing.kind,
+                raw_target: outgoing.raw_target.clone(),
+                status,
+                target_id,
+            });
+        }
     }
-    Ok(links)
+    links
 }
 
 fn neighborhood(links: &[LinkRecord], center: &str, depth: usize) -> BTreeSet<String> {

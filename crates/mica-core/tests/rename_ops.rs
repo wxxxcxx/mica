@@ -30,8 +30,7 @@ fn note_id(raw: &str) -> NoteId {
 
 fn open_vault(root: &Path, config: &VaultConfig) -> (VaultStore, VaultIndex) {
     let store = VaultStore::new(root, config).unwrap();
-    let mut index = VaultIndex::open(root, config.search.tokenizer).unwrap();
-    index.sync(&store).unwrap();
+    let (index, _) = VaultIndex::build(&store, config.search.tokenizer).unwrap();
     (store, index)
 }
 
@@ -50,7 +49,7 @@ fn create_note_uses_config_template_and_rejects_duplicates() {
         ..VaultConfig::default()
     };
     let store = VaultStore::new(root, &config).unwrap();
-    let mut index = VaultIndex::open(root, config.search.tokenizer).unwrap();
+    let (mut index, _) = VaultIndex::build(&store, config.search.tokenizer).unwrap();
     let options = CreateNoteOptions {
         title: "My First Note".to_string(),
         folder: Some("notes".to_string()),

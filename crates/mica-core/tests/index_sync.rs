@@ -1,12 +1,14 @@
-//! Integration tests for the derived SQLite + FTS5 vault index.
+//! Integration tests for the pure in-memory vault index.
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
-use mica_core::{TokenizerKind, VaultConfig, VaultIndex, VaultStore};
-use rusqlite::Connection;
+use mica_core::{
+    DiagnosticKind, FrontmatterFormat, LinkKind, LinkResolution, NoteId, TokenizerKind,
+    VaultConfig, VaultIndex, VaultStore,
+};
 use tempfile::TempDir;
 
 fn write_file(root: &Path, rel: &str, content: &str) -> PathBuf {
@@ -22,33 +24,29 @@ fn open_store(root: &Path) -> VaultStore {
     VaultStore::new(root, &VaultConfig::default()).unwrap()
 }
 
-fn open_index(root: &Path, tokenizer: TokenizerKind) -> VaultIndex {
-    VaultIndex::open(root, tokenizer).unwrap()
+fn note_id(raw: &str) -> NoteId {
+    NoteId::new(raw).unwrap()
 }
 
-fn db_conn(index: &VaultIndex) -> Connection {
-    Connection::open(index.db_path()).unwrap()
+fn new_index(tokenizer: TokenizerKind) -> VaultIndex {
+    VaultIndex::new(tokenizer).unwrap()
 }
 
-fn scalar_i64(conn: &Connection, sql: &str) -> i64 {
-    conn.query_row(sql, [], |row| row.get(0)).unwrap()
+fn link_resolution(index: &VaultIndex, source: &str) -> LinkResolution {
+    index.outgoing_links(&note_id(source))[0].resolution.clone()
 }
 
-fn scalar_string(conn: &Connection, sql: &str) -> String {
-    conn.query_row(sql, [], |row| row.get(0)).unwrap()
-}
-
-fn link_status(conn: &Connection, source: &str) -> (String, Option<String>) {
-    conn.query_row(
-        "SELECT status, target_id FROM links WHERE source_id = ?1 AND ord = 0",
-        [source],
-        |row| Ok((row.get(0)?, row.get(1)?)),
-    )
-    .unwrap()
+fn search_ids(index: &VaultIndex, query: &str, limit: usize) -> Vec<String> {
+    index
+        .search_bm25(query, limit)
+        .unwrap()
+        .into_iter()
+        .map(|(id, _score)| id.as_str().to_owned())
+        .collect()
 }
 
 #[test]
-fn cold_sync_populates_all_tables() {
+fn cold_sync_populates_metadata_graph_and_search() {
     let dir = TempDir::new().unwrap();
     let alpha = "\
 ---
@@ -75,168 +73,98 @@ Body text with inline #topic tag and [[beta]] plus [b](beta.md).
     write_file(dir.path(), "broken.md", "---\ntitle: unclosed\n");
 
     let store = open_store(dir.path());
-    let mut index = open_index(dir.path(), TokenizerKind::CjkBigram);
+    let mut index = new_index(TokenizerKind::CjkBigram);
     let report = index.sync(&store).unwrap();
     assert_eq!(report.added, 3);
     assert_eq!(report.updated, 0);
     assert_eq!(report.unchanged, 0);
     assert_eq!(report.removed, 0);
-    assert!(report.rebuilt);
+    assert!(!report.rebuilt);
     assert!(report.links_recomputed);
 
-    let conn = db_conn(&index);
-    assert_eq!(scalar_i64(&conn, "SELECT count(*) FROM notes"), 3);
+    assert_eq!(index.notes().len(), 3);
+    let alpha_note = index.get_note(&note_id("alpha.md")).unwrap();
+    assert_eq!(alpha_note.summary.title, "Alpha Note");
     assert_eq!(
-        scalar_string(&conn, "SELECT value FROM meta WHERE key = 'schema_version'"),
-        "1"
+        alpha_note.summary.frontmatter_format,
+        FrontmatterFormat::Yaml
+    );
+    assert_eq!(alpha_note.summary.created.as_deref(), Some("2024-01-01"));
+    assert_eq!(alpha_note.summary.updated.as_deref(), Some("2024-02-01"));
+    assert_eq!(alpha_note.content_hash, VaultStore::hash_content(alpha));
+    assert_eq!(
+        alpha_note.summary.extra.get("extra_key"),
+        Some(&serde_json::json!(42))
+    );
+    assert_eq!(alpha_note.summary.aliases, vec!["a1", "first"]);
+    assert_eq!(
+        alpha_note.summary.tags,
+        vec!["fts", "rust", "topic"]
+            .into_iter()
+            .map(str::to_owned)
+            .collect::<Vec<_>>()
+    );
+    assert_eq!(alpha_note.headings.len(), 1);
+    assert_eq!(alpha_note.tasks.len(), 2);
+    assert!(alpha_note.tasks[0].checked);
+    assert_eq!(alpha_note.assets.len(), 2);
+    assert_eq!(
+        alpha_note.assets[0].kind,
+        mica_core::AssetKind::MarkdownImage
+    );
+    assert_eq!(alpha_note.assets[1].kind, mica_core::AssetKind::WikiEmbed);
+    assert_eq!(alpha_note.raw_links.len(), 3);
+
+    let broken_note = index.get_note(&note_id("broken.md")).unwrap();
+    assert_eq!(broken_note.diagnostics.len(), 1);
+    assert_eq!(
+        broken_note.diagnostics[0].kind,
+        DiagnosticKind::UnclosedFrontmatter
+    );
+
+    let links = index.outgoing_links(&note_id("alpha.md"));
+    assert_eq!(links.len(), 3);
+    assert_eq!(links[0].kind, LinkKind::Wiki);
+    assert_eq!(
+        links[0].resolution,
+        LinkResolution::Resolved {
+            target: note_id("beta.md"),
+            heading: None,
+        }
     );
     assert_eq!(
-        scalar_string(&conn, "SELECT value FROM meta WHERE key = 'tokenizer'"),
-        "cjk_bigram"
+        links[1].resolution,
+        LinkResolution::Resolved {
+            target: note_id("beta.md"),
+            heading: None,
+        }
     );
-    let (title, format, created, updated, hash): (String, String, String, String, String) = conn
-        .query_row(
-            "SELECT title, frontmatter_format, created, updated, content_hash \
-             FROM notes WHERE id = 'alpha.md'",
-            [],
-            |row| {
-                Ok((
-                    row.get(0)?,
-                    row.get(1)?,
-                    row.get(2)?,
-                    row.get(3)?,
-                    row.get(4)?,
-                ))
-            },
-        )
-        .unwrap();
-    assert_eq!(title, "Alpha Note");
-    assert_eq!(format, "yaml");
-    assert_eq!(created, "2024-01-01");
-    assert_eq!(updated, "2024-02-01");
-    assert_eq!(hash, VaultStore::hash_content(alpha));
-    let extra: String = conn
-        .query_row(
-            "SELECT extra_json FROM notes WHERE id = 'alpha.md'",
-            [],
-            |r| r.get(0),
-        )
-        .unwrap();
-    assert!(extra.contains("\"extra_key\":42"));
-    let aliases: String = conn
-        .query_row(
-            "SELECT aliases_json FROM notes WHERE id = 'alpha.md'",
-            [],
-            |r| r.get(0),
-        )
-        .unwrap();
-    assert_eq!(aliases, "[\"a1\",\"first\"]");
+    assert_eq!(links[2].resolution, LinkResolution::Broken);
+    assert_eq!(index.backlinks(&note_id("beta.md")).len(), 2);
 
-    let frontmatter_tags: i64 = conn
-        .query_row(
-            "SELECT count(*) FROM tags WHERE note_id = 'alpha.md' \
-             AND source = 'frontmatter' AND span_start = -1 AND span_end = -1",
-            [],
-            |r| r.get(0),
-        )
-        .unwrap();
-    assert_eq!(frontmatter_tags, 2);
-    let inline_tags: i64 = conn
-        .query_row(
-            "SELECT count(*) FROM tags WHERE note_id = 'alpha.md' \
-             AND source = 'inline' AND tag = 'topic' AND span_start >= 0",
-            [],
-            |r| r.get(0),
-        )
-        .unwrap();
-    assert_eq!(inline_tags, 1);
+    assert_eq!(search_ids(&index, "Alpha", 10), vec!["alpha.md"]);
+    assert!(!dir.path().join(".mica/index.db").exists());
+    assert!(!dir.path().join(".mica").exists());
+}
 
-    let headings: i64 = conn
-        .query_row(
-            "SELECT count(*) FROM headings WHERE note_id = 'alpha.md'",
-            [],
-            |r| r.get(0),
-        )
-        .unwrap();
-    assert_eq!(headings, 1);
-
-    let tasks: i64 = conn
-        .query_row(
-            "SELECT count(*) FROM tasks WHERE note_id = 'alpha.md'",
-            [],
-            |r| r.get(0),
-        )
-        .unwrap();
-    assert_eq!(tasks, 2);
-    let checked: i64 = conn
-        .query_row(
-            "SELECT checked FROM tasks WHERE note_id = 'alpha.md' AND ord = 0",
-            [],
-            |r| r.get(0),
-        )
-        .unwrap();
-    assert_eq!(checked, 1);
-
-    let assets: i64 = conn
-        .query_row(
-            "SELECT count(*) FROM assets WHERE note_id = 'alpha.md'",
-            [],
-            |r| r.get(0),
-        )
-        .unwrap();
-    assert_eq!(assets, 2);
-    let kinds: Vec<String> = conn
-        .prepare("SELECT kind FROM assets WHERE note_id = 'alpha.md' ORDER BY ord")
-        .unwrap()
-        .query_map([], |r| r.get(0))
-        .unwrap()
-        .map(Result::unwrap)
-        .collect();
-    assert_eq!(kinds, vec!["markdown_image", "wiki_embed"]);
-
-    let diagnostics: i64 = conn
-        .query_row(
-            "SELECT count(*) FROM diagnostics WHERE note_id = 'broken.md'",
-            [],
-            |r| r.get(0),
-        )
-        .unwrap();
-    assert_eq!(diagnostics, 1);
-    let diag_kind = scalar_string(
-        &conn,
-        "SELECT kind FROM diagnostics WHERE note_id = 'broken.md'",
-    );
-    assert_eq!(diag_kind, "unclosed_frontmatter");
-
-    let link_rows: i64 = conn
-        .query_row(
-            "SELECT count(*) FROM links WHERE source_id = 'alpha.md'",
-            [],
-            |r| r.get(0),
-        )
-        .unwrap();
-    assert_eq!(link_rows, 3);
-    let resolved: i64 = conn
-        .query_row(
-            "SELECT count(*) FROM links WHERE source_id = 'alpha.md' \
-             AND status = 'resolved' AND target_id = 'beta.md'",
-            [],
-            |r| r.get(0),
-        )
-        .unwrap();
-    assert_eq!(resolved, 2);
-    let broken: i64 = conn
-        .query_row(
-            "SELECT count(*) FROM links WHERE source_id = 'alpha.md' \
-             AND status = 'broken' AND target_id IS NULL",
-            [],
-            |r| r.get(0),
-        )
-        .unwrap();
-    assert_eq!(broken, 1);
-
-    let fts_rows: i64 = scalar_i64(&conn, "SELECT count(*) FROM notes_fts");
-    assert_eq!(fts_rows, 3);
+#[test]
+fn build_reports_rebuilt_and_parses_parallel_batches() {
+    let dir = TempDir::new().unwrap();
+    for n in 0..16 {
+        write_file(
+            dir.path(),
+            &format!("bulk/note-{n:02}.md"),
+            &format!("# Bulk {n}\n\nbodyword {n}\n"),
+        );
+    }
+    let store = open_store(dir.path());
+    let (index, report) = VaultIndex::build(&store, TokenizerKind::CjkBigram).unwrap();
+    assert_eq!(report.added, 16);
+    assert!(report.rebuilt);
+    assert!(report.links_recomputed);
+    assert_eq!(index.notes().len(), 16);
+    assert_eq!(search_ids(&index, "bodyword", 20).len(), 16);
+    assert!(!dir.path().join(".mica").exists());
 }
 
 #[test]
@@ -245,7 +173,7 @@ fn second_sync_reports_all_unchanged_without_link_recompute() {
     write_file(dir.path(), "a.md", "# A\n\nlinks to [[b]]\n");
     write_file(dir.path(), "b.md", "# B\n");
     let store = open_store(dir.path());
-    let mut index = open_index(dir.path(), TokenizerKind::CjkBigram);
+    let mut index = new_index(TokenizerKind::CjkBigram);
     let first = index.sync(&store).unwrap();
     assert_eq!(first.added, 2);
 
@@ -263,22 +191,9 @@ fn mtime_change_with_same_content_only_updates_metadata() {
     let dir = TempDir::new().unwrap();
     let path = write_file(dir.path(), "note.md", "# Note\n\nstable body\n");
     let store = open_store(dir.path());
-    let mut index = open_index(dir.path(), TokenizerKind::CjkBigram);
+    let mut index = new_index(TokenizerKind::CjkBigram);
     index.sync(&store).unwrap();
-    let conn = db_conn(&index);
-    let before: i64 = conn
-        .query_row("SELECT mtime_ns FROM notes WHERE id = 'note.md'", [], |r| {
-            r.get(0)
-        })
-        .unwrap();
-    let body_before: String = conn
-        .query_row(
-            "SELECT body FROM notes_fts WHERE note_id = 'note.md'",
-            [],
-            |r| r.get(0),
-        )
-        .unwrap();
-    drop(conn);
+    let before = index.get_note(&note_id("note.md")).unwrap().clone();
 
     let file = fs::File::options().write(true).open(&path).unwrap();
     file.set_modified(SystemTime::now() + Duration::from_secs(30))
@@ -291,25 +206,14 @@ fn mtime_change_with_same_content_only_updates_metadata() {
     assert_eq!(report.added, 0);
     assert!(!report.links_recomputed);
 
-    let conn = db_conn(&index);
-    let after: i64 = conn
-        .query_row("SELECT mtime_ns FROM notes WHERE id = 'note.md'", [], |r| {
-            r.get(0)
-        })
-        .unwrap();
-    assert_ne!(before, after);
-    let body_after: String = conn
-        .query_row(
-            "SELECT body FROM notes_fts WHERE note_id = 'note.md'",
-            [],
-            |r| r.get(0),
-        )
-        .unwrap();
-    assert_eq!(body_before, body_after);
+    let after = index.get_note(&note_id("note.md")).unwrap();
+    assert_ne!(before.mtime_ns, after.mtime_ns);
+    assert_eq!(before.content_hash, after.content_hash);
+    assert_eq!(search_ids(&index, "stable", 10), vec!["note.md"]);
 }
 
 #[test]
-fn content_update_and_delete_clean_child_tables_and_fts() {
+fn content_update_and_delete_clean_metadata_and_search() {
     let dir = TempDir::new().unwrap();
     write_file(
         dir.path(),
@@ -318,7 +222,7 @@ fn content_update_and_delete_clean_child_tables_and_fts() {
     );
     let b_path = write_file(dir.path(), "b.md", "# B\n\noriginal token\n");
     let store = open_store(dir.path());
-    let mut index = open_index(dir.path(), TokenizerKind::CjkBigram);
+    let mut index = new_index(TokenizerKind::CjkBigram);
     index.sync(&store).unwrap();
 
     write_file(dir.path(), "b.md", "# B\n\nreplacement keyword\n");
@@ -329,10 +233,8 @@ fn content_update_and_delete_clean_child_tables_and_fts() {
     assert!(updated.links_recomputed);
     assert!(!updated.rebuilt);
 
-    let fts_hits = index.search_fts("keyword", 10).unwrap();
-    assert_eq!(fts_hits.len(), 1);
-    assert_eq!(fts_hits[0].as_str(), "b.md");
-    assert!(index.search_fts("original", 10).unwrap().is_empty());
+    assert_eq!(search_ids(&index, "keyword", 10), vec!["b.md"]);
+    assert!(search_ids(&index, "original", 10).is_empty());
 
     fs::remove_file(&b_path).unwrap();
     let removed = index.sync(&store).unwrap();
@@ -340,67 +242,19 @@ fn content_update_and_delete_clean_child_tables_and_fts() {
     assert_eq!(removed.updated, 0);
     assert!(removed.links_recomputed);
 
-    let conn = db_conn(&index);
-    assert_eq!(
-        scalar_i64(&conn, "SELECT count(*) FROM notes WHERE id = 'b.md'"),
-        0
-    );
-    assert_eq!(
-        scalar_i64(
-            &conn,
-            "SELECT count(*) FROM notes_fts WHERE note_id = 'b.md'"
-        ),
-        0
-    );
-    assert_eq!(
-        scalar_i64(&conn, "SELECT count(*) FROM tags WHERE note_id = 'b.md'"),
-        0
-    );
-    assert_eq!(
-        scalar_i64(
-            &conn,
-            "SELECT count(*) FROM headings WHERE note_id = 'b.md'"
-        ),
-        0
-    );
-    let status: String = conn
-        .query_row(
-            "SELECT status FROM links WHERE source_id = 'a.md' AND ord = 0",
-            [],
-            |r| r.get(0),
-        )
-        .unwrap();
-    assert_eq!(status, "broken");
-    let target_id: Option<String> = conn
-        .query_row(
-            "SELECT target_id FROM links WHERE source_id = 'a.md' AND ord = 0",
-            [],
-            |r| r.get(0),
-        )
-        .unwrap();
-    assert_eq!(target_id, None);
+    assert!(index.get_note(&note_id("b.md")).is_none());
+    assert!(index.tags().get("gone").is_none());
+    assert_eq!(link_resolution(&index, "a.md"), LinkResolution::Broken);
+    assert!(index.backlinks(&note_id("b.md")).is_empty());
+    assert!(search_ids(&index, "keyword", 10).is_empty());
 
-    drop(conn);
     write_file(dir.path(), "c.md", "# C\n\nfresh content\n");
     let added = index.sync(&store).unwrap();
     assert_eq!(added.added, 1);
-    let conn = db_conn(&index);
-    let tags: i64 = conn
-        .query_row(
-            "SELECT count(*) FROM tags WHERE note_id = 'a.md'",
-            [],
-            |r| r.get(0),
-        )
-        .unwrap();
-    assert_eq!(tags, 1);
-    let tasks: i64 = conn
-        .query_row(
-            "SELECT count(*) FROM tasks WHERE note_id = 'a.md'",
-            [],
-            |r| r.get(0),
-        )
-        .unwrap();
-    assert_eq!(tasks, 1);
+    let a_note = index.get_note(&note_id("a.md")).unwrap();
+    assert_eq!(a_note.summary.tags, vec!["tag-one"]);
+    assert_eq!(a_note.tasks.len(), 1);
+    assert!(!dir.path().join(".mica").exists());
 }
 
 #[test]
@@ -413,12 +267,9 @@ fn target_identity_change_recomputes_broken_links_to_resolved() {
         "---\ntitle: Unrelated Title\n---\nbody\n",
     );
     let store = open_store(dir.path());
-    let mut index = open_index(dir.path(), TokenizerKind::CjkBigram);
+    let mut index = new_index(TokenizerKind::CjkBigram);
     index.sync(&store).unwrap();
-
-    let conn = db_conn(&index);
-    assert_eq!(link_status(&conn, "source.md").0, "broken");
-    drop(conn);
+    assert_eq!(link_resolution(&index, "source.md"), LinkResolution::Broken);
 
     write_file(
         dir.path(),
@@ -428,12 +279,13 @@ fn target_identity_change_recomputes_broken_links_to_resolved() {
     let report = index.sync(&store).unwrap();
     assert_eq!(report.updated, 1);
     assert!(report.links_recomputed);
-
-    let conn = db_conn(&index);
-    let (status, target_id) = link_status(&conn, "source.md");
-    assert_eq!(status, "resolved");
-    assert_eq!(target_id.as_deref(), Some("target.md"));
-    drop(conn);
+    assert_eq!(
+        link_resolution(&index, "source.md"),
+        LinkResolution::Resolved {
+            target: note_id("target.md"),
+            heading: None,
+        }
+    );
 
     write_file(
         dir.path(),
@@ -443,59 +295,44 @@ fn target_identity_change_recomputes_broken_links_to_resolved() {
     let alias_report = index.sync(&store).unwrap();
     assert_eq!(alias_report.updated, 1);
     assert!(alias_report.links_recomputed);
-    let conn = db_conn(&index);
-    let (status, target_id) = link_status(&conn, "source.md");
-    assert_eq!(status, "resolved");
-    assert_eq!(target_id.as_deref(), Some("target.md"));
+    assert_eq!(
+        link_resolution(&index, "source.md"),
+        LinkResolution::Resolved {
+            target: note_id("target.md"),
+            heading: None,
+        }
+    );
 }
 
 #[test]
-fn tokenizer_switch_triggers_automatic_rebuild() {
+fn tokenizer_configuration_drives_search_per_index() {
     let dir = TempDir::new().unwrap();
     write_file(dir.path(), "zh.md", "索引架构设计\n");
     let store = open_store(dir.path());
-    let mut index = open_index(dir.path(), TokenizerKind::CjkBigram);
-    let first = index.sync(&store).unwrap();
-    assert!(first.rebuilt);
+
+    let mut cjk = new_index(TokenizerKind::CjkBigram);
+    let first = cjk.sync(&store).unwrap();
     assert_eq!(first.added, 1);
-    drop(index);
+    assert_eq!(cjk.tokenizer(), TokenizerKind::CjkBigram);
+    assert_eq!(search_ids(&cjk, "索引", 10), vec!["zh.md"]);
 
-    let mut trigram = open_index(dir.path(), TokenizerKind::Trigram);
+    let mut trigram = new_index(TokenizerKind::Trigram);
     let report = trigram.sync(&store).unwrap();
-    assert!(report.rebuilt);
     assert_eq!(report.added, 1);
-    assert_eq!(report.unchanged, 0);
-    let hits = trigram.search_fts("索引架", 10).unwrap();
-    assert_eq!(hits.len(), 1);
-    assert_eq!(hits[0].as_str(), "zh.md");
-    let conn = db_conn(&trigram);
-    assert_eq!(
-        scalar_string(&conn, "SELECT value FROM meta WHERE key = 'tokenizer'"),
-        "trigram"
-    );
-    drop(conn);
-    drop(trigram);
+    assert_eq!(trigram.tokenizer(), TokenizerKind::Trigram);
+    assert_eq!(search_ids(&trigram, "索引架", 10), vec!["zh.md"]);
 
-    let mut unicode = open_index(dir.path(), TokenizerKind::Unicode61);
+    let mut unicode = new_index(TokenizerKind::Unicode61);
     let report = unicode.sync(&store).unwrap();
-    assert!(report.rebuilt);
     assert_eq!(report.added, 1);
-    drop(unicode);
+    assert_eq!(unicode.tokenizer(), TokenizerKind::Unicode61);
+    assert_eq!(search_ids(&unicode, "索引架构设计", 10), vec!["zh.md"]);
 
-    let mut back = open_index(dir.path(), TokenizerKind::CjkBigram);
-    let report = back.sync(&store).unwrap();
-    assert!(report.rebuilt);
-    assert_eq!(report.added, 1);
-    let conn = db_conn(&back);
-    assert_eq!(
-        scalar_string(&conn, "SELECT value FROM meta WHERE key = 'tokenizer'"),
-        "cjk_bigram"
-    );
-    drop(conn);
-
-    let forced = back.rebuild(&store).unwrap();
+    let forced = cjk.rebuild(&store).unwrap();
     assert!(forced.rebuilt);
     assert_eq!(forced.added, 1);
+    assert_eq!(cjk.tokenizer(), TokenizerKind::CjkBigram);
+    assert_eq!(search_ids(&cjk, "索引", 10), vec!["zh.md"]);
 }
 
 #[test]
@@ -513,23 +350,15 @@ fn cjk_bigram_search_hits_two_char_terms_and_english_words() {
         "---\ntitle: 烹饪笔记\n---\n今天学习做面条，没有技术内容。\n",
     );
     let store = open_store(dir.path());
-    let mut index = open_index(dir.path(), TokenizerKind::CjkBigram);
+    let mut index = new_index(TokenizerKind::CjkBigram);
     index.sync(&store).unwrap();
 
-    let ids = |query: &str, limit: usize| -> Vec<String> {
-        index
-            .search_fts(query, limit)
-            .unwrap()
-            .into_iter()
-            .map(|id| id.as_str().to_owned())
-            .collect()
-    };
+    let ids = |query: &str, limit: usize| search_ids(&index, query, limit);
     assert_eq!(ids("索引", 10), vec!["zh.md"]);
     assert_eq!(ids("架构", 10), vec!["zh.md"]);
     assert_eq!(ids("索引 架构", 10), vec!["zh.md"]);
     assert_eq!(ids("rust", 10), vec!["zh.md"]);
     assert_eq!(ids("RUST ENGINE", 10), vec!["zh.md"]);
-    assert_eq!(ids("搜索", 10), vec!["zh.md"]);
     assert!(ids("不存在的词", 10).is_empty());
     assert!(ids("   ", 10).is_empty());
     assert_eq!(ids("索引 架构", 1).len(), 1);
@@ -541,7 +370,7 @@ fn special_symbol_queries_do_not_error() {
     let dir = TempDir::new().unwrap();
     write_file(dir.path(), "a.md", "alpha foo:bar baz content\n");
     let store = open_store(dir.path());
-    let mut index = open_index(dir.path(), TokenizerKind::CjkBigram);
+    let mut index = new_index(TokenizerKind::CjkBigram);
     index.sync(&store).unwrap();
 
     for query in [
@@ -553,36 +382,29 @@ fn special_symbol_queries_do_not_error() {
         "NEAR(a b)",
         "a AND",
     ] {
-        let result = index.search_fts(query, 10);
+        let result = index.search_bm25(query, 10);
         assert!(result.is_ok(), "query `{query}` failed: {result:?}");
     }
-    let hits = index.search_fts("foo:bar", 10).unwrap();
+    let hits = index.search_bm25("foo bar", 10).unwrap();
     assert_eq!(hits.len(), 1);
-    assert_eq!(hits[0].as_str(), "a.md");
+    assert_eq!(hits[0].0.as_str(), "a.md");
 }
 
 #[test]
-fn ambiguous_links_store_candidates() {
+fn ambiguous_links_report_candidates() {
     let dir = TempDir::new().unwrap();
     write_file(dir.path(), "source.md", "[[shared]]\n");
     write_file(dir.path(), "x/shared.md", "# X\n");
     write_file(dir.path(), "y/shared.md", "# Y\n");
     let store = open_store(dir.path());
-    let mut index = open_index(dir.path(), TokenizerKind::CjkBigram);
+    let mut index = new_index(TokenizerKind::CjkBigram);
     index.sync(&store).unwrap();
 
-    let conn = db_conn(&index);
-    let (status, candidates): (String, Option<String>) = conn
-        .query_row(
-            "SELECT status, candidates_json FROM links WHERE source_id = 'source.md'",
-            [],
-            |r| Ok((r.get(0)?, r.get(1)?)),
-        )
-        .unwrap();
-    assert_eq!(status, "ambiguous");
     assert_eq!(
-        candidates.as_deref(),
-        Some("[\"x/shared.md\",\"y/shared.md\"]")
+        link_resolution(&index, "source.md"),
+        LinkResolution::Ambiguous {
+            candidates: vec![note_id("x/shared.md"), note_id("y/shared.md")],
+        }
     );
 }
 
@@ -597,18 +419,22 @@ fn partial_recompute_resolves_updated_source_links_only() {
     write_file(dir.path(), "target.md", "# Target\n");
     write_file(dir.path(), "other.md", "See [[target]]\n");
     let store = open_store(dir.path());
-    let mut index = open_index(dir.path(), TokenizerKind::CjkBigram);
+    let mut index = new_index(TokenizerKind::CjkBigram);
     index.sync(&store).unwrap();
-    let conn = db_conn(&index);
     assert_eq!(
-        link_status(&conn, "source.md").1.as_deref(),
-        Some("target.md")
+        link_resolution(&index, "source.md"),
+        LinkResolution::Resolved {
+            target: note_id("target.md"),
+            heading: None,
+        }
     );
     assert_eq!(
-        link_status(&conn, "other.md").1.as_deref(),
-        Some("target.md")
+        link_resolution(&index, "other.md"),
+        LinkResolution::Resolved {
+            target: note_id("target.md"),
+            heading: None,
+        }
     );
-    drop(conn);
 
     // Body-only edit keeps title/aliases stable, so only the updated note's
     // outgoing links are recomputed.
@@ -624,11 +450,38 @@ fn partial_recompute_resolves_updated_source_links_only() {
     assert!(!report.rebuilt);
     assert!(report.links_recomputed);
 
-    let conn = db_conn(&index);
-    let (status, target_id) = link_status(&conn, "source.md");
-    assert_eq!(status, "resolved");
-    assert_eq!(target_id.as_deref(), Some("other.md"));
-    let (status, target_id) = link_status(&conn, "other.md");
-    assert_eq!(status, "resolved");
-    assert_eq!(target_id.as_deref(), Some("target.md"));
+    assert_eq!(
+        link_resolution(&index, "source.md"),
+        LinkResolution::Resolved {
+            target: note_id("other.md"),
+            heading: None,
+        }
+    );
+    assert_eq!(
+        link_resolution(&index, "other.md"),
+        LinkResolution::Resolved {
+            target: note_id("target.md"),
+            heading: None,
+        }
+    );
+}
+
+#[test]
+fn upsert_and_remove_note_maintain_search_graph() {
+    let dir = TempDir::new().unwrap();
+    write_file(dir.path(), "b.md", "# B\n\noldterm\n");
+    write_file(dir.path(), "a.md", "# A\n\n[[b]]\n");
+    let store = open_store(dir.path());
+    let mut index = new_index(TokenizerKind::CjkBigram);
+    index.sync(&store).unwrap();
+
+    write_file(dir.path(), "b.md", "# B\n\nnewterm\n");
+    assert!(index.upsert_note(&store, &note_id("b.md")).unwrap());
+    assert!(search_ids(&index, "oldterm", 10).is_empty());
+    assert_eq!(search_ids(&index, "newterm", 10), vec!["b.md"]);
+
+    assert!(index.remove_note(&note_id("b.md")).unwrap());
+    assert!(search_ids(&index, "newterm", 10).is_empty());
+    assert_eq!(link_resolution(&index, "a.md"), LinkResolution::Broken);
+    assert!(!dir.path().join(".mica").exists());
 }

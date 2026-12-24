@@ -4,7 +4,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use mica_core::index::{IndexedNote, MemoryIndex};
+use mica_core::index::{IndexedNote, VaultIndex};
 use mica_core::{
     DiagnosticKind, LinkKind, LinkResolution, NoteId, TokenizerKind, VaultConfig, VaultStore,
 };
@@ -27,11 +27,11 @@ fn note_id(raw: &str) -> NoteId {
     NoteId::new(raw).unwrap()
 }
 
-fn build_index(store: &VaultStore, kind: TokenizerKind) -> MemoryIndex {
-    MemoryIndex::build(store, kind).unwrap().0
+fn build_index(store: &VaultStore, kind: TokenizerKind) -> VaultIndex {
+    VaultIndex::build(store, kind).unwrap().0
 }
 
-fn search_ids(index: &MemoryIndex, query: &str, limit: usize) -> Vec<NoteId> {
+fn search_ids(index: &VaultIndex, query: &str, limit: usize) -> Vec<NoteId> {
     index
         .search_bm25(query, limit)
         .unwrap()
@@ -40,7 +40,7 @@ fn search_ids(index: &MemoryIndex, query: &str, limit: usize) -> Vec<NoteId> {
         .collect()
 }
 
-fn expect_note<'a>(index: &'a MemoryIndex, raw: &str) -> &'a IndexedNote {
+fn expect_note<'a>(index: &'a VaultIndex, raw: &str) -> &'a IndexedNote {
     index
         .get_note(&note_id(raw))
         .unwrap_or_else(|| panic!("missing note {raw}"))
@@ -78,7 +78,7 @@ Body with inline #topic tag and [[beta]] plus [b](beta.md) and [[missing-note]].
     }
 
     let store = open_store(dir.path());
-    let (index, report) = MemoryIndex::build(&store, TokenizerKind::CjkBigram).unwrap();
+    let (index, report) = VaultIndex::build(&store, TokenizerKind::CjkBigram).unwrap();
     assert_eq!(report.added, 27);
     assert_eq!(report.removed, 0);
     assert!(report.rebuilt);

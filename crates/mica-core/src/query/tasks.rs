@@ -1,10 +1,9 @@
-//! Task item queries over the derived index.
+//! Task item queries over the in-memory index.
 
-use rusqlite::params;
 use serde::{Deserialize, Serialize};
 
 use crate::error::MicaError;
-use crate::index::{VaultIndex, read_span};
+use crate::index::VaultIndex;
 use crate::model::{NoteId, Span};
 
 /// Filter for task list queries.
@@ -27,29 +26,32 @@ pub struct TaskRecord {
 
 /// List task items matching `filter`, ordered by note id then document order.
 pub fn list_tasks(index: &VaultIndex, filter: &TaskFilter) -> Result<Vec<TaskRecord>, MicaError> {
-    let conn = index.connection();
-    let mut stmt = conn.prepare(
-        "SELECT tasks.note_id, notes.title, tasks.checked, tasks.text, \
-         tasks.span_start, tasks.span_end \
-         FROM tasks JOIN notes ON notes.id = tasks.note_id \
-         WHERE (?1 IS NULL OR tasks.checked = ?1) \
-         AND (?2 IS NULL OR tasks.note_id = ?2) \
-         AND (?3 IS NULL OR EXISTS (SELECT 1 FROM tags \
-             WHERE tags.note_id = tasks.note_id AND tags.tag = ?3)) \
-         ORDER BY tasks.note_id ASC, tasks.ord ASC",
-    )?;
-    let checked = filter.checked.map(i64::from);
-    let note_id = filter.note_id.as_ref().map(NoteId::as_str);
-    let mut rows = stmt.query(params![checked, note_id, filter.tag.as_deref()])?;
     let mut tasks = Vec::new();
-    while let Some(row) = rows.next()? {
-        tasks.push(TaskRecord {
-            note_id: NoteId::new(row.get::<_, String>(0)?)?,
-            note_title: row.get(1)?,
-            checked: row.get::<_, i64>(2)? != 0,
-            text: row.get(3)?,
-            span: read_span(row.get(4)?, row.get(5)?),
-        });
+    for (note_id, note) in index.notes() {
+        if let Some(expected_id) = &filter.note_id
+            && expected_id != note_id
+        {
+            continue;
+        }
+        if let Some(tag) = &filter.tag
+            && !note.summary.tags.contains(tag)
+        {
+            continue;
+        }
+        for task in &note.tasks {
+            if let Some(expected) = filter.checked
+                && task.checked != expected
+            {
+                continue;
+            }
+            tasks.push(TaskRecord {
+                note_id: note_id.clone(),
+                note_title: note.summary.title.clone(),
+                checked: task.checked,
+                text: task.text.clone(),
+                span: task.span,
+            });
+        }
     }
     Ok(tasks)
 }
