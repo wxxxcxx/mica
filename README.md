@@ -22,11 +22,14 @@ cargo run -p mica-cli -- index ./notes                     # sync derived .mica/
 cargo run -p mica-cli -- audit ./notes                     # health report (add --json for JSON)
 cargo run -p mica-cli -- search "query" ./notes            # FTS (add --fuzzy, --tag, --limit, --json)
 cargo run -p mica-cli -- backlinks note.md ./notes         # notes linking to note.md (add --json)
-cargo run -p mica-cli -- graph ./notes                     # vault graph (add --center, --depth, --json)
+cargo run -p mica-cli -- graph ./notes                     # vault graph (add --center, --depth, --include-unresolved, --json)
 
 # Web panel (serves the embedded UI + JSON API on 127.0.0.1:7717)
 cargo run -p mica-cli -- serve --root ./notes
-cargo run -p mica-cli -- serve --root ./notes --port 7717
+cargo run -p mica-cli -- serve ./notes --port 7717
+
+# `serve` syncs the index on startup and watches the vault: new or edited notes
+# are incrementally re-indexed, and `.mica.toml` changes reload config and watcher.
 ```
 
 ## API

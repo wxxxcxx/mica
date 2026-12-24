@@ -11,11 +11,17 @@ type NoteSummary = {
   tags: string[];
   dates: string[];
   links: string[];
+  created?: string | null;
+  updated?: string | null;
+  aliases?: string[];
 };
 
 type NoteDetail = NoteSummary & {
   content: string;
   backlinks: string[];
+  outgoing_links?: unknown[];
+  headings?: unknown[];
+  tasks?: unknown[];
 };
 
 type SearchHit = {
@@ -32,6 +38,16 @@ type ListItem = {
   snippet: string | null;
 };
 
+async function getJson<T>(url: string): Promise<T | null> {
+  try {
+    const response = await fetch(url);
+    if (!response.ok) return null;
+    return (await response.json()) as T;
+  } catch {
+    return null;
+  }
+}
+
 export default function App() {
   const [items, setItems] = useState<ListItem[]>([]);
   const [tags, setTags] = useState<[string, number][]>([]);
@@ -39,50 +55,52 @@ export default function App() {
   const [selected, setSelected] = useState<string | null>(null);
   const [detail, setDetail] = useState<NoteDetail | null>(null);
   const [tag, setTag] = useState<string | null>(null);
+  const [refreshTick, setRefreshTick] = useState(0);
   const trimmed = query.trim();
 
   useEffect(() => {
-    fetch("/api/tags")
-      .then((r) => r.json())
-      .then((d: Record<string, number>) => {
-        const entries = Object.entries(d).sort(
-          (a, b) => b[1] - a[1] || a[0].localeCompare(b[0]),
-        );
-        setTags(entries);
-      })
-      .catch(() => {});
+    const refresh = () => setRefreshTick((tick) => tick + 1);
+    window.addEventListener("focus", refresh);
+    return () => window.removeEventListener("focus", refresh);
   }, []);
 
   useEffect(() => {
     let cancelled = false;
+    void getJson<Record<string, number>>("/api/tags").then((d) => {
+      if (cancelled || !d) return;
+      const entries = Object.entries(d).sort(
+        (a, b) => b[1] - a[1] || a[0].localeCompare(b[0]),
+      );
+      setTags(entries);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [refreshTick]);
+
+  useEffect(() => {
+    let cancelled = false;
     const timer = window.setTimeout(
-      () => {
+      async () => {
         if (!trimmed) {
           const params = new URLSearchParams();
           if (tag) params.set("tag", tag);
           const qs = params.toString();
-          fetch(`/api/notes${qs ? `?${qs}` : ""}`)
-            .then((r) => (r.ok ? r.json() : []))
-            .then((d: NoteSummary[]) => {
-              if (cancelled) return;
-              setItems(
-                d.map((n) => ({ path: n.path, title: n.title, snippet: null })),
-              );
-              setSelected((cur) => cur ?? (d.length ? d[0].path : null));
-            })
-            .catch(() => {});
+          const d = await getJson<NoteSummary[]>(`/api/notes${qs ? `?${qs}` : ""}`);
+          if (cancelled || !d) return;
+          setItems(d.map((n) => ({ path: n.path, title: n.title, snippet: null })));
+          setSelected((cur) => cur ?? (d.length ? d[0].path : null));
         } else {
           const params = new URLSearchParams({ q: trimmed, limit: "50" });
           if (tag) params.set("tag", tag);
-          fetch(`/api/search?${params.toString()}`)
-            .then((r) => (r.ok ? r.json() : []))
-            .then((d: SearchHit[]) => {
-              if (cancelled) return;
-              setItems(
-                d.map((h) => ({ path: h.path, title: h.title, snippet: h.snippet })),
-              );
-            })
-            .catch(() => {});
+          const d = await getJson<SearchHit[]>(`/api/search?${params.toString()}`);
+          if (cancelled || !d) return;
+          setItems(
+            d.map((h) => ({ path: h.path, title: h.title, snippet: h.snippet })),
+          );
+          setSelected((cur) =>
+            cur && d.some((h) => h.path === cur) ? cur : (d[0]?.path ?? null),
+          );
         }
       },
       trimmed ? 200 : 0,
@@ -91,15 +109,19 @@ export default function App() {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [trimmed, tag]);
+  }, [trimmed, tag, refreshTick]);
 
   useEffect(() => {
     if (!selected) return;
+    let cancelled = false;
     setDetail(null);
-    fetch(`/api/note/${selected.split("/").map(encodeURIComponent).join("/")}`)
-      .then((r) => (r.ok ? r.json() : null))
-      .then(setDetail)
-      .catch(() => {});
+    const url = `/api/note/${selected.split("/").map(encodeURIComponent).join("/")}`;
+    void getJson<NoteDetail>(url).then((d) => {
+      if (!cancelled && d) setDetail(d);
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [selected]);
 
   return (

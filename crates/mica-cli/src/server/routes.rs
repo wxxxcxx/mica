@@ -1,6 +1,6 @@
 //! HTTP routes backed by `mica_core::query` and the embedded web assets.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use axum::extract::{Path as AxumPath, Query, State};
@@ -15,7 +15,7 @@ use mica_core::{
 use rust_embed::RustEmbed;
 
 use super::dto::{
-    GraphQuery, NoteDetailDto, NoteSummaryDto, NotesQuery, SearchHitDto, SearchQuery,
+    GraphQuery, NoteDetailDto, NoteSummaryDto, NotesQuery, SearchHitDto, SearchMode, SearchQuery,
 };
 use super::{AppState, VaultRuntime};
 
@@ -64,6 +64,12 @@ impl ApiError {
     }
 }
 
+impl From<mica_core::MicaError> for ApiError {
+    fn from(err: mica_core::MicaError) -> Self {
+        Self::internal(err.to_string())
+    }
+}
+
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
         (self.status, self.message).into_response()
@@ -73,17 +79,22 @@ impl IntoResponse for ApiError {
 async fn run_query<T, F>(state: &AppState, f: F) -> Result<T, ApiError>
 where
     T: Send + 'static,
-    F: FnOnce(&VaultRuntime) -> Result<T, ApiError> + Send + 'static,
+    F: FnOnce(&VaultRuntime) -> Result<T, mica_core::MicaError> + Send + 'static,
 {
     let vault = Arc::clone(&state.vault);
     tokio::task::spawn_blocking(move || {
         let runtime = vault
             .lock()
             .map_err(|_| ApiError::internal("vault lock poisoned"))?;
-        f(&runtime)
+        f(&runtime).map_err(ApiError::from)
     })
     .await
     .map_err(|err| ApiError::internal(format!("query task failed: {err}")))?
+}
+
+fn normalize_tag(tag: Option<String>) -> Option<String> {
+    tag.map(|value| value.trim().to_lowercase())
+        .filter(|value| !value.is_empty())
 }
 
 async fn api_notes(
@@ -92,8 +103,7 @@ async fn api_notes(
 ) -> Result<Json<Vec<NoteSummaryDto>>, ApiError> {
     let filter = note_filter(&query)?;
     let notes = run_query(&state, move |runtime| {
-        let summaries = list_notes(&runtime.index, &filter)
-            .map_err(|err| ApiError::internal(err.to_string()))?;
+        let summaries = list_notes(&runtime.index, &filter)?;
         Ok(summaries
             .iter()
             .map(|summary| NoteSummaryDto::from_summary(&runtime.index, summary))
@@ -111,9 +121,15 @@ fn note_filter(query: &NotesQuery) -> Result<NoteFilter, ApiError> {
         Some("created") => NoteSort::CreatedDesc,
         Some(other) => return Err(ApiError::bad_request(format!("unknown sort: {other}"))),
     };
+    let path_prefix = query
+        .path_prefix
+        .as_deref()
+        .map(str::trim)
+        .filter(|prefix| !prefix.is_empty())
+        .map(str::to_owned);
     Ok(NoteFilter {
-        tags_all: query.tag.iter().cloned().collect(),
-        path_prefix: query.path_prefix.clone(),
+        tags_all: normalize_tag(query.tag.clone()).into_iter().collect(),
+        path_prefix,
         sort,
         limit: query.limit,
         offset: query.offset,
@@ -126,37 +142,34 @@ async fn api_note(
     AxumPath(raw_path): AxumPath<String>,
 ) -> Result<Json<NoteDetailDto>, ApiError> {
     let path = raw_path.trim_start_matches('/').to_owned();
-    let id = NoteId::new(path.clone()).map_err(|_| ApiError::not_found("note not found"))?;
+    let id = NoteId::new(path).map_err(|_| ApiError::not_found("note not found"))?;
     let detail = run_query(&state, move |runtime| {
         get_note_detail(&runtime.index, &runtime.store, &id)
-            .map_err(|err| ApiError::internal(err.to_string()))
     })
     .await?
     .ok_or_else(|| ApiError::not_found("note not found"))?;
-    Ok(Json(detail_dto(&path, detail)))
+    Ok(Json(detail_dto(detail)))
 }
 
-fn detail_dto(path: &str, detail: NoteDetail) -> NoteDetailDto {
+fn detail_dto(detail: NoteDetail) -> NoteDetailDto {
+    let path = detail.summary.id.as_str();
     let backlinks = detail
         .backlinks
         .iter()
         .filter(|link| link.source_id.as_str() != path)
         .map(|link| link.source_id.as_str().to_owned())
-        .collect::<std::collections::BTreeSet<_>>()
+        .collect::<BTreeSet<_>>()
         .into_iter()
         .collect();
-    let summary = NoteSummaryDto {
-        path: path.to_owned(),
-        title: detail.summary.title.clone(),
-        tags: detail.summary.tags.clone(),
-        dates: dates_of(&detail.summary),
-        links: links_of(&detail),
-        created: detail.summary.created.clone(),
-        updated: detail.summary.updated.clone(),
-        aliases: detail.summary.aliases.clone(),
-    };
+    let links = detail
+        .outgoing_links
+        .iter()
+        .map(|link| link.raw_target.clone())
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect();
     NoteDetailDto {
-        summary,
+        summary: NoteSummaryDto::from_summary_and_links(&detail.summary, links),
         content: detail.content,
         backlinks,
         outgoing_links: detail.outgoing_links,
@@ -165,60 +178,27 @@ fn detail_dto(path: &str, detail: NoteDetail) -> NoteDetailDto {
     }
 }
 
-fn dates_of(summary: &mica_core::NoteSummary) -> Vec<String> {
-    let mut dates = std::collections::BTreeSet::new();
-    if let Some(created) = &summary.created {
-        dates.insert(created.clone());
-    }
-    if let Some(updated) = &summary.updated {
-        dates.insert(updated.clone());
-    }
-    dates.into_iter().collect()
-}
-
-fn links_of(detail: &NoteDetail) -> Vec<String> {
-    detail
-        .outgoing_links
-        .iter()
-        .map(|link| link.raw_target.clone())
-        .collect::<std::collections::BTreeSet<_>>()
-        .into_iter()
-        .collect()
-}
-
 async fn api_search(
     State(state): State<Arc<AppState>>,
     Query(query): Query<SearchQuery>,
 ) -> Result<Json<Vec<SearchHitDto>>, ApiError> {
     let text = query.q.unwrap_or_default();
-    let mode = query.mode.as_deref().unwrap_or("fts");
     let limit = query.limit.unwrap_or(20);
-    let tag = query.tag;
-    let hits = match mode {
-        "fts" => {
+    let tag = normalize_tag(query.tag);
+    let hits = match query.mode.unwrap_or_default() {
+        SearchMode::Fts => {
             let filter = NoteFilter {
                 tags_all: tag.into_iter().collect(),
                 ..NoteFilter::default()
             };
             run_query(&state, move |runtime| {
                 let hits =
-                    search_notes(&runtime.index, Some(&runtime.store), &text, &filter, limit)
-                        .map_err(|err| ApiError::internal(err.to_string()))?;
-                Ok(hits
-                    .into_iter()
-                    .map(|hit| SearchHitDto {
-                        path: hit.note.id.as_str().to_owned(),
-                        title: hit.note.title,
-                        tags: hit.note.tags,
-                        score: hit.score,
-                        snippet: hit.snippet,
-                    })
-                    .collect::<Vec<_>>())
+                    search_notes(&runtime.index, Some(&runtime.store), &text, &filter, limit)?;
+                Ok(hits.into_iter().map(SearchHitDto::from_fts).collect())
             })
             .await?
         }
-        "fuzzy" => run_fuzzy(&state, text, tag, limit).await?,
-        other => return Err(ApiError::bad_request(format!("unknown mode: {other}"))),
+        SearchMode::Fuzzy => run_fuzzy(&state, text, tag, limit).await?,
     };
     Ok(Json(hits))
 }
@@ -231,20 +211,13 @@ async fn run_fuzzy(
 ) -> Result<Vec<SearchHitDto>, ApiError> {
     run_query(state, move |runtime| {
         let fetch = if tag.is_some() { usize::MAX } else { limit };
-        let matches = fuzzy_find(&runtime.index, &text, fetch)
-            .map_err(|err| ApiError::internal(err.to_string()))?;
+        let matches = fuzzy_find(&runtime.index, &text, fetch)?;
         Ok(matches
             .into_iter()
             .filter(|hit| tag.as_ref().is_none_or(|tag| hit.note.tags.contains(tag)))
             .take(limit)
-            .map(|hit| SearchHitDto {
-                path: hit.note.id.as_str().to_owned(),
-                title: hit.note.title,
-                tags: hit.note.tags,
-                score: f64::from(hit.score),
-                snippet: None,
-            })
-            .collect::<Vec<_>>())
+            .map(SearchHitDto::from_fuzzy)
+            .collect())
     })
     .await
 }
@@ -253,8 +226,7 @@ async fn api_tags(
     State(state): State<Arc<AppState>>,
 ) -> Result<Json<BTreeMap<String, usize>>, ApiError> {
     let tags = run_query(&state, |runtime| {
-        let counts =
-            list_tags(&runtime.index).map_err(|err| ApiError::internal(err.to_string()))?;
+        let counts = list_tags(&runtime.index)?;
         Ok(counts
             .into_iter()
             .map(|entry| (entry.tag, entry.count))
@@ -286,7 +258,7 @@ async fn api_graph(
         include_unresolved: query.include_unresolved.unwrap_or(false),
     };
     let graph = run_query(&state, move |runtime| {
-        export_graph(&runtime.index, &options).map_err(|err| ApiError::internal(err.to_string()))
+        export_graph(&runtime.index, &options)
     })
     .await?;
     Ok(Json(graph))
@@ -297,7 +269,6 @@ async fn api_audit(
 ) -> Result<Json<mica_core::AuditReport>, ApiError> {
     let report = run_query(&state, |runtime| {
         audit_vault(&runtime.index, &runtime.store)
-            .map_err(|err| ApiError::internal(err.to_string()))
     })
     .await?;
     Ok(Json(report))
@@ -306,10 +277,14 @@ async fn api_audit(
 async fn serve_asset(path: &str) -> Response {
     let path = path.trim_start_matches('/');
     let path = if path.is_empty() { "index.html" } else { path };
-    let asset = Assets::get(path).or_else(|| Assets::get("index.html"));
-    match asset {
+    let resolved = if Assets::get(path).is_some() {
+        path
+    } else {
+        "index.html"
+    };
+    match Assets::get(resolved) {
         Some(content) => {
-            let mime = mime_guess::from_path(path).first_or_octet_stream();
+            let mime = mime_guess::from_path(resolved).first_or_octet_stream();
             (
                 [(header::CONTENT_TYPE, mime.as_ref().to_owned())],
                 content.data,
@@ -321,5 +296,8 @@ async fn serve_asset(path: &str) -> Response {
 }
 
 async fn static_handler(uri: Uri) -> Response {
+    if uri.path().starts_with("/api/") {
+        return ApiError::not_found("not found").into_response();
+    }
     serve_asset(uri.path()).await
 }

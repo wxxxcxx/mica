@@ -42,12 +42,17 @@ impl TestServer {
     }
 
     fn get(&self, path: &str) -> (u16, String) {
-        http_get(self.port, path)
+        let (status, _headers, body) = http_get(self.port, path);
+        (status, body)
     }
 
     fn json(&self, path: &str) -> Value {
-        let (status, body) = self.get(path);
+        let (status, headers, body) = http_get(self.port, path);
         assert_eq!(status, 200, "GET {path} body={body}");
+        assert!(
+            headers.contains("application/json"),
+            "GET {path} headers={headers}"
+        );
         serde_json::from_str(&body).unwrap()
     }
 }
@@ -59,7 +64,7 @@ impl Drop for TestServer {
     }
 }
 
-fn http_get(port: u16, path: &str) -> (u16, String) {
+fn http_get(port: u16, path: &str) -> (u16, String, String) {
     let mut stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
     stream
         .set_read_timeout(Some(Duration::from_secs(5)))
@@ -76,15 +81,14 @@ fn http_get(port: u16, path: &str) -> (u16, String) {
         .nth(1)
         .and_then(|code| code.parse().ok())
         .unwrap_or(0);
-    let chunked = head
-        .to_ascii_lowercase()
-        .contains("transfer-encoding: chunked");
+    let lowercase_head = head.to_ascii_lowercase();
+    let chunked = lowercase_head.contains("transfer-encoding: chunked");
     let body = if chunked {
         decode_chunked(body)
     } else {
         body.to_owned()
     };
-    (status, body)
+    (status, lowercase_head, body)
 }
 
 fn decode_chunked(raw: &str) -> String {
@@ -145,6 +149,18 @@ fn search_fixture(root: &Path) {
     );
 }
 
+fn wait_until(server: &TestServer, path: &str, check: impl Fn(&Value) -> bool) {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while Instant::now() < deadline {
+        let value = server.json(path);
+        if check(&value) {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    panic!("condition not met for {path} in time");
+}
+
 #[test]
 fn notes_and_note_detail_support_filters_and_alias_backlinks() {
     let dir = TempDir::new().unwrap();
@@ -170,6 +186,8 @@ fn notes_and_note_detail_support_filters_and_alias_backlinks() {
     assert_eq!(limited.as_array().unwrap().len(), 1);
     let prefixed = server.json("/api/notes?path_prefix=rust");
     assert_eq!(prefixed.as_array().unwrap().len(), 1);
+    let empty_tag = server.json("/api/notes?tag=");
+    assert_eq!(empty_tag.as_array().unwrap().len(), 3);
 
     let detail = server.json("/api/note/rust.md");
     assert_eq!(detail["path"], "rust.md");
@@ -182,6 +200,8 @@ fn notes_and_note_detail_support_filters_and_alias_backlinks() {
 
     let (status, _) = server.get("/api/note/missing.md");
     assert_eq!(status, 404);
+    let normalized = server.json("/api/note/./rust.md");
+    assert_eq!(normalized["path"], "rust.md");
 }
 
 #[test]
@@ -269,25 +289,63 @@ fn watcher_refreshes_index_after_new_note_is_written() {
         "# Fresh Note\n\nUnique xylophone token here.\n\n#newtag\n",
     );
 
-    let deadline = Instant::now() + Duration::from_secs(10);
-    let mut refreshed = false;
-    while Instant::now() < deadline {
-        let notes = server.json("/api/notes");
-        let has_fresh = notes
+    wait_until(&server, "/api/notes", |notes| {
+        notes
             .as_array()
             .unwrap()
             .iter()
-            .any(|note| note["path"] == "fresh.md");
-        if has_fresh {
-            refreshed = true;
-            break;
-        }
-        std::thread::sleep(Duration::from_millis(100));
-    }
-    assert!(refreshed, "watcher did not refresh /api/notes in time");
+            .any(|note| note["path"] == "fresh.md")
+    });
 
     let hits = server.json("/api/search?q=xylophone");
     assert_eq!(hits.as_array().unwrap()[0]["path"], "fresh.md");
     let tags = server.json("/api/tags");
     assert_eq!(tags["newtag"], 1);
+}
+
+#[test]
+fn watcher_reloads_config_and_restarts_watch() {
+    let dir = TempDir::new().unwrap();
+    write_file(dir.path(), ".mica.toml", "ignore = [\"drafts\"]\n");
+    write_file(dir.path(), "drafts/a.md", "# Draft A\n");
+    write_file(dir.path(), "keep.md", "# Keep\n");
+    let server = TestServer::start(dir.path());
+    assert_eq!(server.json("/api/notes").as_array().unwrap().len(), 1);
+
+    write_file(dir.path(), ".mica.toml", "ignore = []\n");
+    wait_until(&server, "/api/notes", |notes| {
+        notes
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|note| note["path"] == "drafts/a.md")
+    });
+
+    write_file(dir.path(), "drafts/b.md", "# Draft B\n");
+    wait_until(&server, "/api/notes", |notes| {
+        notes
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|note| note["path"] == "drafts/b.md")
+    });
+}
+
+#[test]
+fn static_assets_and_unknown_api_routes_fall_back_safely() {
+    let dir = TempDir::new().unwrap();
+    write_file(dir.path(), "note.md", "# Note\n");
+    let server = TestServer::start(dir.path());
+
+    let (status, headers, body) = http_get(server.port, "/");
+    assert_eq!(status, 200);
+    assert!(headers.contains("text/html"), "headers: {headers}");
+    assert!(body.to_ascii_lowercase().contains("<html"), "body: {body}");
+
+    let (status, headers, _) = http_get(server.port, "/missing.js");
+    assert_eq!(status, 200);
+    assert!(headers.contains("text/html"), "headers: {headers}");
+
+    let (status, _) = server.get("/api/does-not-exist");
+    assert_eq!(status, 404);
 }

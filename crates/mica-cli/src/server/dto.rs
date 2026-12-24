@@ -2,7 +2,9 @@
 
 use std::collections::BTreeSet;
 
-use mica_core::{Heading, NoteSummary, OutgoingLink, TaskItem, VaultIndex, outgoing_links};
+use mica_core::{
+    FuzzyMatch, Heading, NoteSummary, OutgoingLink, SearchHit, TaskItem, VaultIndex, outgoing_links,
+};
 use serde::{Deserialize, Serialize};
 
 /// Query parameters for `GET /api/notes`.
@@ -15,11 +17,20 @@ pub struct NotesQuery {
     pub offset: Option<usize>,
 }
 
+/// Search mode accepted by `GET /api/search`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SearchMode {
+    #[default]
+    Fts,
+    Fuzzy,
+}
+
 /// Query parameters for `GET /api/search`.
 #[derive(Debug, Default, Deserialize)]
 pub struct SearchQuery {
     pub q: Option<String>,
-    pub mode: Option<String>,
+    pub mode: Option<SearchMode>,
     pub tag: Option<String>,
     pub limit: Option<usize>,
 }
@@ -75,6 +86,10 @@ impl NoteSummaryDto {
                 links.insert(link.raw_target);
             }
         }
+        Self::from_summary_and_links(summary, links.into_iter().collect())
+    }
+
+    pub(crate) fn from_summary_and_links(summary: &NoteSummary, links: Vec<String>) -> Self {
         let mut dates = BTreeSet::new();
         if let Some(created) = &summary.created {
             dates.insert(created.clone());
@@ -87,10 +102,32 @@ impl NoteSummaryDto {
             title: summary.title.clone(),
             tags: summary.tags.clone(),
             dates: dates.into_iter().collect(),
-            links: links.into_iter().collect(),
+            links,
             created: summary.created.clone(),
             updated: summary.updated.clone(),
             aliases: summary.aliases.clone(),
+        }
+    }
+}
+
+impl SearchHitDto {
+    pub(crate) fn from_fts(hit: SearchHit) -> Self {
+        Self {
+            path: hit.note.id.as_str().to_owned(),
+            title: hit.note.title,
+            tags: hit.note.tags,
+            score: hit.score,
+            snippet: hit.snippet,
+        }
+    }
+
+    pub(crate) fn from_fuzzy(hit: FuzzyMatch) -> Self {
+        Self {
+            path: hit.note.id.as_str().to_owned(),
+            title: hit.note.title,
+            tags: hit.note.tags,
+            score: f64::from(hit.score),
+            snippet: None,
         }
     }
 }
