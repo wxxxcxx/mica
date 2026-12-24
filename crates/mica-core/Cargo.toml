@@ -21,6 +21,5 @@ notify-debouncer-mini = "0.5"
 tempfile = "3"
 toml_edit = "0.22"
 
-
 [lints]
 workspace = true

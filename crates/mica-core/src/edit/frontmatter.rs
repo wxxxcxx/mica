@@ -45,6 +45,9 @@ pub fn update_frontmatter(
             message,
         });
     }
+    if patch_is_empty(patch) {
+        return Ok(content.to_string());
+    }
     let Some(span) = extraction.frontmatter.span else {
         return insert_fresh_frontmatter(content, patch, default_format);
     };
@@ -169,7 +172,7 @@ fn patch_yaml(
         map = into_object(parsed, id)?;
     }
     apply_map_patch(&mut map, frontmatter, patch);
-    render_yaml(&map)
+    render_yaml(&map, yaml_closer(block))
 }
 
 fn patch_json(
@@ -231,7 +234,7 @@ pub(crate) fn render_fresh_block(
     map: &Map<String, Value>,
 ) -> Result<String, MicaError> {
     match format {
-        FrontmatterFormat::Yaml => render_yaml(map),
+        FrontmatterFormat::Yaml => render_yaml(map, "---"),
         FrontmatterFormat::Toml => {
             let mut doc = DocumentMut::new();
             for (key, value) in map {
@@ -248,7 +251,7 @@ pub(crate) fn render_fresh_block(
     }
 }
 
-fn render_yaml(map: &Map<String, Value>) -> Result<String, MicaError> {
+fn render_yaml(map: &Map<String, Value>, closer: &str) -> Result<String, MicaError> {
     let mut yaml = serde_yaml_ng::to_string(&Value::Object(map.clone()))
         .map_err(|err| MicaError::InvalidOperation(err.to_string()))?;
     if !yaml.ends_with('\n') {
@@ -257,8 +260,16 @@ fn render_yaml(map: &Map<String, Value>) -> Result<String, MicaError> {
     let mut out = String::with_capacity(yaml.len() + 8);
     out.push_str("---\n");
     out.push_str(&yaml);
-    out.push_str("---");
+    out.push_str(closer);
     Ok(out)
+}
+
+fn yaml_closer(block: &str) -> &'static str {
+    if block.rsplit('\n').next().map(str::trim) == Some("...") {
+        "..."
+    } else {
+        "---"
+    }
 }
 
 fn render_toml(doc: DocumentMut) -> String {
@@ -359,7 +370,18 @@ fn extras_to_set(patch: &FrontmatterPatch) -> Vec<(&str, &Value)> {
         .collect()
 }
 
-fn json_string_array(items: &[String]) -> Value {
+fn patch_is_empty(patch: &FrontmatterPatch) -> bool {
+    patch.title.is_none()
+        && patch.add_tags.is_empty()
+        && patch.remove_tags.is_empty()
+        && patch.add_aliases.is_empty()
+        && patch.remove_aliases.is_empty()
+        && patch.set_extra.is_empty()
+        && patch.unset_extra.is_empty()
+        && patch.updated.is_none()
+}
+
+pub(crate) fn json_string_array(items: &[String]) -> Value {
     Value::Array(items.iter().cloned().map(Value::String).collect())
 }
 

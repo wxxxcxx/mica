@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-use super::frontmatter::render_fresh_block;
+use super::frontmatter::{json_string_array, render_fresh_block};
 use crate::config::VaultConfig;
 use crate::error::MicaError;
 use crate::model::{FrontmatterFormat, NoteId};
@@ -146,8 +146,4 @@ fn render_template(template: &str, title: &str, date: &str) -> String {
     }
     out.push_str(rest);
     out
-}
-
-fn json_string_array(items: &[String]) -> Value {
-    Value::Array(items.iter().cloned().map(Value::String).collect())
 }

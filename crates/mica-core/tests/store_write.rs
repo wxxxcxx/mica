@@ -144,8 +144,9 @@ fn note_ids_with_parent_or_root_components_are_rejected() {
     let store = vault_store(&dir);
     let parent: NoteId = serde_json::from_str("\"../escape.md\"").unwrap();
     let root: NoteId = serde_json::from_str("\"/etc/escape.md\"").unwrap();
+    let empty: NoteId = serde_json::from_str("\"\"").unwrap();
 
-    for id in [parent, root] {
+    for id in [parent, root, empty] {
         let write_err = store.write_note_atomic(&id, "x").unwrap_err();
         assert!(matches!(write_err, MicaError::InvalidOperation(_)));
         let create_err = store.create_note_atomic(&id, "x").unwrap_err();
@@ -228,7 +229,7 @@ fn write_follows_symlinks_that_stay_inside_the_vault() {
 
 #[cfg(unix)]
 #[test]
-fn write_replaces_dangling_symlink_without_writing_outside() {
+fn write_rejects_dangling_symlink_pointing_outside() {
     use std::os::unix::fs::symlink;
 
     let vault = TempDir::new().unwrap();
@@ -238,11 +239,13 @@ fn write_replaces_dangling_symlink_without_writing_outside() {
     symlink(&target, vault.path().join("dangling.md")).unwrap();
 
     let id = note_id("dangling.md");
-    let path = store.write_note_atomic(&id, "safe").unwrap();
-    assert_eq!(fs::read_to_string(&path).unwrap(), "safe");
+    assert!(matches!(
+        store.write_note_atomic(&id, "safe"),
+        Err(MicaError::PathOutsideVault(_))
+    ));
     assert!(!target.exists());
     assert!(
-        !fs::symlink_metadata(vault.path().join("dangling.md"))
+        fs::symlink_metadata(vault.path().join("dangling.md"))
             .unwrap()
             .file_type()
             .is_symlink()

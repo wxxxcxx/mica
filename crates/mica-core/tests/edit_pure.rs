@@ -858,3 +858,32 @@ fn render_new_note_rejects_empty_title() {
         );
     }
 }
+
+#[test]
+fn update_frontmatter_noop_patch_preserves_existing_blocks_verbatim() {
+    let id = note_id("notes/verbatim.md");
+    let blocks = [
+        "---\n# keep comment\nzeta: 1\nalpha: 2\n...\n",
+        "+++\n# keep comment\nzeta = 1\nalpha = 2\n+++\n",
+        "{\n  \"zeta\": 1,\n  \"alpha\": 2\n}\n",
+    ];
+    let noop = FrontmatterPatch::default();
+    for block in blocks {
+        let content = format!("{block}\nBody\n");
+        let out = update_frontmatter(&id, &content, &noop, FrontmatterFormat::Yaml).unwrap();
+        assert_eq!(out, content);
+    }
+}
+
+#[test]
+fn update_yaml_preserves_ellipsis_closer() {
+    let id = note_id("notes/ellipsis.md");
+    let content = "---\ntitle: Old\n...\nBody\n";
+    let out =
+        update_frontmatter(&id, content, &title_patch("New"), FrontmatterFormat::Yaml).unwrap();
+    assert!(out.ends_with("...\nBody\n"));
+    assert_eq!(
+        extract_frontmatter(&out).frontmatter.title.as_deref(),
+        Some("New")
+    );
+}

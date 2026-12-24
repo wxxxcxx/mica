@@ -24,6 +24,26 @@ fn is_unsafe_component(component: Component<'_>) -> bool {
     )
 }
 
+fn normalize_lexical(path: &Path) -> PathBuf {
+    let mut out = PathBuf::new();
+    for component in path.components() {
+        match component {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                out.pop();
+            }
+            other => out.push(other.as_os_str()),
+        }
+    }
+    out
+}
+
+fn write_temp(parent: &Path, content: &str) -> Result<NamedTempFile, MicaError> {
+    let mut temp = NamedTempFile::new_in(parent).map_err(|source| io_error(parent, source))?;
+    temp.write_all(content.as_bytes())
+        .map_err(|source| io_error(temp.path(), source))?;
+    Ok(temp)
+}
 impl VaultStore {
     /// Resolve a note id to a vault-internal destination path.
     ///
@@ -32,7 +52,7 @@ impl VaultStore {
     /// catches symlinked ancestors and symlinked targets escaping the vault.
     pub(crate) fn resolve_write_path(&self, id: &NoteId) -> Result<PathBuf, MicaError> {
         let rel = Path::new(id.as_str());
-        if rel.components().any(is_unsafe_component) {
+        if rel.components().next().is_none() || rel.components().any(is_unsafe_component) {
             return Err(MicaError::InvalidOperation(format!(
                 "note id `{}` contains an unsafe path component",
                 id.as_str()
@@ -50,7 +70,22 @@ impl VaultStore {
         for component in rel.components() {
             prefix.push(component);
             let Ok(canonical) = fs::canonicalize(&prefix) else {
-                // Non-existent components (and unreadable ones) cannot escape yet.
+                // A dangling symlink has no canonical target, so resolve its
+                // link destination lexically to reject escapes before replacing it.
+                if let Ok(meta) = fs::symlink_metadata(&prefix)
+                    && meta.file_type().is_symlink()
+                    && let Ok(target) = fs::read_link(&prefix)
+                {
+                    let resolved = if target.is_absolute() {
+                        normalize_lexical(&target)
+                    } else {
+                        let parent = prefix.parent().unwrap_or(&self.root);
+                        normalize_lexical(&parent.join(&target))
+                    };
+                    if !resolved.starts_with(&self.root) {
+                        return Err(MicaError::PathOutsideVault(resolved));
+                    }
+                }
                 continue;
             };
             if !canonical.starts_with(&self.root) {
@@ -76,10 +111,7 @@ impl VaultStore {
     pub fn write_note_atomic(&self, id: &NoteId, content: &str) -> Result<PathBuf, MicaError> {
         let dest = self.resolve_write_path(id)?;
         let parent = Self::prepare_parent_dir(&dest)?;
-        let mut temp =
-            NamedTempFile::new_in(&parent).map_err(|source| io_error(parent.clone(), source))?;
-        temp.write_all(content.as_bytes())
-            .map_err(|source| io_error(temp.path(), source))?;
+        let temp = write_temp(&parent, content)?;
         temp.persist(&dest)
             .map_err(|err| io_error(&dest, err.error))?;
         Ok(dest)
@@ -92,10 +124,7 @@ impl VaultStore {
             return Err(MicaError::NoteAlreadyExists(id.clone()));
         }
         let parent = Self::prepare_parent_dir(&dest)?;
-        let mut temp =
-            NamedTempFile::new_in(&parent).map_err(|source| io_error(parent.clone(), source))?;
-        temp.write_all(content.as_bytes())
-            .map_err(|source| io_error(temp.path(), source))?;
+        let temp = write_temp(&parent, content)?;
         temp.persist_noclobber(&dest).map_err(|err| {
             if err.error.kind() == std::io::ErrorKind::AlreadyExists {
                 MicaError::NoteAlreadyExists(id.clone())
