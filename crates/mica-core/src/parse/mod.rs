@@ -6,7 +6,7 @@ pub mod inline;
 
 pub use frontmatter::{FrontmatterExtraction, extract_frontmatter};
 
-use crate::model::{NoteId, NoteTimestamps, ParsedNote};
+use crate::model::{NoteId, NoteTimestamps, ParsedNote, Span};
 
 /// Normalize an optional trimmed string into an owned non-empty value.
 pub(crate) fn non_empty(value: &str) -> Option<String> {
@@ -15,6 +15,37 @@ pub(crate) fn non_empty(value: &str) -> Option<String> {
     } else {
         Some(value.to_string())
     }
+}
+
+/// Subtract `excluded` spans from `run`, returning sorted non-empty remainders.
+pub(crate) fn subtract_spans(run: Span, excluded: &[Span]) -> Vec<Span> {
+    let mut clipped: Vec<Span> = excluded
+        .iter()
+        .filter(|span| span.end > run.start && span.start < run.end)
+        .map(|span| Span {
+            start: span.start.max(run.start),
+            end: span.end.min(run.end),
+        })
+        .collect();
+    clipped.sort_by_key(|span| span.start);
+    let mut out = Vec::new();
+    let mut cursor = run.start;
+    for span in clipped {
+        if span.start > cursor {
+            out.push(Span {
+                start: cursor,
+                end: span.start,
+            });
+        }
+        cursor = cursor.max(span.end);
+    }
+    if cursor < run.end {
+        out.push(Span {
+            start: cursor,
+            end: run.end,
+        });
+    }
+    out
 }
 
 /// Parse a complete note from raw content, applying title and timestamp fallbacks.

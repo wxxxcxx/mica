@@ -3,7 +3,7 @@
 use pulldown_cmark::{CodeBlockKind, Event, HeadingLevel, Options, Parser, Tag, TagEnd};
 
 use super::inline::scan_inline;
-use super::non_empty;
+use super::{non_empty, subtract_spans};
 use crate::model::{
     AssetKind, AssetRef, CodeBlock, Heading, LinkKind, LinkOccurrence, Span, TagOccurrence,
     TaskItem,
@@ -231,6 +231,123 @@ pub fn extract_body(body: &str, body_offset: usize) -> BodyElements {
     }
     flush_run(&mut pending, body, body_offset, &mut out);
     out
+}
+
+/// Collect linkable plain-text ranges in `body`, shifted by `body_offset`.
+///
+/// Code blocks, inline code, headings, images, HTML, Markdown link text and
+/// inline `[[wikilinks]]`, `![[embeds]]` and `#tags` are excluded so callers
+/// can safely search the returned ranges for unlinked plain-text mentions.
+pub(crate) fn extract_plain_mention_ranges(body: &str, body_offset: usize) -> Vec<Span> {
+    let options =
+        Options::ENABLE_TASKLISTS | Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH;
+    let parser = Parser::new_ext(body, options).into_offset_iter();
+    let mut ranges = Vec::new();
+    let mut heading_depth = 0usize;
+    let mut code_block = false;
+    let mut image_depth = 0usize;
+    let mut link_depth = 0usize;
+    let mut html_depth = 0usize;
+    let mut pending: Option<TextRun> = None;
+
+    for (event, range) in parser {
+        let eligible = matches!(&event, Event::Text(_))
+            && !code_block
+            && heading_depth == 0
+            && image_depth == 0
+            && link_depth == 0
+            && html_depth == 0;
+        if !eligible {
+            flush_mention_run(&mut pending, body, body_offset, &mut ranges);
+        }
+        match event {
+            Event::Text(_) if eligible => {
+                if let Some((start, end)) = effective_text_range(range.start, range.end, body) {
+                    match pending.as_mut() {
+                        Some(run) if run.end == start => run.end = end,
+                        Some(_) => {
+                            flush_mention_run(&mut pending, body, body_offset, &mut ranges);
+                            pending = Some(TextRun { start, end });
+                        }
+                        None => pending = Some(TextRun { start, end }),
+                    }
+                }
+            }
+            Event::Start(tag) => match tag {
+                Tag::Heading { .. } => heading_depth += 1,
+                Tag::CodeBlock(_) => code_block = true,
+                Tag::Image { .. } => image_depth += 1,
+                Tag::Link { .. } => link_depth += 1,
+                _ => {}
+            },
+            Event::End(tag_end) => match tag_end {
+                TagEnd::Heading(_) => heading_depth = heading_depth.saturating_sub(1),
+                TagEnd::CodeBlock => code_block = false,
+                TagEnd::Image => image_depth = image_depth.saturating_sub(1),
+                TagEnd::Link => link_depth = link_depth.saturating_sub(1),
+                _ => {}
+            },
+            Event::InlineHtml(tag) => {
+                if tag.starts_with("</") {
+                    html_depth = html_depth.saturating_sub(1);
+                } else if !tag.ends_with("/>") && !is_void_html_tag(&tag) {
+                    html_depth += 1;
+                }
+            }
+            _ => {}
+        }
+    }
+    flush_mention_run(&mut pending, body, body_offset, &mut ranges);
+    ranges
+}
+
+fn flush_mention_run(
+    pending: &mut Option<TextRun>,
+    body: &str,
+    body_offset: usize,
+    ranges: &mut Vec<Span>,
+) {
+    let Some(run) = pending.take() else {
+        return;
+    };
+    let text = &body[run.start..run.end];
+    let scan = scan_inline(text, body_offset + run.start, true);
+    let mut excluded = Vec::new();
+    excluded.extend(scan.links.into_iter().map(|link| link.span));
+    excluded.extend(scan.assets.into_iter().map(|asset| asset.span));
+    excluded.extend(scan.tags.into_iter().map(|tag| tag.span));
+    ranges.extend(subtract_spans(
+        Span {
+            start: body_offset + run.start,
+            end: body_offset + run.end,
+        },
+        &excluded,
+    ));
+}
+
+fn is_void_html_tag(tag: &str) -> bool {
+    let name = tag
+        .trim_start_matches('<')
+        .split(|ch: char| ch.is_whitespace() || ch == '>' || ch == '/')
+        .next()
+        .unwrap_or("");
+    matches!(
+        name.to_ascii_lowercase().as_str(),
+        "area"
+            | "base"
+            | "br"
+            | "col"
+            | "embed"
+            | "hr"
+            | "img"
+            | "input"
+            | "link"
+            | "meta"
+            | "param"
+            | "source"
+            | "track"
+            | "wbr"
+    )
 }
 
 fn append_active(

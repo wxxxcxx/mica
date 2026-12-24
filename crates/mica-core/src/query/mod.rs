@@ -3,6 +3,7 @@
 pub mod filter;
 pub mod graph;
 pub mod links;
+pub mod mentions;
 pub mod search;
 pub mod snippet;
 pub mod tags;
@@ -20,6 +21,7 @@ use crate::store::VaultStore;
 pub use filter::{FrontmatterPredicate, NoteFilter, NoteSort};
 pub use graph::{GraphEdge, GraphNode, GraphOptions, VaultGraph, export_graph};
 pub use links::{Backlink, OutgoingLink, backlinks, outgoing_links};
+pub use mentions::{LinkMentionReport, UnlinkedMention, find_unlinked_mentions};
 pub use search::{FuzzyMatch, SearchHit, fuzzy_find, search_by_tag, search_notes};
 pub use tags::{TagCount, is_tag_query, list_tags, strip_tag_prefix};
 pub use tasks::{TaskFilter, TaskRecord, list_tasks};

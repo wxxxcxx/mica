@@ -79,6 +79,8 @@ discards the index and the next start rebuilds from Markdown.
 | `POST /api/tags/rename` | — | JSON `{from, to, dry_run?}`; rewrites frontmatter and inline `#tag` across the vault; returns a `TagOpPlan` when `dry_run: true` or a `TagOpReport` |
 | `POST /api/tags/merge` | — | JSON `{sources, target, dry_run?}`; merges source tags into the target tag; returns a `TagOpPlan` or `TagOpReport` |
 | `DELETE /api/tags/<tag>` | `dry_run` | Delete a tag everywhere (nested tags like `rust/async` supported); returns a `TagOpPlan` when `dry_run=true` or a `TagOpReport` |
+| `GET /api/mentions/<path>` | — | Unlinked plain-text mentions of a note across the vault (`source_id`, `source_title`, `target_id`, `matched_text`, `span`, `snippet`); `404` if missing |
+| `POST /api/mentions/link/<path>` | — | JSON `{source_id, span}`; converts one unlinked mention in `source_id` into a wiki link to `<path>` and returns `LinkMentionReport`; `404` if a note is missing, `400` on a stale/invalid span |
 | `GET /api/graph` | `center`, `depth`, `include_unresolved` | Link graph (full vault or local neighborhood) |
 | `GET /api/audit` | — | Vault health report (broken/ambiguous links, orphans, missing assets) |
 | `GET /api/index` | — | Live index status (`note_count`, `last_rebuilt_at`, `last_rebuild_duration_ms`, `rebuilding`, `needs_rebuild`) |

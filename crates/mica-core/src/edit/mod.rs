@@ -4,6 +4,7 @@ mod body;
 mod create;
 mod folder;
 mod frontmatter;
+mod mentions;
 mod ops;
 mod rename;
 mod tags;
@@ -15,6 +16,7 @@ pub use folder::{
     plan_move_folder,
 };
 pub use frontmatter::{FrontmatterPatch, update_frontmatter};
+pub use mentions::link_mention;
 pub use ops::{append_note_body, create_note, patch_frontmatter, toggle_note_task};
 pub use rename::{PlannedLinkEdit, RenamePlan, RenameReport, plan_rename, rename_note};
 pub use tags::{

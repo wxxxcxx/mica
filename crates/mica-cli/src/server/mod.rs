@@ -4,6 +4,7 @@ mod attachment_routes;
 mod dto;
 mod history_routes;
 mod inbox_routes;
+mod mention_routes;
 mod multipart;
 mod routes;
 mod tag_routes;
