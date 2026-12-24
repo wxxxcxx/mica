@@ -17,6 +17,8 @@ use axum::{Json, Router};
 use rust_embed::RustEmbed;
 use serde::Serialize;
 
+mod commands;
+
 #[derive(RustEmbed)]
 #[folder = "../mica-web/dist/"]
 struct Assets;
@@ -300,6 +302,9 @@ async fn main() -> ExitCode {
             }
             ExitCode::SUCCESS
         }
+        Some("init") => commands::finish(commands::init::run(&args[1..])),
+        Some("index") => commands::finish(commands::index::run(&args[1..])),
+        Some("audit") => commands::finish(commands::audit::run(&args[1..])),
         Some("serve") => {
             let mut port: u16 = 7717;
             let mut root = PathBuf::from(".");
@@ -349,7 +354,8 @@ async fn main() -> ExitCode {
         }
         _ => {
             eprintln!(
-                "usage: mica <parse <note.md> | tags [dir] | serve [--port 7717] [--root dir]>"
+                "usage: mica <parse <note.md> | tags [dir] | init [dir] [--yes|-y] [--force|-f] \
+                 | index [dir] [--rebuild] | audit [dir] [--json] | serve [--port 7717] [--root dir]>"
             );
             ExitCode::from(2)
         }
