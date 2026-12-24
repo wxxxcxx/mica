@@ -68,7 +68,7 @@ pub fn run(args: EditArgs) -> Result<(), CommandError> {
     }
     let (config, store, mut index) = open_vault_with_config(&dir)?;
     if let Some(task_index) = args.toggle_task {
-        validate_task_index(&store, &id, task_index)?;
+        fail_core(validate_task_index(&store, &id, task_index))?;
     }
 
     if patch_is_active(&patch) {
@@ -101,26 +101,23 @@ pub fn run(args: EditArgs) -> Result<(), CommandError> {
     Ok(())
 }
 
-fn validate_task_index(
+pub(crate) fn validate_task_index(
     store: &VaultStore,
     id: &NoteId,
     task_index: usize,
-) -> Result<(), CommandError> {
+) -> Result<(), MicaError> {
     let content = match store.read_note(id) {
         Ok((content, _)) => content,
         Err(MicaError::Io { source, .. }) if source.kind() == std::io::ErrorKind::NotFound => {
-            return Err(CommandError::failure(
-                MicaError::NoteNotFound(id.clone()).to_string(),
-            ));
+            return Err(MicaError::NoteNotFound(id.clone()));
         }
-        Err(err) => return Err(CommandError::failure(err.to_string())),
+        Err(err) => return Err(err),
     };
     let parsed = parse_note(id.clone(), &content, None);
     if task_index >= parsed.tasks.len() {
-        return Err(CommandError::failure(
-            MicaError::InvalidOperation(format!("task index {task_index} is out of range"))
-                .to_string(),
-        ));
+        return Err(MicaError::InvalidOperation(format!(
+            "task index {task_index} is out of range"
+        )));
     }
     Ok(())
 }
@@ -153,7 +150,7 @@ fn build_patch(args: &EditArgs) -> Result<FrontmatterPatch, CommandError> {
     })
 }
 
-fn patch_is_active(patch: &FrontmatterPatch) -> bool {
+pub(crate) fn patch_is_active(patch: &FrontmatterPatch) -> bool {
     patch.title.is_some()
         || !patch.add_tags.is_empty()
         || !patch.remove_tags.is_empty()

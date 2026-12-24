@@ -4,135 +4,11 @@
 mod common;
 
 use std::fs;
-use std::io::{BufRead, BufReader, Read, Write};
-use std::net::TcpStream;
 use std::path::Path;
-use std::process::{Child, Command, Stdio};
-use std::time::Duration;
 
-use common::write_file;
-use serde_json::{Value, json};
+use common::{TestServer, write_file};
+use serde_json::json;
 use tempfile::TempDir;
-
-struct TestServer {
-    child: Child,
-    port: u16,
-    _stdout: BufReader<std::process::ChildStdout>,
-}
-
-impl TestServer {
-    fn start(root: &Path) -> Self {
-        let mut child = Command::new(env!("CARGO_BIN_EXE_mica"))
-            .args(["serve", "--port", "0", "--root", root.to_str().unwrap()])
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .spawn()
-            .unwrap();
-        let stdout = child.stdout.take().unwrap();
-        let mut reader = BufReader::new(stdout);
-        let mut line = String::new();
-        reader.read_line(&mut line).unwrap();
-        assert!(line.contains("Mica serving"), "stdout: {line}");
-        let addr = line.trim().rsplit("http://").next().unwrap();
-        let port = addr.rsplit(':').next().unwrap().parse().unwrap();
-        Self {
-            child,
-            port,
-            _stdout: reader,
-        }
-    }
-
-    fn get(&self, path: &str) -> (u16, Value) {
-        self.call("GET", path, None)
-    }
-
-    fn json(&self, path: &str) -> Value {
-        let (status, value) = self.get(path);
-        assert_eq!(status, 200, "GET {path} -> {value}");
-        value
-    }
-
-    fn post(&self, path: &str, body: Value) -> (u16, Value) {
-        self.call("POST", path, Some(body))
-    }
-
-    fn patch(&self, path: &str, body: Value) -> (u16, Value) {
-        self.call("PATCH", path, Some(body))
-    }
-
-    fn call(&self, method: &str, path: &str, body: Option<Value>) -> (u16, Value) {
-        let (status, _headers, text) = http_request(self.port, method, path, body);
-        let value = if text.is_empty() {
-            Value::Null
-        } else {
-            serde_json::from_str(&text).unwrap_or(Value::String(text))
-        };
-        (status, value)
-    }
-}
-
-impl Drop for TestServer {
-    fn drop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
-    }
-}
-
-fn http_request(port: u16, method: &str, path: &str, body: Option<Value>) -> (u16, String, String) {
-    let mut stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
-    stream
-        .set_read_timeout(Some(Duration::from_secs(5)))
-        .unwrap();
-    let payload = body
-        .as_ref()
-        .map(|value| value.to_string())
-        .unwrap_or_default();
-    let mut request =
-        format!("{method} {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n");
-    if body.is_some() {
-        request.push_str("Content-Type: application/json\r\n");
-    }
-    request.push_str(&format!("Content-Length: {}\r\n\r\n", payload.len()));
-    request.push_str(&payload);
-    stream.write_all(request.as_bytes()).unwrap();
-    let mut raw = Vec::new();
-    stream.read_to_end(&mut raw).unwrap();
-    let text = String::from_utf8_lossy(&raw).into_owned();
-    let (head, body) = text.split_once("\r\n\r\n").unwrap_or((&text, ""));
-    let status = head
-        .split_whitespace()
-        .nth(1)
-        .and_then(|code| code.parse().ok())
-        .unwrap_or(0);
-    let lowercase_head = head.to_ascii_lowercase();
-    let chunked = lowercase_head.contains("transfer-encoding: chunked");
-    let body = if chunked {
-        decode_chunked(body)
-    } else {
-        body.to_owned()
-    };
-    (status, lowercase_head, body)
-}
-
-fn decode_chunked(raw: &str) -> String {
-    let mut out = String::new();
-    let mut rest = raw;
-    while let Some((size_line, tail)) = rest.split_once("\r\n") {
-        let Ok(size) = usize::from_str_radix(size_line.trim(), 16) else {
-            break;
-        };
-        if size == 0 {
-            break;
-        }
-        if tail.len() < size {
-            out.push_str(tail);
-            break;
-        }
-        out.push_str(&tail[..size]);
-        rest = tail[size..].strip_prefix("\r\n").unwrap_or(&tail[size..]);
-    }
-    out
-}
 
 fn read(root: &Path, rel: &str) -> String {
     fs::read_to_string(root.join(rel)).unwrap()
@@ -203,6 +79,16 @@ fn create_note_returns_201_is_immediately_visible_and_rejects_conflicts() {
     assert_eq!(status, 400);
     assert!(!dir.path().join("bad.md").exists());
     assert!(!dir.path().join("../escape.md").exists());
+
+    let (status, missing_title) = server.post("/api/notes", json!({"path": "no-title.md"}));
+    assert_eq!(status, 400, "missing title: {missing_title}");
+    assert!(!dir.path().join("no-title.md").exists());
+
+    let (status, upper) = server.post("/api/notes", json!({"title": "Upper", "path": "upper.MD"}));
+    assert_eq!(status, 201, "uppercase .MD: {upper}");
+    let (status, patched) = server.patch("/api/note/upper.MD", json!({"append": "tail"}));
+    assert_eq!(status, 200, "uppercase PATCH: {patched}");
+    assert!(read(dir.path(), "upper.MD").contains("tail"));
 }
 
 #[test]
@@ -263,6 +149,8 @@ fn patch_note_updates_toml_preserving_comments_and_guards_partial_writes() {
     assert!(on_disk.contains("Appended from PATCH."), "{on_disk}");
 
     let (status, _) = server.patch("/api/note/toml.md", json!({}));
+    assert_eq!(status, 400);
+    let (status, _) = server.patch("/api/note/toml.md", json!({"append": ""}));
     assert_eq!(status, 400);
 
     let guard_before = read(dir.path(), "guard.md");
@@ -351,6 +239,14 @@ fn rename_plans_dry_run_executes_and_rewrites_links() {
     assert_eq!(read(dir.path(), "rust-lang.md"), target_before);
     assert_eq!(read(dir.path(), "graph.md"), graph_before);
 
+    let (status, upper) = server.post(
+        "/api/rename",
+        json!({"from": "graph.md", "to": "moved.MD", "dry_run": true}),
+    );
+    assert_eq!(status, 200, "uppercase .MD rename: {upper}");
+    let (status, missing) =
+        server.post("/api/rename", json!({"from": "missing.md", "to": "new.md"}));
+    assert_eq!(status, 404, "missing source: {missing}");
     let (status, _) = server.post(
         "/api/rename",
         json!({"from": "graph.md", "to": "graph.txt"}),

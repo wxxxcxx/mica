@@ -75,7 +75,7 @@ pub fn run(args: NewArgs) -> Result<(), CommandError> {
     Ok(())
 }
 
-fn parse_format(raw: &str) -> Result<FrontmatterFormat, CommandError> {
+pub(crate) fn parse_format(raw: &str) -> Result<FrontmatterFormat, CommandError> {
     match raw.trim().to_ascii_lowercase().as_str() {
         "yaml" => Ok(FrontmatterFormat::Yaml),
         "toml" => Ok(FrontmatterFormat::Toml),

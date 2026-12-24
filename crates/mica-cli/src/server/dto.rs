@@ -3,8 +3,8 @@
 use std::collections::BTreeSet;
 
 use mica_core::{
-    FrontmatterPatch, FuzzyMatch, Heading, NoteSummary, OutgoingLink, SearchHit, TaskItem,
-    VaultIndex, outgoing_links,
+    FrontmatterPatch, FuzzyMatch, Heading, NoteDetail, NoteSummary, OutgoingLink, RenamePlan,
+    RenameReport, SearchHit, TaskItem, VaultIndex, outgoing_links,
 };
 use serde::{Deserialize, Deserializer, Serialize};
 
@@ -75,47 +75,40 @@ pub struct PatchNoteRequest {
     pub append: Option<String>,
 }
 
-#[derive(Debug, Default, Deserialize)]
-struct SparseFrontmatterPatch {
-    #[serde(default)]
-    title: Option<String>,
-    #[serde(default)]
-    add_tags: Vec<String>,
-    #[serde(default)]
-    remove_tags: Vec<String>,
-    #[serde(default)]
-    add_aliases: Vec<String>,
-    #[serde(default)]
-    remove_aliases: Vec<String>,
-    #[serde(default)]
-    set_extra: std::collections::BTreeMap<String, serde_json::Value>,
-    #[serde(default)]
-    unset_extra: Vec<String>,
-    #[serde(default)]
-    updated: Option<String>,
-}
-
-impl From<SparseFrontmatterPatch> for FrontmatterPatch {
-    fn from(patch: SparseFrontmatterPatch) -> Self {
-        Self {
-            title: patch.title,
-            add_tags: patch.add_tags,
-            remove_tags: patch.remove_tags,
-            add_aliases: patch.add_aliases,
-            remove_aliases: patch.remove_aliases,
-            set_extra: patch.set_extra,
-            unset_extra: patch.unset_extra,
-            updated: patch.updated,
-        }
-    }
-}
-
 fn deserialize_patch<'de, D>(deserializer: D) -> Result<Option<FrontmatterPatch>, D::Error>
 where
     D: Deserializer<'de>,
 {
-    let sparse = Option::<SparseFrontmatterPatch>::deserialize(deserializer)?;
-    Ok(sparse.map(FrontmatterPatch::from))
+    use serde::de::Error as _;
+    let Some(value) = Option::<serde_json::Value>::deserialize(deserializer)? else {
+        return Ok(None);
+    };
+    let mut map = match value {
+        serde_json::Value::Object(map) => map,
+        other => {
+            return Err(D::Error::custom(format!(
+                "frontmatter patch must be an object, got {other}"
+            )));
+        }
+    };
+    for key in [
+        "add_tags",
+        "remove_tags",
+        "add_aliases",
+        "remove_aliases",
+        "unset_extra",
+    ] {
+        map.entry(key)
+            .or_insert_with(|| serde_json::Value::Array(Vec::new()));
+    }
+    map.entry("set_extra")
+        .or_insert_with(|| serde_json::Value::Object(Default::default()));
+    for key in ["title", "updated"] {
+        map.entry(key).or_insert(serde_json::Value::Null);
+    }
+    serde_json::from_value(serde_json::Value::Object(map))
+        .map(Some)
+        .map_err(D::Error::custom)
 }
 
 /// Request body for `POST /api/rename`.
@@ -125,6 +118,14 @@ pub struct RenameRequest {
     pub to: String,
     #[serde(default)]
     pub dry_run: bool,
+}
+
+/// JSON response for `POST /api/rename`.
+#[derive(Debug, Serialize)]
+#[serde(untagged)]
+pub enum RenameResponse {
+    Plan(RenamePlan),
+    Report(RenameReport),
 }
 
 /// Backward-compatible note summary DTO.
@@ -191,6 +192,34 @@ impl NoteSummaryDto {
             updated: summary.updated.clone(),
             aliases: summary.aliases.clone(),
         }
+    }
+}
+
+/// Convert a core note detail into the HTTP detail DTO.
+pub(crate) fn detail_dto(detail: NoteDetail) -> NoteDetailDto {
+    let path = detail.summary.id.as_str();
+    let backlinks = detail
+        .backlinks
+        .iter()
+        .filter(|link| link.source_id.as_str() != path)
+        .map(|link| link.source_id.as_str().to_owned())
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect();
+    let links = detail
+        .outgoing_links
+        .iter()
+        .map(|link| link.raw_target.clone())
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect();
+    NoteDetailDto {
+        summary: NoteSummaryDto::from_summary_and_links(&detail.summary, links),
+        content: detail.content,
+        backlinks,
+        outgoing_links: detail.outgoing_links,
+        headings: detail.headings,
+        tasks: detail.tasks,
     }
 }
 

@@ -1,6 +1,6 @@
 //! HTTP routes backed by `mica_core::query` and the embedded web assets.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use axum::extract::{Path as AxumPath, Query, State};
@@ -9,15 +9,16 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use mica_core::{
-    GraphOptions, MicaError, NoteDetail, NoteFilter, NoteId, NoteSort, audit_vault, export_graph,
-    fuzzy_find, get_note_detail, list_notes, list_tags, search_notes,
+    GraphOptions, NoteFilter, NoteId, NoteSort, audit_vault, export_graph, fuzzy_find,
+    get_note_detail, list_notes, list_tags, search_notes,
 };
 use rust_embed::RustEmbed;
 
 use super::dto::{
     GraphQuery, NoteDetailDto, NoteSummaryDto, NotesQuery, SearchHitDto, SearchMode, SearchQuery,
+    detail_dto,
 };
-use super::{AppState, VaultRuntime, write_routes};
+use super::{ApiError, AppState, VaultRuntime, run_locked, write_routes};
 
 #[derive(RustEmbed)]
 #[folder = "../mica-web/dist/"]
@@ -41,72 +42,12 @@ pub(crate) fn router(state: Arc<AppState>) -> Router {
         .with_state(state)
 }
 
-pub(super) struct ApiError {
-    status: StatusCode,
-    message: String,
-}
-
-impl ApiError {
-    fn with_status(status: StatusCode, message: impl Into<String>) -> Self {
-        Self {
-            status,
-            message: message.into(),
-        }
-    }
-
-    pub(super) fn not_found(message: impl Into<String>) -> Self {
-        Self::with_status(StatusCode::NOT_FOUND, message)
-    }
-
-    pub(super) fn bad_request(message: impl Into<String>) -> Self {
-        Self::with_status(StatusCode::BAD_REQUEST, message)
-    }
-
-    pub(super) fn internal(message: impl Into<String>) -> Self {
-        Self::with_status(StatusCode::INTERNAL_SERVER_ERROR, message)
-    }
-}
-
-impl From<MicaError> for ApiError {
-    fn from(err: MicaError) -> Self {
-        let status = match &err {
-            MicaError::NoteNotFound(_) => StatusCode::NOT_FOUND,
-            MicaError::NoteAlreadyExists(_) | MicaError::AmbiguousRename { .. } => {
-                StatusCode::CONFLICT
-            }
-            MicaError::InvalidNoteId(_)
-            | MicaError::MalformedFrontmatter { .. }
-            | MicaError::InvalidOperation(_)
-            | MicaError::PathOutsideVault(_) => StatusCode::BAD_REQUEST,
-            MicaError::Io { .. }
-            | MicaError::Config { .. }
-            | MicaError::Sqlite(_)
-            | MicaError::Watch(_) => StatusCode::INTERNAL_SERVER_ERROR,
-        };
-        Self::with_status(status, err.to_string())
-    }
-}
-
-impl IntoResponse for ApiError {
-    fn into_response(self) -> Response {
-        (self.status, self.message).into_response()
-    }
-}
-
 async fn run_query<T, F>(state: &AppState, f: F) -> Result<T, ApiError>
 where
     T: Send + 'static,
     F: FnOnce(&VaultRuntime) -> Result<T, mica_core::MicaError> + Send + 'static,
 {
-    let vault = Arc::clone(&state.vault);
-    tokio::task::spawn_blocking(move || {
-        let runtime = vault
-            .lock()
-            .map_err(|_| ApiError::internal("vault lock poisoned"))?;
-        f(&runtime).map_err(ApiError::from)
-    })
-    .await
-    .map_err(|err| ApiError::internal(format!("query task failed: {err}")))?
+    run_locked(state, |runtime| f(runtime).map_err(ApiError::from)).await
 }
 
 fn normalize_tag(tag: Option<String>) -> Option<String> {
@@ -166,33 +107,6 @@ async fn api_note(
     .await?
     .ok_or_else(|| ApiError::not_found("note not found"))?;
     Ok(Json(detail_dto(detail)))
-}
-
-pub(super) fn detail_dto(detail: NoteDetail) -> NoteDetailDto {
-    let path = detail.summary.id.as_str();
-    let backlinks = detail
-        .backlinks
-        .iter()
-        .filter(|link| link.source_id.as_str() != path)
-        .map(|link| link.source_id.as_str().to_owned())
-        .collect::<BTreeSet<_>>()
-        .into_iter()
-        .collect();
-    let links = detail
-        .outgoing_links
-        .iter()
-        .map(|link| link.raw_target.clone())
-        .collect::<BTreeSet<_>>()
-        .into_iter()
-        .collect();
-    NoteDetailDto {
-        summary: NoteSummaryDto::from_summary_and_links(&detail.summary, links),
-        content: detail.content,
-        backlinks,
-        outgoing_links: detail.outgoing_links,
-        headings: detail.headings,
-        tasks: detail.tasks,
-    }
 }
 
 async fn api_search(

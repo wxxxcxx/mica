@@ -9,6 +9,8 @@ use std::sync::mpsc::Receiver;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use axum::http::StatusCode;
+use axum::response::{IntoResponse, Response};
 use clap::Args;
 use mica_core::{MicaError, VaultConfig, VaultIndex, VaultStore, VaultWatchEvent, VaultWatcher};
 
@@ -41,6 +43,76 @@ pub(crate) struct VaultRuntime {
 /// Axum application state.
 pub(crate) struct AppState {
     pub(crate) vault: Arc<Mutex<VaultRuntime>>,
+}
+
+/// API error mapped to an HTTP status code and plain-text body.
+pub(crate) struct ApiError {
+    status: StatusCode,
+    message: String,
+}
+
+impl ApiError {
+    fn with_status(status: StatusCode, message: impl Into<String>) -> Self {
+        Self {
+            status,
+            message: message.into(),
+        }
+    }
+
+    pub(crate) fn not_found(message: impl Into<String>) -> Self {
+        Self::with_status(StatusCode::NOT_FOUND, message)
+    }
+
+    pub(crate) fn bad_request(message: impl Into<String>) -> Self {
+        Self::with_status(StatusCode::BAD_REQUEST, message)
+    }
+
+    pub(crate) fn internal(message: impl Into<String>) -> Self {
+        Self::with_status(StatusCode::INTERNAL_SERVER_ERROR, message)
+    }
+}
+
+impl From<MicaError> for ApiError {
+    fn from(err: MicaError) -> Self {
+        let status = match &err {
+            MicaError::NoteNotFound(_) => StatusCode::NOT_FOUND,
+            MicaError::NoteAlreadyExists(_) | MicaError::AmbiguousRename { .. } => {
+                StatusCode::CONFLICT
+            }
+            MicaError::InvalidNoteId(_)
+            | MicaError::MalformedFrontmatter { .. }
+            | MicaError::InvalidOperation(_)
+            | MicaError::PathOutsideVault(_) => StatusCode::BAD_REQUEST,
+            MicaError::Io { .. }
+            | MicaError::Config { .. }
+            | MicaError::Sqlite(_)
+            | MicaError::Watch(_) => StatusCode::INTERNAL_SERVER_ERROR,
+        };
+        Self::with_status(status, err.to_string())
+    }
+}
+
+impl IntoResponse for ApiError {
+    fn into_response(self) -> Response {
+        (self.status, self.message).into_response()
+    }
+}
+
+/// Run a blocking vault operation under the shared runtime lock.
+pub(crate) async fn run_locked<T, F>(state: &AppState, f: F) -> Result<T, ApiError>
+where
+    T: Send + 'static,
+    F: FnOnce(&mut VaultRuntime) -> Result<T, ApiError> + Send + 'static,
+{
+    let vault = Arc::clone(&state.vault);
+    tokio::task::spawn_blocking(move || {
+        let mut runtime = vault
+            .lock()
+            .map_err(|_| ApiError::internal("vault lock poisoned"))?;
+        f(&mut runtime)
+    })
+    .await
+    .map_err(|err| ApiError::internal(format!("vault task failed: {err}")))?
 }
 
 /// Run the local web panel server until the process is interrupted or stopped.

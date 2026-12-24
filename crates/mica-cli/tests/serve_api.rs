@@ -3,113 +3,12 @@
 
 mod common;
 
-use std::io::{BufRead, BufReader, Read, Write};
-use std::net::TcpStream;
 use std::path::Path;
-use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
-use common::write_file;
+use common::{TestServer, http_get, write_file};
 use serde_json::Value;
 use tempfile::TempDir;
-
-struct TestServer {
-    child: Child,
-    port: u16,
-    _stdout: BufReader<std::process::ChildStdout>,
-}
-
-impl TestServer {
-    fn start(root: &Path) -> Self {
-        let mut child = Command::new(env!("CARGO_BIN_EXE_mica"))
-            .args(["serve", "--port", "0", "--root", root.to_str().unwrap()])
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .spawn()
-            .unwrap();
-        let stdout = child.stdout.take().unwrap();
-        let mut reader = BufReader::new(stdout);
-        let mut line = String::new();
-        reader.read_line(&mut line).unwrap();
-        assert!(line.contains("Mica serving"), "stdout: {line}");
-        let addr = line.trim().rsplit("http://").next().unwrap();
-        let port = addr.rsplit(':').next().unwrap().parse().unwrap();
-        Self {
-            child,
-            port,
-            _stdout: reader,
-        }
-    }
-
-    fn get(&self, path: &str) -> (u16, String) {
-        let (status, _headers, body) = http_get(self.port, path);
-        (status, body)
-    }
-
-    fn json(&self, path: &str) -> Value {
-        let (status, headers, body) = http_get(self.port, path);
-        assert_eq!(status, 200, "GET {path} body={body}");
-        assert!(
-            headers.contains("application/json"),
-            "GET {path} headers={headers}"
-        );
-        serde_json::from_str(&body).unwrap()
-    }
-}
-
-impl Drop for TestServer {
-    fn drop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
-    }
-}
-
-fn http_get(port: u16, path: &str) -> (u16, String, String) {
-    let mut stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
-    stream
-        .set_read_timeout(Some(Duration::from_secs(5)))
-        .unwrap();
-    let request =
-        format!("GET {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n");
-    stream.write_all(request.as_bytes()).unwrap();
-    let mut raw = Vec::new();
-    stream.read_to_end(&mut raw).unwrap();
-    let text = String::from_utf8_lossy(&raw).into_owned();
-    let (head, body) = text.split_once("\r\n\r\n").unwrap_or((&text, ""));
-    let status = head
-        .split_whitespace()
-        .nth(1)
-        .and_then(|code| code.parse().ok())
-        .unwrap_or(0);
-    let lowercase_head = head.to_ascii_lowercase();
-    let chunked = lowercase_head.contains("transfer-encoding: chunked");
-    let body = if chunked {
-        decode_chunked(body)
-    } else {
-        body.to_owned()
-    };
-    (status, lowercase_head, body)
-}
-
-fn decode_chunked(raw: &str) -> String {
-    let mut out = String::new();
-    let mut rest = raw;
-    while let Some((size_line, tail)) = rest.split_once("\r\n") {
-        let Ok(size) = usize::from_str_radix(size_line.trim(), 16) else {
-            break;
-        };
-        if size == 0 {
-            break;
-        }
-        if tail.len() < size {
-            out.push_str(tail);
-            break;
-        }
-        out.push_str(&tail[..size]);
-        rest = tail[size..].strip_prefix("\r\n").unwrap_or(&tail[size..]);
-    }
-    out
-}
 
 fn encode(input: &str) -> String {
     let mut out = String::new();
