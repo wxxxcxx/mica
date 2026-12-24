@@ -2,6 +2,7 @@
 
 mod attachment_routes;
 mod dto;
+mod history_routes;
 mod inbox_routes;
 mod multipart;
 mod routes;
@@ -9,15 +10,16 @@ mod tag_routes;
 mod write_routes;
 
 use std::path::PathBuf;
-use std::sync::Arc;
 use std::sync::mpsc::Receiver;
-use std::time::Duration;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, SystemTime};
 
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use clap::Args;
 use mica_core::{
-    LiveVault, MicaError, VaultConfig, VaultIndex, VaultStore, VaultWatchEvent, VaultWatcher,
+    AutoCommitOutcome, LiveVault, MicaError, VaultConfig, VaultIndex, VaultStore, VaultWatchEvent,
+    VaultWatcher, auto_commit_vault, system_time_to_iso8601,
 };
 
 use crate::commands::CommandError;
@@ -38,11 +40,22 @@ pub struct ServeArgs {
     /// Seconds between periodic full reindexes (default 0 disables periodic rebuilds).
     #[arg(long, default_value_t = 0)]
     pub reindex_interval: u64,
+    /// Seconds of write quiescence before a silent auto-commit (0 disables).
+    #[arg(long, default_value_t = 300)]
+    pub auto_commit_debounce: u64,
+}
+
+/// Mutable runtime bookkeeping for background auto-commits.
+#[derive(Debug, Default)]
+pub(crate) struct HistoryRuntime {
+    pub(crate) last_auto_commit_at: Option<String>,
+    pub(crate) last_push_error: Option<String>,
 }
 
 /// Axum application state.
 pub(crate) struct AppState {
     pub(crate) vault: Arc<LiveVault>,
+    pub(crate) history_runtime: Arc<Mutex<HistoryRuntime>>,
 }
 
 /// API error mapped to an HTTP status code and plain-text body.
@@ -133,8 +146,10 @@ pub async fn run(args: ServeArgs) -> Result<(), CommandError> {
     let root = args.root.or(args.dir).unwrap_or_else(|| PathBuf::from("."));
     let (vault, _) = LiveVault::open(&root).map_err(core_error)?;
     let vault = Arc::new(vault);
+    let history_runtime = Arc::new(Mutex::new(HistoryRuntime::default()));
     let state = Arc::new(AppState {
         vault: Arc::clone(&vault),
+        history_runtime: Arc::clone(&history_runtime),
     });
 
     let watcher_store = vault
@@ -142,8 +157,15 @@ pub async fn run(args: ServeArgs) -> Result<(), CommandError> {
         .map_err(core_error)?;
     let (watcher, events) =
         VaultWatcher::start(watcher_store, WATCH_DEBOUNCE).map_err(core_error)?;
-    spawn_watch_thread(Arc::clone(&vault), watcher, events)?;
+    let (dirty_tx, dirty_rx) = tokio::sync::mpsc::unbounded_channel::<()>();
+    spawn_watch_thread(Arc::clone(&vault), watcher, events, dirty_tx)?;
     spawn_reindex_task(Arc::clone(&vault), args.reindex_interval);
+    spawn_auto_commit_task(
+        Arc::clone(&vault),
+        Arc::clone(&history_runtime),
+        dirty_rx,
+        args.auto_commit_debounce,
+    );
 
     let app = routes::router(Arc::clone(&state));
     let addr = std::net::SocketAddr::from(([127, 0, 0, 1], args.port));
@@ -165,10 +187,11 @@ fn spawn_watch_thread(
     vault: Arc<LiveVault>,
     watcher: VaultWatcher,
     events: Receiver<VaultWatchEvent>,
+    dirty: tokio::sync::mpsc::UnboundedSender<()>,
 ) -> Result<(), CommandError> {
     std::thread::Builder::new()
         .name("mica-watcher".to_owned())
-        .spawn(move || watcher_loop(&vault, watcher, events))
+        .spawn(move || watcher_loop(&vault, watcher, events, dirty))
         .map_err(|err| CommandError::failure(format!("cannot start watcher thread: {err}")))?;
     Ok(())
 }
@@ -193,16 +216,79 @@ fn spawn_reindex_task(vault: Arc<LiveVault>, interval_secs: u64) {
     });
 }
 
+fn spawn_auto_commit_task(
+    vault: Arc<LiveVault>,
+    runtime: Arc<Mutex<HistoryRuntime>>,
+    mut dirty: tokio::sync::mpsc::UnboundedReceiver<()>,
+    debounce_secs: u64,
+) {
+    if debounce_secs == 0 {
+        return;
+    }
+    let debounce = Duration::from_secs(debounce_secs);
+    tokio::spawn(async move {
+        while dirty.recv().await.is_some() {
+            loop {
+                tokio::select! {
+                    signal = dirty.recv() => {
+                        if signal.is_none() {
+                            return;
+                        }
+                    }
+                    () = tokio::time::sleep(debounce) => break,
+                }
+            }
+            let task_vault = Arc::clone(&vault);
+            let result = tokio::task::spawn_blocking(move || {
+                task_vault.with_write(|store, _, config| auto_commit_vault(store.root(), config))
+            })
+            .await;
+            match result {
+                Ok(Ok(outcome)) => record_auto_commit(&runtime, &outcome),
+                Ok(Err(err)) => eprintln!("mica: auto-commit failed: {err}"),
+                Err(err) => eprintln!("mica: auto-commit task failed: {err}"),
+            }
+        }
+    });
+}
+
+fn record_auto_commit(runtime: &Mutex<HistoryRuntime>, outcome: &AutoCommitOutcome) {
+    let Ok(mut guard) = runtime.lock() else {
+        return;
+    };
+    if outcome.committed {
+        guard.last_auto_commit_at = Some(system_time_to_iso8601(SystemTime::now()));
+        if outcome.push_error.is_none() {
+            guard.last_push_error = None;
+        }
+    }
+    if let Some(err) = &outcome.push_error {
+        guard.last_push_error = Some(err.clone());
+    }
+}
+
 fn watcher_loop(
     vault: &Arc<LiveVault>,
     mut _watcher: VaultWatcher,
     mut events: Receiver<VaultWatchEvent>,
+    dirty: tokio::sync::mpsc::UnboundedSender<()>,
 ) {
     while let Ok(event) = events.recv() {
         let is_config = matches!(event, VaultWatchEvent::ConfigChanged);
-        if let Err(err) = vault.apply_watch_event(event) {
-            eprintln!("mica: watcher event failed: {err}");
-            continue;
+        let is_rescan = matches!(event, VaultWatchEvent::RescanRequired);
+        match vault.apply_watch_event(event) {
+            Ok(changed) => {
+                // Reads triggered by the watcher itself re-emit open events, so only
+                // mark the vault dirty when the index actually changed (or a rescan
+                // was requested); otherwise the debounce timer would reset forever.
+                if changed || is_rescan {
+                    let _ = dirty.send(());
+                }
+            }
+            Err(err) => {
+                eprintln!("mica: watcher event failed: {err}");
+                continue;
+            }
         }
         if !is_config {
             continue;
@@ -245,6 +331,7 @@ mod tests {
     fn reindex_interval_defaults_to_zero() {
         let cli = TestCli::parse_from(["mica", "--root", "."]);
         assert_eq!(cli.serve.reindex_interval, 0);
+        assert_eq!(cli.serve.auto_commit_debounce, 300);
     }
 
     #[test]

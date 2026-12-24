@@ -62,13 +62,23 @@ pub struct TestServer {
 
 impl TestServer {
     pub fn start(root: &Path) -> Self {
-        Self::start_with_env(root, &[])
+        Self::start_with_args_env(root, &[], &[])
     }
 
     pub fn start_with_env(root: &Path, envs: &[(&str, &str)]) -> Self {
+        Self::start_with_args_env(root, &[], envs)
+    }
+
+    pub fn start_with_args(root: &Path, args: &[&str]) -> Self {
+        Self::start_with_args_env(root, args, &[])
+    }
+
+    fn start_with_args_env(root: &Path, args: &[&str], envs: &[(&str, &str)]) -> Self {
         let mut command = Command::new(env!("CARGO_BIN_EXE_mica"));
         command
-            .args(["serve", "--port", "0", "--root", root.to_str().unwrap()])
+            .arg("serve")
+            .args(args)
+            .args(["--port", "0", "--root", root.to_str().unwrap()])
             .stdout(Stdio::piped())
             .stderr(Stdio::null());
         for (key, value) in envs {

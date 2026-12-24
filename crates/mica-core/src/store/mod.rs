@@ -297,7 +297,7 @@ fn system_time_to_nanos(time: SystemTime) -> i64 {
     }
 }
 
-pub(crate) fn system_time_to_iso8601(time: SystemTime) -> String {
+pub fn system_time_to_iso8601(time: SystemTime) -> String {
     let (days, seconds_of_day) = match time.duration_since(UNIX_EPOCH) {
         Ok(duration) => {
             let secs = i64::try_from(duration.as_secs()).unwrap_or(i64::MAX);

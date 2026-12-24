@@ -13,9 +13,10 @@ use crate::model::FrontmatterFormat;
 
 pub use diff::apply_config_patch;
 pub use resolved::{
-    AttachmentsConfigPatch, ConfigField, ConfigOverrides, ConfigSource, NamingConfigPatch,
-    ResolvedAttachmentsConfig, ResolvedNamingConfig, ResolvedSearchConfig, ResolvedVaultConfig,
-    SearchConfigPatch, VaultConfigPatch, resolve_vault_config, resolve_vault_config_from_env,
+    AttachmentsConfigPatch, ConfigField, ConfigOverrides, ConfigSource, HistoryConfigPatch,
+    NamingConfigPatch, ResolvedAttachmentsConfig, ResolvedHistoryConfig, ResolvedNamingConfig,
+    ResolvedSearchConfig, ResolvedVaultConfig, SearchConfigPatch, VaultConfigPatch,
+    resolve_vault_config, resolve_vault_config_from_env,
 };
 
 /// Name of the vault configuration file at the vault root.
@@ -90,6 +91,14 @@ impl Default for AttachmentsConfig {
     }
 }
 
+/// Version history settings backed by system `git`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct HistoryConfig {
+    pub remote: Option<String>,
+    pub auto_push: bool,
+}
+
 /// Vault-wide configuration persisted in `.mica.toml`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -100,6 +109,7 @@ pub struct VaultConfig {
     pub search: SearchConfig,
     pub naming: NamingConfig,
     pub attachments: AttachmentsConfig,
+    pub history: HistoryConfig,
 }
 
 impl Default for VaultConfig {
@@ -110,6 +120,7 @@ impl Default for VaultConfig {
             search: SearchConfig::default(),
             naming: NamingConfig::default(),
             attachments: AttachmentsConfig::default(),
+            history: HistoryConfig::default(),
         }
     }
 }

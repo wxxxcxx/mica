@@ -6,6 +6,7 @@ pub mod audit;
 pub mod config;
 pub mod edit;
 pub mod error;
+pub mod history;
 pub mod inbox;
 pub mod index;
 pub mod model;
@@ -25,10 +26,10 @@ pub use audit::{
 };
 pub use config::{
     AttachmentsConfig, AttachmentsConfigPatch, CONFIG_FILE_NAME, ConfigField, ConfigOverrides,
-    ConfigSource, NamingConfig, NamingConfigPatch, ResolvedAttachmentsConfig, ResolvedNamingConfig,
-    ResolvedSearchConfig, ResolvedVaultConfig, SearchConfig, SearchConfigPatch, TokenizerKind,
-    VaultConfig, VaultConfigPatch, apply_config_patch, resolve_vault_config,
-    resolve_vault_config_from_env,
+    ConfigSource, HistoryConfig, HistoryConfigPatch, NamingConfig, NamingConfigPatch,
+    ResolvedAttachmentsConfig, ResolvedHistoryConfig, ResolvedNamingConfig, ResolvedSearchConfig,
+    ResolvedVaultConfig, SearchConfig, SearchConfigPatch, TokenizerKind, VaultConfig,
+    VaultConfigPatch, apply_config_patch, resolve_vault_config, resolve_vault_config_from_env,
 };
 pub use edit::{
     CreateNoteOptions, FolderReport, FrontmatterPatch, MovePlan, MoveReport, NoteMovePair,
@@ -39,6 +40,11 @@ pub use edit::{
     render_new_note, rewrite_link_span, slugify, toggle_note_task, toggle_task, update_frontmatter,
 };
 pub use error::{Diagnostic, DiagnosticKind, MicaError};
+pub use history::{
+    AutoCommitOutcome, HistoryCommit, HistoryRestoreReport, HistoryRevisionContent, HistoryStatus,
+    auto_commit_vault, history_status, init_history, note_history, read_note_revision,
+    restore_note_revision, sync_mica_gitignore,
+};
 pub use inbox::{
     INBOX_DIR, InboxCaptureRequest, InboxDateGroup, InboxItem, InboxPromoteReport,
     InboxPromoteRequest, capture_inbox_note, capture_inbox_note_at, list_inbox_groups,
@@ -58,7 +64,7 @@ pub use query::{
     strip_tag_prefix,
 };
 pub use resolve::{LinkResolution, LinkResolver, NoteRef};
-pub use store::{ScannedFile, VaultStore, VaultWatchEvent, VaultWatcher};
+pub use store::{ScannedFile, VaultStore, VaultWatchEvent, VaultWatcher, system_time_to_iso8601};
 pub use trash::{
     TrashDeleteReport, TrashEmptyReport, TrashEntry, TrashItemKind, TrashRestoreReport,
     empty_trash, list_trash, purge_trash_entry, restore_trash_entry, trash_note, validate_trash_id,

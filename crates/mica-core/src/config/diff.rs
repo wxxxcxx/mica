@@ -35,6 +35,9 @@ pub fn apply_config_patch(
     let mut doc = load_document(&path)?;
     write_diff(&mut doc, &file);
     persist_document(vault_root, &path, &doc)?;
+    if vault_root.join(".git").exists() {
+        crate::history::sync_mica_gitignore(vault_root, &file.attachments.dir)?;
+    }
 
     resolve_vault_config(vault_root, cli, &env_lookup)
 }
@@ -63,6 +66,14 @@ fn check_conflicts(
         && attachments.dir.is_some()
     {
         reject_override("attachments.dir", &current.attachments.dir)?;
+    }
+    if let Some(history) = &patch.history {
+        if history.remote.is_some() {
+            reject_override("history.remote", &current.history.remote)?;
+        }
+        if history.auto_push.is_some() {
+            reject_override("history.auto_push", &current.history.auto_push)?;
+        }
     }
     Ok(())
 }
@@ -114,6 +125,15 @@ fn apply_patch_to_config(
             dir: dir.trim().to_owned(),
         };
     }
+    if let Some(history) = &patch.history {
+        if let Some(remote) = &history.remote {
+            let trimmed = remote.trim();
+            config.history.remote = (!trimmed.is_empty()).then(|| trimmed.to_owned());
+        }
+        if let Some(auto_push) = history.auto_push {
+            config.history.auto_push = auto_push;
+        }
+    }
     Ok(())
 }
 
@@ -163,6 +183,19 @@ fn write_diff(doc: &mut DocumentMut, file: &VaultConfig) {
     let dir =
         (file.attachments.dir != defaults.attachments.dir).then_some(file.attachments.dir.as_str());
     set_section_string(root, "attachments", "dir", dir);
+
+    let mut history = toml_edit::Table::new();
+    if let Some(remote) = &file.history.remote {
+        history["remote"] = value(remote.as_str());
+    }
+    if file.history.auto_push {
+        history["auto_push"] = value(true);
+    }
+    if history.is_empty() {
+        root.remove("history");
+    } else {
+        root.insert("history", toml_edit::Item::Table(history));
+    }
 }
 
 fn set_section_string(

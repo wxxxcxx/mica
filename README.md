@@ -15,6 +15,7 @@ A local-first Markdown knowledge base: thin layers of notes, peeled apart and li
 - Daemon mode (`mica serve`) builds the full index on startup, then keeps it current incrementally from debounced `notify` events. The watcher is strictly read-only: external edits only update in-memory state (references that no longer resolve become broken), while automatic link rewriting happens only through explicit `mica rename` / `POST /api/rename`.
 - Rebuilds are atomic and non-blocking for readers: a fresh index is built off-lock, buffered watch events are replayed onto it, and the live pointer is swapped. Watcher errors/overflows and large batches (50+ markdown files) no longer rebuild automatically; they mark the index as needing a rebuild (`needs_rebuild` in `GET /api/index`).
 - Full rebuilds are requested manually with `POST /api/reindex`, the Web panel's Reindex button, or `mica reindex`, which also clears `needs_rebuild`. Optional periodic rebuilds use `mica serve --reindex-interval <secs>` (default `0` disables periodic rebuilds).
+- Version history reuses the system `git` binary (no embedded git library): `mica serve` silently auto-commits pending vault changes after 5 minutes of quiescence (`--auto-commit-debounce <secs>`, default `300`, `0` disables) as `mica <mica@localhost>`, skipping merges/rebases in progress. Configure `[history]` in `.mica.toml` (`remote`, `auto_push`, both overridable via `MICA_HISTORY_REMOTE` and `MICA_HISTORY_AUTO_PUSH`); `.gitignore` keeps a managed block for `.mica/` and `attachments.dir`. CLI one-shot commands never auto-commit.
 
 ## Usage
 
@@ -54,6 +55,7 @@ cargo run -p mica-cli -- attachments orphans ./notes       # list unreferenced a
 cargo run -p mica-cli -- serve --root ./notes
 cargo run -p mica-cli -- serve ./notes --port 7717
 cargo run -p mica-cli -- serve ./notes --reindex-interval 1800  # periodic full rebuild in seconds; 0 disables
+cargo run -p mica-cli -- serve ./notes --auto-commit-debounce 300  # silent git auto-commit after N quiet seconds; 0 disables
 
 # Trigger a full rebuild on a running server (--server defaults to http://127.0.0.1:3000)
 cargo run -p mica-cli -- reindex --server http://127.0.0.1:7717
@@ -95,12 +97,17 @@ discards the index and the next start rebuilds from Markdown.
 | `GET /api/inbox` | — | List inbox notes grouped by date (`InboxDateGroup`), newest first |
 | `POST /api/inbox/<id>/promote` | — | Move an inbox note out of `inbox/` (optional JSON `{folder, title}`; empty body allowed), keeping the timestamp filename, registering it as an alias and rewriting links; returns `InboxPromoteReport`; `404` if missing, `409` on existing target, `400` on invalid inbox/folder |
 | `POST /api/reindex` | — | Rebuild the in-memory index atomically from Markdown and return a `SyncReport` (`added`, `updated`, `unchanged`, `removed`, `rebuilt`, `links_recomputed`, `duration_ms`) |
-| `GET /api/config` | — | Effective vault config (`frontmatter_format`, `ignore`, `search.tokenizer`, `naming.template`, `attachments.dir`) with per-field `value`, `source` (`cli`\|`env`\|`file`\|`default`) and optional `env_var` |
+| `GET /api/config` | — | Effective vault config (`frontmatter_format`, `ignore`, `search.tokenizer`, `naming.template`, `attachments.dir`, `history.remote`, `history.auto_push`) with per-field `value`, `source` (`cli`\|`env`\|`file`\|`default`) and optional `env_var` |
 | `PUT /api/config` | — | Partial config patch; persists only non-default keys to `.mica.toml` and reloads the live vault; `400` on unknown/invalid fields, `409` when a field is overridden by env or CLI |
 | `POST /api/attachments` | — | Upload a `multipart/form-data` file into `attachments.dir`; preserves the original name, adds `-2`/`-3` suffixes on collisions, generates timestamped names for unnamed pastes; returns `201 Created` with `AttachmentUploadReport` (`path`, `filename`, `size`) |
 | `GET /api/attachments` | `orphans` | List managed attachments with `path`, `size`, `referenced_by` and `is_orphan`; `?orphans=true` returns only unreferenced files |
 | `GET /api/asset/<path>` | — | Serve raw bytes of a vault file with a guessed `Content-Type`; `400` on traversal or hidden paths, `404` if missing |
 | `DELETE /api/attachments/<path>` | `force` | Delete an attachment inside `attachments.dir`; returns `409 Conflict` with JSON `AttachmentInUseError` (`path`, `referenced_by`, `message`) when still referenced unless `?force=true` |
+| `GET /api/history/status` | — | Version history status (`enabled`, `git_available`, `dirty_files`, optional `in_progress_op`, `last_auto_commit_at`, `last_push_error`) |
+| `POST /api/history/init` | — | Manually initialize git history in the vault (adds the managed `.gitignore` block and an initial commit); `201 Created` with `HistoryStatus`, `400` if already enabled |
+| `GET /api/history/note/<path>` | `limit` (default 50) | Commits touching one note (`rev`, `short_rev`, author name/email, timestamp, message), newest first; `400` when history is disabled |
+| `GET /api/history/rev/<rev>/<path>` | — | Note content at a revision (`path`, `rev`, `content`); `400` on an invalid rev, `404` if the revision lacks the note |
+| `POST /api/history/restore/<rev>/<path>` | — | Restore a note to an older revision and refresh the index; requires JSON `{"confirm": true}` (`400` without it) and returns `HistoryRestoreReport` |
 
 ## Web dev
 

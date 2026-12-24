@@ -313,6 +313,7 @@ fn diff_write_supports_all_fields_and_removes_empty_file() {
         attachments: Some(mica_core::AttachmentsConfigPatch {
             dir: Some("files/".to_owned()),
         }),
+        history: None,
     };
     let (config, resolved) = apply_config_patch(root, &cli, no_env, &patch).unwrap();
     assert_eq!(config.frontmatter_format, FrontmatterFormat::Toml);
@@ -334,6 +335,7 @@ fn diff_write_supports_all_fields_and_removes_empty_file() {
         attachments: Some(mica_core::AttachmentsConfigPatch {
             dir: Some("assets/".to_owned()),
         }),
+        history: None,
     };
     apply_config_patch(root, &cli, no_env, &reset).unwrap();
     assert!(!root.join(CONFIG_FILE_NAME).exists());

@@ -8,8 +8,8 @@ use serde::{Deserialize, Serialize};
 use crate::error::MicaError;
 
 use super::{
-    AttachmentsConfig, CONFIG_FILE_NAME, NamingConfig, SearchConfig, TokenizerKind, VaultConfig,
-    parse_frontmatter_format, validate_attachments_dir,
+    AttachmentsConfig, CONFIG_FILE_NAME, HistoryConfig, NamingConfig, SearchConfig, TokenizerKind,
+    VaultConfig, parse_frontmatter_format, validate_attachments_dir,
 };
 
 const ENV_FRONTMATTER_FORMAT: &str = "MICA_FRONTMATTER_FORMAT";
@@ -17,6 +17,8 @@ const ENV_IGNORE: &str = "MICA_IGNORE";
 const ENV_SEARCH_TOKENIZER: &str = "MICA_SEARCH_TOKENIZER";
 const ENV_NAMING_TEMPLATE: &str = "MICA_NAMING_TEMPLATE";
 const ENV_ATTACHMENTS_DIR: &str = "MICA_ATTACHMENTS_DIR";
+const ENV_HISTORY_REMOTE: &str = "MICA_HISTORY_REMOTE";
+const ENV_HISTORY_AUTO_PUSH: &str = "MICA_HISTORY_AUTO_PUSH";
 
 /// Where an effective configuration value came from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -55,6 +57,13 @@ pub struct ResolvedAttachmentsConfig {
     pub dir: ConfigField<String>,
 }
 
+/// Resolved version history settings.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ResolvedHistoryConfig {
+    pub remote: ConfigField<Option<String>>,
+    pub auto_push: ConfigField<bool>,
+}
+
 /// Effective vault configuration with per-field origin metadata.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ResolvedVaultConfig {
@@ -63,6 +72,7 @@ pub struct ResolvedVaultConfig {
     pub search: ResolvedSearchConfig,
     pub naming: ResolvedNamingConfig,
     pub attachments: ResolvedAttachmentsConfig,
+    pub history: ResolvedHistoryConfig,
 }
 
 /// Highest-priority programmatic overrides (typically CLI flags).
@@ -84,6 +94,7 @@ pub struct VaultConfigPatch {
     pub search: Option<SearchConfigPatch>,
     pub naming: Option<NamingConfigPatch>,
     pub attachments: Option<AttachmentsConfigPatch>,
+    pub history: Option<HistoryConfigPatch>,
 }
 
 /// Partial `[search]` patch.
@@ -107,6 +118,14 @@ pub struct AttachmentsConfigPatch {
     pub dir: Option<String>,
 }
 
+/// Partial `[history]` patch.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct HistoryConfigPatch {
+    pub remote: Option<String>,
+    pub auto_push: Option<bool>,
+}
+
 /// Which keys are explicitly present in `.mica.toml` on disk.
 #[derive(Debug, Clone, Copy, Default)]
 struct FileKeys {
@@ -115,6 +134,8 @@ struct FileKeys {
     tokenizer: bool,
     naming_template: bool,
     attachments_dir: bool,
+    history_remote: bool,
+    history_auto_push: bool,
 }
 
 impl FileKeys {
@@ -143,6 +164,8 @@ impl FileKeys {
             tokenizer: has_nested("search", "tokenizer"),
             naming_template: has_nested("naming", "template"),
             attachments_dir: has_nested("attachments", "dir"),
+            history_remote: has_nested("history", "remote"),
+            history_auto_push: has_nested("history", "auto_push"),
         })
     }
 }
@@ -227,6 +250,28 @@ pub fn resolve_vault_config(
         defaults.attachments.dir.clone(),
     )?;
 
+    let history_remote = resolve_field(
+        None,
+        ENV_HISTORY_REMOTE,
+        &env_lookup,
+        |raw| {
+            let trimmed = raw.trim();
+            Ok((!trimmed.is_empty()).then(|| trimmed.to_owned()))
+        },
+        file.history.remote.clone(),
+        keys.history_remote,
+        defaults.history.remote.clone(),
+    )?;
+    let history_auto_push = resolve_field(
+        None,
+        ENV_HISTORY_AUTO_PUSH,
+        &env_lookup,
+        |raw| parse_env_bool(ENV_HISTORY_AUTO_PUSH, &raw),
+        file.history.auto_push,
+        keys.history_auto_push,
+        defaults.history.auto_push,
+    )?;
+
     let config = VaultConfig {
         frontmatter_format: frontmatter_format.value,
         ignore: ignore.value.clone(),
@@ -238,6 +283,10 @@ pub fn resolve_vault_config(
         },
         attachments: AttachmentsConfig {
             dir: attachments_dir.value.clone(),
+        },
+        history: HistoryConfig {
+            remote: history_remote.value.clone(),
+            auto_push: history_auto_push.value,
         },
     };
     config.validate(vault_root)?;
@@ -254,6 +303,10 @@ pub fn resolve_vault_config(
         },
         attachments: ResolvedAttachmentsConfig {
             dir: attachments_dir,
+        },
+        history: ResolvedHistoryConfig {
+            remote: history_remote,
+            auto_push: history_auto_push,
         },
     };
     Ok((config, resolved))
@@ -303,6 +356,16 @@ fn resolve_field<T>(
         source: ConfigSource::Default,
         env_var: None,
     })
+}
+
+fn parse_env_bool(name: &str, raw: &str) -> Result<bool, MicaError> {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "true" | "1" => Ok(true),
+        "false" | "0" => Ok(false),
+        other => Err(MicaError::InvalidOperation(format!(
+            "invalid {name}: {other}"
+        ))),
+    }
 }
 
 fn parse_env_ignore(raw: &str) -> Vec<String> {

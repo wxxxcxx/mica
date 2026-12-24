@@ -20,7 +20,8 @@ use super::dto::{
     detail_dto,
 };
 use super::{
-    ApiError, AppState, attachment_routes, inbox_routes, run_read, tag_routes, write_routes,
+    ApiError, AppState, attachment_routes, history_routes, inbox_routes, run_read, tag_routes,
+    write_routes,
 };
 
 #[derive(RustEmbed)]
@@ -85,6 +86,23 @@ pub(crate) fn router(state: Arc<AppState>) -> Router {
             delete(attachment_routes::api_delete_attachment),
         )
         .route("/api/asset/{*path}", get(attachment_routes::api_get_asset))
+        .route(
+            "/api/history/status",
+            get(history_routes::api_history_status),
+        )
+        .route("/api/history/init", post(history_routes::api_history_init))
+        .route(
+            "/api/history/note/{*path}",
+            get(history_routes::api_note_history),
+        )
+        .route(
+            "/api/history/rev/{rev}/{*path}",
+            get(history_routes::api_note_revision),
+        )
+        .route(
+            "/api/history/restore/{rev}/{*path}",
+            post(history_routes::api_restore_revision),
+        )
         .fallback(static_handler)
         .with_state(state)
 }

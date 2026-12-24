@@ -52,6 +52,7 @@ fn config_round_trips_through_disk() {
         attachments: mica_core::AttachmentsConfig {
             dir: "files/".to_owned(),
         },
+        history: mica_core::HistoryConfig::default(),
     };
     let path = config.save(dir.path()).unwrap();
     assert_eq!(path, dir.path().join(CONFIG_FILE_NAME));
