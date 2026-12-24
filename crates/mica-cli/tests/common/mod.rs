@@ -26,6 +26,18 @@ pub fn mica(args: &[&str]) -> Output {
     command.output().unwrap()
 }
 
+pub fn mica_with_env(args: &[&str], envs: &[(&str, &str)]) -> Output {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_mica"));
+    command.args(args);
+    for key in ISOLATED_ENV {
+        command.env_remove(key);
+    }
+    for (key, value) in envs {
+        command.env(key, value);
+    }
+    command.output().unwrap()
+}
+
 pub fn run(args: &[&str]) -> Output {
     let output = mica(args);
     assert!(

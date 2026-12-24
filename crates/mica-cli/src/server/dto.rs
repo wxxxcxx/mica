@@ -1,11 +1,11 @@
 //! HTTP query parameters and response DTOs for the local web API.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use mica_core::{
-    FrontmatterPatch, FuzzyMatch, Heading, MovePlan, MoveReport, NoteDetail, NoteSummary,
-    OutgoingLink, RenamePlan, RenameReport, SearchHit, TaskItem, TemplateLocale, VaultIndex,
-    outgoing_links,
+    FrontmatterFormat, FrontmatterPatch, FuzzyMatch, Heading, MovePlan, MoveReport, NoteDetail,
+    NoteSummary, OutgoingLink, RenamePlan, RenameReport, SearchHit, TaskItem, TemplateLocale,
+    VaultIndex, outgoing_links,
 };
 use serde::{Deserialize, Deserializer, Serialize};
 
@@ -34,7 +34,6 @@ pub enum SearchMode {
 pub struct SearchQuery {
     pub q: Option<String>,
     pub mode: Option<SearchMode>,
-    pub tag: Option<String>,
     pub limit: Option<usize>,
 }
 
@@ -168,8 +167,10 @@ pub enum MoveResponse {
 /// Backward-compatible note summary DTO.
 #[derive(Debug, Clone, Serialize)]
 pub struct NoteSummaryDto {
+    pub id: String,
     pub path: String,
     pub title: String,
+    pub frontmatter_format: String,
     pub tags: Vec<String>,
     pub dates: Vec<String>,
     pub links: Vec<String>,
@@ -178,6 +179,8 @@ pub struct NoteSummaryDto {
     pub aliases: Vec<String>,
     pub cover: Option<String>,
     pub icon: Option<String>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub extra: BTreeMap<String, serde_json::Value>,
 }
 
 /// Backward-compatible note detail DTO with flattened summary fields.
@@ -227,9 +230,17 @@ impl NoteSummaryDto {
         if let Some(updated) = &summary.updated {
             dates.insert(updated.clone());
         }
+        let frontmatter_format = match summary.frontmatter_format {
+            FrontmatterFormat::None => "None",
+            FrontmatterFormat::Yaml => "Yaml",
+            FrontmatterFormat::Toml => "Toml",
+            FrontmatterFormat::Json => "Json",
+        };
         Self {
+            id: summary.id.as_str().to_owned(),
             path: summary.id.as_str().to_owned(),
             title: summary.title.clone(),
+            frontmatter_format: frontmatter_format.to_owned(),
             tags: summary.tags.clone(),
             dates: dates.into_iter().collect(),
             links,
@@ -238,6 +249,7 @@ impl NoteSummaryDto {
             aliases: summary.aliases.clone(),
             cover: summary.cover.clone(),
             icon: summary.icon.clone(),
+            extra: summary.extra.clone(),
         }
     }
 }

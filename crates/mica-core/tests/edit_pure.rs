@@ -793,8 +793,6 @@ fn render_new_note_uses_config_format_and_supports_none_format() {
 
     let plain = CreateNoteOptions {
         title: "Plain".to_string(),
-        tags: vec!["ignored".to_string()],
-        date: Some("2026-01-01".to_string()),
         format: Some(FrontmatterFormat::None),
         body: Some("Text\n".to_string()),
         ..CreateNoteOptions::default()
@@ -806,8 +804,16 @@ fn render_new_note_uses_config_format_and_supports_none_format() {
     assert!(note.diagnostics.is_empty());
     assert_eq!(note.frontmatter.format, FrontmatterFormat::None);
     assert_eq!(note.title, "Plain");
-    assert!(note.frontmatter.tags.is_empty());
-    assert!(note.frontmatter.created.is_none());
+    let unsupported = CreateNoteOptions {
+        title: "Plain".to_string(),
+        tags: vec!["ignored".to_string()],
+        format: Some(FrontmatterFormat::None),
+        ..CreateNoteOptions::default()
+    };
+    assert!(matches!(
+        render_new_note(&unsupported, &VaultConfig::default()),
+        Err(MicaError::InvalidOperation(_))
+    ));
 }
 
 #[test]

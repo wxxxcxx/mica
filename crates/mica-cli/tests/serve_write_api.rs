@@ -390,3 +390,39 @@ fn yaml_patch_preserves_comments_and_warns_on_complex_fallback() {
     );
     assert!(read(dir.path(), "complex.md").contains("title: New"));
 }
+
+#[test]
+fn summary_dto_includes_extra_and_format_none_rejects_metadata() {
+    let dir = TempDir::new().unwrap();
+    write_file(dir.path(), "seed.md", "# Seed\n");
+    let server = TestServer::start(dir.path());
+    let (status, detail) = server.patch(
+        "/api/note/seed.md",
+        json!({"frontmatter": {"set_extra": {"priority": 3}}}),
+    );
+    assert_eq!(status, 200, "{detail}");
+    let notes = server.json("/api/notes");
+    let seed = notes
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|note| note["path"] == "seed.md")
+        .unwrap();
+    assert_eq!(seed["extra"]["priority"], 3, "{seed}");
+
+    let (status, _) = server.post(
+        "/api/notes",
+        json!({"title": "Plain", "path": "plain.md", "format": "none", "tags": ["x"]}),
+    );
+    assert_eq!(status, 400);
+    let (status, _) = server.post(
+        "/api/notes",
+        json!({"title": "Plain", "path": "plain.md", "format": "none", "cover": "assets/c.png"}),
+    );
+    assert_eq!(status, 400);
+    let (status, created) = server.post(
+        "/api/notes",
+        json!({"title": "Plain", "path": "plain.md", "format": "none", "body": "Text"}),
+    );
+    assert_eq!(status, 201, "{created}");
+}

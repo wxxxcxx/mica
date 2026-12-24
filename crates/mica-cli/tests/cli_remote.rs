@@ -152,7 +152,7 @@ fn remote_commands_forward_to_server_and_update_vault_state() {
     // `new` via the global --server flag.
     let output = run_with_env(&["--server", &url, "new", "Remote Note", "--json"], &envs);
     let created = parse_json(&output);
-    let created_path = created["path"].as_str().unwrap().to_owned();
+    let created_path = created["id"].as_str().unwrap().to_owned();
     assert_eq!(created["title"], "Remote Note");
     let (status, notes) = auth_get(server.port, "/api/notes", "tok");
     assert_eq!(status, 200, "notes: {notes}");
@@ -399,4 +399,111 @@ fn remote_edit_rename_move_tags_backlinks_and_graph_forward() {
         text.contains("command is only available in local mode"),
         "stderr: {text}"
     );
+}
+
+#[test]
+fn remote_search_forwards_all_tags_and_rejects_local_dir() {
+    let dir = TempDir::new().unwrap();
+    let root = dir.path();
+    write_file(
+        root,
+        "both.md",
+        "---\ntitle: Both\ntags: [alpha, beta]\n---\n# Both\n\nneedle\n",
+    );
+    write_file(
+        root,
+        "one.md",
+        "---\ntitle: One\ntags: [alpha]\n---\n# One\n\nneedle\n",
+    );
+    let server = TestServer::start_with_args(root, &["--api-token", "tok"]);
+    let url = format!("http://127.0.0.1:{}", server.port);
+    let envs = [("MICA_API_TOKEN", "tok")];
+    let output = mica_with_env(
+        &[
+            "--server", &url, "search", "needle", "--tag", "alpha", "--tag", "beta", "--json",
+        ],
+        &envs,
+    );
+    assert!(output.status.success(), "stderr: {}", stderr(&output));
+    let hits: Value = serde_json::from_str(&stdout(&output)).unwrap();
+    let paths: Vec<&str> = hits
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|hit| hit["path"].as_str())
+        .collect();
+    assert_eq!(paths, vec!["both.md"]);
+
+    let (status, hits) = auth_get(
+        server.port,
+        "/api/search?q=needle&tag=alpha&tag=beta",
+        "tok",
+    );
+    assert_eq!(status, 200);
+    assert_eq!(hits.as_array().unwrap().len(), 1);
+
+    let output = mica_with_env(
+        &[
+            "--server",
+            &url,
+            "search",
+            "needle",
+            root.to_str().unwrap(),
+            "--json",
+        ],
+        &envs,
+    );
+    assert!(!output.status.success());
+    assert!(
+        stderr(&output).contains("local directory argument"),
+        "stderr: {}",
+        stderr(&output)
+    );
+}
+
+#[test]
+fn remote_index_and_new_json_shape_match_local() {
+    let dir = TempDir::new().unwrap();
+    let root = dir.path();
+    write_file(root, "seed.md", "# Seed\n");
+    let server = TestServer::start_with_args(root, &["--api-token", "tok"]);
+    let url = format!("http://127.0.0.1:{}", server.port);
+    let envs = [("MICA_API_TOKEN", "tok")];
+
+    let output = mica_with_env(&["--server", &url, "index"], &envs);
+    assert!(output.status.success(), "stderr: {}", stderr(&output));
+    assert!(
+        stdout(&output).contains("index: notes=1"),
+        "{}",
+        stdout(&output)
+    );
+    let output = mica_with_env(&["--server", &url, "index", "--rebuild"], &envs);
+    assert!(output.status.success(), "stderr: {}", stderr(&output));
+    assert!(
+        stdout(&output).contains("rebuilt=true"),
+        "{}",
+        stdout(&output)
+    );
+
+    let output = mica_with_env(
+        &[
+            "--server",
+            &url,
+            "new",
+            "Remote Shape",
+            "--tag",
+            "t",
+            "--json",
+        ],
+        &envs,
+    );
+    assert!(output.status.success(), "stderr: {}", stderr(&output));
+    let remote: Value = serde_json::from_str(&stdout(&output)).unwrap();
+    assert_eq!(remote["id"], "remote-shape.md");
+    assert_eq!(remote["title"], "Remote Shape");
+    assert_eq!(remote["frontmatter_format"], "Yaml");
+    assert_eq!(remote["tags"], serde_json::json!(["t"]));
+    assert!(remote["extra"].is_object(), "{remote}");
+    assert!(remote.get("path").is_none(), "{remote}");
+    assert!(remote.get("dates").is_none(), "{remote}");
 }

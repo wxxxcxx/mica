@@ -62,6 +62,7 @@ pub struct RenderedNote {
     pub id: NoteId,
     pub title: String,
     pub content: String,
+    /// Cursor offset in UTF-16 code units, matching Web/JavaScript string indexes.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cursor_offset: Option<usize>,
 }
@@ -342,6 +343,22 @@ pub(crate) fn render_template_with_created(
     let updated = created.clone();
 
     let format = extra_options.format.unwrap_or(config.frontmatter_format);
+    if format == crate::model::FrontmatterFormat::None {
+        let has_metadata = !tags.is_empty()
+            || !aliases.is_empty()
+            || cover.is_some()
+            || icon.is_some()
+            || !extra.is_empty()
+            || extra_options
+                .date
+                .as_deref()
+                .is_some_and(|date| !date.trim().is_empty());
+        if has_metadata {
+            return Err(MicaError::InvalidOperation(
+                "template frontmatter fields require a frontmatter format (not `none`)".to_owned(),
+            ));
+        }
+    }
     let prefix = if format == crate::model::FrontmatterFormat::None {
         String::new()
     } else {
@@ -374,13 +391,13 @@ pub(crate) fn render_template_with_created(
     } else {
         (extraction.body, 0)
     };
-    let body_start_chars = expanded_content[..extraction.body_offset + trim_bytes]
-        .chars()
+    let body_start_units = expanded_content[..extraction.body_offset + trim_bytes]
+        .encode_utf16()
         .count();
     let body_cursor = cursor_whole
-        .filter(|offset| *offset >= body_start_chars)
-        .map(|offset| offset - body_start_chars);
-    let cursor_offset = body_cursor.map(|offset| prefix.chars().count() + offset);
+        .filter(|offset| *offset >= body_start_units)
+        .map(|offset| offset - body_start_units);
+    let cursor_offset = body_cursor.map(|offset| prefix.encode_utf16().count() + offset);
     let mut content = prefix;
     content.push_str(body_raw);
     if let Some(body) = extra_options

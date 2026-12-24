@@ -218,7 +218,10 @@ fn render_template_merges_frontmatter_and_computes_cursor() {
     );
     assert!(rendered.content.contains("pasted"));
     let offset = rendered.cursor_offset.unwrap();
-    assert_eq!(rendered.content.chars().nth(offset), Some('t'));
+    assert_eq!(
+        rendered.content.encode_utf16().nth(offset),
+        Some(u16::from(b't'))
+    );
 
     let generated_ctx = TemplateContext {
         title: None,
@@ -382,7 +385,10 @@ fn create_note_with_template_returns_cursor_and_writes_note() {
     assert!(cursor.is_some());
     assert!(summary.title.starts_with("Daily "));
     let content = fs::read_to_string(dir.path().join("daily.md")).unwrap();
-    assert_eq!(content.chars().nth(cursor.unwrap()), Some('b'));
+    assert_eq!(
+        content.encode_utf16().nth(cursor.unwrap()),
+        Some(u16::from(b'b'))
+    );
     assert!(
         index
             .notes()
@@ -782,4 +788,50 @@ fn delete_template_moves_to_trash_and_lists_without_it() {
     let trash = mica_core::list_trash(&store).unwrap();
     assert_eq!(trash.len(), 1);
     assert_eq!(trash[0].original_path, "templates/daily.md");
+}
+
+#[test]
+fn cursor_offset_uses_utf16_code_units() {
+    let dir = TempDir::new().unwrap();
+    write_file(
+        dir.path(),
+        "templates/emoji.md",
+        "# {{title}}\n\n😀{{cursor}}tail\n",
+    );
+    let config = VaultConfig::default();
+    let store = VaultStore::new(dir.path(), &config).unwrap();
+    let ctx = TemplateContext {
+        title: Some("Emoji".to_owned()),
+        folder: String::new(),
+        clipboard: None,
+        now: fixed_now(),
+        locale: TemplateLocale::En,
+    };
+    let rendered = render_template(
+        &store,
+        &config,
+        "emoji",
+        &ctx,
+        &CreateNoteOptions {
+            path: Some(NoteId::new("emoji.md").unwrap()),
+            ..CreateNoteOptions::default()
+        },
+    )
+    .unwrap();
+    let offset = rendered.cursor_offset.unwrap();
+    let tail: String = String::from_utf16(
+        &rendered
+            .content
+            .encode_utf16()
+            .skip(offset)
+            .collect::<Vec<u16>>(),
+    )
+    .unwrap();
+    assert!(tail.starts_with("tail"), "offset={offset} tail={tail}");
+    assert_eq!(
+        offset,
+        rendered.content[..rendered.content.find("tail").unwrap()]
+            .encode_utf16()
+            .count()
+    );
 }

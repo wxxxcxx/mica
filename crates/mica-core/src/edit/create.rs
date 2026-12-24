@@ -82,6 +82,22 @@ pub(crate) fn render_new_note_with_created(
     }
     let id = note_id_from_options(options, title, config)?;
     let format = options.format.unwrap_or(config.frontmatter_format);
+    if format == FrontmatterFormat::None {
+        let has_frontmatter_fields = !options.tags.is_empty()
+            || !options.aliases.is_empty()
+            || trimmed_nonempty(&options.cover).is_some()
+            || trimmed_nonempty(&options.icon).is_some()
+            || options
+                .date
+                .as_deref()
+                .is_some_and(|date| !date.trim().is_empty());
+        if has_frontmatter_fields {
+            return Err(MicaError::InvalidOperation(
+                "tags, aliases, cover, icon and date require a frontmatter format (not `none`)"
+                    .to_owned(),
+            ));
+        }
+    }
     let mut content = String::new();
     if format != FrontmatterFormat::None {
         let mut map = Map::new();

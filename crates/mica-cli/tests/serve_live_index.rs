@@ -10,7 +10,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-use common::{TestServer, http_get, http_request, mica, run, stdout, write_file};
+use common::{TestServer, http_get, http_request, mica_with_env, stdout, write_file};
 use serde_json::Value;
 use tempfile::TempDir;
 
@@ -166,19 +166,76 @@ fn cli_reindex_command_triggers_server_rebuild() {
     let root = dir.path();
     write_file(root, "one.md", "# One\n");
     write_file(root, "two.md", "# Two\n");
-    let server = TestServer::start(root);
+    let server = TestServer::start_with_args(root, &["--api-token", "tok"]);
     let url = format!("http://127.0.0.1:{}", server.port);
+    let envs = [("MICA_API_TOKEN", "tok")];
 
-    let output = run(&["reindex", "--server", &url]);
+    let output = mica_with_env(&["reindex", "--server", &url], &envs);
+    assert!(
+        output.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
     let text = stdout(&output);
     assert!(text.contains("rebuilt=true"), "stdout: {text}");
     assert!(text.contains("added=2"), "stdout: {text}");
 
-    let json_output = run(&["reindex", "--server", &url, "--json"]);
+    let json_output = mica_with_env(&["reindex", "--server", &url, "--json"], &envs);
     let report: Value = serde_json::from_str(&stdout(&json_output)).unwrap();
     assert_eq!(report["rebuilt"], true);
     assert_eq!(report["added"], 2);
     assert_eq!(report["links_recomputed"], true);
+}
+
+#[test]
+fn cli_reindex_follows_server_env_and_local_precedence() {
+    let dir = TempDir::new().unwrap();
+    let root = dir.path();
+    write_file(root, "one.md", "# One\n");
+    let server = TestServer::start_with_args(root, &["--api-token", "tok"]);
+    let url = format!("http://127.0.0.1:{}", server.port);
+
+    let local = mica_with_env(&["reindex", root.to_str().unwrap(), "--json"], &[]);
+    assert!(
+        local.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&local.stderr)
+    );
+    let report: Value = serde_json::from_str(&stdout(&local)).unwrap();
+    assert_eq!(report["rebuilt"], true);
+    assert_eq!(report["added"], 1);
+
+    let env_remote = mica_with_env(
+        &["reindex", "--json"],
+        &[("MICA_SERVER", &url), ("MICA_API_TOKEN", "tok")],
+    );
+    assert!(
+        env_remote.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&env_remote.stderr)
+    );
+    let report: Value = serde_json::from_str(&stdout(&env_remote)).unwrap();
+    assert_eq!(report["rebuilt"], true);
+
+    let override_remote = mica_with_env(
+        &["reindex", "--server", &url, "--json"],
+        &[
+            ("MICA_SERVER", "http://127.0.0.1:1"),
+            ("MICA_API_TOKEN", "tok"),
+        ],
+    );
+    assert!(
+        override_remote.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&override_remote.stderr)
+    );
+    let missing_token = mica_with_env(&["reindex", "--json"], &[("MICA_SERVER", &url)]);
+    assert!(!missing_token.status.success());
+    assert!(
+        String::from_utf8_lossy(&missing_token.stderr).contains("MICA_API_TOKEN"),
+        "stderr: {}",
+        String::from_utf8_lossy(&missing_token.stderr)
+    );
 }
 
 #[test]
@@ -291,7 +348,10 @@ fn reindex_endpoint_does_not_block_concurrent_reads() {
 
 #[test]
 fn cli_reindex_reports_unreachable_server_failure() {
-    let output = mica(&["reindex", "--server", "https://127.0.0.1:3999"]);
+    let output = mica_with_env(
+        &["reindex", "--server", "https://127.0.0.1:3999"],
+        &[("MICA_API_TOKEN", "tok")],
+    );
     assert!(!output.status.success());
     let text = common::stderr(&output);
     assert!(text.contains("unsupported server URL"), "stderr: {text}");

@@ -116,3 +116,25 @@ fn https_forwarded_proto_detection() {
     headers.insert("x-forwarded-proto", HeaderValue::from_static("HTTPS, http"));
     assert!(is_https(&headers));
 }
+
+#[test]
+fn auth_config_and_login_request_debug_redact_secrets() {
+    let config = AuthConfig {
+        username: Some("w".to_owned()),
+        nickname: Some("N".to_owned()),
+        password: Some("super-password".to_owned()),
+        token: Some("super-token".to_owned()),
+    };
+    let debug = format!("{config:?}");
+    assert!(!debug.contains("super-password"), "{debug}");
+    assert!(!debug.contains("super-token"), "{debug}");
+    assert!(debug.contains("***"), "{debug}");
+
+    let request = LoginRequest {
+        username: "w".to_owned(),
+        password: "login-secret".to_owned(),
+    };
+    let debug = format!("{request:?}");
+    assert!(!debug.contains("login-secret"), "{debug}");
+    assert!(debug.contains("***"), "{debug}");
+}

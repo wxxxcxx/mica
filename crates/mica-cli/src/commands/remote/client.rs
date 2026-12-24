@@ -1,7 +1,8 @@
 //! Minimal HTTP client for talking to a running `mica serve` instance.
 
+use std::fmt;
 use std::io::{Read, Write};
-use std::net::{IpAddr, TcpStream};
+use std::net::{Ipv6Addr, TcpStream, ToSocketAddrs};
 use std::time::Duration;
 
 use serde::Serialize;
@@ -9,10 +10,18 @@ use serde::de::DeserializeOwned;
 
 use crate::commands::CommandError;
 
-const HTTP_TIMEOUT: Duration = Duration::from_secs(60);
+#[path = "client_url.rs"]
+mod url;
+#[cfg(test)]
+use url::authority_host;
+use url::{parse_authority, plaintext_transport_sensitive, validate_no_control};
+
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
+const IO_TIMEOUT: Duration = Duration::from_secs(30);
+const MAX_RESPONSE_SIZE: usize = 64 * 1024 * 1024;
 
 /// Blocking HTTP/1.1 client bound to one Mica server base URL.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct RemoteClient {
     base_url: String,
     host_header: String,
@@ -21,37 +30,62 @@ pub struct RemoteClient {
     token: Option<String>,
 }
 
+impl fmt::Debug for RemoteClient {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("RemoteClient")
+            .field("base_url", &self.base_url)
+            .field("host_header", &self.host_header)
+            .field("address", &self.address)
+            .field("base_path", &self.base_path)
+            .field("token", &self.token.as_ref().map(|_| "***".to_owned()))
+            .finish()
+    }
+}
+
 impl RemoteClient {
     /// Build a client from an `http://host[:port][/base]` URL and optional bearer token.
     pub fn new(url: &str, token: Option<String>) -> Result<Self, CommandError> {
         let trimmed = url.trim();
+        validate_no_control("server URL", trimmed)?;
         let rest = trimmed.strip_prefix("http://").ok_or_else(|| {
             CommandError::failure(format!(
                 "unsupported server URL (expected http://host:port): {trimmed}"
             ))
         })?;
-        let rest = rest.trim_end_matches('/');
         let (authority, base_path) = match rest.split_once('/') {
-            Some((authority, base)) => (authority, format!("/{}", base.trim_end_matches('/'))),
+            Some((authority, base)) => {
+                let base = base.trim_end_matches('/');
+                let path = if base.is_empty() {
+                    String::new()
+                } else {
+                    format!("/{base}")
+                };
+                (authority, path)
+            }
             None => (rest, String::new()),
         };
-        if authority.is_empty() || authority.starts_with(':') {
+        validate_no_control("Host", authority)?;
+        validate_no_control("base path", &base_path)?;
+        if authority.is_empty() {
             return Err(CommandError::failure(format!(
                 "invalid server URL (expected http://host:port): {trimmed}"
             )));
         }
-        let address = if authority.contains(':') {
-            authority.to_owned()
-        } else {
-            format!("{authority}:80")
+        if authority.contains('@') {
+            return Err(CommandError::failure(
+                "server URL must not contain userinfo (user@host is not supported)",
+            ));
+        }
+        let (host, port, host_header) = parse_authority(authority, trimmed)?;
+        let address = match host.parse::<Ipv6Addr>() {
+            Ok(_) => format!("[{host}]:{port}"),
+            Err(_) => format!("{host}:{port}"),
         };
-        let base_path = if base_path == "/" {
-            String::new()
-        } else {
-            base_path
-        };
-        let host = authority_host(authority);
-        if plaintext_transport_sensitive(host) {
+        let token = token.filter(|value| !value.trim().is_empty());
+        if let Some(token) = &token {
+            validate_no_control("API token", token)?;
+        }
+        if plaintext_transport_sensitive(&host) {
             eprintln!(
                 "mica: warning: sending API token over plaintext HTTP to {authority}; \
                  use a loopback or Tailscale address or terminate TLS in front of the server"
@@ -59,10 +93,10 @@ impl RemoteClient {
         }
         Ok(Self {
             base_url: trimmed.to_owned(),
-            host_header: authority.to_owned(),
+            host_header,
             address,
             base_path,
-            token: token.filter(|value| !value.trim().is_empty()),
+            token,
         })
     }
 
@@ -150,16 +184,21 @@ impl RemoteClient {
         path: &str,
         body: Option<&str>,
     ) -> Result<String, CommandError> {
-        let mut stream = TcpStream::connect(&self.address).map_err(|err| {
-            CommandError::failure(format!("cannot connect to {}: {err}", self.base_url))
-        })?;
+        validate_no_control("HTTP method", method)?;
+        validate_no_control("request path", path)?;
+        validate_no_control("Host", &self.host_header)?;
+        if let Some(token) = &self.token {
+            validate_no_control("API token", token)?;
+        }
+        let full_path = format!("{}{}", self.base_path, path);
+        validate_no_control("request path", &full_path)?;
+        let mut stream = self.connect()?;
         stream
-            .set_read_timeout(Some(HTTP_TIMEOUT))
+            .set_read_timeout(Some(IO_TIMEOUT))
             .map_err(|err| CommandError::failure(format!("cannot set read timeout: {err}")))?;
         stream
-            .set_write_timeout(Some(HTTP_TIMEOUT))
+            .set_write_timeout(Some(IO_TIMEOUT))
             .map_err(|err| CommandError::failure(format!("cannot set write timeout: {err}")))?;
-        let full_path = format!("{}{}", self.base_path, path);
         let payload = body.unwrap_or_default();
         let mut head = format!(
             "{method} {full_path} HTTP/1.1\r\nHost: {}\r\nConnection: close\r\n",
@@ -176,43 +215,54 @@ impl RemoteClient {
             .write_all(head.as_bytes())
             .and_then(|()| stream.write_all(payload.as_bytes()))
             .map_err(|err| CommandError::failure(format!("cannot send request: {err}")))?;
-        let mut raw = Vec::new();
-        stream
-            .read_to_end(&mut raw)
+        let raw = read_limited(&mut stream, MAX_RESPONSE_SIZE)
             .map_err(|err| CommandError::failure(format!("cannot read response: {err}")))?;
         parse_response(&raw)
     }
-}
 
-fn authority_host(authority: &str) -> &str {
-    if let Some(rest) = authority.strip_prefix('[') {
-        return rest.split(']').next().unwrap_or(rest);
-    }
-    authority.split(':').next().unwrap_or(authority)
-}
-
-fn plaintext_transport_sensitive(host: &str) -> bool {
-    if host.eq_ignore_ascii_case("localhost") {
-        return false;
-    }
-    let Ok(ip) = host.parse::<IpAddr>() else {
-        return true;
-    };
-    if ip.is_loopback() {
-        return false;
-    }
-    if let IpAddr::V4(v4) = ip {
-        let octets = v4.octets();
-        if octets[0] == 100 && (64..=127).contains(&octets[1]) {
-            return false;
+    fn connect(&self) -> Result<TcpStream, CommandError> {
+        let addrs = self.address.to_socket_addrs().map_err(|err| {
+            CommandError::failure(format!("cannot resolve {}: {err}", self.base_url))
+        })?;
+        let mut last_error = None;
+        for addr in addrs {
+            match TcpStream::connect_timeout(&addr, CONNECT_TIMEOUT) {
+                Ok(stream) => return Ok(stream),
+                Err(err) => last_error = Some(err),
+            }
         }
+        Err(CommandError::failure(format!(
+            "cannot connect to {}: {}",
+            self.base_url,
+            last_error
+                .map(|err| err.to_string())
+                .unwrap_or_else(|| "no addresses resolved".to_owned())
+        )))
     }
-    true
 }
 
 fn parse_json<Resp: DeserializeOwned>(text: &str) -> Result<Resp, CommandError> {
     serde_json::from_str(text)
         .map_err(|err| CommandError::failure(format!("cannot parse server response: {err}")))
+}
+
+fn read_limited<R: Read>(reader: &mut R, limit: usize) -> std::io::Result<Vec<u8>> {
+    let mut out = Vec::new();
+    let mut buffer = [0u8; 8192];
+    loop {
+        let read = reader.read(&mut buffer)?;
+        if read == 0 {
+            break;
+        }
+        if out.len().saturating_add(read) > limit {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                format!("response exceeds {limit} bytes"),
+            ));
+        }
+        out.extend_from_slice(&buffer[..read]);
+    }
+    Ok(out)
 }
 
 fn parse_response(raw: &[u8]) -> Result<String, CommandError> {
@@ -232,119 +282,127 @@ fn parse_response(raw: &[u8]) -> Result<String, CommandError> {
         .to_ascii_lowercase()
         .contains("transfer-encoding: chunked")
     {
-        decode_chunked(body_bytes)
+        decode_chunked(body_bytes)?
     } else {
         body_bytes.to_vec()
     };
+    if decoded.len() > MAX_RESPONSE_SIZE {
+        return Err(CommandError::failure(format!(
+            "server response exceeds {MAX_RESPONSE_SIZE} bytes"
+        )));
+    }
     let body = String::from_utf8_lossy(&decoded).into_owned();
     if !(200..300).contains(&status) {
         return Err(CommandError::failure(format!(
             "server returned {status}: {}",
-            body.trim()
+            sanitize_terminal(&body)
         )));
     }
     Ok(body)
 }
 
+fn sanitize_terminal(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut chars = text.chars().peekable();
+    while let Some(ch) = chars.next() {
+        if ch == '\u{1b}' {
+            match chars.peek() {
+                Some('[') => {
+                    chars.next();
+                    for next in chars.by_ref() {
+                        if ('@'..='~').contains(&next) {
+                            break;
+                        }
+                    }
+                }
+                Some(']') => {
+                    chars.next();
+                    for next in chars.by_ref() {
+                        if next == '\u{7}' {
+                            break;
+                        }
+                    }
+                }
+                _ => {}
+            }
+            continue;
+        }
+        if ch.is_control() {
+            if matches!(ch, '\n' | '\r' | '\t') {
+                out.push(' ');
+            }
+            continue;
+        }
+        out.push(ch);
+    }
+    out.trim().to_owned()
+}
+
 /// Decode an HTTP/1.1 chunked body without slicing string data by arbitrary offsets.
-fn decode_chunked(raw: &[u8]) -> Vec<u8> {
+fn decode_chunked(raw: &[u8]) -> Result<Vec<u8>, CommandError> {
     let mut out = Vec::new();
     let mut rest = raw;
-    while let Some(split) = rest.windows(2).position(|window| window == b"\r\n") {
+    loop {
+        let Some(split) = rest.windows(2).position(|window| window == b"\r\n") else {
+            return Err(CommandError::failure(
+                "malformed chunked response: missing chunk size line",
+            ));
+        };
         let size_line = String::from_utf8_lossy(&rest[..split]);
         let size_text = size_line.split(';').next().unwrap_or_default().trim();
-        let Ok(size) = usize::from_str_radix(size_text, 16) else {
-            break;
-        };
-        if size == 0 {
-            break;
+        if size_text.is_empty() || !size_text.chars().all(|ch| ch.is_ascii_hexdigit()) {
+            return Err(CommandError::failure(format!(
+                "malformed chunked response: invalid chunk size `{size_text}`"
+            )));
         }
+        let size = usize::from_str_radix(size_text, 16)
+            .map_err(|_| CommandError::failure("malformed chunked response: invalid chunk size"))?;
         let start = split + 2;
-        if rest.len() < start + size {
-            out.extend_from_slice(&rest[start..]);
-            break;
+        if size == 0 {
+            let mut tail = &rest[start..];
+            if tail.starts_with(b"\r\n") {
+                tail = &tail[2..];
+            }
+            while !tail.is_empty() {
+                let Some(end) = tail.windows(2).position(|window| window == b"\r\n") else {
+                    return Err(CommandError::failure(
+                        "malformed chunked response: truncated trailer",
+                    ));
+                };
+                let line = &tail[..end];
+                tail = &tail[end + 2..];
+                if line.is_empty() {
+                    break;
+                }
+            }
+            if !tail.is_empty() {
+                return Err(CommandError::failure(
+                    "malformed chunked response: trailing data after terminator",
+                ));
+            }
+            return Ok(out);
+        }
+        if rest.len() < start + size + 2 {
+            return Err(CommandError::failure(
+                "malformed chunked response: truncated chunk body",
+            ));
         }
         out.extend_from_slice(&rest[start..start + size]);
-        rest = &rest[start + size..];
-        if rest.starts_with(b"\r\n") {
-            rest = &rest[2..];
+        if out.len() > MAX_RESPONSE_SIZE {
+            return Err(CommandError::failure(format!(
+                "server response exceeds {MAX_RESPONSE_SIZE} bytes"
+            )));
         }
+        let after = &rest[start + size..];
+        if !after.starts_with(b"\r\n") {
+            return Err(CommandError::failure(
+                "malformed chunked response: missing CRLF after chunk",
+            ));
+        }
+        rest = &after[2..];
     }
-    out
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn chunk(payload: &[u8]) -> Vec<u8> {
-        let mut raw = format!("{:x}\r\n", payload.len()).into_bytes();
-        raw.extend_from_slice(payload);
-        raw.extend_from_slice(b"\r\n");
-        raw
-    }
-
-    #[test]
-    fn decode_chunked_reassembles_multibyte_utf8_across_boundaries() {
-        let text = "héllo 世界";
-        let bytes = text.as_bytes();
-        // Splitting inside the two-byte `é` and the three-byte `世` exercises byte-safe slicing.
-        let mut raw = chunk(&bytes[..2]);
-        raw.extend_from_slice(&chunk(&bytes[2..8]));
-        raw.extend_from_slice(&chunk(&bytes[8..]));
-        raw.extend_from_slice(b"0\r\n\r\n");
-        let decoded = decode_chunked(&raw);
-        assert_eq!(String::from_utf8(decoded).unwrap(), text);
-    }
-
-    #[test]
-    fn parse_response_handles_chunked_utf8_and_status_errors() {
-        let body = "{\"title\":\"世界\"}";
-        let bytes = body.as_bytes();
-        let mut raw =
-            b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nContent-Type: application/json\r\n\r\n"
-                .to_vec();
-        raw.extend_from_slice(&chunk(&bytes[..5]));
-        raw.extend_from_slice(&chunk(&bytes[5..]));
-        raw.extend_from_slice(b"0\r\n\r\n");
-        assert_eq!(parse_response(&raw).unwrap(), body);
-
-        let failure = b"HTTP/1.1 404 Not Found\r\nContent-Length: 9\r\n\r\nnot found".to_vec();
-        let err = parse_response(&failure).unwrap_err();
-        assert!(
-            err.message().contains("server returned 404"),
-            "{}",
-            err.message()
-        );
-    }
-
-    #[test]
-    fn plaintext_warning_skips_loopback_and_tailscale() {
-        assert!(!plaintext_transport_sensitive("127.0.0.1"));
-        assert!(!plaintext_transport_sensitive("localhost"));
-        assert!(!plaintext_transport_sensitive("::1"));
-        assert!(!plaintext_transport_sensitive("100.64.0.1"));
-        assert!(!plaintext_transport_sensitive("100.127.255.254"));
-        assert!(plaintext_transport_sensitive("100.63.0.1"));
-        assert!(plaintext_transport_sensitive("100.128.0.1"));
-        assert!(plaintext_transport_sensitive("192.168.1.10"));
-        assert!(plaintext_transport_sensitive("notes.example"));
-        assert_eq!(authority_host("[::1]:7717"), "::1");
-        assert_eq!(authority_host("127.0.0.1:7717"), "127.0.0.1");
-    }
-
-    #[test]
-    fn new_rejects_unsupported_urls_and_normalizes_base_paths() {
-        let err = RemoteClient::new("https://127.0.0.1:3999", None).unwrap_err();
-        assert!(err.message().contains("unsupported server URL"));
-        assert!(RemoteClient::new("http://", None).is_err());
-
-        let client =
-            RemoteClient::new("http://127.0.0.1:7717/base/", Some("tok".to_owned())).unwrap();
-        assert_eq!(client.address, "127.0.0.1:7717");
-        assert_eq!(client.host_header, "127.0.0.1:7717");
-        assert_eq!(client.base_path, "/base");
-        let plain = RemoteClient::new("http://localhost", None).unwrap();
-        assert_eq!(plain.address, "localhost:80");
-    }
-}
+#[path = "client_tests.rs"]
+mod tests;

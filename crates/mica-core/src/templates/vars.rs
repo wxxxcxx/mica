@@ -456,7 +456,7 @@ fn expand_var(inner: &str, vars: &VarValues, out: &mut String, cursor: &mut Opti
         "clipboard" => Some(vars.clipboard.clone().unwrap_or_default()),
         "cursor" => {
             if cursor.is_none() {
-                *cursor = Some(out.chars().count());
+                *cursor = Some(out.encode_utf16().count());
             }
             Some(String::new())
         }
@@ -473,7 +473,8 @@ fn expand_var(inner: &str, vars: &VarValues, out: &mut String, cursor: &mut Opti
     }
 }
 
-/// Expand `{{...}}` variables in `input`, returning rendered text and the first cursor char offset.
+/// Expand `{{...}}` variables in `input`, returning rendered text and the first cursor
+/// offset measured in UTF-16 code units (matching JavaScript string indexes).
 pub fn expand_variables(input: &str, vars: &VarValues) -> (String, Option<usize>) {
     let mut out = String::with_capacity(input.len());
     let mut cursor = None;

@@ -1,0 +1,30 @@
+//! Startup warnings for legacy credential files and disabled authentication.
+
+use std::path::Path;
+
+use super::AuthConfig;
+
+const LEGACY_AUTH_FILE: &str = ".mica/auth.toml";
+
+/// Warn about legacy credential files and insecure disabled-auth startup states.
+pub(crate) fn warn_startup(root: &Path, config: &AuthConfig) {
+    let legacy = root.join(LEGACY_AUTH_FILE);
+    if legacy.is_file() {
+        eprintln!(
+            "mica: warning: ignoring legacy {}; credentials are read only from CLI flags and \
+             environment variables. Move them to MICA_API_TOKEN / MICA_AUTH_* and delete the file.",
+            legacy.display()
+        );
+    }
+    if config.password_ignored() {
+        eprintln!(
+            "mica: warning: password login is disabled because no username is configured \
+             (set MICA_AUTH_USERNAME or --auth-username)"
+        );
+    }
+    if !config.is_enabled() {
+        eprintln!(
+            "mica: warning: auth disabled, anyone who can reach this port can read/write the vault"
+        );
+    }
+}

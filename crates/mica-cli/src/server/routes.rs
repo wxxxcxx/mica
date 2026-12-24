@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use axum::extract::{DefaultBodyLimit, Path as AxumPath, Query, State};
+use axum::extract::{DefaultBodyLimit, Path as AxumPath, Query, RawQuery, State};
 use axum::http::{StatusCode, Uri, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, post};
@@ -196,14 +196,15 @@ async fn api_note(
 async fn api_search(
     State(state): State<Arc<AppState>>,
     Query(query): Query<SearchQuery>,
+    RawQuery(raw): RawQuery,
 ) -> Result<Json<Vec<SearchHitDto>>, ApiError> {
     let text = query.q.unwrap_or_default();
     let limit = query.limit.unwrap_or(20);
-    let tag = normalize_tag(query.tag);
+    let tags = query_tags(raw.as_deref().unwrap_or_default());
     let mode = query.mode.unwrap_or_default();
     let hits = if mode == SearchMode::Tag || is_tag_query(&text) {
         let filter = NoteFilter {
-            tags_all: tag.into_iter().collect(),
+            tags_all: tags,
             ..NoteFilter::default()
         };
         run_read(&state, move |_store, index, _config| {
@@ -215,7 +216,7 @@ async fn api_search(
         match mode {
             SearchMode::Fts => {
                 let filter = NoteFilter {
-                    tags_all: tag.into_iter().collect(),
+                    tags_all: tags,
                     ..NoteFilter::default()
                 };
                 run_read(&state, move |store, index, _config| {
@@ -224,25 +225,80 @@ async fn api_search(
                 })
                 .await?
             }
-            SearchMode::Fuzzy => run_fuzzy(&state, text, tag, limit).await?,
+            SearchMode::Fuzzy => run_fuzzy(&state, text, tags, limit).await?,
             SearchMode::Tag => Vec::new(),
         }
     };
     Ok(Json(hits))
 }
 
+fn query_tags(raw: &str) -> Vec<String> {
+    let mut tags = Vec::new();
+    for pair in raw.split('&') {
+        let (key, value) = pair.split_once('=').unwrap_or((pair, ""));
+        let key = decode_query_component(key);
+        let value = decode_query_component(value);
+        if key == "tag" {
+            if let Some(tag) = normalize_tag(Some(value)) {
+                tags.push(tag);
+            }
+        } else if key == "tags" {
+            for part in value.split(',') {
+                if let Some(tag) = normalize_tag(Some(part.to_owned())) {
+                    tags.push(tag);
+                }
+            }
+        }
+    }
+    tags
+}
+
+fn decode_query_component(raw: &str) -> String {
+    let bytes = raw.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut index = 0;
+    while index < bytes.len() {
+        match bytes[index] {
+            b'+' => {
+                out.push(b' ');
+                index += 1;
+            }
+            b'%' if index + 2 < bytes.len() => {
+                let hex = |byte: u8| match byte {
+                    b'0'..=b'9' => Some(byte - b'0'),
+                    b'a'..=b'f' => Some(byte - b'a' + 10),
+                    b'A'..=b'F' => Some(byte - b'A' + 10),
+                    _ => None,
+                };
+                if let (Some(high), Some(low)) = (hex(bytes[index + 1]), hex(bytes[index + 2])) {
+                    out.push((high << 4) | low);
+                    index += 3;
+                } else {
+                    out.push(bytes[index]);
+                    index += 1;
+                }
+            }
+            byte => {
+                out.push(byte);
+                index += 1;
+            }
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
 async fn run_fuzzy(
     state: &AppState,
     text: String,
-    tag: Option<String>,
+    tags: Vec<String>,
     limit: usize,
 ) -> Result<Vec<SearchHitDto>, ApiError> {
     run_read(state, move |_store, index, _config| {
-        let fetch = if tag.is_some() { usize::MAX } else { limit };
+        let fetch = if tags.is_empty() { limit } else { usize::MAX };
         let matches = fuzzy_find(index, &text, fetch)?;
         Ok(matches
             .into_iter()
-            .filter(|hit| tag.as_ref().is_none_or(|tag| hit.note.tags.contains(tag)))
+            .filter(|hit| tags.iter().all(|tag| hit.note.tags.contains(tag)))
             .take(limit)
             .map(SearchHitDto::from_fuzzy)
             .collect())

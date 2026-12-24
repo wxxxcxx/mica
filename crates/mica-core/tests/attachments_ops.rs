@@ -224,38 +224,43 @@ fn read_asset_bytes_blocks_traversal_hidden_paths_and_symlink_escapes() {
     let outside_file = outside.path().join("outside.txt");
     fs::write(&outside_file, "outside").unwrap();
     #[cfg(unix)]
-    std::os::unix::fs::symlink(&outside_file, root.join("escape.txt")).unwrap();
+    std::os::unix::fs::symlink(&outside_file, root.join("assets/escape.txt")).unwrap();
 
     let config = VaultConfig::default();
     let store = VaultStore::new(root, &config).unwrap();
 
     assert_eq!(
-        read_asset_bytes(&store, "assets/photo.png").unwrap(),
+        read_asset_bytes(&store, &config, "assets/photo.png").unwrap(),
         b"hello"
     );
 
-    let traversal = read_asset_bytes(&store, "../outside.txt").unwrap_err();
+    let traversal = read_asset_bytes(&store, &config, "../outside.txt").unwrap_err();
     assert!(
         matches!(traversal, MicaError::InvalidOperation(_)),
         "{traversal}"
     );
-    let nested = read_asset_bytes(&store, "assets/../../outside.txt").unwrap_err();
+    let nested = read_asset_bytes(&store, &config, "assets/../../outside.txt").unwrap_err();
     assert!(matches!(nested, MicaError::InvalidOperation(_)), "{nested}");
-    let absolute = read_asset_bytes(&store, "/etc/passwd").unwrap_err();
+    let absolute = read_asset_bytes(&store, &config, "/etc/passwd").unwrap_err();
     assert!(
         matches!(absolute, MicaError::InvalidOperation(_)),
         "{absolute}"
     );
-    let hidden = read_asset_bytes(&store, ".mica/secret.txt").unwrap_err();
+    let hidden = read_asset_bytes(&store, &config, ".mica/secret.txt").unwrap_err();
     assert!(matches!(hidden, MicaError::InvalidOperation(_)), "{hidden}");
-    let missing = read_asset_bytes(&store, "assets/missing.png").unwrap_err();
+    let missing = read_asset_bytes(&store, &config, "assets/missing.png").unwrap_err();
     assert!(
         matches!(&missing, MicaError::AttachmentNotFound(path) if path == "assets/missing.png"),
         "{missing}"
     );
+    let outside_dir = read_asset_bytes(&store, &config, "notes/n.md").unwrap_err();
+    assert!(
+        matches!(outside_dir, MicaError::InvalidOperation(_)),
+        "{outside_dir}"
+    );
     #[cfg(unix)]
     {
-        let escape = read_asset_bytes(&store, "escape.txt").unwrap_err();
+        let escape = read_asset_bytes(&store, &config, "assets/escape.txt").unwrap_err();
         assert!(matches!(escape, MicaError::PathOutsideVault(_)), "{escape}");
     }
 }

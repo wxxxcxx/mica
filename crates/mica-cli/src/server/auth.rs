@@ -1,8 +1,8 @@
 //! Single-user authentication for `mica serve`: token, password login and sessions.
 
 use std::collections::HashMap;
+use std::fmt;
 use std::net::{IpAddr, SocketAddr};
-use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -16,21 +16,35 @@ use serde::{Deserialize, Serialize};
 
 use super::{AppState, ServeArgs};
 
+#[path = "auth_startup.rs"]
+mod auth_startup;
+pub(crate) use auth_startup::warn_startup;
+
 const SESSION_COOKIE: &str = "mica_session";
 const SESSION_COOKIE_CLEAR: &str = "mica_session=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0";
 const SESSION_TTL: Duration = Duration::from_secs(7 * 24 * 60 * 60);
 const MAX_SESSIONS: usize = 32;
 const LOGIN_MAX_FAILURES: u32 = 5;
 const LOGIN_LOCK_DURATION: Duration = Duration::from_secs(5 * 60);
-const LEGACY_AUTH_FILE: &str = ".mica/auth.toml";
 
 /// Effective serve credentials resolved from CLI flags and environment variables.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Clone, Default, PartialEq, Eq)]
 pub(crate) struct AuthConfig {
     pub(crate) username: Option<String>,
     pub(crate) nickname: Option<String>,
     pub(crate) password: Option<String>,
     pub(crate) token: Option<String>,
+}
+
+impl fmt::Debug for AuthConfig {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("AuthConfig")
+            .field("username", &self.username)
+            .field("nickname", &self.nickname)
+            .field("password", &self.password.as_ref().map(|_| "***"))
+            .field("token", &self.token.as_ref().map(|_| "***"))
+            .finish()
+    }
 }
 
 impl AuthConfig {
@@ -205,29 +219,6 @@ pub(crate) fn load_auth_config(args: &ServeArgs) -> AuthConfig {
     }
 }
 
-/// Warn about legacy credential files and insecure disabled-auth startup states.
-pub(crate) fn warn_startup(root: &Path, config: &AuthConfig) {
-    let legacy = root.join(LEGACY_AUTH_FILE);
-    if legacy.is_file() {
-        eprintln!(
-            "mica: warning: ignoring legacy {}; credentials are read only from CLI flags and \
-             environment variables. Move them to MICA_API_TOKEN / MICA_AUTH_* and delete the file.",
-            legacy.display()
-        );
-    }
-    if config.password_ignored() {
-        eprintln!(
-            "mica: warning: password login is disabled because no username is configured \
-             (set MICA_AUTH_USERNAME or --auth-username)"
-        );
-    }
-    if !config.is_enabled() {
-        eprintln!(
-            "mica: warning: auth disabled, anyone who can reach this port can read/write the vault"
-        );
-    }
-}
-
 fn pick(cli: Option<&str>, env: Option<String>) -> Option<String> {
     cli.map(str::to_owned)
         .filter(|value| !value.trim().is_empty())
@@ -262,11 +253,20 @@ pub(crate) struct AuthMeResponse {
 }
 
 /// Login payload; unknown fields are rejected to keep the surface explicit.
-#[derive(Debug, Deserialize)]
+#[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct LoginRequest {
     username: String,
     password: String,
+}
+
+impl fmt::Debug for LoginRequest {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("LoginRequest")
+            .field("username", &self.username)
+            .field("password", &"***")
+            .finish()
+    }
 }
 
 /// `GET /api/auth/me`: report whether auth is enabled and whether this request is authenticated.

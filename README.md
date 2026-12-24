@@ -86,7 +86,7 @@ Auth is single-user and optional on `127.0.0.1`. Binding a non-loopback `--host`
 
 ## CLI & Agent Usage
 
-Every command works locally against a vault directory by default, and switches to remote API forwarding when `--server <url>` or `MICA_SERVER` is set (precedence: `--server` > `MICA_SERVER` > local; remote mode requires `MICA_API_TOKEN`).
+Every command works locally against a vault directory by default, and switches to remote API forwarding when `--server <url>` or `MICA_SERVER` is set (precedence: `--server` > `MICA_SERVER` > local; remote mode requires `MICA_API_TOKEN`). This includes `mica reindex`: without a server URL it rebuilds the local vault index directly; with a server URL it requires `MICA_API_TOKEN` and calls `POST /api/reindex`. Passing a local DIR argument together with a remote server is rejected explicitly.
 
 ```sh
 # Notes & templates (`create` is an alias for `new`)
@@ -126,7 +126,7 @@ Templates are plain Markdown files under `templates/` (configurable via `templat
 
 - **Time**: `{{date}}`, `{{time}}`, `{{datetime}}`, `{{weekday}}` (locale-aware), `{{week}}` (ISO week), custom formats `{{date:YYYY/MM/DD}}` / `{{date:%Y-%m-%d}}`, and offsets `{{date:+1d}}`, `{{date:-1w}}`, `{{date:+1d:YYYY/MM/DD}}`.
 - **Note**: `{{title}}`, `{{filename}}`, `{{folder}}`.
-- **Interactive**: `{{cursor}}` (stripped; first occurrence reported as `cursor_offset`), `{{clipboard}}` (empty if omitted).
+- **Interactive**: `{{cursor}}` (stripped; first occurrence reported as `cursor_offset` in UTF-16 code units, matching Web/JS indexes), `{{clipboard}}` (empty if omitted).
 - **Title & Frontmatter**: optional `title_format` generates the title; template `tags`, `aliases`, `icon`, `cover`, and extra fields are merged into the new note while `created`/`updated`/`title_format` are excluded.
 
 ## HTTP API Overview

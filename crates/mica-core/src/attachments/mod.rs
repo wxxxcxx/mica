@@ -319,9 +319,23 @@ pub fn list_orphan_attachments(
     Ok(items)
 }
 
-/// Read raw bytes of a vault file, rejecting traversal, hidden segments and symlink escapes.
-pub fn read_asset_bytes(store: &VaultStore, rel_path: &str) -> Result<Vec<u8>, MicaError> {
+/// Read raw bytes of a managed attachment inside `attachments.dir`.
+pub fn read_asset_bytes(
+    store: &VaultStore,
+    config: &VaultConfig,
+    rel_path: &str,
+) -> Result<Vec<u8>, MicaError> {
+    let dir = normalized_attachments_dir(config)?;
     let rel = validate_rel_path(rel_path)?;
+    let within_dir = rel_path == dir
+        || rel_path
+            .strip_prefix(&dir)
+            .is_some_and(|rest| rest.starts_with('/'));
+    if !within_dir {
+        return Err(MicaError::InvalidOperation(format!(
+            "asset path is outside attachments.dir `{dir}`: {rel_path}"
+        )));
+    }
     let root = store.root();
     let abs = root.join(rel);
     let canonical = match fs::canonicalize(&abs) {
@@ -332,6 +346,11 @@ pub fn read_asset_bytes(store: &VaultStore, rel_path: &str) -> Result<Vec<u8>, M
         Err(source) => return Err(io_error(&abs, source)),
     };
     if !canonical.starts_with(root) {
+        return Err(MicaError::PathOutsideVault(canonical));
+    }
+    let base = root.join(&dir);
+    let canonical_base = fs::canonicalize(&base).map_err(|source| io_error(&base, source))?;
+    if !canonical.starts_with(&canonical_base) {
         return Err(MicaError::PathOutsideVault(canonical));
     }
     if !canonical.is_file() {

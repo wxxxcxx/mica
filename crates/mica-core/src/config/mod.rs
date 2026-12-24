@@ -4,6 +4,7 @@ mod diff;
 mod resolved;
 
 use std::fs;
+use std::io::Write;
 use std::path::{Component, Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -168,15 +169,26 @@ impl VaultConfig {
 
     /// Serialize configuration as pretty TOML to `<vault_root>/.mica.toml`.
     pub fn save(&self, vault_root: &Path) -> Result<PathBuf, MicaError> {
+        let _lock = crate::store::lock_vault_root(vault_root)?;
         let path = vault_root.join(CONFIG_FILE_NAME);
         let rendered = toml::to_string_pretty(self).map_err(|err| MicaError::Config {
             path: path.clone(),
             message: err.to_string(),
         })?;
-        fs::write(&path, rendered).map_err(|source| MicaError::Io {
+        let io_err = |source: std::io::Error| MicaError::Io {
             path: path.clone(),
             source,
+        };
+        let mut temp = tempfile::NamedTempFile::new_in(vault_root).map_err(io_err)?;
+        temp.write_all(rendered.as_bytes()).map_err(io_err)?;
+        temp.as_file().sync_all().map_err(io_err)?;
+        temp.persist(&path).map_err(|err| MicaError::Io {
+            path: path.clone(),
+            source: err.error,
         })?;
+        if let Ok(dir) = fs::File::open(vault_root) {
+            let _ = dir.sync_all();
+        }
         Ok(path)
     }
 

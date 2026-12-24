@@ -32,7 +32,7 @@ use crate::commands::CommandError;
 const WATCH_DEBOUNCE: Duration = Duration::from_millis(200);
 
 /// Arguments for `mica serve`.
-#[derive(Debug, Args)]
+#[derive(Args)]
 pub struct ServeArgs {
     /// Port to bind on `--host`.
     #[arg(long, short, default_value_t = 7717)]
@@ -66,6 +66,24 @@ pub struct ServeArgs {
     /// Additional comma-separated hostnames allowed in Host/Origin checks.
     #[arg(long)]
     pub allowed_hosts: Option<String>,
+}
+
+impl std::fmt::Debug for ServeArgs {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ServeArgs")
+            .field("port", &self.port)
+            .field("host", &self.host)
+            .field("root", &self.root)
+            .field("dir", &self.dir)
+            .field("reindex_interval", &self.reindex_interval)
+            .field("auto_commit_debounce", &self.auto_commit_debounce)
+            .field("auth_username", &self.auth_username)
+            .field("auth_nickname", &self.auth_nickname)
+            .field("auth_password", &self.auth_password.as_ref().map(|_| "***"))
+            .field("api_token", &self.api_token.as_ref().map(|_| "***"))
+            .field("allowed_hosts", &self.allowed_hosts)
+            .finish()
+    }
 }
 
 /// Mutable runtime bookkeeping for background auto-commits.
@@ -396,5 +414,20 @@ mod tests {
     fn reindex_interval_accepts_explicit_value() {
         let cli = TestCli::parse_from(["mica", "--reindex-interval", "120"]);
         assert_eq!(cli.serve.reindex_interval, 120);
+    }
+
+    #[test]
+    fn serve_args_debug_redacts_credentials() {
+        let cli = TestCli::parse_from([
+            "mica",
+            "--auth-password",
+            "serve-secret-password",
+            "--api-token",
+            "serve-secret-token",
+        ]);
+        let debug = format!("{:?}", cli.serve);
+        assert!(!debug.contains("serve-secret-password"), "{debug}");
+        assert!(!debug.contains("serve-secret-token"), "{debug}");
+        assert!(debug.contains("***"), "{debug}");
     }
 }

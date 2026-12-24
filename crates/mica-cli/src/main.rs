@@ -92,13 +92,26 @@ async fn run(
             None => server::run(args).await,
         },
         Command::Reindex(args) => {
-            let url = args
-                .server
-                .clone()
-                .or(remote_url)
-                .unwrap_or_else(|| reindex::DEFAULT_SERVER.to_owned());
-            let client = RemoteClient::new(&url, commands::remote::env_api_token())?;
-            reindex::run_with_client(&client, args.json)
+            let url = args.server.clone().or(remote_url);
+            match url {
+                Some(url) => {
+                    if let Some(dir) = &args.dir {
+                        return Err(CommandError::failure(format!(
+                            "reindex: local directory argument `{}` is not supported in remote mode; \
+                             omit DIR when using --server/MICA_SERVER",
+                            dir.display()
+                        )));
+                    }
+                    let token = commands::remote::env_api_token().ok_or_else(|| {
+                        CommandError::failure(
+                            "MICA_API_TOKEN environment variable is required in remote mode",
+                        )
+                    })?;
+                    let client = RemoteClient::new(&url, Some(token))?;
+                    reindex::run_with_client(&client, args.json)
+                }
+                None => reindex::run_local(args),
+            }
         }
         other => match remote_url {
             Some(url) => run_remote(&url, other),
@@ -123,7 +136,7 @@ async fn run_local(command: Command) -> Result<(), CommandError> {
         Command::Mv(args) => mv::run(args),
         Command::Folder(args) => folder::run(args),
         Command::Index(args) => index::run(args),
-        Command::Reindex(args) => reindex::run(args),
+        Command::Reindex(args) => reindex::run_local(args),
         Command::Audit(args) => audit::run(args),
         Command::Parse(args) => parse::run(args),
         Command::Tags(args) => tags::run(args),

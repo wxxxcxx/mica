@@ -31,16 +31,16 @@ Remote mode rules:
   command-line arguments (they leak into shell history and `ps`).
 - Server URLs must be `http://host[:port][/base]` (default port 80). `https://` is rejected:
   `unsupported server URL (expected http://host:port): ...`.
-- The positional `[DIR]` argument is ignored in remote mode; the server's vault root is used.
+- Passing a local positional `[DIR]` argument in remote mode is rejected explicitly instead of
+  being ignored, to prevent accidentally targeting the wrong vault.
 - Forwarded commands: `new`, `edit`, `rename`, `mv`, `folder`, `audit`, `tags`, `search`,
-  `backlinks`, `graph`, `trash`, `attachments`, `capture`, `template`, `reindex`.
-- Local-only commands: `parse`, `index`, `serve`. In remote mode all three fail with
-  `mica: command is only available in local mode`.
-- `mica reindex` is special: it always targets a running server and defaults to
-  `http://127.0.0.1:7717` (`--server <url>` or `MICA_SERVER` overrides it). The CLI never requires
-  `MICA_API_TOKEN` for `reindex` and attaches the Bearer header only when `MICA_API_TOKEN` is
-  set, so it works against an unauthenticated local server; set the variable when the server
-  has auth enabled.
+  `backlinks`, `graph`, `trash`, `attachments`, `capture`, `template`, `index`, `reindex`.
+  `mica search --tag a --tag b` forwards all tags (repeated `tag` query parameters).
+- Local-only commands: `parse`, `serve`. In remote mode they fail with a clear error; `parse`
+  reads an arbitrary local filesystem path and has no remote API.
+- `mica reindex` follows the same rule: `--server <url>` > `MICA_SERVER` > local. Without a
+  server URL it rebuilds the local vault index directly through the core library; with a remote
+  server URL it requires `MICA_API_TOKEN` and calls `POST /api/reindex`.
 
 ```sh
 export MICA_SERVER=http://127.0.0.1:7717
@@ -118,7 +118,7 @@ created, via `mica new --template` or `POST /api/notes`:
 - `{{date}}`, `{{time}}`, `{{datetime}}`, `{{weekday}}` (locale-aware via API `locale`, default English), `{{week}}` (ISO week)
 - `{{date:FMT}}` and `{{date:+1d:YYYY/MM/DD}}` (offsets `d`/`w`/`m`/`y`)
 - `{{title}}`, `{{filename}}`, `{{folder}}`, `{{clipboard}}` (missing clipboard becomes empty)
-- `{{cursor}}` — the first occurrence sets `cursor_offset`; every occurrence is replaced by empty
+- `{{cursor}}` — the first occurrence sets `cursor_offset` (UTF-16 code units); every occurrence is replaced by empty
 - Unknown variables are left untouched. A template's `title_format` frontmatter generates the
   title; `tags`/`aliases`/`icon`/`cover` and custom fields are copied, but `created`/`updated`
   and `title_format` are not; the new note gets an ISO 8601 UTC `created`.
@@ -150,10 +150,10 @@ like `rust/async` are supported. `--dry-run` returns a `TagOpPlan` (`op`, `from`
   local. `--root` overrides positional `DIR`; `--port` defaults to 7717; `--host` defaults to
   `127.0.0.1`; `--reindex-interval` defaults to 0 (disabled); `--auto-commit-debounce` defaults
   to 300 (0 disables). Prints `Mica serving <root> at http://<bound>`.
-- `mica reindex [--server <URL>] [--json]` — trigger an atomic full rebuild on a running server
-  and return the `SyncReport`. Defaults to `http://127.0.0.1:7717`; `--server <URL>` (accepted
-  before or after `reindex`) or `MICA_SERVER` overrides the target. Bearer token attached when `MICA_API_TOKEN`
-  is set; the token is not required.
+- `mica reindex [DIR] [--server <URL>] [--json]` — rebuild the local vault index when no server
+  URL is given, or trigger `POST /api/reindex` on a running server when `--server <URL>` or
+  `MICA_SERVER` is set (precedence: `--server` > `MICA_SERVER` > local). Remote reindex requires
+  `MICA_API_TOKEN`; passing DIR together with a remote server is rejected.
 
 ## `mica serve`: binding and auth
 
@@ -248,9 +248,9 @@ real operation (exit 1 locally, HTTP 409 remotely).
 Server workflows (reindex, health audit):
 
 ```sh
-mica reindex --json                                # http://127.0.0.1:7717
+mica reindex ./vault --json                        # local rebuild
 mica reindex --server http://127.0.0.1:7718 --json
-MICA_API_TOKEN=secret mica reindex --json          # Bearer header attached when set
+MICA_SERVER=http://127.0.0.1:7717 MICA_API_TOKEN=secret mica reindex --json
 mica audit ./notes --json | jq '.summary'
 mica audit ./notes --json | jq '.broken_links[] | {source_id, raw_target}'
 ```

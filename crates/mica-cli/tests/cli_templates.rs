@@ -212,7 +212,7 @@ fn template_and_create_commands_work_in_remote_mode() {
     assert!(created.status.success(), "stderr: {}", stderr(&created));
     let created_json: Value = serde_json::from_str(&stdout(&created)).unwrap();
     assert_eq!(created_json["title"], "Remote Note");
-    let path = created_json["path"].as_str().unwrap().to_owned();
+    let path = created_json["id"].as_str().unwrap().to_owned();
     assert!(created_json["cursor_offset"].is_number(), "{created_json}");
     let content = read(dir.path(), &path);
     assert!(content.contains("remote clip"), "{content}");
@@ -278,4 +278,27 @@ fn cli_new_template_flags_tz_locale_date_and_updated() {
     assert!(content.contains("notes 2020-01-01 星期三"), "{content}");
     assert!(content.contains("created: 2020-01-01"), "{content}");
     assert!(content.contains("updated: 2020-01-01"), "{content}");
+}
+
+#[test]
+fn new_without_title_uses_template_title_format() {
+    let dir = TempDir::new().unwrap();
+    seed_vault(dir.path());
+    let created = run(&[
+        "new",
+        "--template",
+        "daily",
+        "--path",
+        "no-title.md",
+        dir_str(&dir),
+        "--json",
+    ]);
+    let summary: Value = serde_json::from_str(&stdout(&created)).unwrap();
+    assert_eq!(summary["id"], "no-title.md");
+    assert!(
+        summary["title"].as_str().unwrap().starts_with("Daily "),
+        "{summary}"
+    );
+    let content = read(dir.path(), "no-title.md");
+    assert!(content.contains("# Daily "), "{content}");
 }

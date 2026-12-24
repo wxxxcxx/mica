@@ -1,6 +1,6 @@
 //! `mica new`: create a new Markdown note from flags.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use clap::Args;
 use mica_core::{
@@ -16,8 +16,8 @@ use crate::commands::{
 /// Arguments for `mica new`.
 #[derive(Debug, Args)]
 pub struct NewArgs {
-    /// Title of the new note.
-    pub title: String,
+    /// Title of the new note (optional when a template provides title_format).
+    pub title: Option<String>,
     /// Vault directory (defaults to the current directory).
     pub dir: Option<PathBuf>,
     /// Explicit note id, overriding `--folder` and the naming template.
@@ -66,7 +66,8 @@ pub struct NewArgs {
 
 /// Entry point for `mica new`.
 pub fn run(args: NewArgs) -> Result<(), CommandError> {
-    let dir = dir_or_current(args.dir);
+    let (title, dir) = split_title_and_dir(args.title, args.dir);
+    let dir = dir_or_current(dir);
     let format = match &args.format {
         Some(raw) => Some(parse_format(raw)?),
         None => None,
@@ -79,7 +80,7 @@ pub fn run(args: NewArgs) -> Result<(), CommandError> {
     let (tz_offset_minutes, locale) =
         resolve_tz_and_locale(args.tz.as_deref(), args.locale.as_deref())?;
     let options = CreateNoteOptions {
-        title: args.title,
+        title: title.unwrap_or_default(),
         path,
         folder: args.folder,
         tags: args.tag,
@@ -122,6 +123,16 @@ pub fn run(args: NewArgs) -> Result<(), CommandError> {
         println!("created {}", summary.id.as_str());
     }
     Ok(())
+}
+
+pub(crate) fn split_title_and_dir(
+    title: Option<String>,
+    dir: Option<PathBuf>,
+) -> (Option<String>, Option<PathBuf>) {
+    match (title, dir) {
+        (Some(value), None) if Path::new(&value).is_dir() => (None, Some(PathBuf::from(value))),
+        (title, dir) => (title, dir),
+    }
 }
 
 pub(crate) fn resolve_tz_and_locale(

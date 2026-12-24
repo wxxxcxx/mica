@@ -78,8 +78,8 @@ pub(super) async fn api_get_asset(
 ) -> Result<Response, ApiError> {
     let path = raw_path.trim_start_matches('/').to_owned();
     let mime = mime_guess::from_path(&path).first_or_octet_stream();
-    let bytes = run_read(&state, move |store, _index, _config| {
-        read_asset_bytes(store, &path)
+    let bytes = run_read(&state, move |store, _index, config| {
+        read_asset_bytes(store, config, &path)
     })
     .await?;
     let headers = [

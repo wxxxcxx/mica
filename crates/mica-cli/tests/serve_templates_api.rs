@@ -156,7 +156,7 @@ fn create_note_with_template_returns_cursor_offset_and_merges_fields() {
         .find_map(|line| line.strip_prefix("updated: "))
         .unwrap();
     assert_eq!(updated_line, created_line);
-    assert_eq!(content.chars().nth(offset), Some('T'));
+    assert_eq!(content.encode_utf16().nth(offset), Some(u16::from(b'T')));
 
     let (status, explicit) = server.post(
         "/api/notes",

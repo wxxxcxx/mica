@@ -332,3 +332,29 @@ fn asset_exists_rejects_symlink_escape() {
     let source = NoteId::new("notes/post.md").unwrap();
     assert!(!store.asset_exists(&source, "leak.png"));
 }
+
+#[test]
+fn config_save_is_atomic_and_leaves_no_temp_files() {
+    let dir = TempDir::new().unwrap();
+    let root = dir.path();
+    let config = VaultConfig::default();
+    let path = config.save(root).unwrap();
+    assert_eq!(path, root.join(".mica.toml"));
+    assert!(
+        fs::read_to_string(&path)
+            .unwrap()
+            .contains("frontmatter_format")
+    );
+    let names: Vec<String> = fs::read_dir(root)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    assert!(
+        names
+            .iter()
+            .all(|name| name == ".mica.toml" || name == ".mica"),
+        "{names:?}"
+    );
+    config.save(root).unwrap();
+    assert_eq!(VaultConfig::load(root).unwrap(), config);
+}
