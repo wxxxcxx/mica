@@ -3,6 +3,7 @@
 pub mod attachments;
 pub mod audit;
 pub mod backlinks;
+pub mod capture;
 pub mod edit;
 pub mod folder;
 pub mod graph;

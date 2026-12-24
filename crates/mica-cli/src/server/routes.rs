@@ -19,7 +19,7 @@ use super::dto::{
     GraphQuery, NoteDetailDto, NoteSummaryDto, NotesQuery, SearchHitDto, SearchMode, SearchQuery,
     detail_dto,
 };
-use super::{ApiError, AppState, attachment_routes, run_read, write_routes};
+use super::{ApiError, AppState, attachment_routes, inbox_routes, run_read, write_routes};
 
 #[derive(RustEmbed)]
 #[folder = "../mica-web/dist/"]
@@ -51,6 +51,14 @@ pub(crate) fn router(state: Arc<AppState>) -> Router {
             get(api_list_folders).post(write_routes::api_create_folder),
         )
         .route("/api/move", post(write_routes::api_move))
+        .route(
+            "/api/inbox",
+            get(inbox_routes::api_list_inbox).post(inbox_routes::api_capture_inbox),
+        )
+        .route(
+            "/api/inbox/{id}/promote",
+            post(inbox_routes::api_promote_inbox),
+        )
         .route("/api/search", get(api_search))
         .route("/api/tags", get(api_tags))
         .route("/api/graph", get(api_graph))

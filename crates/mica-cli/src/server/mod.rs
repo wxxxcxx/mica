@@ -2,6 +2,7 @@
 
 mod attachment_routes;
 mod dto;
+mod inbox_routes;
 mod multipart;
 mod routes;
 mod write_routes;

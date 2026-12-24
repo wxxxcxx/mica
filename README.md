@@ -32,6 +32,7 @@ cargo run -p mica-cli -- graph ./notes                     # vault graph (add --
 
 # Write commands (format-preserving, atomic, memory-index-synced)
 cargo run -p mica-cli -- new "My Note" ./notes             # create (--path, --folder, --tag, --alias, --format, --body, --date, --json)
+cargo run -p mica-cli -- capture "Quick thought" ./notes   # capture into inbox/ (--title, --tag, --json)
 cargo run -p mica-cli -- edit note.md ./notes --add-tag rust --toggle-task 0 --append "More"
 cargo run -p mica-cli -- rename old.md new.md ./notes --dry-run  # preview link rewrites (--json)
 cargo run -p mica-cli -- rename old.md new.md ./notes    # rewrite links and move atomically (--json)
@@ -83,6 +84,9 @@ discards the index and the next start rebuilds from Markdown.
 | `GET /api/folders` | — | List all vault folders (including empty ones) sorted lexicographically |
 | `POST /api/folders` | — | JSON `{path}` (`deny_unknown_fields`); creates the folder and any missing parents; `201 Created` with `FolderReport` (`path`), `409` if it exists, `400` for unsafe/hidden/ignored paths |
 | `POST /api/move` | — | JSON `{from, to, dry_run?}`; moves a note (auto-keeps the filename when `to` is an existing folder or ends with `/`) or a folder and rewrites links; returns a `MovePlan` when `dry_run: true` or a `MoveReport`; `409` on ambiguous links or existing target, `400` on self-nesting/unsafe paths |
+| `POST /api/inbox` | — | Capture a note into `inbox/` from JSON (`text`, optional `title`, `tags`); timestamped filename with `-2`/`-3` collision suffixes; `201 Created` with `InboxItem`, `400` on empty text |
+| `GET /api/inbox` | — | List inbox notes grouped by date (`InboxDateGroup`), newest first |
+| `POST /api/inbox/<id>/promote` | — | Move an inbox note out of `inbox/` (optional JSON `{folder, title}`; empty body allowed), keeping the timestamp filename, registering it as an alias and rewriting links; returns `InboxPromoteReport`; `404` if missing, `409` on existing target, `400` on invalid inbox/folder |
 | `POST /api/reindex` | — | Rebuild the in-memory index atomically from Markdown and return a `SyncReport` (`added`, `updated`, `unchanged`, `removed`, `rebuilt`, `links_recomputed`, `duration_ms`) |
 | `GET /api/config` | — | Effective vault config (`frontmatter_format`, `ignore`, `search.tokenizer`, `naming.template`, `attachments.dir`) with per-field `value`, `source` (`cli`\|`env`\|`file`\|`default`) and optional `env_var` |
 | `PUT /api/config` | — | Partial config patch; persists only non-default keys to `.mica.toml` and reloads the live vault; `400` on unknown/invalid fields, `409` when a field is overridden by env or CLI |

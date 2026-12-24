@@ -6,6 +6,7 @@ pub mod audit;
 pub mod config;
 pub mod edit;
 pub mod error;
+pub mod inbox;
 pub mod index;
 pub mod model;
 pub mod parse;
@@ -37,6 +38,11 @@ pub use edit::{
     toggle_task, update_frontmatter,
 };
 pub use error::{Diagnostic, DiagnosticKind, MicaError};
+pub use inbox::{
+    INBOX_DIR, InboxCaptureRequest, InboxDateGroup, InboxItem, InboxPromoteReport,
+    InboxPromoteRequest, capture_inbox_note, capture_inbox_note_at, list_inbox_groups,
+    promote_inbox_note,
+};
 pub use index::{IndexStatus, LiveVault, SyncReport, VaultIndex};
 pub use model::{
     AssetKind, AssetRef, CodeBlock, Frontmatter, FrontmatterFormat, Heading, LinkKind,

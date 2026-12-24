@@ -30,7 +30,7 @@ fn parse_format(raw: &str) -> Result<FrontmatterFormat, ApiError> {
         .map_err(|_| ApiError::bad_request(format!("invalid format: {raw}")))
 }
 
-fn parse_json<T>(payload: Result<Json<T>, JsonRejection>) -> Result<T, ApiError> {
+pub(super) fn parse_json<T>(payload: Result<Json<T>, JsonRejection>) -> Result<T, ApiError> {
     payload
         .map(|Json(value)| value)
         .map_err(|err| ApiError::bad_request(format!("invalid request body: {err}")))
