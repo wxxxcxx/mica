@@ -17,8 +17,9 @@ pub use audit::{
 };
 pub use config::{CONFIG_FILE_NAME, NamingConfig, SearchConfig, TokenizerKind, VaultConfig};
 pub use edit::{
-    CreateNoteOptions, FrontmatterPatch, append_body, apply_span_edits, render_new_note,
-    rewrite_link_span, slugify, toggle_task, update_frontmatter,
+    CreateNoteOptions, FrontmatterPatch, PlannedLinkEdit, RenamePlan, RenameReport, append_body,
+    append_note_body, apply_span_edits, create_note, patch_frontmatter, plan_rename, rename_note,
+    render_new_note, rewrite_link_span, slugify, toggle_note_task, toggle_task, update_frontmatter,
 };
 pub use error::{Diagnostic, DiagnosticKind, MicaError};
 pub use index::{SyncReport, VaultIndex};

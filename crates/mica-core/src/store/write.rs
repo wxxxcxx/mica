@@ -3,6 +3,7 @@
 use std::fs;
 use std::io::Write;
 use std::path::{Component, Path, PathBuf};
+use std::time::SystemTime;
 
 use tempfile::NamedTempFile;
 
@@ -41,6 +42,11 @@ fn normalize_lexical(path: &Path) -> PathBuf {
 fn write_temp(parent: &Path, content: &str) -> Result<NamedTempFile, MicaError> {
     let mut temp = NamedTempFile::new_in(parent).map_err(|source| io_error(parent, source))?;
     temp.write_all(content.as_bytes())
+        .map_err(|source| io_error(temp.path(), source))?;
+    // Stamp the write time explicitly so rapid same-size rewrites still carry a
+    // distinct mtime for the incremental index sync fast path.
+    temp.as_file()
+        .set_modified(SystemTime::now())
         .map_err(|source| io_error(temp.path(), source))?;
     Ok(temp)
 }

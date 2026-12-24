@@ -3,7 +3,11 @@
 mod body;
 mod create;
 mod frontmatter;
+mod ops;
+mod rename;
 
 pub use body::{append_body, apply_span_edits, rewrite_link_span, toggle_task};
 pub use create::{CreateNoteOptions, render_new_note, slugify};
 pub use frontmatter::{FrontmatterPatch, update_frontmatter};
+pub use ops::{append_note_body, create_note, patch_frontmatter, toggle_note_task};
+pub use rename::{PlannedLinkEdit, RenamePlan, RenameReport, plan_rename, rename_note};
