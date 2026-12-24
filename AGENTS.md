@@ -39,6 +39,9 @@ crates/
 ## 待办（按优先级）
 
 1. **mica-core 真正解析 Markdown**：用 `pulldown-cmark`（或同类）替代手写解析；frontmatter 用 YAML 解析；提取内联 `#tag`（注意别把 `# 标题`、代码块里的 `#` 当标签）；日期（frontmatter + 文件名/内容里的日期）；链接：`[[note]]`、`[[note|alias]]`、相对 Markdown 链接 `[x](note.md)`；链接解析规则（按文件名 stem / 标题 / 相对路径，大小写不敏感）
+   - **frontmatter 格式**：主 YAML（`---`），可选 TOML（`+++`，Hugo/Zola），JSON（`{...}`）低频可选；按首行分隔符嗅探
+   - 值类型宽容归一化：`tags` 可能是数组 / 逗号字符串 / 多行列表 → 统一 `Vec<String>`；`date` 统一 ISO 字符串
+   - 元数据记 `frontmatter_format: yaml|toml|json`，**写回时保持原格式**（别把 TOML 改成 YAML）；无 frontmatter 的文件按无元数据处理（标题取 H1，标签只从内联 `#tag` 来）
 2. **反向链接**：全库索引，算 backlinks（现在 `api_note` 是临时扫全库算的）；忽略 `.git`、`node_modules`、`target`、隐藏目录
 3. **CLI 命令面**：补 `list`、`search`、`backlinks`、`links`、`graph` 等；考虑 `mica serve --open`；release 构建（`cargo build --release`，单二进制）
 4. **Web 面板**：写能力（新建/编辑保存 → 需要写 API：`POST/PUT /api/note/{*path}`，注意路径越界校验）；图谱视图（`/api/graph` 已给数据）；刷新/文件变更（可选 SSE）；shadcn/ui 组件补齐（目前只有一个 `Button`）
