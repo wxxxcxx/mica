@@ -6,8 +6,8 @@ use std::path::{Path, PathBuf};
 
 use mica_core::{
     GraphOptions, LinkResolution, MicaError, NoteId, TrashEntry, TrashItemKind, VaultConfig,
-    VaultIndex, VaultStore, empty_trash, export_graph, list_trash, outgoing_links,
-    purge_trash_entry, restore_trash_entry, trash_note, validate_trash_id,
+    VaultIndex, VaultStore, empty_trash, export_graph, list_trash, list_trash_with_diagnostics,
+    outgoing_links, purge_trash_entry, restore_trash_entry, trash_note, validate_trash_id,
 };
 use tempfile::TempDir;
 
@@ -302,4 +302,28 @@ fn invalid_ids_and_missing_entries_return_typed_errors() {
         trash_note(&store, &mut index, &note_id("nope.md")),
         Err(MicaError::NoteNotFound(id)) if id == note_id("nope.md")
     ));
+}
+
+#[test]
+fn list_trash_skips_corrupt_meta_and_reports_diagnostic() {
+    let dir = TempDir::new().unwrap();
+    let root = dir.path();
+    write_file(root, "good.md", "# Good\n");
+    let (store, mut index) = open_vault(root);
+    let entry = trash_note(&store, &mut index, &note_id("good.md")).unwrap();
+    let bad_dir = trash_dir(root).join("corrupt-entry");
+    fs::create_dir_all(&bad_dir).unwrap();
+    fs::write(bad_dir.join("meta.json"), "{not valid json").unwrap();
+
+    let entries = list_trash(&store).unwrap();
+    assert_eq!(entries.len(), 1);
+    assert_eq!(entries[0].id, entry.entry.id);
+    let (entries, diagnostics) = list_trash_with_diagnostics(&store).unwrap();
+    assert_eq!(entries.len(), 1);
+    assert_eq!(diagnostics.len(), 1);
+    assert!(
+        diagnostics[0].path.contains("corrupt-entry"),
+        "{diagnostics:?}"
+    );
+    assert!(!diagnostics[0].message.is_empty());
 }

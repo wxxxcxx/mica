@@ -1,5 +1,6 @@
 //! Daemon-facing live vault: lock-free reads, serialized writes and atomic full rebuilds.
 
+use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::SystemTime;
@@ -7,14 +8,17 @@ use std::time::SystemTime;
 use arc_swap::ArcSwap;
 
 use crate::config::{
-    ConfigOverrides, ResolvedVaultConfig, VaultConfig, VaultConfigPatch, apply_config_patch,
-    resolve_vault_config_from_env,
+    ConfigOverrides, ResolvedVaultConfig, VaultConfig, VaultConfigPatch, persist_config_rendered,
+    plan_config_patch, resolve_vault_config_from_env,
 };
 use crate::error::MicaError;
 use crate::model::NoteId;
 use crate::store::{VaultStore, VaultWatchEvent, system_time_to_iso8601};
 
-use super::{IndexStatus, SyncReport, VaultIndex};
+use super::{FileDiagnostic, IndexStatus, SyncReport, VaultIndex};
+
+#[path = "live_events.rs"]
+mod live_events;
 
 /// Internal event buffered while a full rebuild is in flight.
 ///
@@ -50,6 +54,11 @@ pub struct LiveVault {
     rebuild_lock: Mutex<()>,
     pending_events: Mutex<Option<Vec<PendingEvent>>>,
     status: RwLock<RebuildMeta>,
+    config_diagnostic: RwLock<Option<FileDiagnostic>>,
+    #[cfg(test)]
+    fail_next_reload: std::sync::atomic::AtomicBool,
+    #[cfg(test)]
+    fail_next_rebuild: std::sync::atomic::AtomicBool,
 }
 
 impl LiveVault {
@@ -83,6 +92,11 @@ impl LiveVault {
             rebuild_lock: Mutex::new(()),
             pending_events: Mutex::new(None),
             status: RwLock::new(status),
+            config_diagnostic: RwLock::new(None),
+            #[cfg(test)]
+            fail_next_reload: std::sync::atomic::AtomicBool::new(false),
+            #[cfg(test)]
+            fail_next_rebuild: std::sync::atomic::AtomicBool::new(false),
         };
         Ok((vault, report))
     }
@@ -105,15 +119,41 @@ impl LiveVault {
     }
 
     /// Apply a config patch to `.mica.toml` and atomically reload the live vault.
+    ///
+    /// The replacement store/index is built and validated in memory before the
+    /// config file is persisted, so a reload failure leaves both file and memory unchanged.
     pub fn update_config(&self, patch: VaultConfigPatch) -> Result<ResolvedVaultConfig, MicaError> {
-        let rebuild = self.lock_rebuild()?;
-        apply_config_patch(
+        let _rebuild = self.lock_rebuild()?;
+        let (config, rendered) = plan_config_patch(
             &self.root,
             &self.cli_overrides,
             |k| std::env::var(k).ok(),
             &patch,
         )?;
-        self.reload_config_locked(&rebuild)?;
+        let _rebuilding = self.mark_rebuilding()?;
+        let mut guard = self.begin_rebuild()?;
+        let store = VaultStore::new(&self.root, &config)?;
+        let (mut index, mut report) = VaultIndex::build(&store, config.search.tokenizer)?;
+        #[cfg(test)]
+        if self
+            .fail_next_reload
+            .swap(false, std::sync::atomic::Ordering::SeqCst)
+        {
+            return Err(MicaError::Index("injected reload failure".to_owned()));
+        }
+        let _write = self.lock_write()?;
+        let pending = self.take_pending(&mut guard)?;
+        if replay_events(&mut index, &store, pending)? {
+            report.links_recomputed = true;
+        }
+        persist_config_rendered(&self.root, &rendered)?;
+        *self.store.write().map_err(|_| lock_poisoned())? = store;
+        *self.config.write().map_err(|_| lock_poisoned())? = config.clone();
+        self.current.store(Arc::new(RwLock::new(index)));
+        self.record_rebuild(&report)?;
+        if self.root.join(".git").exists() {
+            crate::history::sync_mica_gitignore(&self.root, &config.attachments.dir)?;
+        }
         let (_, resolved) = resolve_vault_config_from_env(&self.root, &self.cli_overrides)?;
         Ok(resolved)
     }
@@ -138,12 +178,26 @@ impl LiveVault {
             index.notes().len()
         };
         let meta = self.status.read().map_err(|_| lock_poisoned())?;
+        let (index_needs_rebuild, mut diagnostics) = {
+            let current = self.current.load_full();
+            let index = current.read().map_err(|_| lock_poisoned())?;
+            (index.needs_rebuild(), index.diagnostics().to_vec())
+        };
+        if let Some(diagnostic) = self
+            .config_diagnostic
+            .read()
+            .map_err(|_| lock_poisoned())?
+            .clone()
+        {
+            diagnostics.push(diagnostic);
+        }
         Ok(IndexStatus {
             note_count,
             last_rebuilt_at: meta.last_rebuilt_at.clone(),
             last_rebuild_duration_ms: meta.last_rebuild_duration_ms,
             rebuilding: meta.rebuilding,
-            needs_rebuild: meta.needs_rebuild,
+            needs_rebuild: meta.needs_rebuild || index_needs_rebuild,
+            diagnostics,
         })
     }
 
@@ -158,86 +212,6 @@ impl LiveVault {
         let store = self.store.read().map_err(|_| lock_poisoned())?;
         let config = self.config.read().map_err(|_| lock_poisoned())?;
         f(&store, &mut index, &config)
-    }
-
-    /// Apply one watcher event; returns whether the visible index changed.
-    pub fn apply_watch_event(&self, event: VaultWatchEvent) -> Result<bool, MicaError> {
-        match event {
-            VaultWatchEvent::NoteChanged(id) => self.apply_note_changed(id),
-            VaultWatchEvent::NoteRemoved(id) => self.apply_note_removed(&id),
-            VaultWatchEvent::RescanRequired => {
-                self.flag_needs_rebuild()?;
-                Ok(false)
-            }
-            VaultWatchEvent::ConfigChanged => {
-                self.reload_config_atomic()?;
-                Ok(true)
-            }
-        }
-    }
-
-    /// Rebuild the whole index off-lock, replay buffered events, then swap atomically.
-    pub fn rebuild_atomic(&self) -> Result<SyncReport, MicaError> {
-        let _rebuild = self.lock_rebuild()?;
-        let _rebuilding = self.mark_rebuilding()?;
-        let guard = self.begin_rebuild()?;
-        let store = self.store.read().map_err(|_| lock_poisoned())?.clone();
-        let tokenizer = self
-            .config
-            .read()
-            .map_err(|_| lock_poisoned())?
-            .search
-            .tokenizer;
-        let (index, report) = VaultIndex::build(&store, tokenizer)?;
-        self.finish_rebuild(index, &store, report, guard)
-    }
-
-    fn apply_note_changed(&self, id: NoteId) -> Result<bool, MicaError> {
-        let _write = self.begin_write(PendingEvent::NoteChanged(id.clone()))?;
-        let current = self.current.load_full();
-        let mut index = current.write().map_err(|_| lock_poisoned())?;
-        let store = self.store.read().map_err(|_| lock_poisoned())?;
-        if is_ignored(&store, &id) {
-            return Ok(false);
-        }
-        match index.upsert_note(&store, &id) {
-            Ok(changed) => Ok(changed),
-            Err(err) if is_missing_note(&err) => index.remove_note(&id),
-            Err(err) => Err(err),
-        }
-    }
-
-    fn apply_note_removed(&self, id: &NoteId) -> Result<bool, MicaError> {
-        let _write = self.begin_write(PendingEvent::NoteRemoved(id.clone()))?;
-        let current = self.current.load_full();
-        let mut index = current.write().map_err(|_| lock_poisoned())?;
-        index.remove_note(id)
-    }
-
-    fn reload_config_atomic(&self) -> Result<SyncReport, MicaError> {
-        let _rebuild = self.lock_rebuild()?;
-        self.reload_config_locked(&_rebuild)
-    }
-
-    fn reload_config_locked(
-        &self,
-        _rebuild: &std::sync::MutexGuard<'_, ()>,
-    ) -> Result<SyncReport, MicaError> {
-        let _rebuilding = self.mark_rebuilding()?;
-        let mut guard = self.begin_rebuild()?;
-        let (config, _) = resolve_vault_config_from_env(&self.root, &self.cli_overrides)?;
-        let store = VaultStore::new(&self.root, &config)?;
-        let (mut index, mut report) = VaultIndex::build(&store, config.search.tokenizer)?;
-        let _write = self.lock_write()?;
-        let pending = self.take_pending(&mut guard)?;
-        if replay_events(&mut index, &store, pending)? {
-            report.links_recomputed = true;
-        }
-        *self.store.write().map_err(|_| lock_poisoned())? = store;
-        *self.config.write().map_err(|_| lock_poisoned())? = config;
-        self.current.store(Arc::new(RwLock::new(index)));
-        self.record_rebuild(&report)?;
-        Ok(report)
     }
 
     fn flag_needs_rebuild(&self) -> Result<(), MicaError> {
@@ -410,57 +384,5 @@ fn lock_poisoned() -> MicaError {
 }
 
 #[cfg(test)]
-mod tests {
-    use std::fs;
-
-    use tempfile::TempDir;
-
-    use super::*;
-
-    fn note(raw: &str) -> NoteId {
-        NoteId::new(raw).unwrap()
-    }
-
-    #[test]
-    fn finish_rebuild_replays_buffered_events_before_swap() {
-        let dir = TempDir::new().unwrap();
-        let root = dir.path();
-        fs::write(root.join("seed.md"), "# Seed\n").unwrap();
-        let (vault, _) = LiveVault::open(root).unwrap();
-        let store = vault.store.read().unwrap().clone();
-        let tokenizer = vault.config().unwrap().search.tokenizer;
-        let (index, report) = VaultIndex::build(&store, tokenizer).unwrap();
-
-        fs::write(root.join("late.md"), "# Late\n").unwrap();
-        let buffered = vec![PendingEvent::NoteChanged(note("late.md"))];
-        *vault.pending_events.lock().unwrap() = Some(buffered);
-        let guard = PendingGuard::new(&vault.pending_events);
-        vault.finish_rebuild(index, &store, report, guard).unwrap();
-
-        vault
-            .with_read(|_store, index, _config| {
-                assert!(index.get_note(&note("late.md")).is_some());
-                Ok(())
-            })
-            .unwrap();
-        assert!(vault.pending_events.lock().unwrap().is_none());
-    }
-
-    #[test]
-    fn pending_guard_clears_buffer_when_rebuild_fails() {
-        let dir = TempDir::new().unwrap();
-        let root = dir.path();
-        fs::write(root.join("seed.md"), "# Seed\n").unwrap();
-        let (vault, _) = LiveVault::open(root).unwrap();
-        fs::write(root.join("bad.md"), [0xff_u8, 0xfe]).unwrap();
-
-        assert!(vault.rebuild_atomic().is_err());
-        assert!(vault.pending_events.lock().unwrap().is_none());
-        vault
-            .with_read(|_store, index, _config| {
-                assert_eq!(index.notes().len(), 1);
-                Ok(())
-            })
-            .unwrap();
-    }
-}
+#[path = "live_tests.rs"]
+mod tests;

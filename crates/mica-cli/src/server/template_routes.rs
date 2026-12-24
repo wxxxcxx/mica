@@ -7,7 +7,8 @@ use axum::extract::rejection::JsonRejection;
 use axum::extract::{Path as AxumPath, State};
 use axum::http::StatusCode;
 use mica_core::{
-    NoteId, TemplateDetail, TemplateInfo, get_template, list_templates, save_note_as_template,
+    NoteId, TemplateDetail, TemplateInfo, get_template, list_templates_with_diagnostics,
+    save_note_as_template,
 };
 use serde::Deserialize;
 
@@ -18,10 +19,16 @@ use super::{ApiError, AppState, run_read, run_write};
 pub(super) async fn api_list_templates(
     State(state): State<Arc<AppState>>,
 ) -> Result<Json<Vec<TemplateInfo>>, ApiError> {
-    let templates = run_read(&state, |store, _index, config| {
-        list_templates(store, config)
+    let (templates, diagnostics) = run_read(&state, |store, _index, config| {
+        list_templates_with_diagnostics(store, config)
     })
     .await?;
+    for diagnostic in &diagnostics {
+        eprintln!(
+            "mica: diagnostic: {}: {}",
+            diagnostic.path, diagnostic.message
+        );
+    }
     Ok(Json(templates))
 }
 

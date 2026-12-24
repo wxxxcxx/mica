@@ -7,9 +7,9 @@ use std::path::Path;
 use mica_core::{
     CreateNoteOptions, FrontmatterFormat, GraphOptions, MicaError, NoteId, TemplateContext,
     TemplateDateTime, TemplateLocale, VarValues, VaultConfig, VaultIndex, VaultStore, add_offset,
-    audit_vault, create_note_with_cursor, expand_variables, export_graph, format_date,
-    get_template, iso_week, list_templates, render_template, save_note_as_template, search_notes,
-    trash_note, weekday_name,
+    audit_vault, create_note, create_note_with_cursor, expand_variables, export_graph, format_date,
+    get_template, iso_week, list_templates, list_templates_with_diagnostics, render_template,
+    restore_trash_entry, save_note_as_template, search_notes, trash_note, weekday_name,
 };
 use tempfile::TempDir;
 
@@ -430,4 +430,46 @@ fn templates_config_defaults_env_patch_and_validation() {
     let raw = fs::read_to_string(dir.path().join(".mica.toml")).unwrap();
     assert!(raw.contains("[templates]"), "{raw}");
     assert!(raw.contains("dir = \"meta/tpl/\""), "{raw}");
+}
+
+#[test]
+fn list_templates_skips_unreadable_template_and_reports_diagnostic() {
+    let dir = TempDir::new().unwrap();
+    write_file(dir.path(), "templates/good.md", "# Good\n");
+    std::fs::write(dir.path().join("templates/bad.md"), [0xff_u8, 0xfe]).unwrap();
+    let config = VaultConfig::default();
+    let store = VaultStore::new(dir.path(), &config).unwrap();
+    let templates = list_templates(&store, &config).unwrap();
+    assert_eq!(templates.len(), 1);
+    assert_eq!(templates[0].name, "good");
+    let (templates, diagnostics) = list_templates_with_diagnostics(&store, &config).unwrap();
+    assert_eq!(templates.len(), 1);
+    assert_eq!(diagnostics.len(), 1);
+    assert_eq!(diagnostics[0].path, "templates/bad.md");
+    assert!(!diagnostics[0].message.is_empty());
+}
+
+#[test]
+fn notes_created_under_templates_folder_stay_out_of_index() {
+    let dir = TempDir::new().unwrap();
+    let config = VaultConfig::default();
+    let store = VaultStore::new(dir.path(), &config).unwrap();
+    let (mut index, _) = VaultIndex::build(&store, config.search.tokenizer).unwrap();
+    let options = CreateNoteOptions {
+        title: "Template Note".to_owned(),
+        folder: Some("templates".to_owned()),
+        ..CreateNoteOptions::default()
+    };
+    let summary = create_note(&store, &mut index, &config, &options).unwrap();
+    assert_eq!(summary.id.as_str(), "templates/template-note.md");
+    assert!(index.get_note(&summary.id).is_none());
+    let report = audit_vault(&index, &store).unwrap();
+    assert_eq!(report.summary.total_notes, 0);
+    assert!(report.orphan_notes.is_empty());
+    assert!(report.file_diagnostics.is_empty());
+
+    // Restoring a trashed template note also keeps it out of the index.
+    let trash = trash_note(&store, &mut index, &summary.id).unwrap();
+    restore_trash_entry(&store, &mut index, &trash.entry.id).unwrap();
+    assert!(index.get_note(&summary.id).is_none());
 }

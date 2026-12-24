@@ -14,6 +14,7 @@ use crate::edit::{
     trimmed_nonempty,
 };
 use crate::error::MicaError;
+use crate::index::FileDiagnostic;
 use crate::model::NoteId;
 use crate::parse::extract_frontmatter;
 use crate::store::VaultStore;
@@ -180,18 +181,35 @@ pub fn list_templates(
     store: &VaultStore,
     config: &VaultConfig,
 ) -> Result<Vec<TemplateInfo>, MicaError> {
+    Ok(list_templates_with_diagnostics(store, config)?.0)
+}
+
+/// List readable templates plus diagnostics for unreadable template files.
+pub fn list_templates_with_diagnostics(
+    store: &VaultStore,
+    config: &VaultConfig,
+) -> Result<(Vec<TemplateInfo>, Vec<FileDiagnostic>), MicaError> {
     let dir_name = templates_dir(config);
     let base = store.root().join(&dir_name);
     let mut files = Vec::new();
     collect_template_files(&base, &base, &mut files)?;
     let mut templates = Vec::with_capacity(files.len());
+    let mut diagnostics = Vec::new();
     for (name, path) in files {
-        let content = read_template_file(&path, &name)?;
         let rel_path = format!("{dir_name}/{name}.md");
-        templates.push(template_info_from_content(&name, &rel_path, &content));
+        match read_template_file(&path, &name) {
+            Ok(content) => {
+                templates.push(template_info_from_content(&name, &rel_path, &content));
+            }
+            Err(err) => diagnostics.push(FileDiagnostic {
+                path: rel_path,
+                message: err.to_string(),
+            }),
+        }
     }
     templates.sort_by(|left, right| left.name.cmp(&right.name));
-    Ok(templates)
+    diagnostics.sort_by(|left, right| left.path.cmp(&right.path));
+    Ok((templates, diagnostics))
 }
 
 /// Load one template by its vault-relative name (without `.md`).

@@ -11,6 +11,13 @@ use serde::{Deserialize, Serialize};
 pub use live::LiveVault;
 pub use memory::{IndexedNote, VaultIndex};
 
+/// A vault file that could not be indexed or read, with the failure reason.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FileDiagnostic {
+    pub path: String,
+    pub message: String,
+}
+
 /// Snapshot of the live in-memory index status, shared by core, CLI, and HTTP API.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct IndexStatus {
@@ -24,6 +31,9 @@ pub struct IndexStatus {
     pub rebuilding: bool,
     /// Whether watcher overflow/large batch flagged that a manual full rebuild is recommended.
     pub needs_rebuild: bool,
+    /// Non-fatal file read/parse diagnostics skipped while building or syncing the index.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub diagnostics: Vec<FileDiagnostic>,
 }
 
 /// Outcome of one index sync or rebuild run.

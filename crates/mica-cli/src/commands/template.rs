@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 
 use clap::{Args, Subcommand};
-use mica_core::{get_template, list_templates, save_note_as_template};
+use mica_core::{get_template, list_templates_with_diagnostics, save_note_as_template};
 
 use crate::commands::{
     CommandError, dir_or_current, fail_core, load_config_and_store, parse_note_id, print_json,
@@ -77,7 +77,13 @@ pub fn run(args: TemplateArgs) -> Result<(), CommandError> {
 fn run_list(args: TemplateListArgs) -> Result<(), CommandError> {
     let dir = dir_or_current(args.dir);
     let (config, store) = load_config_and_store(&dir)?;
-    let templates = fail_core(list_templates(&store, &config))?;
+    let (templates, diagnostics) = fail_core(list_templates_with_diagnostics(&store, &config))?;
+    for diagnostic in &diagnostics {
+        eprintln!(
+            "mica: diagnostic: {}: {}",
+            diagnostic.path, diagnostic.message
+        );
+    }
     if args.json {
         print_json(&to_json(&templates)?);
     } else if templates.is_empty() {

@@ -24,6 +24,22 @@ pub fn apply_config_patch(
     env_lookup: impl Fn(&str) -> Option<String>,
     patch: &VaultConfigPatch,
 ) -> Result<(VaultConfig, super::ResolvedVaultConfig), MicaError> {
+    let (file, rendered) = plan_config_patch(vault_root, cli, &env_lookup, patch)?;
+    persist_config_rendered(vault_root, &rendered)?;
+    if vault_root.join(".git").exists() {
+        crate::history::sync_mica_gitignore(vault_root, &file.attachments.dir)?;
+    }
+    let (config, resolved) = resolve_vault_config(vault_root, cli, &env_lookup)?;
+    Ok((config, resolved))
+}
+
+/// Validate a config patch and render the new `.mica.toml` without touching disk.
+pub(crate) fn plan_config_patch(
+    vault_root: &Path,
+    cli: &ConfigOverrides,
+    env_lookup: impl Fn(&str) -> Option<String>,
+    patch: &VaultConfigPatch,
+) -> Result<(VaultConfig, String), MicaError> {
     let (_, current) = resolve_vault_config(vault_root, cli, &env_lookup)?;
     check_conflicts(patch, &current)?;
 
@@ -34,12 +50,13 @@ pub fn apply_config_patch(
     let path = vault_root.join(CONFIG_FILE_NAME);
     let mut doc = load_document(&path)?;
     write_diff(&mut doc, &file);
-    persist_document(vault_root, &path, &doc)?;
-    if vault_root.join(".git").exists() {
-        crate::history::sync_mica_gitignore(vault_root, &file.attachments.dir)?;
-    }
+    Ok((file, doc.to_string()))
+}
 
-    resolve_vault_config(vault_root, cli, &env_lookup)
+/// Persist already-rendered `.mica.toml` content (or remove it when empty).
+pub(crate) fn persist_config_rendered(vault_root: &Path, rendered: &str) -> Result<(), MicaError> {
+    let path = vault_root.join(CONFIG_FILE_NAME);
+    persist_rendered(vault_root, &path, rendered)
 }
 
 fn check_conflicts(
@@ -264,8 +281,7 @@ fn set_section_bool(root: &mut toml_edit::Table, section: &str, key: &str, enabl
     }
 }
 
-fn persist_document(vault_root: &Path, path: &Path, doc: &DocumentMut) -> Result<(), MicaError> {
-    let rendered = doc.to_string();
+fn persist_rendered(vault_root: &Path, path: &Path, rendered: &str) -> Result<(), MicaError> {
     if rendered.trim().is_empty() {
         return match fs::remove_file(path) {
             Ok(()) => Ok(()),

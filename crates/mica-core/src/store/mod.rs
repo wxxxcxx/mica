@@ -64,6 +64,11 @@ impl VaultStore {
         &self.root
     }
 
+    /// Whether a note id lies inside the configured templates directory.
+    pub(crate) fn is_template_id(&self, id: &NoteId) -> bool {
+        self.is_template_rel(Path::new(id.as_str()))
+    }
+
     /// Whether a vault-relative path lies inside the templates directory.
     pub(crate) fn is_template_rel(&self, rel: &Path) -> bool {
         let Some(text) = rel.to_str() else {

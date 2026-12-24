@@ -11,7 +11,7 @@ use axum::{Json, Router};
 use mica_core::{
     GraphOptions, IndexStatus, NoteFilter, NoteId, NoteSort, ResolvedVaultConfig, SyncReport,
     TrashEntry, audit_vault, export_graph, fuzzy_find, get_note_detail, is_tag_query, list_notes,
-    list_tags, list_trash, search_by_tag, search_notes, strip_tag_prefix,
+    list_tags, list_trash_with_diagnostics, search_by_tag, search_notes, strip_tag_prefix,
 };
 use rust_embed::RustEmbed;
 
@@ -311,7 +311,16 @@ async fn api_list_folders(
 async fn api_list_trash(
     State(state): State<Arc<AppState>>,
 ) -> Result<Json<Vec<TrashEntry>>, ApiError> {
-    let entries = run_read(&state, |store, _index, _config| list_trash(store)).await?;
+    let (entries, diagnostics) = run_read(&state, |store, _index, _config| {
+        list_trash_with_diagnostics(store)
+    })
+    .await?;
+    for diagnostic in &diagnostics {
+        eprintln!(
+            "mica: diagnostic: {}: {}",
+            diagnostic.path, diagnostic.message
+        );
+    }
     Ok(Json(entries))
 }
 

@@ -12,6 +12,7 @@ use crate::error::MicaError;
 use crate::model::FrontmatterFormat;
 
 pub use diff::apply_config_patch;
+pub(crate) use diff::{persist_config_rendered, plan_config_patch};
 pub use resolved::{
     AttachmentsConfigPatch, ConfigField, ConfigOverrides, ConfigSource, HistoryConfigPatch,
     NamingConfigPatch, ResolvedAttachmentsConfig, ResolvedHistoryConfig, ResolvedNamingConfig,

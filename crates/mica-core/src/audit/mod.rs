@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::error::{Diagnostic, MicaError};
-use crate::index::VaultIndex;
+use crate::index::{FileDiagnostic, VaultIndex};
 use crate::model::{NoteId, Span};
 use crate::resolve::LinkResolution;
 use crate::store::VaultStore;
@@ -64,6 +64,8 @@ pub struct AuditReport {
     pub isolated_notes: Vec<NoteId>,
     pub missing_assets: Vec<MissingAsset>,
     pub parse_diagnostics: Vec<NoteDiagnostic>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub file_diagnostics: Vec<FileDiagnostic>,
 }
 
 /// Audit the indexed vault state against the vault store.
@@ -75,6 +77,7 @@ pub fn audit_vault(index: &VaultIndex, store: &VaultStore) -> Result<AuditReport
     let isolated_notes = collect_isolated_notes(index);
     let missing_assets = collect_missing_assets(index, store);
     let parse_diagnostics = collect_parse_diagnostics(index);
+    let file_diagnostics = index.diagnostics().to_vec();
     let summary = AuditSummary {
         total_notes,
         broken_link_count: broken_links.len(),
@@ -92,6 +95,7 @@ pub fn audit_vault(index: &VaultIndex, store: &VaultStore) -> Result<AuditReport
         isolated_notes,
         missing_assets,
         parse_diagnostics,
+        file_diagnostics,
     })
 }
 

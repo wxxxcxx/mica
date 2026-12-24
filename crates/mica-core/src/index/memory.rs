@@ -1,10 +1,5 @@
 //! Pure in-memory vault index with Rayon parallel builds and Tantivy BM25.
 
-use std::collections::{BTreeMap, BTreeSet};
-use std::time::Instant;
-
-use rayon::prelude::*;
-
 use crate::config::TokenizerKind;
 use crate::error::{Diagnostic, MicaError};
 use crate::model::{
@@ -13,9 +8,12 @@ use crate::model::{
 use crate::parse::{extract_frontmatter, parse_note};
 use crate::query::{Backlink, NoteSummary, OutgoingLink};
 use crate::resolve::{LinkResolution, LinkResolver, NoteRef};
-use crate::store::{ScannedFile, VaultStore};
+use std::collections::{BTreeMap, BTreeSet};
 
-use super::SyncReport;
+use super::FileDiagnostic;
+
+#[path = "memory_sync.rs"]
+mod memory_sync;
 use super::plaintext::extract_plain_text;
 use super::search::SearchIndex;
 
@@ -41,8 +39,12 @@ pub struct VaultIndex {
     backlinks: BTreeMap<NoteId, Vec<Backlink>>,
     tags: BTreeMap<String, BTreeSet<NoteId>>,
     search: SearchIndex,
+    file_diagnostics: Vec<FileDiagnostic>,
+    needs_rebuild: bool,
     #[cfg(test)]
     pub(crate) fail_next_upsert: Option<String>,
+    #[cfg(test)]
+    pub(crate) fail_next_sync: Option<String>,
 }
 
 struct ParsedFile {
@@ -61,190 +63,13 @@ impl VaultIndex {
             backlinks: BTreeMap::new(),
             tags: BTreeMap::new(),
             search: SearchIndex::new(tokenizer)?,
+            file_diagnostics: Vec::new(),
+            needs_rebuild: false,
             #[cfg(test)]
             fail_next_upsert: None,
+            #[cfg(test)]
+            fail_next_sync: None,
         })
-    }
-
-    /// Build the whole index from disk using Rayon-parallel parsing.
-    pub fn build(
-        store: &VaultStore,
-        tokenizer: TokenizerKind,
-    ) -> Result<(Self, SyncReport), MicaError> {
-        let started = Instant::now();
-        let scanned = store.scan_markdown()?;
-        let parsed: Vec<ParsedFile> = scanned
-            .par_iter()
-            .map(|file| parse_scanned(store, file))
-            .collect::<Result<Vec<_>, _>>()?;
-
-        let mut notes = BTreeMap::new();
-        let mut tags: BTreeMap<String, BTreeSet<NoteId>> = BTreeMap::new();
-        let mut docs = Vec::with_capacity(parsed.len());
-        for entry in parsed {
-            let id = entry.note.summary.id.clone();
-            for tag in &entry.note.summary.tags {
-                tags.entry(tag.clone()).or_default().insert(id.clone());
-            }
-            docs.push((id.clone(), entry.search_title, entry.plain_body));
-            notes.insert(id, entry.note);
-        }
-        let search = SearchIndex::build_batch(tokenizer, &docs)?;
-        let mut index = Self {
-            tokenizer,
-            notes,
-            outgoing: BTreeMap::new(),
-            backlinks: BTreeMap::new(),
-            tags,
-            search,
-            #[cfg(test)]
-            fail_next_upsert: None,
-        };
-        index.rebuild_graph();
-        let report = SyncReport {
-            added: index.notes.len(),
-            rebuilt: true,
-            links_recomputed: true,
-            duration_ms: elapsed_ms(started),
-            ..SyncReport::default()
-        };
-        Ok((index, report))
-    }
-
-    /// Tokenizer configured for this index.
-    pub fn tokenizer(&self) -> TokenizerKind {
-        self.tokenizer
-    }
-
-    /// Drop everything and rebuild from disk.
-    pub fn rebuild(&mut self, store: &VaultStore) -> Result<SyncReport, MicaError> {
-        let (index, report) = Self::build(store, self.tokenizer)?;
-        *self = index;
-        Ok(report)
-    }
-
-    /// Incrementally synchronize with disk by mtime/size and content hash.
-    pub fn sync(&mut self, store: &VaultStore) -> Result<SyncReport, MicaError> {
-        let started = Instant::now();
-        let scanned = store.scan_markdown()?;
-        let mut report = SyncReport::default();
-        let mut seen: BTreeSet<NoteId> = BTreeSet::new();
-        let mut changed_sources: Vec<NoteId> = Vec::new();
-        let mut full_graph_recompute = false;
-
-        for file in &scanned {
-            seen.insert(file.id.clone());
-            if let Some(prev) = self.notes.get(&file.id)
-                && prev.mtime_ns == file.mtime_ns
-                && prev.size == file.size
-            {
-                report.unchanged += 1;
-                continue;
-            }
-            let (content, hash) = store.read_note(&file.id)?;
-            if let Some(prev) = self.notes.get_mut(&file.id)
-                && prev.content_hash == hash
-            {
-                prev.mtime_ns = file.mtime_ns;
-                prev.size = file.size;
-                report.unchanged += 1;
-                continue;
-            }
-            let parsed = parse_parts(
-                file.id.clone(),
-                &content,
-                hash,
-                file.timestamps.clone(),
-                file.mtime_ns,
-                file.size,
-            );
-            let (id, is_new, identity_changed) = self.apply_parsed(parsed)?;
-            changed_sources.push(id);
-            if is_new {
-                report.added += 1;
-            } else {
-                report.updated += 1;
-            }
-            full_graph_recompute |= is_new || identity_changed;
-        }
-
-        let removed_ids: Vec<NoteId> = self
-            .notes
-            .keys()
-            .filter(|id| !seen.contains(*id))
-            .cloned()
-            .collect();
-        for id in removed_ids {
-            self.search.remove(&id)?;
-            let Some(note) = self.notes.remove(&id) else {
-                continue;
-            };
-            self.remove_tags_for(&note.summary);
-            report.removed += 1;
-            full_graph_recompute = true;
-        }
-
-        if full_graph_recompute {
-            self.rebuild_graph();
-            report.links_recomputed = true;
-        } else if !changed_sources.is_empty() {
-            let resolver = self.build_resolver();
-            for id in &changed_sources {
-                self.update_source_links(id, &resolver);
-            }
-            report.links_recomputed = true;
-        }
-        report.duration_ms = elapsed_ms(started);
-        Ok(report)
-    }
-
-    /// Reparse one note from disk and update its graph edges and search document.
-    ///
-    /// Returns `false` when the file content is unchanged.
-    pub fn upsert_note(&mut self, store: &VaultStore, id: &NoteId) -> Result<bool, MicaError> {
-        #[cfg(test)]
-        if let Some(message) = self.fail_next_upsert.take() {
-            return Err(MicaError::Index(message));
-        }
-        let (content, hash) = store.read_note(id)?;
-        let stat = store.stat_note(id)?;
-        if let Some(prev) = self.notes.get_mut(id)
-            && prev.content_hash == hash
-        {
-            prev.mtime_ns = stat.mtime_ns;
-            prev.size = stat.size;
-            return Ok(false);
-        }
-        let parsed = parse_parts(
-            id.clone(),
-            &content,
-            hash,
-            stat.timestamps.clone(),
-            stat.mtime_ns,
-            stat.size,
-        );
-        let (parsed_id, _is_new, identity_changed) = self.apply_parsed(parsed)?;
-        if identity_changed {
-            self.rebuild_graph();
-        } else {
-            let resolver = self.build_resolver();
-            self.update_source_links(&parsed_id, &resolver);
-        }
-        Ok(true)
-    }
-
-    /// Remove a note and recompute links that referenced it.
-    pub fn remove_note(&mut self, id: &NoteId) -> Result<bool, MicaError> {
-        if !self.notes.contains_key(id) {
-            return Ok(false);
-        }
-        self.search.remove(id)?;
-        let Some(note) = self.notes.remove(id) else {
-            return Ok(false);
-        };
-        self.remove_tags_for(&note.summary);
-        self.rebuild_graph();
-        Ok(true)
     }
 
     /// BM25 search over note titles and plain-text bodies.
@@ -275,6 +100,16 @@ impl VaultIndex {
     /// Tag-to-notes map across the vault.
     pub fn tags(&self) -> &BTreeMap<String, BTreeSet<NoteId>> {
         &self.tags
+    }
+
+    /// Non-fatal file diagnostics collected during the last build/sync.
+    pub fn diagnostics(&self) -> &[FileDiagnostic] {
+        &self.file_diagnostics
+    }
+
+    /// Whether the last sync failed during collection and needs a rebuild/retry.
+    pub fn needs_rebuild(&self) -> bool {
+        self.needs_rebuild
     }
 
     fn apply_parsed(&mut self, parsed: ParsedFile) -> Result<(NoteId, bool, bool), MicaError> {
@@ -368,18 +203,6 @@ impl VaultIndex {
             }
         }
     }
-}
-
-fn parse_scanned(store: &VaultStore, file: &ScannedFile) -> Result<ParsedFile, MicaError> {
-    let (content, hash) = store.read_note(&file.id)?;
-    Ok(parse_parts(
-        file.id.clone(),
-        &content,
-        hash,
-        file.timestamps.clone(),
-        file.mtime_ns,
-        file.size,
-    ))
 }
 
 fn parse_parts(
@@ -492,8 +315,4 @@ fn backlink_for(source_id: &NoteId, source_title: &str, outgoing: &OutgoingLink)
         alias: outgoing.alias.clone(),
         span: outgoing.span,
     }
-}
-
-fn elapsed_ms(started: Instant) -> u64 {
-    u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX)
 }

@@ -3,7 +3,9 @@
 use std::path::PathBuf;
 
 use clap::{Args, Subcommand};
-use mica_core::{TrashEntry, TrashItemKind, empty_trash, list_trash, restore_trash_entry};
+use mica_core::{
+    TrashEntry, TrashItemKind, empty_trash, list_trash_with_diagnostics, restore_trash_entry,
+};
 
 use crate::commands::{CommandError, dir_or_current, fail_core, open_vault, print_json, to_json};
 
@@ -69,7 +71,13 @@ pub fn run(args: TrashArgs) -> Result<(), CommandError> {
 fn run_list(args: TrashListArgs) -> Result<(), CommandError> {
     let dir = dir_or_current(args.dir);
     let (store, _index) = open_vault(&dir)?;
-    let entries = fail_core(list_trash(&store))?;
+    let (entries, diagnostics) = fail_core(list_trash_with_diagnostics(&store))?;
+    for diagnostic in &diagnostics {
+        eprintln!(
+            "mica: diagnostic: {}: {}",
+            diagnostic.path, diagnostic.message
+        );
+    }
     if args.json {
         print_json(&to_json(&entries)?);
     } else if entries.is_empty() {

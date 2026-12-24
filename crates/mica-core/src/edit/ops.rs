@@ -88,11 +88,9 @@ pub fn create_note_with_cursor_outcome(
         (id, content, None)
     };
     store.create_note_atomic(&id, &content)?;
-    let index_warning = index
-        .upsert_note(store, &id)
-        .err()
-        .map(|err| index_warning(&err));
-    let summary = if index_warning.is_some() {
+    let template = store.is_template_id(&id);
+    let index_warning = update_index_after_write(store, index, &id, template);
+    let summary = if template || index_warning.is_some() {
         note_detail_from_disk(store, &id)?.summary
     } else {
         get_note(index, &id)?.ok_or(MicaError::NoteNotFound(id))?
@@ -204,11 +202,9 @@ pub fn apply_note_edits(
         updated = append_body(&updated, text);
     }
     store.write_note_atomic(id, &updated)?;
-    let index_warning = index
-        .upsert_note(store, id)
-        .err()
-        .map(|err| index_warning(&err));
-    let summary = if index_warning.is_some() {
+    let template = store.is_template_id(id);
+    let index_warning = update_index_after_write(store, index, id, template);
+    let summary = if template || index_warning.is_some() {
         note_detail_from_disk(store, id)?.summary
     } else {
         get_note(index, id)?.ok_or_else(|| MicaError::NoteNotFound(id.clone()))?
@@ -221,4 +217,21 @@ pub fn apply_note_edits(
         },
         index_warning,
     })
+}
+
+fn update_index_after_write(
+    store: &VaultStore,
+    index: &mut VaultIndex,
+    id: &NoteId,
+    template: bool,
+) -> Option<String> {
+    if template {
+        let _ = index.remove_note(id);
+        None
+    } else {
+        index
+            .upsert_note(store, id)
+            .err()
+            .map(|err| index_warning(&err))
+    }
 }

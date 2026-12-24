@@ -22,6 +22,8 @@ const RESCAN_BATCH_THRESHOLD: usize = 50;
 pub enum VaultWatchEvent {
     NoteChanged(NoteId),
     NoteRemoved(NoteId),
+    /// A non-markdown path disappeared (for example a deleted folder); recheck known notes.
+    PathRemoved(String),
     ConfigChanged,
     RescanRequired,
 }
@@ -96,7 +98,9 @@ impl BatchTracker {
                 VaultWatchEvent::NoteChanged(id) | VaultWatchEvent::NoteRemoved(id) => {
                     self.recent.insert(id.clone(), now);
                 }
-                VaultWatchEvent::ConfigChanged | VaultWatchEvent::RescanRequired => {}
+                VaultWatchEvent::PathRemoved(_)
+                | VaultWatchEvent::ConfigChanged
+                | VaultWatchEvent::RescanRequired => {}
             }
         }
         if self.recent.len() < RESCAN_BATCH_THRESHOLD {
@@ -134,6 +138,11 @@ fn classify(store: &VaultStore, abs_path: &Path) -> Option<VaultWatchEvent> {
         return None;
     }
     if !super::is_markdown_path(rel) {
+        if !abs_path.exists() {
+            return Some(VaultWatchEvent::PathRemoved(
+                rel.to_string_lossy().into_owned(),
+            ));
+        }
         return None;
     }
     let id = NoteId::new(rel.to_str()?).ok()?;
@@ -142,8 +151,7 @@ fn classify(store: &VaultStore, abs_path: &Path) -> Option<VaultWatchEvent> {
         Some(path) if path.starts_with(store.root()) && path.is_file() => {
             Some(VaultWatchEvent::NoteChanged(id))
         }
-        Some(_) => None,
-        None => Some(VaultWatchEvent::NoteRemoved(id)),
+        _ => Some(VaultWatchEvent::NoteRemoved(id)),
     }
 }
 

@@ -430,3 +430,47 @@ fn events_buffered_during_rebuild_are_replayed_before_swap() {
         })
         .unwrap();
 }
+
+#[test]
+fn path_removed_event_prunes_notes_under_deleted_folder() {
+    let dir = TempDir::new().unwrap();
+    let root = dir.path();
+    write_file(root, "folder/a.md", "# A\n");
+    write_file(root, "folder/sub/b.md", "# B\n");
+    write_file(root, "keep.md", "# Keep\n");
+    let (vault, _) = LiveVault::open(root).unwrap();
+    fs::remove_dir_all(root.join("folder")).unwrap();
+    assert!(
+        vault
+            .apply_watch_event(VaultWatchEvent::PathRemoved("folder".to_owned()))
+            .unwrap()
+    );
+    vault
+        .with_read(|_store, index, _config| {
+            let ids: Vec<&str> = index.notes().keys().map(|id| id.as_str()).collect();
+            assert_eq!(ids, vec!["keep.md"]);
+            Ok(())
+        })
+        .unwrap();
+}
+
+#[test]
+fn note_replaced_by_directory_is_removed_from_index() {
+    let dir = TempDir::new().unwrap();
+    let root = dir.path();
+    write_file(root, "note.md", "# Note\n");
+    let (vault, _) = LiveVault::open(root).unwrap();
+    fs::remove_file(root.join("note.md")).unwrap();
+    fs::create_dir(root.join("note.md")).unwrap();
+    assert!(
+        vault
+            .apply_watch_event(VaultWatchEvent::NoteChanged(note_id("note.md")))
+            .unwrap()
+    );
+    vault
+        .with_read(|_store, index, _config| {
+            assert!(index.get_note(&note_id("note.md")).is_none());
+            Ok(())
+        })
+        .unwrap();
+}

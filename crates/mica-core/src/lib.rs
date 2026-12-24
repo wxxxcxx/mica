@@ -55,7 +55,7 @@ pub use inbox::{
     InboxPromoteRequest, capture_inbox_note, capture_inbox_note_at, list_inbox_groups,
     promote_inbox_note,
 };
-pub use index::{IndexStatus, LiveVault, SyncReport, VaultIndex};
+pub use index::{FileDiagnostic, IndexStatus, LiveVault, SyncReport, VaultIndex};
 pub use model::{
     AssetKind, AssetRef, CodeBlock, Frontmatter, FrontmatterFormat, Heading, LinkKind,
     LinkOccurrence, NoteId, NoteTimestamps, ParsedNote, Span, TagOccurrence, TaskItem,
@@ -74,11 +74,12 @@ pub use store::{ScannedFile, VaultStore, VaultWatchEvent, VaultWatcher, system_t
 pub use templates::{
     RenderedNote, TemplateContext, TemplateDateTime, TemplateDetail, TemplateInfo, TemplateLocale,
     VarValues, add_offset, expand_variables, format_date, get_template, iso_week, list_templates,
-    render_template, save_note_as_template, weekday_name,
+    list_templates_with_diagnostics, render_template, save_note_as_template, weekday_name,
 };
 pub use trash::{
     TrashDeleteReport, TrashEmptyReport, TrashEntry, TrashItemKind, TrashRestoreReport,
-    empty_trash, list_trash, purge_trash_entry, restore_trash_entry, trash_note, validate_trash_id,
+    empty_trash, list_trash, list_trash_with_diagnostics, purge_trash_entry, restore_trash_entry,
+    trash_note, validate_trash_id,
 };
 
 /// Hex-encoded BLAKE3 digest of `input`, used for stable content and session hashes.

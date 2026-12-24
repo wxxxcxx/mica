@@ -274,3 +274,25 @@ fn watcher_emits_rescan_required_for_large_batches() {
     );
     assert_eq!(event, VaultWatchEvent::RescanRequired);
 }
+
+#[test]
+fn non_utf8_note_is_skipped_and_reported_as_file_diagnostic() {
+    let dir = TempDir::new().unwrap();
+    let root = dir.path();
+    write_file(root, "good.md", "# Good\n\nUnique okapi token.\n");
+    fs::write(root.join("bad.md"), [0xff_u8, 0xfe, 0xfd]).unwrap();
+    let store = open_store(root);
+    let (index, report) =
+        VaultIndex::build(&store, VaultConfig::default().search.tokenizer).unwrap();
+    assert_eq!(report.added, 1);
+    assert!(index.get_note(&note_id("good.md")).is_some());
+    assert!(index.get_note(&note_id("bad.md")).is_none());
+    assert_eq!(index.diagnostics().len(), 1);
+    assert_eq!(index.diagnostics()[0].path, "bad.md");
+    assert!(!index.diagnostics()[0].message.is_empty());
+
+    let audit = audit_vault(&index, &store).unwrap();
+    assert_eq!(audit.file_diagnostics.len(), 1);
+    assert_eq!(audit.file_diagnostics[0].path, "bad.md");
+    assert_eq!(audit.summary.total_notes, 1);
+}

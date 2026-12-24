@@ -95,4 +95,10 @@ fn print_human(report: &AuditReport) {
             );
         }
     }
+    if !report.file_diagnostics.is_empty() {
+        println!("\nFile diagnostics:");
+        for entry in &report.file_diagnostics {
+            println!("  {}: {}", entry.path, entry.message);
+        }
+    }
 }

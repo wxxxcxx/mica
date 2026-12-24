@@ -1,0 +1,130 @@
+//! Unit tests for LiveVault rebuild and config update behavior.
+#![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
+
+use std::fs;
+
+use tempfile::TempDir;
+
+use super::*;
+
+fn note(raw: &str) -> NoteId {
+    NoteId::new(raw).unwrap()
+}
+
+#[test]
+fn finish_rebuild_replays_buffered_events_before_swap() {
+    let dir = TempDir::new().unwrap();
+    let root = dir.path();
+    fs::write(root.join("seed.md"), "# Seed\n").unwrap();
+    let (vault, _) = LiveVault::open(root).unwrap();
+    let store = vault.store.read().unwrap().clone();
+    let tokenizer = vault.config().unwrap().search.tokenizer;
+    let (index, report) = VaultIndex::build(&store, tokenizer).unwrap();
+
+    fs::write(root.join("late.md"), "# Late\n").unwrap();
+    let buffered = vec![PendingEvent::NoteChanged(note("late.md"))];
+    *vault.pending_events.lock().unwrap() = Some(buffered);
+    let guard = PendingGuard::new(&vault.pending_events);
+    vault.finish_rebuild(index, &store, report, guard).unwrap();
+
+    vault
+        .with_read(|_store, index, _config| {
+            assert!(index.get_note(&note("late.md")).is_some());
+            Ok(())
+        })
+        .unwrap();
+    assert!(vault.pending_events.lock().unwrap().is_none());
+}
+
+#[test]
+fn pending_guard_clears_buffer_when_rebuild_fails() {
+    let dir = TempDir::new().unwrap();
+    let root = dir.path();
+    fs::write(root.join("seed.md"), "# Seed\n").unwrap();
+    let (vault, _) = LiveVault::open(root).unwrap();
+    vault
+        .fail_next_rebuild
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+
+    assert!(vault.rebuild_atomic().is_err());
+    assert!(vault.pending_events.lock().unwrap().is_none());
+    vault
+        .with_read(|_store, index, _config| {
+            assert_eq!(index.notes().len(), 1);
+            Ok(())
+        })
+        .unwrap();
+}
+
+#[test]
+fn failed_sync_keeps_index_and_sets_needs_rebuild_until_recovery() {
+    let dir = TempDir::new().unwrap();
+    let root = dir.path();
+    fs::write(root.join("seed.md"), "# Seed\n").unwrap();
+    let (vault, _) = LiveVault::open(root).unwrap();
+    fs::write(root.join("seed.md"), "# Changed\n").unwrap();
+    let current = vault.current.load_full();
+    let store = vault.store.read().unwrap().clone();
+    {
+        let mut index = current.write().unwrap();
+        index.fail_next_sync = Some("injected read failure".to_owned());
+        let err = index.sync(&store).unwrap_err();
+        assert!(err.to_string().contains("injected read failure"));
+        assert_eq!(index.notes()[&note("seed.md")].summary.title, "Seed");
+        assert!(index.needs_rebuild());
+    }
+    assert!(vault.index_status().unwrap().needs_rebuild);
+    {
+        let mut index = current.write().unwrap();
+        index.sync(&store).unwrap();
+        assert_eq!(index.notes()[&note("seed.md")].summary.title, "Changed");
+        assert!(!index.needs_rebuild());
+    }
+    assert!(!vault.index_status().unwrap().needs_rebuild);
+}
+
+#[test]
+fn update_config_failure_leaves_file_and_memory_unchanged() {
+    let dir = TempDir::new().unwrap();
+    let root = dir.path();
+    fs::write(root.join("seed.md"), "# Seed\n").unwrap();
+    let (vault, _) = LiveVault::open(root).unwrap();
+    vault
+        .fail_next_reload
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    let patch = VaultConfigPatch {
+        attachments: Some(crate::config::AttachmentsConfigPatch {
+            dir: Some("files/".to_owned()),
+        }),
+        ..VaultConfigPatch::default()
+    };
+    let err = vault.update_config(patch).unwrap_err();
+    assert!(err.to_string().contains("injected reload failure"), "{err}");
+    assert!(!root.join(".mica.toml").exists());
+    assert_eq!(vault.config().unwrap().attachments.dir, "assets/");
+    assert_eq!(vault.index_status().unwrap().note_count, 1);
+}
+
+#[test]
+fn config_reload_failure_is_diagnostic_and_retries_on_next_event() {
+    let dir = TempDir::new().unwrap();
+    let root = dir.path();
+    fs::write(root.join("seed.md"), "# Seed\n").unwrap();
+    let (vault, _) = LiveVault::open(root).unwrap();
+    fs::write(root.join(".mica.toml"), "frontmatter_format = \"bogus\"\n").unwrap();
+    assert!(
+        vault
+            .apply_watch_event(VaultWatchEvent::ConfigChanged)
+            .is_err()
+    );
+    let status = vault.index_status().unwrap();
+    assert!(status.diagnostics.iter().any(|d| d.path == ".mica.toml"));
+    fs::write(root.join(".mica.toml"), "ignore = []\n").unwrap();
+    assert!(
+        vault
+            .apply_watch_event(VaultWatchEvent::RescanRequired)
+            .is_ok()
+    );
+    let status = vault.index_status().unwrap();
+    assert!(status.diagnostics.iter().all(|d| d.path != ".mica.toml"));
+}

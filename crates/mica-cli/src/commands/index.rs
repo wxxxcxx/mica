@@ -26,5 +26,11 @@ pub fn run(args: IndexArgs) -> Result<(), CommandError> {
         fail_core(index.sync(&store))?
     };
     print_sync_report(&report);
+    for diagnostic in index.diagnostics() {
+        eprintln!(
+            "mica: diagnostic: {}: {}",
+            diagnostic.path, diagnostic.message
+        );
+    }
     Ok(())
 }

@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use tempfile::NamedTempFile;
 
 use crate::error::MicaError;
-use crate::index::VaultIndex;
+use crate::index::{FileDiagnostic, VaultIndex};
 use crate::model::NoteId;
 use crate::store::{VaultStore, system_time_to_iso8601};
 
@@ -113,12 +113,25 @@ pub fn trash_note(
     })
 }
 
-/// List all trash entries, newest first.
+/// List all trash entries, newest first, skipping corrupt metadata.
 pub fn list_trash(store: &VaultStore) -> Result<Vec<TrashEntry>, MicaError> {
+    Ok(list_trash_with_diagnostics(store)?.0)
+}
+
+/// List all trash entries plus diagnostics for entries with unreadable metadata.
+pub fn list_trash_with_diagnostics(
+    store: &VaultStore,
+) -> Result<(Vec<TrashEntry>, Vec<FileDiagnostic>), MicaError> {
     let mut entries = Vec::new();
+    let mut diagnostics = Vec::new();
     for path in entry_dirs(&trash_root(store))? {
-        if let Some(entry) = read_meta(&path)? {
-            entries.push(entry);
+        match read_meta(&path) {
+            Ok(Some(entry)) => entries.push(entry),
+            Ok(None) => {}
+            Err(err) => diagnostics.push(FileDiagnostic {
+                path: diagnostic_path(store, &path.join(META_FILE)),
+                message: err.to_string(),
+            }),
         }
     }
     entries.sort_by(|left, right| {
@@ -127,7 +140,15 @@ pub fn list_trash(store: &VaultStore) -> Result<Vec<TrashEntry>, MicaError> {
             .cmp(&left.deleted_at)
             .then_with(|| right.id.cmp(&left.id))
     });
-    Ok(entries)
+    diagnostics.sort_by(|left, right| left.path.cmp(&right.path));
+    Ok((entries, diagnostics))
+}
+
+fn diagnostic_path(store: &VaultStore, path: &Path) -> String {
+    path.strip_prefix(store.root())
+        .unwrap_or(path)
+        .to_string_lossy()
+        .replace('\\', "/")
 }
 
 /// Restore a trashed note or folder to its original path and refresh the index.
