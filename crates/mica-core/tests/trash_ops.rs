@@ -2,7 +2,7 @@
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use mica_core::{
     GraphOptions, LinkResolution, MicaError, NoteId, TrashEntry, TrashItemKind, VaultConfig,
@@ -34,7 +34,7 @@ fn open_vault(root: &Path) -> (VaultStore, VaultIndex) {
     (store, index)
 }
 
-fn trash_dir(root: &Path) -> std::path::PathBuf {
+fn trash_dir(root: &Path) -> PathBuf {
     root.join(".mica").join("trash")
 }
 
@@ -111,7 +111,7 @@ fn list_trash_sorts_newest_first_by_deleted_at_then_id() {
     let (store, mut index) = open_vault(root);
     let first = trash_note(&store, &mut index, &note_id("a.md")).unwrap();
     let second = trash_note(&store, &mut index, &note_id("b.md")).unwrap();
-    assert!(list_trash(&store).unwrap().len() == 2);
+    assert_eq!(list_trash(&store).unwrap().len(), 2);
 
     let first_meta = trash_dir(root).join(&first.entry.id).join("meta.json");
     let second_meta = trash_dir(root).join(&second.entry.id).join("meta.json");
@@ -134,6 +134,16 @@ fn list_trash_sorts_newest_first_by_deleted_at_then_id() {
     assert_eq!(entries.len(), 2);
     assert_eq!(entries[0].id, second.entry.id);
     assert_eq!(entries[1].id, first.entry.id);
+
+    // Equal deleted_at falls back to descending id order.
+    second_entry.deleted_at = first_entry.deleted_at.clone();
+    fs::write(&first_meta, serde_json::to_string(&first_entry).unwrap()).unwrap();
+    fs::write(&second_meta, serde_json::to_string(&second_entry).unwrap()).unwrap();
+    let entries = list_trash(&store).unwrap();
+    let mut expected = vec![first.entry.id.clone(), second.entry.id.clone()];
+    expected.sort_by(|left, right| right.cmp(left));
+    let actual: Vec<String> = entries.into_iter().map(|entry| entry.id).collect();
+    assert_eq!(actual, expected);
 
     // Missing trash directory lists as empty.
     let empty = TempDir::new().unwrap();

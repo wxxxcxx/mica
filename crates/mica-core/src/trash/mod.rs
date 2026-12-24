@@ -115,23 +115,8 @@ pub fn trash_note(
 
 /// List all trash entries, newest first.
 pub fn list_trash(store: &VaultStore) -> Result<Vec<TrashEntry>, MicaError> {
-    let root = trash_root(store);
-    let dir = match fs::read_dir(&root) {
-        Ok(dir) => dir,
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
-        Err(source) => return Err(io_error(&root, source)),
-    };
     let mut entries = Vec::new();
-    for item in dir {
-        let item = item.map_err(|source| io_error(&root, source))?;
-        let path = item.path();
-        if !item
-            .file_type()
-            .map_err(|source| io_error(&path, source))?
-            .is_dir()
-        {
-            continue;
-        }
+    for path in entry_dirs(&trash_root(store))? {
         if let Some(entry) = read_meta(&path)? {
             entries.push(entry);
         }
@@ -158,7 +143,16 @@ pub fn restore_trash_entry(
     if !content.exists() {
         return Err(MicaError::TrashEntryNotFound(trash_id.to_owned()));
     }
-    let dest = destination_path(store, &entry)?;
+    let note_id = match entry.kind {
+        TrashItemKind::Note => Some(NoteId::new(&entry.original_path)?),
+        TrashItemKind::Folder => None,
+    };
+    let dest = match &note_id {
+        Some(id) => store.resolve_write_path(id)?,
+        None => store
+            .root()
+            .join(validate_folder_rel(&entry.original_path)?),
+    };
     if dest.exists() {
         return Err(MicaError::TrashRestoreConflict {
             id: trash_id.to_owned(),
@@ -170,12 +164,11 @@ pub fn restore_trash_entry(
     }
     fs::rename(&content, &dest).map_err(|source| io_error(&dest, source))?;
     remove_entry_dir(&entry_dir)?;
-    match entry.kind {
-        TrashItemKind::Note => {
-            let note_id = NoteId::new(&entry.original_path)?;
-            index.upsert_note(store, &note_id)?;
+    match &note_id {
+        Some(id) => {
+            index.upsert_note(store, id)?;
         }
-        TrashItemKind::Folder => {
+        None => {
             index.sync(store)?;
         }
     }
@@ -197,32 +190,37 @@ pub fn purge_trash_entry(store: &VaultStore, trash_id: &str) -> Result<TrashEntr
 
 /// Permanently delete every trash entry.
 pub fn empty_trash(store: &VaultStore) -> Result<TrashEmptyReport, MicaError> {
-    let root = trash_root(store);
-    let dir = match fs::read_dir(&root) {
-        Ok(dir) => dir,
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
-            return Ok(TrashEmptyReport { removed_count: 0 });
-        }
-        Err(source) => return Err(io_error(&root, source)),
-    };
     let mut removed_count = 0;
-    for item in dir {
-        let item = item.map_err(|source| io_error(&root, source))?;
-        let path = item.path();
-        if item
-            .file_type()
-            .map_err(|source| io_error(&path, source))?
-            .is_dir()
-        {
-            fs::remove_dir_all(&path).map_err(|source| io_error(&path, source))?;
-            removed_count += 1;
-        }
+    for path in entry_dirs(&trash_root(store))? {
+        fs::remove_dir_all(&path).map_err(|source| io_error(&path, source))?;
+        removed_count += 1;
     }
     Ok(TrashEmptyReport { removed_count })
 }
 
 fn trash_root(store: &VaultStore) -> PathBuf {
     store.root().join(".mica").join("trash")
+}
+
+fn entry_dirs(root: &Path) -> Result<Vec<PathBuf>, MicaError> {
+    let dir = match fs::read_dir(root) {
+        Ok(dir) => dir,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(source) => return Err(io_error(root, source)),
+    };
+    let mut paths = Vec::new();
+    for item in dir {
+        let item = item.map_err(|source| io_error(root, source))?;
+        let path = item.path();
+        if item
+            .file_type()
+            .map_err(|source| io_error(&path, source))?
+            .is_dir()
+        {
+            paths.push(path);
+        }
+    }
+    Ok(paths)
 }
 
 fn io_error(path: impl Into<PathBuf>, source: std::io::Error) -> MicaError {
@@ -309,18 +307,6 @@ fn read_meta(entry_dir: &Path) -> Result<Option<TrashEntry>, MicaError> {
 
 fn load_meta(entry_dir: &Path, trash_id: &str) -> Result<TrashEntry, MicaError> {
     read_meta(entry_dir)?.ok_or_else(|| MicaError::TrashEntryNotFound(trash_id.to_owned()))
-}
-
-fn destination_path(store: &VaultStore, entry: &TrashEntry) -> Result<PathBuf, MicaError> {
-    match entry.kind {
-        TrashItemKind::Note => {
-            let note_id = NoteId::new(&entry.original_path)?;
-            store.resolve_write_path(&note_id)
-        }
-        TrashItemKind::Folder => Ok(store
-            .root()
-            .join(validate_folder_rel(&entry.original_path)?)),
-    }
 }
 
 fn validate_folder_rel(raw: &str) -> Result<PathBuf, MicaError> {
