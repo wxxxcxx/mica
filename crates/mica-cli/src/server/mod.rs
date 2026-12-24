@@ -3,6 +3,7 @@
 mod attachment_routes;
 mod auth;
 mod dto;
+mod guard;
 mod history_routes;
 mod inbox_routes;
 mod mention_routes;
@@ -62,6 +63,9 @@ pub struct ServeArgs {
     /// API token accepted as `Authorization: Bearer <token>`.
     #[arg(long)]
     pub api_token: Option<String>,
+    /// Additional comma-separated hostnames allowed in Host/Origin checks.
+    #[arg(long)]
+    pub allowed_hosts: Option<String>,
 }
 
 /// Mutable runtime bookkeeping for background auto-commits.
@@ -76,6 +80,7 @@ pub(crate) struct AppState {
     pub(crate) vault: Arc<LiveVault>,
     pub(crate) history_runtime: Arc<Mutex<HistoryRuntime>>,
     pub(crate) auth: Arc<auth::AuthState>,
+    pub(crate) allowed_hosts: guard::AllowedHosts,
 }
 
 /// API error mapped to an HTTP status code and plain-text body.
@@ -173,13 +178,16 @@ pub async fn run(args: ServeArgs) -> Result<(), CommandError> {
         .host
         .parse::<IpAddr>()
         .map_err(|err| CommandError::failure(format!("invalid --host '{}': {err}", args.host)))?;
-    let auth_config = auth::load_auth_config(&args, &root)?;
+    let auth_config = auth::load_auth_config(&args);
+    auth::warn_startup(&root, &auth_config);
     if !ip.is_loopback() && auth_config.token.is_none() {
         return Err(CommandError::failure(
             "refusing to bind non-loopback address without API token \
              (set MICA_API_TOKEN or --api-token)",
         ));
     }
+    let allowed_hosts =
+        guard::AllowedHosts::from_sources(&args.host, args.allowed_hosts.as_deref());
     let (vault, _) = LiveVault::open(&root).map_err(core_error)?;
     let vault = Arc::new(vault);
     let history_runtime = Arc::new(Mutex::new(HistoryRuntime::default()));
@@ -187,6 +195,7 @@ pub async fn run(args: ServeArgs) -> Result<(), CommandError> {
         vault: Arc::clone(&vault),
         history_runtime: Arc::clone(&history_runtime),
         auth: Arc::new(auth::AuthState::new(auth_config)),
+        allowed_hosts,
     });
 
     let watcher_store = vault
@@ -214,10 +223,13 @@ pub async fn run(args: ServeArgs) -> Result<(), CommandError> {
         .map_err(|err| CommandError::failure(format!("cannot read local address: {err}")))?;
     println!("Mica serving {} at http://{bound}", vault.root().display());
 
-    axum::serve(listener, app)
-        .with_graceful_shutdown(shutdown_signal())
-        .await
-        .map_err(|err| CommandError::failure(format!("server error: {err}")))
+    axum::serve(
+        listener,
+        app.into_make_service_with_connect_info::<SocketAddr>(),
+    )
+    .with_graceful_shutdown(shutdown_signal())
+    .await
+    .map_err(|err| CommandError::failure(format!("server error: {err}")))
 }
 
 fn spawn_watch_thread(

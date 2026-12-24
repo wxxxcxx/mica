@@ -27,12 +27,11 @@ pub use audit::{
 };
 pub use config::{
     AttachmentsConfig, AttachmentsConfigPatch, CONFIG_FILE_NAME, ConfigField, ConfigOverrides,
-    ConfigSource, HistoryConfig, HistoryConfigPatch, LocalAuthFile, NamingConfig,
-    NamingConfigPatch, ResolvedAttachmentsConfig, ResolvedHistoryConfig, ResolvedNamingConfig,
-    ResolvedSearchConfig, ResolvedTemplatesConfig, ResolvedVaultConfig, SearchConfig,
-    SearchConfigPatch, TemplatesConfig, TemplatesConfigPatch, TokenizerKind, VaultConfig,
-    VaultConfigPatch, apply_config_patch, load_local_auth_toml, resolve_vault_config,
-    resolve_vault_config_from_env,
+    ConfigSource, HistoryConfig, HistoryConfigPatch, NamingConfig, NamingConfigPatch,
+    ResolvedAttachmentsConfig, ResolvedHistoryConfig, ResolvedNamingConfig, ResolvedSearchConfig,
+    ResolvedTemplatesConfig, ResolvedVaultConfig, SearchConfig, SearchConfigPatch, TemplatesConfig,
+    TemplatesConfigPatch, TokenizerKind, VaultConfig, VaultConfigPatch, apply_config_patch,
+    resolve_vault_config, resolve_vault_config_from_env,
 };
 pub use edit::{
     CreateNoteOptions, FolderReport, FrontmatterPatch, MovePlan, MoveReport, NoteMovePair,

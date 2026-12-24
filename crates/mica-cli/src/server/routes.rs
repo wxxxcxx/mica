@@ -20,8 +20,8 @@ use super::dto::{
     detail_dto,
 };
 use super::{
-    ApiError, AppState, attachment_routes, auth, history_routes, inbox_routes, mention_routes,
-    run_read, tag_routes, template_routes, write_routes,
+    ApiError, AppState, attachment_routes, auth, guard, history_routes, inbox_routes,
+    mention_routes, run_read, tag_routes, template_routes, write_routes,
 };
 
 #[derive(RustEmbed)]
@@ -126,6 +126,10 @@ pub(crate) fn router(state: Arc<AppState>) -> Router {
         .layer(axum::middleware::from_fn_with_state(
             Arc::clone(&state),
             auth::require_auth,
+        ))
+        .layer(axum::middleware::from_fn_with_state(
+            Arc::clone(&state),
+            guard::host_origin_guard,
         ))
         .with_state(state)
 }

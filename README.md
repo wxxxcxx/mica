@@ -74,13 +74,15 @@ Precedence: **CLI flags > Environment variables (`MICA_*`) > `.mica.toml` > Buil
 | `history.remote` | `null` | `MICA_HISTORY_REMOTE` | Optional git remote name for auto-push |
 | `history.auto_push` | `false` | `MICA_HISTORY_AUTO_PUSH` | Opt-in push after auto-commit (`true`/`false`) |
 
-### Instance Authentication (Never in `.mica.toml`)
+### Instance Authentication (Never on Disk)
 
-Auth is single-user and optional on `127.0.0.1`. Binding a non-loopback `--host` (e.g. `0.0.0.0`) **requires** an API token or `mica serve` refuses to start.
+Auth is single-user and optional on `127.0.0.1`. Binding a non-loopback `--host` (e.g. `0.0.0.0`) **requires** an API token or `mica serve` refuses to start. Credentials are read only from CLI flags and environment variables — never from `.mica.toml` or a vault file. Legacy `<vault>/.mica/auth.toml` files are ignored with a startup warning and must be deleted manually.
 
-- **Sources** (highest first): `--auth-username` / `--auth-nickname` / `--auth-password` / `--api-token` → `MICA_AUTH_USERNAME` / `MICA_AUTH_NICKNAME` / `MICA_AUTH_PASSWORD` / `MICA_API_TOKEN` → gitignored `<vault>/.mica/auth.toml` (`[auth]` table).
-- **Web panel**: password login via `POST /api/auth/login` sets an `HttpOnly; SameSite=Lax` session cookie.
-- **CLI / Agents**: pass `Authorization: Bearer <token>` via `MICA_API_TOKEN` (never as a CLI flag, to keep shell history clean).
+- **Sources** (highest first): `--auth-username` / `--auth-nickname` / `--auth-password` / `--api-token` → `MICA_AUTH_USERNAME` / `MICA_AUTH_NICKNAME` / `MICA_AUTH_PASSWORD` / `MICA_API_TOKEN` (blank values count as unset).
+- **Password login** requires both a username and a password; sessions expire after 7 days and login is rate-limited after 5 consecutive failures per source IP.
+- **Host/Origin guard**: Host must be loopback, the serve bind address, or listed in `MICA_ALLOWED_HOSTS` (comma-separated); write requests with a foreign `Origin` are rejected with `403`.
+- **Web panel**: password login via `POST /api/auth/login` sets an `HttpOnly; SameSite=Lax` session cookie (`Secure` behind `X-Forwarded-Proto: https`).
+- **CLI / Agents**: pass `Authorization: Bearer <token>` via `MICA_API_TOKEN` (never as a CLI flag, to keep shell history clean). Plaintext HTTP to non-loopback, non-Tailscale hosts emits a warning because the token is not encrypted.
 
 ## CLI & Agent Usage
 

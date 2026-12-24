@@ -1,7 +1,7 @@
 //! Minimal HTTP client for talking to a running `mica serve` instance.
 
 use std::io::{Read, Write};
-use std::net::TcpStream;
+use std::net::{IpAddr, TcpStream};
 use std::time::Duration;
 
 use serde::Serialize;
@@ -50,6 +50,13 @@ impl RemoteClient {
         } else {
             base_path
         };
+        let host = authority_host(authority);
+        if plaintext_transport_sensitive(host) {
+            eprintln!(
+                "mica: warning: sending API token over plaintext HTTP to {authority}; \
+                 use a loopback or Tailscale address or terminate TLS in front of the server"
+            );
+        }
         Ok(Self {
             base_url: trimmed.to_owned(),
             host_header: authority.to_owned(),
@@ -177,6 +184,32 @@ impl RemoteClient {
     }
 }
 
+fn authority_host(authority: &str) -> &str {
+    if let Some(rest) = authority.strip_prefix('[') {
+        return rest.split(']').next().unwrap_or(rest);
+    }
+    authority.split(':').next().unwrap_or(authority)
+}
+
+fn plaintext_transport_sensitive(host: &str) -> bool {
+    if host.eq_ignore_ascii_case("localhost") {
+        return false;
+    }
+    let Ok(ip) = host.parse::<IpAddr>() else {
+        return true;
+    };
+    if ip.is_loopback() {
+        return false;
+    }
+    if let IpAddr::V4(v4) = ip {
+        let octets = v4.octets();
+        if octets[0] == 100 && (64..=127).contains(&octets[1]) {
+            return false;
+        }
+    }
+    true
+}
+
 fn parse_json<Resp: DeserializeOwned>(text: &str) -> Result<Resp, CommandError> {
     serde_json::from_str(text)
         .map_err(|err| CommandError::failure(format!("cannot parse server response: {err}")))
@@ -283,6 +316,21 @@ mod tests {
             "{}",
             err.message()
         );
+    }
+
+    #[test]
+    fn plaintext_warning_skips_loopback_and_tailscale() {
+        assert!(!plaintext_transport_sensitive("127.0.0.1"));
+        assert!(!plaintext_transport_sensitive("localhost"));
+        assert!(!plaintext_transport_sensitive("::1"));
+        assert!(!plaintext_transport_sensitive("100.64.0.1"));
+        assert!(!plaintext_transport_sensitive("100.127.255.254"));
+        assert!(plaintext_transport_sensitive("100.63.0.1"));
+        assert!(plaintext_transport_sensitive("100.128.0.1"));
+        assert!(plaintext_transport_sensitive("192.168.1.10"));
+        assert!(plaintext_transport_sensitive("notes.example"));
+        assert_eq!(authority_host("[::1]:7717"), "::1");
+        assert_eq!(authority_host("127.0.0.1:7717"), "127.0.0.1");
     }
 
     #[test]

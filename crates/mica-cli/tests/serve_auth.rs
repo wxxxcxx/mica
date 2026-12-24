@@ -35,8 +35,14 @@ fn send(
         .set_read_timeout(Some(Duration::from_secs(5)))
         .unwrap();
     let payload = body.unwrap_or("");
-    let mut request =
-        format!("{method} {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n");
+    let has_host = headers
+        .iter()
+        .any(|(name, _)| name.eq_ignore_ascii_case("host"));
+    let mut request = format!("{method} {path} HTTP/1.1\r\n");
+    if !has_host {
+        request.push_str(&format!("Host: 127.0.0.1:{port}\r\n"));
+    }
+    request.push_str("Connection: close\r\n");
     if body.is_some() {
         request.push_str("Content-Type: application/json\r\n");
     }
@@ -148,7 +154,8 @@ fn token_and_password_auth_flow() {
     let me = anonymous_me.json();
     assert_eq!(me["auth_enabled"], json!(true));
     assert_eq!(me["authenticated"], json!(false));
-    assert_eq!(me["username"], json!("w"));
+    assert!(me.get("username").is_none(), "me: {me}");
+    assert!(me.get("nickname").is_none(), "me: {me}");
 
     let good_bearer = bearer_header("secret123");
     let token_notes = send(
@@ -159,6 +166,16 @@ fn token_and_password_auth_flow() {
         None,
     );
     assert_eq!(token_notes.status, 200);
+
+    let lowercase_scheme = "bEaReR secret123";
+    let scheme_notes = send(
+        server.port,
+        "GET",
+        "/api/notes",
+        &[("Authorization", lowercase_scheme)],
+        None,
+    );
+    assert_eq!(scheme_notes.status, 200);
 
     let bad_bearer = bearer_header("wrong-token");
     let wrong_token_notes = send(
@@ -198,8 +215,32 @@ fn token_and_password_auth_flow() {
     assert_eq!(login.status, 200, "{}", login.body);
     assert!(login.headers.contains("set-cookie: mica_session="));
     assert!(login.headers.contains("httponly"));
+    assert!(login.headers.contains("samesite=lax"));
+    assert!(login.headers.contains("max-age=604800"));
     let cookie = session_cookie(&login.headers);
     assert!(cookie.starts_with("mica_session="));
+
+    let second_login = send(
+        server.port,
+        "POST",
+        "/api/auth/login",
+        &[],
+        Some(&json!({"username": "w", "password": "pass"}).to_string()),
+    );
+    assert_eq!(second_login.status, 200);
+    let second_cookie = session_cookie(&second_login.headers);
+    assert_ne!(cookie, second_cookie);
+    assert!(second_cookie.len() > "mica_session=".len() + 32);
+
+    let secure_login = send(
+        server.port,
+        "POST",
+        "/api/auth/login",
+        &[("X-Forwarded-Proto", "https")],
+        Some(&json!({"username": "w", "password": "pass"}).to_string()),
+    );
+    assert_eq!(secure_login.status, 200);
+    assert!(secure_login.headers.contains("; secure"));
 
     let cookie_notes = send(
         server.port,
@@ -241,7 +282,7 @@ fn token_and_password_auth_flow() {
 }
 
 #[test]
-fn auth_file_credentials_work_and_are_not_leaked() {
+fn legacy_auth_file_is_ignored_and_env_credentials_work() {
     let dir = TempDir::new().unwrap();
     write_file(dir.path(), "note.md", "# Note\n");
     write_file(
@@ -249,39 +290,195 @@ fn auth_file_credentials_work_and_are_not_leaked() {
         ".mica/auth.toml",
         "[auth]\ntoken = \"filetok\"\nusername = \"fileuser\"\npassword = \"filepass\"\nnickname = \"File\"\n",
     );
-    let server = TestServer::start(dir.path());
+    {
+        let server = TestServer::start(dir.path());
+        let me = send(server.port, "GET", "/api/auth/me", &[], None);
+        assert_eq!(me.status, 200);
+        assert_eq!(me.json()["auth_enabled"], json!(false));
+        let notes = send(server.port, "GET", "/api/notes", &[], None);
+        assert_eq!(notes.status, 200);
+        let login = send(
+            server.port,
+            "POST",
+            "/api/auth/login",
+            &[],
+            Some(&json!({"username": "fileuser", "password": "filepass"}).to_string()),
+        );
+        assert_eq!(login.status, 400);
+    }
 
+    let server = TestServer::start_with_env(
+        dir.path(),
+        &[
+            ("MICA_API_TOKEN", "envtok"),
+            ("MICA_AUTH_USERNAME", "envuser"),
+            ("MICA_AUTH_PASSWORD", "envpass"),
+            ("MICA_AUTH_NICKNAME", "Env"),
+        ],
+    );
     let anonymous_notes = send(server.port, "GET", "/api/notes", &[], None);
     assert_eq!(anonymous_notes.status, 401);
 
-    let bearer = bearer_header("filetok");
-    let token_notes = send(
+    let file_bearer = bearer_header("filetok");
+    let rejected = send(
         server.port,
         "GET",
         "/api/notes",
-        &[("Authorization", bearer.as_str())],
+        &[("Authorization", file_bearer.as_str())],
         None,
     );
-    assert_eq!(token_notes.status, 200);
+    assert_eq!(rejected.status, 401);
+
+    let env_bearer = bearer_header("envtok");
+    let accepted = send(
+        server.port,
+        "GET",
+        "/api/notes",
+        &[("Authorization", env_bearer.as_str())],
+        None,
+    );
+    assert_eq!(accepted.status, 200);
 
     let login = send(
         server.port,
         "POST",
         "/api/auth/login",
         &[],
-        Some(&json!({"username": "fileuser", "password": "filepass"}).to_string()),
+        Some(&json!({"username": "envuser", "password": "envpass"}).to_string()),
     );
     assert_eq!(login.status, 200, "{}", login.body);
-    assert_eq!(login.json()["nickname"], json!("File"));
+    assert_eq!(login.json()["nickname"], json!("Env"));
 
     let config = send(
         server.port,
         "GET",
         "/api/config",
-        &[("Authorization", bearer.as_str())],
+        &[("Authorization", env_bearer.as_str())],
         None,
     );
     assert_eq!(config.status, 200);
-    assert!(!config.body.contains("filetok"), "{}", config.body);
-    assert!(!config.body.contains("filepass"), "{}", config.body);
+    assert!(!config.body.contains("envtok"), "{}", config.body);
+    assert!(!config.body.contains("envpass"), "{}", config.body);
+}
+
+#[test]
+fn host_and_origin_validation_blocks_rebinding_and_cross_site_writes() {
+    let dir = TempDir::new().unwrap();
+    write_file(dir.path(), "note.md", "# Note\n");
+    let server = TestServer::start(dir.path());
+
+    let evil_host = send(
+        server.port,
+        "GET",
+        "/api/notes",
+        &[("Host", "evil.example")],
+        None,
+    );
+    assert_eq!(evil_host.status, 403, "{}", evil_host.body);
+
+    let evil_origin = send(
+        server.port,
+        "POST",
+        "/api/reindex",
+        &[("Origin", "http://evil.example")],
+        None,
+    );
+    assert_eq!(evil_origin.status, 403, "{}", evil_origin.body);
+
+    let normal = send(server.port, "GET", "/api/notes", &[], None);
+    assert_eq!(normal.status, 200);
+
+    let same_origin = send(
+        server.port,
+        "POST",
+        "/api/reindex",
+        &[("Origin", &format!("http://127.0.0.1:{}", server.port))],
+        None,
+    );
+    assert_eq!(same_origin.status, 200, "{}", same_origin.body);
+
+    let missing_origin = send(server.port, "POST", "/api/reindex", &[], None);
+    assert_eq!(missing_origin.status, 200, "{}", missing_origin.body);
+    drop(server);
+
+    let allowed = TestServer::start_with_env(
+        dir.path(),
+        &[("MICA_ALLOWED_HOSTS", "notes.example,other.example:8443")],
+    );
+    let custom_host = send(
+        allowed.port,
+        "GET",
+        "/api/notes",
+        &[("Host", "notes.example")],
+        None,
+    );
+    assert_eq!(custom_host.status, 200, "{}", custom_host.body);
+    let still_blocked = send(
+        allowed.port,
+        "GET",
+        "/api/notes",
+        &[("Host", "evil.example")],
+        None,
+    );
+    assert_eq!(still_blocked.status, 403);
+}
+
+#[test]
+fn login_rate_limit_locks_after_five_failures() {
+    let dir = TempDir::new().unwrap();
+    write_file(dir.path(), "note.md", "# Note\n");
+    let server = TestServer::start_with_args(
+        dir.path(),
+        &["--auth-username", "w", "--auth-password", "pass"],
+    );
+    for attempt in 0..5 {
+        let failed = send(
+            server.port,
+            "POST",
+            "/api/auth/login",
+            &[],
+            Some(&json!({"username": "w", "password": "wrong"}).to_string()),
+        );
+        assert_eq!(failed.status, 401, "attempt {attempt}");
+    }
+    let locked = send(
+        server.port,
+        "POST",
+        "/api/auth/login",
+        &[],
+        Some(&json!({"username": "w", "password": "pass"}).to_string()),
+    );
+    assert_eq!(locked.status, 429, "{}", locked.body);
+}
+
+#[test]
+fn blank_credentials_and_password_without_username_disable_auth() {
+    let dir = TempDir::new().unwrap();
+    write_file(dir.path(), "note.md", "# Note\n");
+    let blank = TestServer::start_with_env(
+        dir.path(),
+        &[
+            ("MICA_API_TOKEN", "   "),
+            ("MICA_AUTH_PASSWORD", "\t "),
+            ("MICA_AUTH_USERNAME", "  "),
+        ],
+    );
+    let me = send(blank.port, "GET", "/api/auth/me", &[], None);
+    assert_eq!(me.status, 200);
+    assert_eq!(me.json()["auth_enabled"], json!(false));
+    let notes = send(blank.port, "GET", "/api/notes", &[], None);
+    assert_eq!(notes.status, 200);
+    drop(blank);
+
+    let password_only = TestServer::start_with_args(dir.path(), &["--auth-password", "pass"]);
+    let me = send(password_only.port, "GET", "/api/auth/me", &[], None);
+    assert_eq!(me.json()["auth_enabled"], json!(false));
+    let login = send(
+        password_only.port,
+        "POST",
+        "/api/auth/login",
+        &[],
+        Some(&json!({"username": "anyone", "password": "pass"}).to_string()),
+    );
+    assert_eq!(login.status, 400);
 }

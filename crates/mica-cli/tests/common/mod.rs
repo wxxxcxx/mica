@@ -14,6 +14,7 @@ const ISOLATED_ENV: &[&str] = &[
     "MICA_AUTH_USERNAME",
     "MICA_AUTH_NICKNAME",
     "MICA_AUTH_PASSWORD",
+    "MICA_ALLOWED_HOSTS",
 ];
 
 pub fn mica(args: &[&str]) -> Output {

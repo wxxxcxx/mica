@@ -160,32 +160,44 @@ like `rust/async` are supported. `--dry-run` returns a `TagOpPlan` (`op`, `from`
 - `--host <IP>` accepts an IP address (`127.0.0.1`, `::1`, `0.0.0.0`, ...). Binding a
   non-loopback address without an API token refuses to start: `mica: refusing to bind
   non-loopback address without API token (set MICA_API_TOKEN or --api-token)`.
-- Credentials resolve in this order, first non-empty value wins:
+- Credentials resolve in this order, first non-blank value wins:
   1. CLI flags: `--auth-username`, `--auth-nickname`, `--auth-password`, `--api-token`
   2. Environment: `MICA_AUTH_USERNAME`, `MICA_AUTH_NICKNAME`, `MICA_AUTH_PASSWORD`, `MICA_API_TOKEN`
-  3. `<vault>/.mica/auth.toml` `[auth]` table with keys `username`, `nickname`, `password`, `token`
-- `[auth]` credentials never live in `.mica.toml`; `.mica.toml` stays vault config
+- Credentials never live on disk (not in `.mica.toml`, and legacy `<vault>/.mica/auth.toml` is
+  ignored with a startup warning and must be deleted manually). `.mica.toml` stays vault config
   (`frontmatter_format`, `ignore`, `search.tokenizer`, `naming.template`, `attachments.dir`,
   `templates.dir`, `history.*`) and `GET /api/config` never returns secrets. Prefer
-  `MICA_API_TOKEN` or `.mica/auth.toml` over `--api-token` when launching the server so secrets
-  do not land in shell history or the process list.
-- Auth is enabled when a token or a password is configured (username/nickname alone do not
-  enable it). When enabled:
-  - `Authorization: Bearer <token>` authenticates API and CLI clients.
+  `MICA_API_TOKEN` / `MICA_AUTH_*` over CLI flags when launching the server so secrets do not
+  land in shell history or the process list.
+- Host and Origin checks run on every request: Host must be `127.0.0.1`, `localhost`, `[::1]`,
+  the serve bind address, or an entry in `MICA_ALLOWED_HOSTS` (comma-separated; also
+  `--allowed-hosts`), otherwise `403`. Write methods (`POST`/`PUT`/`PATCH`/`DELETE`) reject an
+  `Origin` whose host is not in the same allowlist with `403`; a missing Origin is allowed.
+- Auth is enabled when a token or a complete username+password login is configured
+  (username/nickname alone do not enable it; a password without username is ignored with a
+  startup warning). With no token or password, `mica serve` warns that auth is disabled. When
+  enabled:
+  - `Authorization: Bearer <token>` authenticates API and CLI clients (scheme is
+    case-insensitive).
   - `POST /api/auth/login` with JSON `{"username":"...","password":"..."}` (exact keys) sets an
-    `HttpOnly` `mica_session` cookie (`SameSite=Lax; Path=/`) and returns
+    `HttpOnly; SameSite=Lax; Path=/; Max-Age=604800` `mica_session` cookie (`Secure` when
+    `X-Forwarded-Proto: https`) and returns
     `{"auth_enabled":true,"authenticated":true,"username":...,"nickname":...}`. Wrong
-    credentials return `401 invalid credentials`; with no password configured it returns
-    `400 login is not configured`. If no username is configured, any username is accepted.
+    credentials return `401 invalid credentials`; with no username/password configured it
+    returns `400 login is not configured`. Five consecutive failures lock that source IP for
+    5 minutes (`429`); a successful login resets the counter.
   - `GET /api/auth/me` returns
     `{"auth_enabled":...,"authenticated":...,"username":...,"nickname":...}` and is always
-    reachable without credentials.
+    reachable without credentials; unauthenticated responses omit `username`/`nickname`.
   - `POST /api/auth/logout` invalidates the session referenced by the `mica_session` cookie and
     clears it (`Max-Age=0`), returning `200` with an empty body.
   - Every other `/api/*` request without a valid Bearer token or session cookie returns
     `401 unauthorized`. Static web-panel assets (non-`/api/` paths) stay reachable.
-- Sessions live in memory: restarting `mica serve` invalidates panel sessions; API tokens keep
+- Sessions live in memory: they use CSPRNG ids, expire after 7 days, and are capped at 32
+  entries (oldest evicted). Restarting `mica serve` invalidates panel sessions; API tokens keep
   working.
+- Remote CLI over plaintext HTTP to a non-loopback, non-Tailscale (`100.64.0.0/10`) host prints
+  a stderr warning that the API token is sent unencrypted.
 
 ## Typical agent workflows
 
