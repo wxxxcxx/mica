@@ -555,3 +555,57 @@ fn fuzzy_find_matches_title_path_alias_and_handles_edges() {
     assert!(fuzzy_find(&index, "   ", 10).unwrap().is_empty());
     assert!(fuzzy_find(&index, "alpha", 0).unwrap().is_empty());
 }
+
+#[test]
+fn list_notes_filters_cover_and_icon_as_first_class_fields() {
+    let dir = TempDir::new().unwrap();
+    write_file(
+        dir.path(),
+        "covered.md",
+        "---\ntitle: Covered\ncover: attachments/cover.png\nicon: 🚀\n---\n",
+    );
+    write_file(
+        dir.path(),
+        "plain.md",
+        "---\ntitle: Plain\ncover: https://example.com/c.png\n---\n",
+    );
+    let store = VaultStore::new(dir.path(), &VaultConfig::default()).unwrap();
+    let (index, _) = VaultIndex::build(&store, TokenizerKind::CjkBigram).unwrap();
+    let summary = get_note(&index, &note_id("covered.md")).unwrap().unwrap();
+    assert_eq!(summary.cover.as_deref(), Some("attachments/cover.png"));
+    assert_eq!(summary.icon.as_deref(), Some("🚀"));
+    assert!(!summary.extra.contains_key("cover"));
+
+    let by_cover = NoteFilter {
+        frontmatter: vec![FrontmatterPredicate::Equals {
+            key: "cover".into(),
+            value: json!("attachments/cover.png"),
+        }],
+        ..NoteFilter::default()
+    };
+    assert_eq!(
+        ids(&list_notes(&index, &by_cover).unwrap()),
+        vec!["covered.md"]
+    );
+
+    let by_icon = NoteFilter {
+        frontmatter: vec![FrontmatterPredicate::Contains {
+            key: "icon".into(),
+            needle: "🚀".into(),
+        }],
+        ..NoteFilter::default()
+    };
+    assert_eq!(
+        ids(&list_notes(&index, &by_icon).unwrap()),
+        vec!["covered.md"]
+    );
+
+    let cover_exists = NoteFilter {
+        frontmatter: vec![FrontmatterPredicate::KeyExists("cover".into())],
+        ..NoteFilter::default()
+    };
+    assert_eq!(
+        ids(&list_notes(&index, &cover_exists).unwrap()),
+        vec!["covered.md", "plain.md"]
+    );
+}

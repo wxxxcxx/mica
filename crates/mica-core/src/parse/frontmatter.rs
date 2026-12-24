@@ -30,6 +30,8 @@ const KNOWN_KEYS: &[&str] = &[
     "updated",
     "updated_at",
     "modified",
+    "cover",
+    "icon",
 ];
 
 /// Sniff and parse a leading frontmatter block, degrading gracefully on errors.
@@ -237,6 +239,8 @@ fn build_frontmatter(
     frontmatter.aliases = map.get("aliases").map(normalize_list).unwrap_or_default();
     frontmatter.created = pick_scalar(map, CREATED_KEYS);
     frontmatter.updated = pick_scalar(map, UPDATED_KEYS);
+    frontmatter.cover = map.get("cover").and_then(scalar_string);
+    frontmatter.icon = map.get("icon").and_then(scalar_string);
     for (key, value) in map {
         if !is_known_key(key) {
             frontmatter.extra.insert(key.clone(), value.clone());

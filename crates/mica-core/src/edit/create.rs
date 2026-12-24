@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-use super::frontmatter::{json_string_array, render_fresh_block};
+use super::frontmatter::{json_string_array, render_fresh_block, trimmed_nonempty};
 use crate::config::VaultConfig;
 use crate::error::MicaError;
 use crate::model::{FrontmatterFormat, NoteId};
@@ -19,6 +19,10 @@ pub struct CreateNoteOptions {
     pub format: Option<FrontmatterFormat>,
     pub body: Option<String>,
     pub date: Option<String>,
+    #[serde(default)]
+    pub cover: Option<String>,
+    #[serde(default)]
+    pub icon: Option<String>,
 }
 
 /// Convert a title into a filename slug.
@@ -72,6 +76,11 @@ pub fn render_new_note(
             .filter(|date| !date.trim().is_empty())
         {
             map.insert("created".to_string(), Value::String(date.to_string()));
+        }
+        for (key, value) in [("cover", &options.cover), ("icon", &options.icon)] {
+            if let Some(text) = trimmed_nonempty(value) {
+                map.insert(key.to_string(), Value::String(text.to_string()));
+            }
         }
         let block = render_fresh_block(format, &map)?;
         content.push_str(&block);

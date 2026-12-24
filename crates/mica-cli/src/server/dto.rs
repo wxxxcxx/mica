@@ -58,6 +58,8 @@ pub struct CreateNoteRequest {
     pub format: Option<String>,
     pub body: Option<String>,
     pub date: Option<String>,
+    pub cover: Option<String>,
+    pub icon: Option<String>,
 }
 
 /// Task toggle instruction inside `PATCH /api/note/{*path}`.
@@ -104,7 +106,7 @@ where
     }
     map.entry("set_extra")
         .or_insert_with(|| serde_json::Value::Object(Default::default()));
-    for key in ["title", "updated"] {
+    for key in ["title", "updated", "cover", "icon"] {
         map.entry(key).or_insert(serde_json::Value::Null);
     }
     serde_json::from_value(serde_json::Value::Object(map))
@@ -167,6 +169,8 @@ pub struct NoteSummaryDto {
     pub created: Option<String>,
     pub updated: Option<String>,
     pub aliases: Vec<String>,
+    pub cover: Option<String>,
+    pub icon: Option<String>,
 }
 
 /// Backward-compatible note detail DTO with flattened summary fields.
@@ -219,6 +223,8 @@ impl NoteSummaryDto {
             created: summary.created.clone(),
             updated: summary.updated.clone(),
             aliases: summary.aliases.clone(),
+            cover: summary.cover.clone(),
+            icon: summary.icon.clone(),
         }
     }
 }

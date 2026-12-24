@@ -45,6 +45,12 @@ pub struct EditArgs {
     /// Replace the `updated` frontmatter field.
     #[arg(long)]
     pub updated: Option<String>,
+    /// Replace the `cover` field (empty string clears it).
+    #[arg(long)]
+    pub set_cover: Option<String>,
+    /// Replace the `icon` field (empty string clears it).
+    #[arg(long)]
+    pub set_icon: Option<String>,
     /// Toggle the task at the zero-based index.
     #[arg(long)]
     pub toggle_task: Option<usize>,
@@ -147,6 +153,8 @@ fn build_patch(args: &EditArgs) -> Result<FrontmatterPatch, CommandError> {
         set_extra,
         unset_extra: args.unset.clone(),
         updated: args.updated.clone(),
+        cover: args.set_cover.clone(),
+        icon: args.set_icon.clone(),
     })
 }
 
@@ -159,4 +167,6 @@ pub(crate) fn patch_is_active(patch: &FrontmatterPatch) -> bool {
         || !patch.set_extra.is_empty()
         || !patch.unset_extra.is_empty()
         || patch.updated.is_some()
+        || patch.cover.is_some()
+        || patch.icon.is_some()
 }

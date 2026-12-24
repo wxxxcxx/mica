@@ -36,6 +36,8 @@ pub struct NoteSummary {
     pub aliases: Vec<String>,
     pub created: Option<String>,
     pub updated: Option<String>,
+    pub cover: Option<String>,
+    pub icon: Option<String>,
     pub extra: BTreeMap<String, serde_json::Value>,
 }
 

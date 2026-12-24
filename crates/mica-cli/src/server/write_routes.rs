@@ -59,6 +59,8 @@ pub(super) async fn api_create_note(
         format,
         body: request.body,
         date: request.date,
+        cover: request.cover,
+        icon: request.icon,
     };
     let summary = run_write(&state, move |store, index, config| {
         let summary = create_note(store, index, config, &options)?;

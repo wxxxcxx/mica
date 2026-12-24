@@ -887,3 +887,65 @@ fn update_yaml_preserves_ellipsis_closer() {
         Some("New")
     );
 }
+
+#[test]
+fn update_frontmatter_sets_and_clears_cover_and_icon_in_all_formats() {
+    let id = note_id("notes/cover.md");
+    let blocks = [
+        "---\ntitle: Cover\nkeep: yes\n---\nBody\n",
+        "+++\ntitle = \"Cover\"\nkeep = true\n+++\nBody\n",
+        "{\n  \"title\": \"Cover\",\n  \"keep\": true\n}\nBody\n",
+    ];
+    let set = FrontmatterPatch {
+        cover: Some(" attachments/cover.png ".to_string()),
+        icon: Some("🚀".to_string()),
+        ..FrontmatterPatch::default()
+    };
+    let clear = FrontmatterPatch {
+        cover: Some(String::new()),
+        icon: Some("  ".to_string()),
+        ..FrontmatterPatch::default()
+    };
+    for content in blocks {
+        let out = update_frontmatter(&id, content, &set, FrontmatterFormat::Yaml).unwrap();
+        let fm = extract_frontmatter(&out).frontmatter;
+        assert_eq!(fm.cover.as_deref(), Some("attachments/cover.png"), "{out}");
+        assert_eq!(fm.icon.as_deref(), Some("🚀"), "{out}");
+        assert!(!fm.extra.contains_key("cover"), "{out}");
+        assert!(!fm.extra.contains_key("icon"), "{out}");
+        let cleared = update_frontmatter(&id, &out, &clear, FrontmatterFormat::Yaml).unwrap();
+        let fm = extract_frontmatter(&cleared).frontmatter;
+        assert_eq!(fm.cover, None, "{cleared}");
+        assert_eq!(fm.icon, None, "{cleared}");
+        assert!(!cleared.contains("cover"), "{cleared}");
+        assert!(!cleared.contains("icon"), "{cleared}");
+    }
+}
+
+#[test]
+fn render_new_note_writes_trimmed_cover_and_icon() {
+    let options = CreateNoteOptions {
+        title: "Covered".to_string(),
+        format: Some(FrontmatterFormat::Yaml),
+        cover: Some(" attachments/c.png ".to_string()),
+        icon: Some("🚀".to_string()),
+        ..CreateNoteOptions::default()
+    };
+    let (id, content) = render_new_note(&options, &VaultConfig::default()).unwrap();
+    let note = parse_note(id, &content, None);
+    assert_eq!(note.frontmatter.cover.as_deref(), Some("attachments/c.png"));
+    assert_eq!(note.frontmatter.icon.as_deref(), Some("🚀"));
+    assert!(note.frontmatter.extra.is_empty());
+
+    let blank = CreateNoteOptions {
+        title: "Blank".to_string(),
+        format: Some(FrontmatterFormat::Yaml),
+        cover: Some("  ".to_string()),
+        icon: Some(String::new()),
+        ..CreateNoteOptions::default()
+    };
+    let (id, content) = render_new_note(&blank, &VaultConfig::default()).unwrap();
+    let note = parse_note(id, &content, None);
+    assert_eq!(note.frontmatter.cover, None);
+    assert_eq!(note.frontmatter.icon, None);
+}

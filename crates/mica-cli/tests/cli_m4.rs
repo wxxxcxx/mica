@@ -554,3 +554,57 @@ fn rename_rejects_existing_target_and_missing_source() {
     assert!(dir.path().join("a.md").is_file());
     assert!(!dir.path().join("b.txt").exists());
 }
+
+#[test]
+fn new_and_edit_support_cover_and_icon() {
+    let dir = TempDir::new().unwrap();
+    let out = run(&[
+        "new",
+        "Covered Note",
+        dir_str(&dir),
+        "--cover",
+        "attachments/cover.png",
+        "--icon",
+        "🚀",
+    ]);
+    assert!(stdout(&out).contains("created covered-note.md"));
+    let content = read(dir.path(), "covered-note.md");
+    assert!(
+        content.contains("cover: attachments/cover.png"),
+        "{content}"
+    );
+    assert!(content.contains("icon: 🚀"), "{content}");
+
+    let edited = run(&[
+        "edit",
+        "covered-note.md",
+        dir_str(&dir),
+        "--set-cover",
+        "attachments/other.png",
+        "--set-icon",
+        "📌",
+        "--json",
+    ]);
+    let summary: Value = serde_json::from_str(&stdout(&edited)).unwrap();
+    assert_eq!(summary["cover"], "attachments/other.png");
+    assert_eq!(summary["icon"], "📌");
+    assert!(summary["extra"].get("cover").is_none());
+    assert!(summary["extra"].get("icon").is_none());
+
+    let cleared = run(&[
+        "edit",
+        "covered-note.md",
+        dir_str(&dir),
+        "--set-cover",
+        "",
+        "--set-icon",
+        "",
+        "--json",
+    ]);
+    let summary: Value = serde_json::from_str(&stdout(&cleared)).unwrap();
+    assert_eq!(summary["cover"], Value::Null);
+    assert_eq!(summary["icon"], Value::Null);
+    let content = read(dir.path(), "covered-note.md");
+    assert!(!content.contains("cover:"), "{content}");
+    assert!(!content.contains("icon:"), "{content}");
+}

@@ -212,3 +212,36 @@ fn invalid_yaml_toml_json_report_invalid_diagnostic_without_panic() {
         assert!(!out.diagnostics[0].message.is_empty());
     }
 }
+
+#[test]
+fn parses_cover_and_icon_as_first_class_fields_across_formats() {
+    let cases = [
+        (
+            "---\ncover: attachments/cover.png\nicon: \"🚀\"\n---\nBody\n",
+            FrontmatterFormat::Yaml,
+        ),
+        (
+            "+++\ncover = \"https://example.com/c.png\"\nicon = \"📌\"\n+++\nBody\n",
+            FrontmatterFormat::Toml,
+        ),
+        (
+            "{\"cover\": \"attachments/c.png\", \"icon\": \"✅\"}\nBody\n",
+            FrontmatterFormat::Json,
+        ),
+    ];
+    for (content, format) in cases {
+        let out = extract_frontmatter(content);
+        let fm = &out.frontmatter;
+        assert_eq!(fm.format, format);
+        assert!(fm.cover.is_some(), "{content}");
+        assert!(fm.icon.is_some(), "{content}");
+        assert!(!fm.extra.contains_key("cover"), "{content}");
+        assert!(!fm.extra.contains_key("icon"), "{content}");
+    }
+    let yaml = extract_frontmatter("---\ncover: \" attachments/cover.png \"\nicon: 🚀\n---\n");
+    assert_eq!(
+        yaml.frontmatter.cover.as_deref(),
+        Some("attachments/cover.png")
+    );
+    assert_eq!(yaml.frontmatter.icon.as_deref(), Some("🚀"));
+}

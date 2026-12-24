@@ -10,8 +10,9 @@ use super::{NoteRecord, NoteSummary};
 
 /// Predicate evaluated against a note's frontmatter view.
 ///
-/// Standard keys `title`, `created` and `updated` are always resolved from
-/// the note summary; every other key is looked up in `NoteSummary::extra`.
+/// Standard keys `title`, `created`, `updated`, `cover` and `icon` are always
+/// resolved from the note summary; every other key is looked up in
+/// `NoteSummary::extra`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum FrontmatterPredicate {
     KeyExists(String),
@@ -164,6 +165,8 @@ fn lookup<'a>(summary: &'a NoteSummary, key: &str) -> Option<Cow<'a, Value>> {
         "title" => Some(Cow::Owned(Value::String(summary.title.clone()))),
         "created" => Some(Cow::Owned(option_string(&summary.created))),
         "updated" => Some(Cow::Owned(option_string(&summary.updated))),
+        "cover" => Some(Cow::Owned(option_string(&summary.cover))),
+        "icon" => Some(Cow::Owned(option_string(&summary.icon))),
         other => summary.extra.get(other).map(Cow::Borrowed),
     }
 }

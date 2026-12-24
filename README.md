@@ -36,9 +36,9 @@ cargo run -p mica-cli -- backlinks note.md ./notes         # notes linking to no
 cargo run -p mica-cli -- graph ./notes                     # vault graph (add --center, --depth, --include-unresolved, --json)
 
 # Write commands (format-preserving, atomic, memory-index-synced)
-cargo run -p mica-cli -- new "My Note" ./notes             # create (--path, --folder, --tag, --alias, --format, --body, --date, --json)
+cargo run -p mica-cli -- new "My Note" ./notes             # create (--path, --folder, --tag, --alias, --format, --body, --date, --cover, --icon, --json)
 cargo run -p mica-cli -- capture "Quick thought" ./notes   # capture into inbox/ (--title, --tag, --json)
-cargo run -p mica-cli -- edit note.md ./notes --add-tag rust --toggle-task 0 --append "More"
+cargo run -p mica-cli -- edit note.md ./notes --add-tag rust --set-cover cover.png --set-icon 🚀 --toggle-task 0 --append "More"
 cargo run -p mica-cli -- rename old.md new.md ./notes --dry-run  # preview link rewrites (--json)
 cargo run -p mica-cli -- rename old.md new.md ./notes    # rewrite links and move atomically (--json)
 cargo run -p mica-cli -- mv inbox/todo.md archive ./notes --dry-run  # move a note or folder, preview rewrites (--json)
@@ -84,7 +84,7 @@ discards the index and the next start rebuilds from Markdown.
 | `GET /api/graph` | `center`, `depth`, `include_unresolved` | Link graph (full vault or local neighborhood) |
 | `GET /api/audit` | — | Vault health report (broken/ambiguous links, orphans, missing assets) |
 | `GET /api/index` | — | Live index status (`note_count`, `last_rebuilt_at`, `last_rebuild_duration_ms`, `rebuilding`, `needs_rebuild`) |
-| `POST /api/notes` | — | Create a note from JSON (`title`, optional `path`, `folder`, `tags`, `aliases`, `format`, `body`, `date`); `201 Created`, `409` if it already exists, `400` for invalid `.md` path or format |
+| `POST /api/notes` | — | Create a note from JSON (`title`, optional `path`, `folder`, `tags`, `aliases`, `format`, `body`, `date`, `cover`, `icon`); `201 Created`, `409` if it already exists, `400` for invalid `.md` path or format |
 | `PATCH /api/note/<path>` | — | Patch frontmatter, toggle a task (`toggle_task: {index, checked?}`) and/or `append` body text; returns the updated detail; `400` on empty/malformed/out-of-range requests, `404` if missing |
 | `DELETE /api/note/<path>` | — | Soft-delete a note into `.mica/trash/<id>/` without rewriting backlinks; returns `TrashDeleteReport` (`entry`, `backlink_count`); `404` if missing |
 | `GET /api/trash` | — | List trash entries (`id`, `original_path`, `kind`, `deleted_at`, optional `title`), newest first |

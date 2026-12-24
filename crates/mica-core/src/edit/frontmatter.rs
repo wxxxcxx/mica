@@ -23,6 +23,12 @@ pub struct FrontmatterPatch {
     pub set_extra: BTreeMap<String, serde_json::Value>,
     pub unset_extra: Vec<String>,
     pub updated: Option<String>,
+    /// Empty or whitespace-only values clear the `cover` key.
+    #[serde(default)]
+    pub cover: Option<String>,
+    /// Empty or whitespace-only values clear the `icon` key.
+    #[serde(default)]
+    pub icon: Option<String>,
 }
 
 /// Apply a patch to a note's frontmatter block.
@@ -77,10 +83,14 @@ fn insert_fresh_frontmatter(
     let tags = merge_entries(&[], &patch.remove_tags, &patch.add_tags);
     let aliases = merge_entries(&[], &patch.remove_aliases, &patch.add_aliases);
     let extras = extras_to_set(patch);
+    let cover = trimmed_nonempty(&patch.cover);
+    let icon = trimmed_nonempty(&patch.icon);
     if patch.title.is_none()
         && tags.is_empty()
         && aliases.is_empty()
         && patch.updated.is_none()
+        && cover.is_none()
+        && icon.is_none()
         && extras.is_empty()
     {
         return Ok(content.to_string());
@@ -97,6 +107,12 @@ fn insert_fresh_frontmatter(
     }
     if let Some(updated) = &patch.updated {
         map.insert("updated".to_string(), Value::String(updated.clone()));
+    }
+    if let Some(cover) = cover {
+        map.insert("cover".to_string(), Value::String(cover.to_string()));
+    }
+    if let Some(icon) = icon {
+        map.insert("icon".to_string(), Value::String(icon.to_string()));
     }
     for (key, value) in extras {
         map.insert(key.to_string(), value.clone());
@@ -153,6 +169,15 @@ fn patch_toml(
     }
     if let Some(updated) = &patch.updated {
         set_toml_value(&mut doc, "updated", TomlValue::from(updated.as_str()));
+    }
+    for (key, value) in [("cover", &patch.cover), ("icon", &patch.icon)] {
+        match scalar_edit(value) {
+            ScalarEdit::Set(text) => set_toml_value(&mut doc, key, TomlValue::from(text)),
+            ScalarEdit::Clear => {
+                let _ = doc.remove(key);
+            }
+            ScalarEdit::Unchanged => {}
+        }
     }
     Ok(render_toml(doc))
 }
@@ -225,6 +250,17 @@ fn apply_map_patch(
     }
     if let Some(updated) = &patch.updated {
         map.insert("updated".to_string(), Value::String(updated.clone()));
+    }
+    for (key, value) in [("cover", &patch.cover), ("icon", &patch.icon)] {
+        match scalar_edit(value) {
+            ScalarEdit::Set(text) => {
+                map.insert(key.to_string(), Value::String(text.to_string()));
+            }
+            ScalarEdit::Clear => {
+                map.remove(key);
+            }
+            ScalarEdit::Unchanged => {}
+        }
     }
 }
 
@@ -361,6 +397,27 @@ fn merge_entries(base: &[String], remove: &[String], add: &[String]) -> Vec<Stri
     out
 }
 
+enum ScalarEdit<'a> {
+    Unchanged,
+    Clear,
+    Set(&'a str),
+}
+
+fn scalar_edit(value: &Option<String>) -> ScalarEdit<'_> {
+    match value.as_deref().map(str::trim) {
+        None => ScalarEdit::Unchanged,
+        Some("") => ScalarEdit::Clear,
+        Some(text) => ScalarEdit::Set(text),
+    }
+}
+
+pub(crate) fn trimmed_nonempty(value: &Option<String>) -> Option<&str> {
+    value
+        .as_deref()
+        .map(str::trim)
+        .filter(|text| !text.is_empty())
+}
+
 fn extras_to_set(patch: &FrontmatterPatch) -> Vec<(&str, &Value)> {
     patch
         .set_extra
@@ -379,6 +436,8 @@ fn patch_is_empty(patch: &FrontmatterPatch) -> bool {
         && patch.set_extra.is_empty()
         && patch.unset_extra.is_empty()
         && patch.updated.is_none()
+        && patch.cover.is_none()
+        && patch.icon.is_none()
 }
 
 pub(crate) fn json_string_array(items: &[String]) -> Value {

@@ -38,6 +38,12 @@ pub struct NewArgs {
     /// ISO date (YYYY-MM-DD) used for the `created` field and `{{date}}`.
     #[arg(long)]
     pub date: Option<String>,
+    /// Cover attachment path or URL.
+    #[arg(long)]
+    pub cover: Option<String>,
+    /// Icon emoji or attachment path.
+    #[arg(long)]
+    pub icon: Option<String>,
     /// Emit the created note summary as JSON.
     #[arg(long)]
     pub json: bool,
@@ -64,6 +70,8 @@ pub fn run(args: NewArgs) -> Result<(), CommandError> {
         format,
         body: args.body,
         date: args.date,
+        cover: args.cover,
+        icon: args.icon,
     };
     let summary = fail_core(create_note(&store, &mut index, &config, &options))?;
     if args.json {
