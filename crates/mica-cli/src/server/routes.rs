@@ -9,9 +9,8 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use mica_core::{
-    GraphOptions, MicaError, NoteFilter, NoteId, NoteSort, SyncReport, VaultConfig, VaultIndex,
-    VaultStore, audit_vault, export_graph, fuzzy_find, get_note_detail, list_notes, list_tags,
-    search_notes,
+    GraphOptions, NoteFilter, NoteId, NoteSort, SyncReport, audit_vault, export_graph, fuzzy_find,
+    get_note_detail, list_notes, list_tags, search_notes,
 };
 use rust_embed::RustEmbed;
 
@@ -44,14 +43,6 @@ pub(crate) fn router(state: Arc<AppState>) -> Router {
         .with_state(state)
 }
 
-async fn run_query<T, F>(state: &AppState, f: F) -> Result<T, ApiError>
-where
-    T: Send + 'static,
-    F: FnOnce(&VaultStore, &VaultIndex, &VaultConfig) -> Result<T, MicaError> + Send + 'static,
-{
-    run_read(state, f).await
-}
-
 fn normalize_tag(tag: Option<String>) -> Option<String> {
     tag.map(|value| value.trim().to_lowercase())
         .filter(|value| !value.is_empty())
@@ -62,7 +53,7 @@ async fn api_notes(
     Query(query): Query<NotesQuery>,
 ) -> Result<Json<Vec<NoteSummaryDto>>, ApiError> {
     let filter = note_filter(&query)?;
-    let notes = run_query(&state, move |_store, index, _config| {
+    let notes = run_read(&state, move |_store, index, _config| {
         let summaries = list_notes(index, &filter)?;
         Ok(summaries
             .iter()
@@ -103,7 +94,7 @@ async fn api_note(
 ) -> Result<Json<NoteDetailDto>, ApiError> {
     let path = raw_path.trim_start_matches('/').to_owned();
     let id = NoteId::new(path).map_err(|_| ApiError::not_found("note not found"))?;
-    let detail = run_query(&state, move |store, index, _config| {
+    let detail = run_read(&state, move |store, index, _config| {
         get_note_detail(index, store, &id)
     })
     .await?
@@ -124,7 +115,7 @@ async fn api_search(
                 tags_all: tag.into_iter().collect(),
                 ..NoteFilter::default()
             };
-            run_query(&state, move |store, index, _config| {
+            run_read(&state, move |store, index, _config| {
                 let hits = search_notes(index, Some(store), &text, &filter, limit)?;
                 Ok(hits.into_iter().map(SearchHitDto::from_fts).collect())
             })
@@ -141,7 +132,7 @@ async fn run_fuzzy(
     tag: Option<String>,
     limit: usize,
 ) -> Result<Vec<SearchHitDto>, ApiError> {
-    run_query(state, move |_store, index, _config| {
+    run_read(state, move |_store, index, _config| {
         let fetch = if tag.is_some() { usize::MAX } else { limit };
         let matches = fuzzy_find(index, &text, fetch)?;
         Ok(matches
@@ -157,7 +148,7 @@ async fn run_fuzzy(
 async fn api_tags(
     State(state): State<Arc<AppState>>,
 ) -> Result<Json<BTreeMap<String, usize>>, ApiError> {
-    let tags = run_query(&state, |_store, index, _config| {
+    let tags = run_read(&state, |_store, index, _config| {
         let counts = list_tags(index)?;
         Ok(counts
             .into_iter()
@@ -189,7 +180,7 @@ async fn api_graph(
         depth: query.depth,
         include_unresolved: query.include_unresolved.unwrap_or(false),
     };
-    let graph = run_query(&state, move |_store, index, _config| {
+    let graph = run_read(&state, move |_store, index, _config| {
         export_graph(index, &options)
     })
     .await?;
@@ -199,7 +190,7 @@ async fn api_graph(
 async fn api_audit(
     State(state): State<Arc<AppState>>,
 ) -> Result<Json<mica_core::AuditReport>, ApiError> {
-    let report = run_query(&state, |store, index, _config| audit_vault(index, store)).await?;
+    let report = run_read(&state, |store, index, _config| audit_vault(index, store)).await?;
     Ok(Json(report))
 }
 

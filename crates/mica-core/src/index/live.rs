@@ -75,8 +75,7 @@ impl LiveVault {
         &self,
         f: impl FnOnce(&VaultStore, &mut VaultIndex, &VaultConfig) -> Result<R, MicaError>,
     ) -> Result<R, MicaError> {
-        let _write = self.lock_write()?;
-        self.buffer_while_rebuilding(VaultWatchEvent::RescanRequired)?;
+        let _write = self.begin_write(VaultWatchEvent::RescanRequired)?;
         let current = self.current.load_full();
         let mut index = current.write().map_err(|_| lock_poisoned())?;
         let store = self.store.read().map_err(|_| lock_poisoned())?;
@@ -116,11 +115,13 @@ impl LiveVault {
     }
 
     fn apply_note_changed(&self, id: NoteId) -> Result<bool, MicaError> {
-        let _write = self.lock_write()?;
-        self.buffer_while_rebuilding(VaultWatchEvent::NoteChanged(id.clone()))?;
+        let _write = self.begin_write(VaultWatchEvent::NoteChanged(id.clone()))?;
         let current = self.current.load_full();
         let mut index = current.write().map_err(|_| lock_poisoned())?;
         let store = self.store.read().map_err(|_| lock_poisoned())?;
+        if is_ignored(&store, &id) {
+            return Ok(false);
+        }
         match index.upsert_note(&store, &id) {
             Ok(changed) => Ok(changed),
             Err(err) if is_missing_note(&err) => index.remove_note(&id),
@@ -129,8 +130,7 @@ impl LiveVault {
     }
 
     fn apply_note_removed(&self, id: &NoteId) -> Result<bool, MicaError> {
-        let _write = self.lock_write()?;
-        self.buffer_while_rebuilding(VaultWatchEvent::NoteRemoved(id.clone()))?;
+        let _write = self.begin_write(VaultWatchEvent::NoteRemoved(id.clone()))?;
         let current = self.current.load_full();
         let mut index = current.write().map_err(|_| lock_poisoned())?;
         index.remove_note(id)
@@ -143,12 +143,7 @@ impl LiveVault {
         let store = VaultStore::new(&self.root, &config)?;
         let (mut index, mut report) = VaultIndex::build(&store, config.search.tokenizer)?;
         let _write = self.lock_write()?;
-        let pending = {
-            let mut slot = self.pending_events.lock().map_err(|_| lock_poisoned())?;
-            let events = slot.take().unwrap_or_default();
-            guard.disarm();
-            events
-        };
+        let pending = self.take_pending(&mut guard)?;
         if replay_events(&mut index, &store, pending)? {
             report.links_recomputed = true;
         }
@@ -173,12 +168,7 @@ impl LiveVault {
         mut guard: PendingGuard<'_>,
     ) -> Result<SyncReport, MicaError> {
         let _write = self.lock_write()?;
-        let pending = {
-            let mut slot = self.pending_events.lock().map_err(|_| lock_poisoned())?;
-            let events = slot.take().unwrap_or_default();
-            guard.disarm();
-            events
-        };
+        let pending = self.take_pending(&mut guard)?;
         if replay_events(&mut index, store, pending)? {
             report.links_recomputed = true;
         }
@@ -186,12 +176,27 @@ impl LiveVault {
         Ok(report)
     }
 
-    fn buffer_while_rebuilding(&self, event: VaultWatchEvent) -> Result<(), MicaError> {
+    /// Acquire the write lock and record `event` if a rebuild is in flight.
+    fn begin_write(
+        &self,
+        event: VaultWatchEvent,
+    ) -> Result<std::sync::MutexGuard<'_, ()>, MicaError> {
+        let guard = self.lock_write()?;
         let mut slot = self.pending_events.lock().map_err(|_| lock_poisoned())?;
         if let Some(buffer) = slot.as_mut() {
             buffer.push(event);
         }
-        Ok(())
+        Ok(guard)
+    }
+
+    fn take_pending(
+        &self,
+        guard: &mut PendingGuard<'_>,
+    ) -> Result<Vec<VaultWatchEvent>, MicaError> {
+        let mut slot = self.pending_events.lock().map_err(|_| lock_poisoned())?;
+        let events = slot.take().unwrap_or_default();
+        guard.disarm();
+        Ok(events)
     }
 
     fn lock_write(&self) -> Result<std::sync::MutexGuard<'_, ()>, MicaError> {
@@ -256,6 +261,7 @@ fn replay_events(
                 let report = index.sync(store)?;
                 changed |= report.added + report.updated + report.removed > 0;
             }
+            // Config changes rebuild through the dedicated reload path, never through the buffer.
             VaultWatchEvent::ConfigChanged => {}
         }
     }
@@ -276,4 +282,60 @@ fn is_missing_note(err: &MicaError) -> bool {
 
 fn lock_poisoned() -> MicaError {
     MicaError::Index("vault lock poisoned".to_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+
+    use tempfile::TempDir;
+
+    use super::*;
+
+    fn note(raw: &str) -> NoteId {
+        NoteId::new(raw).unwrap()
+    }
+
+    #[test]
+    fn finish_rebuild_replays_buffered_events_before_swap() {
+        let dir = TempDir::new().unwrap();
+        let root = dir.path();
+        fs::write(root.join("seed.md"), "# Seed\n").unwrap();
+        let (vault, _) = LiveVault::open(root).unwrap();
+        let store = vault.store.read().unwrap().clone();
+        let tokenizer = vault.config().unwrap().search.tokenizer;
+        let (index, report) = VaultIndex::build(&store, tokenizer).unwrap();
+
+        fs::write(root.join("late.md"), "# Late\n").unwrap();
+        let buffered = vec![VaultWatchEvent::NoteChanged(note("late.md"))];
+        *vault.pending_events.lock().unwrap() = Some(buffered);
+        let guard = PendingGuard::new(&vault.pending_events);
+        vault.finish_rebuild(index, &store, report, guard).unwrap();
+
+        vault
+            .with_read(|_store, index, _config| {
+                assert!(index.get_note(&note("late.md")).is_some());
+                Ok(())
+            })
+            .unwrap();
+        assert!(vault.pending_events.lock().unwrap().is_none());
+    }
+
+    #[test]
+    fn pending_guard_clears_buffer_when_rebuild_fails() {
+        let dir = TempDir::new().unwrap();
+        let root = dir.path();
+        fs::write(root.join("seed.md"), "# Seed\n").unwrap();
+        let (vault, _) = LiveVault::open(root).unwrap();
+        fs::write(root.join("bad.md"), [0xff_u8, 0xfe]).unwrap();
+
+        assert!(vault.rebuild_atomic().is_err());
+        assert!(vault.pending_events.lock().unwrap().is_none());
+        vault
+            .with_read(|_store, index, _config| {
+                assert_eq!(index.notes().len(), 1);
+                Ok(())
+            })
+            .unwrap();
+    }
 }

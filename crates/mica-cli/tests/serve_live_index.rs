@@ -6,9 +6,11 @@ mod common;
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-use common::{TestServer, mica, run, stdout, write_file};
+use common::{TestServer, http_get, http_request, mica, run, stdout, write_file};
 use serde_json::Value;
 use tempfile::TempDir;
 
@@ -177,6 +179,76 @@ fn cli_reindex_command_triggers_server_rebuild() {
     assert_eq!(report["rebuilt"], true);
     assert_eq!(report["added"], 2);
     assert_eq!(report["links_recomputed"], true);
+}
+
+#[test]
+fn large_external_batch_triggers_automatic_rescan_rebuild() {
+    let dir = TempDir::new().unwrap();
+    let root = dir.path();
+    fs::create_dir_all(root.join("bulk")).unwrap();
+    write_file(root, "seed.md", "# Seed\n");
+    let server = TestServer::start(root);
+    assert_eq!(server.json("/api/notes").as_array().unwrap().len(), 1);
+
+    for index in 0..55 {
+        write_file(
+            root,
+            &format!("bulk/n{index:02}.md"),
+            &format!("# Bulk {index}\n"),
+        );
+    }
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        let notes = server.json("/api/notes");
+        let audit = server.json("/api/audit");
+        if notes.as_array().is_some_and(|notes| notes.len() == 56)
+            && audit["summary"]["total_notes"] == 56
+        {
+            break;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "batch rescan not reflected in time"
+        );
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    let detail = server.json("/api/note/bulk/n54.md");
+    assert_eq!(detail["title"], "Bulk 54");
+}
+
+#[test]
+fn reindex_endpoint_does_not_block_concurrent_reads() {
+    let dir = TempDir::new().unwrap();
+    let root = dir.path();
+    for index in 0..200 {
+        write_file(
+            root,
+            &format!("notes/n{index:03}.md"),
+            &format!("# Note {index}\n\nBody {index}.\n"),
+        );
+    }
+    let server = TestServer::start(root);
+    let port = server.port;
+    let done = Arc::new(AtomicBool::new(false));
+    let done_flag = Arc::clone(&done);
+    let reindex = std::thread::spawn(move || {
+        let result = http_request(port, "POST", "/api/reindex", Some(serde_json::json!({})));
+        done_flag.store(true, Ordering::SeqCst);
+        result
+    });
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !done.load(Ordering::SeqCst) {
+        let (status, _headers, body) = http_get(port, "/api/notes");
+        assert_eq!(status, 200, "concurrent read failed: {body}");
+        let notes: Value = serde_json::from_str(&body).unwrap();
+        assert_eq!(notes.as_array().unwrap().len(), 200);
+        assert!(Instant::now() < deadline, "reindex did not finish in time");
+    }
+    let (status, _headers, body) = reindex.join().unwrap();
+    assert_eq!(status, 200, "reindex failed: {body}");
+    let report: Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(report["rebuilt"], true);
+    assert_eq!(report["added"], 200);
 }
 
 #[test]

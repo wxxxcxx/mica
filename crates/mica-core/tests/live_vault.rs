@@ -6,6 +6,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::thread;
+use std::time::{Duration, Instant};
 
 use mica_core::{
     LinkResolution, LiveVault, NoteFilter, NoteId, VaultWatchEvent, audit_vault, list_notes,
@@ -53,6 +54,14 @@ fn concurrent_reads_and_atomic_rebuilds_never_error_or_block() {
     let root = dir.path();
     write_file(root, "alpha.md", "# Alpha\n\nShared alpha token.\n");
     write_file(root, "beta.md", "# Beta\n\nLinks to [[alpha]].\n");
+    for index in 0..300 {
+        write_file(
+            root,
+            &format!("bulk/n{index:03}.md"),
+            &format!("# Bulk {index}\n\nFiller body {index}.\n"),
+        );
+    }
+    let expected = 302;
     let (vault, _) = LiveVault::open(root).unwrap();
     let vault = Arc::new(vault);
 
@@ -60,28 +69,46 @@ fn concurrent_reads_and_atomic_rebuilds_never_error_or_block() {
     for _ in 0..4 {
         let vault = Arc::clone(&vault);
         readers.push(thread::spawn(move || {
-            for _ in 0..60 {
+            let mut max_read = Duration::ZERO;
+            for _ in 0..30 {
+                let started = Instant::now();
                 let count = vault
                     .with_read(|store, index, _config| {
                         let notes = list_notes(index, &NoteFilter::default())?;
                         let hits = search_notes(index, None, "alpha", &NoteFilter::default(), 5)?;
                         assert!(!hits.is_empty());
                         let report = audit_vault(index, store)?;
-                        assert_eq!(report.summary.total_notes, 2);
+                        assert_eq!(report.summary.total_notes, expected);
                         Ok(notes.len())
                     })
                     .unwrap();
-                assert_eq!(count, 2);
+                max_read = max_read.max(started.elapsed());
+                assert_eq!(count, expected);
             }
+            max_read
         }));
     }
-    for _ in 0..8 {
+    let mut min_rebuild = Duration::MAX;
+    for _ in 0..4 {
+        let started = Instant::now();
         let report = vault.rebuild_atomic().unwrap();
+        min_rebuild = min_rebuild.min(started.elapsed());
         assert!(report.rebuilt);
+        assert_eq!(report.added, expected);
     }
-    for reader in readers {
-        reader.join().unwrap();
-    }
+    let max_read = readers
+        .into_iter()
+        .map(|reader| reader.join().unwrap())
+        .max()
+        .unwrap_or_default();
+    assert!(
+        max_read < Duration::from_millis(50),
+        "reads stalled during rebuild: {max_read:?}"
+    );
+    assert!(
+        max_read < min_rebuild,
+        "read {max_read:?} not faster than rebuild {min_rebuild:?}"
+    );
 }
 
 #[test]

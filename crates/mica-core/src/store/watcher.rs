@@ -39,7 +39,7 @@ impl VaultWatcher {
     ) -> Result<(Self, Receiver<VaultWatchEvent>), MicaError> {
         let (sender, receiver) = mpsc::channel();
         let filter_store = store.clone();
-        let mut tracker = BatchTracker::new(debounce.saturating_mul(2));
+        let mut tracker = BatchTracker::new(debounce);
         let mut debouncer = new_debouncer(debounce, move |result: DebounceEventResult| {
             for event in tracker.collapse(&filter_store, result) {
                 if sender.send(event).is_err() {
@@ -64,7 +64,7 @@ impl VaultWatcher {
 /// Collapses bursts of markdown changes into a single rescan request.
 ///
 /// The debouncer may deliver one burst across consecutive callbacks, so the
-/// tracker counts distinct markdown note ids seen within a short window.
+/// tracker counts distinct markdown note ids seen within one debounce window.
 struct BatchTracker {
     window: Duration,
     recent: BTreeMap<NoteId, Instant>,
