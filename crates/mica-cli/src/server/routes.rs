@@ -6,18 +6,18 @@ use std::sync::Arc;
 use axum::extract::{Path as AxumPath, Query, State};
 use axum::http::{StatusCode, Uri, header};
 use axum::response::{IntoResponse, Response};
-use axum::routing::get;
+use axum::routing::{get, post};
 use axum::{Json, Router};
 use mica_core::{
-    GraphOptions, NoteDetail, NoteFilter, NoteId, NoteSort, audit_vault, export_graph, fuzzy_find,
-    get_note_detail, list_notes, list_tags, search_notes,
+    GraphOptions, MicaError, NoteDetail, NoteFilter, NoteId, NoteSort, audit_vault, export_graph,
+    fuzzy_find, get_note_detail, list_notes, list_tags, search_notes,
 };
 use rust_embed::RustEmbed;
 
 use super::dto::{
     GraphQuery, NoteDetailDto, NoteSummaryDto, NotesQuery, SearchHitDto, SearchMode, SearchQuery,
 };
-use super::{AppState, VaultRuntime};
+use super::{AppState, VaultRuntime, write_routes};
 
 #[derive(RustEmbed)]
 #[folder = "../mica-web/dist/"]
@@ -25,9 +25,14 @@ struct Assets;
 
 /// Build the axum router for the web panel and JSON API.
 pub(crate) fn router(state: Arc<AppState>) -> Router {
+    let notes = get(api_notes);
+    let create_note = write_routes::api_create_note;
+    let note = get(api_note);
+    let patch_note = write_routes::api_patch_note;
     Router::new()
-        .route("/api/notes", get(api_notes))
-        .route("/api/note/{*path}", get(api_note))
+        .route("/api/notes", notes.post(create_note))
+        .route("/api/note/{*path}", note.patch(patch_note))
+        .route("/api/rename", post(write_routes::api_rename))
         .route("/api/search", get(api_search))
         .route("/api/tags", get(api_tags))
         .route("/api/graph", get(api_graph))
@@ -36,37 +41,49 @@ pub(crate) fn router(state: Arc<AppState>) -> Router {
         .with_state(state)
 }
 
-struct ApiError {
+pub(super) struct ApiError {
     status: StatusCode,
     message: String,
 }
 
 impl ApiError {
-    fn not_found(message: impl Into<String>) -> Self {
+    fn with_status(status: StatusCode, message: impl Into<String>) -> Self {
         Self {
-            status: StatusCode::NOT_FOUND,
+            status,
             message: message.into(),
         }
     }
 
-    fn bad_request(message: impl Into<String>) -> Self {
-        Self {
-            status: StatusCode::BAD_REQUEST,
-            message: message.into(),
-        }
+    pub(super) fn not_found(message: impl Into<String>) -> Self {
+        Self::with_status(StatusCode::NOT_FOUND, message)
     }
 
-    fn internal(message: impl Into<String>) -> Self {
-        Self {
-            status: StatusCode::INTERNAL_SERVER_ERROR,
-            message: message.into(),
-        }
+    pub(super) fn bad_request(message: impl Into<String>) -> Self {
+        Self::with_status(StatusCode::BAD_REQUEST, message)
+    }
+
+    pub(super) fn internal(message: impl Into<String>) -> Self {
+        Self::with_status(StatusCode::INTERNAL_SERVER_ERROR, message)
     }
 }
 
-impl From<mica_core::MicaError> for ApiError {
-    fn from(err: mica_core::MicaError) -> Self {
-        Self::internal(err.to_string())
+impl From<MicaError> for ApiError {
+    fn from(err: MicaError) -> Self {
+        let status = match &err {
+            MicaError::NoteNotFound(_) => StatusCode::NOT_FOUND,
+            MicaError::NoteAlreadyExists(_) | MicaError::AmbiguousRename { .. } => {
+                StatusCode::CONFLICT
+            }
+            MicaError::InvalidNoteId(_)
+            | MicaError::MalformedFrontmatter { .. }
+            | MicaError::InvalidOperation(_)
+            | MicaError::PathOutsideVault(_) => StatusCode::BAD_REQUEST,
+            MicaError::Io { .. }
+            | MicaError::Config { .. }
+            | MicaError::Sqlite(_)
+            | MicaError::Watch(_) => StatusCode::INTERNAL_SERVER_ERROR,
+        };
+        Self::with_status(status, err.to_string())
     }
 }
 
@@ -151,7 +168,7 @@ async fn api_note(
     Ok(Json(detail_dto(detail)))
 }
 
-fn detail_dto(detail: NoteDetail) -> NoteDetailDto {
+pub(super) fn detail_dto(detail: NoteDetail) -> NoteDetailDto {
     let path = detail.summary.id.as_str();
     let backlinks = detail
         .backlinks

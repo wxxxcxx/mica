@@ -3,9 +3,10 @@
 use std::collections::BTreeSet;
 
 use mica_core::{
-    FuzzyMatch, Heading, NoteSummary, OutgoingLink, SearchHit, TaskItem, VaultIndex, outgoing_links,
+    FrontmatterPatch, FuzzyMatch, Heading, NoteSummary, OutgoingLink, SearchHit, TaskItem,
+    VaultIndex, outgoing_links,
 };
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 
 /// Query parameters for `GET /api/notes`.
 #[derive(Debug, Default, Deserialize)]
@@ -41,6 +42,89 @@ pub struct GraphQuery {
     pub center: Option<String>,
     pub depth: Option<usize>,
     pub include_unresolved: Option<bool>,
+}
+
+/// Request body for `POST /api/notes`.
+#[derive(Debug, Deserialize)]
+pub struct CreateNoteRequest {
+    pub title: String,
+    pub path: Option<String>,
+    pub folder: Option<String>,
+    #[serde(default)]
+    pub tags: Vec<String>,
+    #[serde(default)]
+    pub aliases: Vec<String>,
+    pub format: Option<String>,
+    pub body: Option<String>,
+    pub date: Option<String>,
+}
+
+/// Task toggle instruction inside `PATCH /api/note/{*path}`.
+#[derive(Debug, Deserialize)]
+pub struct TaskToggleRequest {
+    pub index: usize,
+    pub checked: Option<bool>,
+}
+
+/// Request body for `PATCH /api/note/{*path}`.
+#[derive(Debug, Deserialize)]
+pub struct PatchNoteRequest {
+    #[serde(default, deserialize_with = "deserialize_patch")]
+    pub frontmatter: Option<FrontmatterPatch>,
+    pub toggle_task: Option<TaskToggleRequest>,
+    pub append: Option<String>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+struct SparseFrontmatterPatch {
+    #[serde(default)]
+    title: Option<String>,
+    #[serde(default)]
+    add_tags: Vec<String>,
+    #[serde(default)]
+    remove_tags: Vec<String>,
+    #[serde(default)]
+    add_aliases: Vec<String>,
+    #[serde(default)]
+    remove_aliases: Vec<String>,
+    #[serde(default)]
+    set_extra: std::collections::BTreeMap<String, serde_json::Value>,
+    #[serde(default)]
+    unset_extra: Vec<String>,
+    #[serde(default)]
+    updated: Option<String>,
+}
+
+impl From<SparseFrontmatterPatch> for FrontmatterPatch {
+    fn from(patch: SparseFrontmatterPatch) -> Self {
+        Self {
+            title: patch.title,
+            add_tags: patch.add_tags,
+            remove_tags: patch.remove_tags,
+            add_aliases: patch.add_aliases,
+            remove_aliases: patch.remove_aliases,
+            set_extra: patch.set_extra,
+            unset_extra: patch.unset_extra,
+            updated: patch.updated,
+        }
+    }
+}
+
+fn deserialize_patch<'de, D>(deserializer: D) -> Result<Option<FrontmatterPatch>, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    let sparse = Option::<SparseFrontmatterPatch>::deserialize(deserializer)?;
+    Ok(sparse.map(FrontmatterPatch::from))
+}
+
+/// Request body for `POST /api/rename`.
+#[derive(Debug, Deserialize)]
+pub struct RenameRequest {
+    pub from: String,
+    pub to: String,
+    #[serde(default)]
+    pub dry_run: bool,
 }
 
 /// Backward-compatible note summary DTO.

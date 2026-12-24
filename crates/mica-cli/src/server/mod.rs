@@ -2,6 +2,7 @@
 
 mod dto;
 mod routes;
+mod write_routes;
 
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::Receiver;
@@ -34,6 +35,7 @@ pub(crate) struct VaultRuntime {
     pub(crate) root: PathBuf,
     pub(crate) store: VaultStore,
     pub(crate) index: VaultIndex,
+    pub(crate) config: VaultConfig,
 }
 
 /// Axum application state.
@@ -80,6 +82,7 @@ fn build_runtime(root: &Path) -> Result<VaultRuntime, MicaError> {
         root: store.root().to_path_buf(),
         store,
         index,
+        config,
     })
 }
 
