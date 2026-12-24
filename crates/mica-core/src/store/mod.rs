@@ -54,20 +54,22 @@ impl VaultStore {
     }
 
     fn build_overrides(&self) -> Result<Override, MicaError> {
-        let config_path = self.root.join(CONFIG_FILE_NAME);
         let mut builder = OverrideBuilder::new(&self.root);
         for pattern in &self.extra_ignores {
-            builder
-                .add(&format!("!{pattern}"))
-                .map_err(|err| MicaError::Config {
-                    path: config_path.clone(),
-                    message: format!("invalid ignore pattern `{pattern}`: {err}"),
-                })?;
+            builder.add(&format!("!{pattern}")).map_err(|err| {
+                self.config_error(format!("invalid ignore pattern `{pattern}`: {err}"))
+            })?;
         }
-        builder.build().map_err(|err| MicaError::Config {
-            path: config_path,
-            message: format!("invalid ignore configuration: {err}"),
-        })
+        builder
+            .build()
+            .map_err(|err| self.config_error(format!("invalid ignore configuration: {err}")))
+    }
+
+    fn config_error(&self, message: String) -> MicaError {
+        MicaError::Config {
+            path: self.root.join(CONFIG_FILE_NAME),
+            message,
+        }
     }
 
     /// Scan the vault for markdown files, sorted by note id.
@@ -89,7 +91,7 @@ impl VaultStore {
             if !entry_is_candidate(entry.path(), entry.file_type()) {
                 continue;
             }
-            if let Some(scanned) = self.scanned_file(entry.path()) {
+            if let Some(scanned) = self.scanned_file(entry.path())? {
                 files.push(scanned);
             }
         }
@@ -98,39 +100,52 @@ impl VaultStore {
     }
 
     fn walk_error(&self, err: ignore::Error) -> MicaError {
+        let path = error_path(&err).unwrap_or_else(|| self.root.clone());
         let source = err
             .into_io_error()
             .unwrap_or_else(|| std::io::Error::other("vault walk failed"));
-        MicaError::Io {
-            path: self.root.clone(),
-            source,
-        }
+        MicaError::Io { path, source }
     }
 
-    fn scanned_file(&self, path: &Path) -> Option<ScannedFile> {
-        let canonical = fs::canonicalize(path).ok()?;
+    /// Build a [`ScannedFile`] for a candidate path.
+    ///
+    /// Returns `None` for paths that resolve outside the vault (for example an
+    /// escaping symlink), so external files are never exposed.
+    fn scanned_file(&self, path: &Path) -> Result<Option<ScannedFile>, MicaError> {
+        let Some(canonical) = fs::canonicalize(path).ok() else {
+            return Ok(None);
+        };
         if !canonical.starts_with(&self.root) {
-            return None;
+            return Ok(None);
         }
-        let metadata = fs::metadata(&canonical).ok()?;
+        let Ok(metadata) = fs::metadata(&canonical) else {
+            return Ok(None);
+        };
         if !metadata.is_file() {
-            return None;
+            return Ok(None);
         }
-        let relative = path.strip_prefix(&self.root).ok()?;
-        let id = NoteId::new(relative.to_str()?).ok()?;
-        let modified = metadata.modified().ok();
+        let Ok(relative) = path.strip_prefix(&self.root) else {
+            return Ok(None);
+        };
+        let Some(id) = relative.to_str().and_then(|raw| NoteId::new(raw).ok()) else {
+            return Ok(None);
+        };
+        let modified = metadata.modified().map_err(|source| MicaError::Io {
+            path: canonical.clone(),
+            source,
+        })?;
         let created = metadata.created().ok();
         let timestamps = NoteTimestamps {
             created: created.map(system_time_to_iso8601),
-            updated: modified.map(system_time_to_iso8601),
+            updated: Some(system_time_to_iso8601(modified)),
         };
-        Some(ScannedFile {
+        Ok(Some(ScannedFile {
             id,
             abs_path: canonical,
-            mtime_ns: modified.map(system_time_to_nanos).unwrap_or(0),
+            mtime_ns: system_time_to_nanos(modified),
             size: metadata.len(),
             timestamps,
-        })
+        }))
     }
 
     /// Read a note as UTF-8 and return `(content, blake3_hex)`.
@@ -202,6 +217,18 @@ fn entry_is_candidate(path: &Path, file_type: Option<fs::FileType>) -> bool {
         .is_some_and(|ext| ext.eq_ignore_ascii_case("md"))
 }
 
+fn error_path(err: &ignore::Error) -> Option<PathBuf> {
+    match err {
+        ignore::Error::WithPath { path, .. } => Some(path.clone()),
+        ignore::Error::WithLineNumber { err, .. } | ignore::Error::WithDepth { err, .. } => {
+            error_path(err)
+        }
+        ignore::Error::Partial(errs) => errs.iter().find_map(error_path),
+        ignore::Error::Loop { child, .. } => Some(child.clone()),
+        _ => None,
+    }
+}
+
 fn system_time_to_nanos(time: SystemTime) -> i64 {
     match time.duration_since(UNIX_EPOCH) {
         Ok(duration) => i64::try_from(duration.as_nanos()).unwrap_or(i64::MAX),
@@ -241,4 +268,31 @@ fn civil_from_days(days: i64) -> (i64, i64, i64) {
     let month = if mp < 10 { mp + 3 } else { mp - 9 };
     let year = if month <= 2 { year + 1 } else { year };
     (year, month, day)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::{Duration, UNIX_EPOCH};
+
+    use super::{civil_from_days, system_time_to_iso8601};
+
+    #[test]
+    fn civil_from_days_matches_known_dates() {
+        assert_eq!(civil_from_days(0), (1970, 1, 1));
+        assert_eq!(civil_from_days(19_782), (2024, 2, 29));
+        assert_eq!(civil_from_days(-1), (1969, 12, 31));
+    }
+
+    #[test]
+    fn iso8601_conversion_handles_epoch_and_pre_epoch() {
+        assert_eq!(system_time_to_iso8601(UNIX_EPOCH), "1970-01-01T00:00:00Z");
+        assert_eq!(
+            system_time_to_iso8601(UNIX_EPOCH + Duration::from_secs(1_709_210_096)),
+            "2024-02-29T12:34:56Z"
+        );
+        assert_eq!(
+            system_time_to_iso8601(UNIX_EPOCH - Duration::from_secs(1)),
+            "1969-12-31T23:59:59Z"
+        );
+    }
 }

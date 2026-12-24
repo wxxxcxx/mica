@@ -80,13 +80,11 @@ impl VaultConfig {
     /// Load configuration from `<vault_root>/.mica.toml`, or defaults if absent.
     pub fn load(vault_root: &Path) -> Result<Self, MicaError> {
         let path = vault_root.join(CONFIG_FILE_NAME);
-        if !path.exists() {
-            return Ok(Self::default());
-        }
-        let raw = fs::read_to_string(&path).map_err(|source| MicaError::Io {
-            path: path.clone(),
-            source,
-        })?;
+        let raw = match fs::read_to_string(&path) {
+            Ok(raw) => raw,
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(Self::default()),
+            Err(source) => return Err(MicaError::Io { path, source }),
+        };
         toml::from_str(&raw).map_err(|err| MicaError::Config {
             path: path.clone(),
             message: err.to_string(),
