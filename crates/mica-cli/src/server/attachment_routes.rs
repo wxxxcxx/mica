@@ -8,12 +8,13 @@ use axum::extract::{Path as AxumPath, Query, State};
 use axum::http::{HeaderMap, HeaderName, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use mica_core::{
-    AttachmentInUseError, AttachmentInfo, AttachmentUploadReport, MicaError, delete_attachment,
-    list_attachments, list_orphan_attachments, read_asset_bytes, save_attachment,
+    AttachmentCleanupReport, AttachmentInUseError, AttachmentInfo, AttachmentUploadResponse,
+    MicaError, cleanup_orphan_attachments, delete_attachment, list_attachments,
+    list_orphan_attachments, read_asset_bytes, save_attachment,
 };
 use serde::Deserialize;
 
-use super::multipart::{MultipartFile, parse_multipart_file};
+use super::multipart::parse_multipart_files;
 use super::{ApiError, AppState, run_read, run_write};
 
 #[derive(Debug, Deserialize)]
@@ -26,32 +27,54 @@ pub(super) struct AttachmentDeleteQuery {
     pub force: Option<bool>,
 }
 
+#[derive(Debug, Deserialize)]
+pub(super) struct AttachmentCleanupQuery {
+    pub confirm: Option<bool>,
+}
+
 /// `POST /api/attachments`: store a multipart file upload under `attachments.dir`.
 pub(super) async fn api_upload_attachment(
     State(state): State<Arc<AppState>>,
     headers: HeaderMap,
     body: Bytes,
-) -> Result<(StatusCode, Json<AttachmentUploadReport>), ApiError> {
+) -> Result<(StatusCode, Json<AttachmentUploadResponse>), ApiError> {
     let request_content_type = headers
         .get(header::CONTENT_TYPE)
         .and_then(|value| value.to_str().ok())
         .unwrap_or_default();
-    let MultipartFile {
-        filename,
-        content_type,
-        bytes,
-    } = parse_multipart_file(request_content_type, &body)?;
-    let report = run_write(&state, move |store, _index, config| {
-        save_attachment(
-            store,
-            config,
-            filename.as_deref(),
-            content_type.as_deref(),
-            &bytes,
-        )
+    let files = parse_multipart_files(request_content_type, &body)?;
+    let response = run_write(&state, move |store, _index, config| {
+        let mut reports = Vec::with_capacity(files.len());
+        for file in files {
+            reports.push(save_attachment(
+                store,
+                config,
+                file.filename.as_deref(),
+                file.content_type.as_deref(),
+                &file.bytes,
+            )?);
+        }
+        AttachmentUploadResponse::from_reports(reports)
     })
     .await?;
-    Ok((StatusCode::CREATED, Json(report)))
+    Ok((StatusCode::CREATED, Json(response)))
+}
+
+/// `POST /api/attachments/cleanup-orphans`: delete every orphan attachment.
+pub(super) async fn api_cleanup_orphans(
+    State(state): State<Arc<AppState>>,
+    Query(query): Query<AttachmentCleanupQuery>,
+) -> Result<Json<AttachmentCleanupReport>, ApiError> {
+    if query.confirm == Some(false) {
+        return Err(ApiError::bad_request(
+            "cleanup requires confirm=true or an omitted confirm parameter",
+        ));
+    }
+    let report = run_write(&state, |store, index, config| {
+        cleanup_orphan_attachments(store, index, config)
+    })
+    .await?;
+    Ok(Json(report))
 }
 
 /// `GET /api/attachments`: list attachments, optionally filtering to orphans.

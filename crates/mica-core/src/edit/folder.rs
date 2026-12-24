@@ -70,7 +70,7 @@ pub fn plan_move_folder(
     from: &str,
     to: &str,
 ) -> Result<MovePlan, MicaError> {
-    let (from_norm, to_norm, _from_abs, _to_abs) = store.validate_folder_move(from, to)?;
+    let (from_norm, to_norm, _from_abs, _to_abs) = resolve_folder_move_target(store, from, to)?;
     let moved_map = moved_note_map(index, &from_norm, &to_norm)?;
 
     let report = audit_vault(index, store)?;
@@ -343,6 +343,52 @@ fn prepare_writes(
     Ok(pending)
 }
 
+fn resolve_folder_move_target(
+    store: &VaultStore,
+    from: &str,
+    to: &str,
+) -> Result<(String, String, std::path::PathBuf, std::path::PathBuf), MicaError> {
+    let (from_norm, from_abs) = store.resolve_folder_path(from)?;
+    if !from_abs.is_dir() {
+        return Err(MicaError::FolderNotFound(from_norm));
+    }
+    let (base_to, _) = store.resolve_folder_path(to)?;
+    if base_to == from_norm || base_to.starts_with(&format!("{from_norm}/")) {
+        return Err(MicaError::InvalidOperation(format!(
+            "cannot move folder `{from_norm}` into `{base_to}`"
+        )));
+    }
+    let mut candidate = base_to;
+    let mut attempt = 1u32;
+    loop {
+        let (_, abs) = store.resolve_folder_path(&candidate)?;
+        if !abs.exists() {
+            let validated = store.validate_folder_move(from, &candidate)?;
+            return Ok(validated);
+        }
+        attempt += 1;
+        if attempt > 10_000 {
+            return Err(MicaError::InvalidOperation(format!(
+                "too many folder name collisions for `{candidate}`"
+            )));
+        }
+        let (parent, name) = match candidate.rsplit_once('/') {
+            Some((parent, name)) => (Some(parent), name),
+            None => (None, candidate.as_str()),
+        };
+        let base_name = name
+            .rsplit_once('-')
+            .filter(|(_, suffix)| suffix.chars().all(|ch| ch.is_ascii_digit()))
+            .map(|(stem, _)| stem)
+            .unwrap_or(name);
+        let next = format!("{base_name}-{attempt}");
+        candidate = match parent {
+            Some(parent) => format!("{parent}/{next}"),
+            None => next,
+        };
+    }
+}
+
 fn resolve_note_endpoints(
     store: &VaultStore,
     from: &str,
@@ -351,6 +397,24 @@ fn resolve_note_endpoints(
     let from_id = parse_entry_note_id(from)?;
     let to_raw = resolve_entry_target(store, &from_id, to);
     let to_id = parse_entry_note_id(&to_raw)?;
+    if store.resolve_write_path(&to_id)?.exists() {
+        let suffix_start = to_id.as_str().len().saturating_sub(3);
+        let stem = &to_id.as_str()[..suffix_start];
+        let mut attempt = 2u32;
+        loop {
+            let candidate = NoteId::new(format!("{stem}-{attempt}.md"))?;
+            if !store.resolve_write_path(&candidate)?.exists() {
+                return Ok((from_id, candidate));
+            }
+            attempt += 1;
+            if attempt > 10_000 {
+                return Err(MicaError::InvalidOperation(format!(
+                    "too many note name collisions for `{}`",
+                    to_id.as_str()
+                )));
+            }
+        }
+    }
     Ok((from_id, to_id))
 }
 

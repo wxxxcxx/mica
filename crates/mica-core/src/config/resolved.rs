@@ -16,8 +16,11 @@ use super::{
 const ENV_FRONTMATTER_FORMAT: &str = "MICA_FRONTMATTER_FORMAT";
 const ENV_IGNORE: &str = "MICA_IGNORE";
 const ENV_SEARCH_TOKENIZER: &str = "MICA_SEARCH_TOKENIZER";
+const ENV_SEARCH_ALIASES: &str = "MICA_SEARCH_ALIASES";
+const ENV_SEARCH_TAGS: &str = "MICA_SEARCH_TAGS";
 const ENV_NAMING_TEMPLATE: &str = "MICA_NAMING_TEMPLATE";
 const ENV_ATTACHMENTS_DIR: &str = "MICA_ATTACHMENTS_DIR";
+const ENV_ATTACHMENTS_PASTE_IMAGE: &str = "MICA_ATTACHMENTS_PASTE_IMAGE";
 const ENV_TEMPLATES_DIR: &str = "MICA_TEMPLATES_DIR";
 const ENV_HISTORY_REMOTE: &str = "MICA_HISTORY_REMOTE";
 const ENV_HISTORY_AUTO_PUSH: &str = "MICA_HISTORY_AUTO_PUSH";
@@ -45,6 +48,8 @@ pub struct ConfigField<T> {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ResolvedSearchConfig {
     pub tokenizer: ConfigField<TokenizerKind>,
+    pub aliases: ConfigField<bool>,
+    pub tags: ConfigField<bool>,
 }
 
 /// Resolved naming settings.
@@ -57,6 +62,7 @@ pub struct ResolvedNamingConfig {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ResolvedAttachmentsConfig {
     pub dir: ConfigField<String>,
+    pub paste_image: ConfigField<bool>,
 }
 
 /// Resolved template settings.
@@ -113,6 +119,8 @@ pub struct VaultConfigPatch {
 #[serde(deny_unknown_fields)]
 pub struct SearchConfigPatch {
     pub tokenizer: Option<TokenizerKind>,
+    pub aliases: Option<bool>,
+    pub tags: Option<bool>,
 }
 
 /// Partial `[naming]` patch.
@@ -127,6 +135,7 @@ pub struct NamingConfigPatch {
 #[serde(deny_unknown_fields)]
 pub struct AttachmentsConfigPatch {
     pub dir: Option<String>,
+    pub paste_image: Option<bool>,
 }
 
 /// Partial `[templates]` patch.
@@ -150,8 +159,11 @@ struct FileKeys {
     frontmatter_format: bool,
     ignore: bool,
     tokenizer: bool,
+    search_aliases: bool,
+    search_tags: bool,
     naming_template: bool,
     attachments_dir: bool,
+    attachments_paste_image: bool,
     templates_dir: bool,
     history_remote: bool,
     history_auto_push: bool,
@@ -181,8 +193,11 @@ impl FileKeys {
             frontmatter_format: has("frontmatter_format"),
             ignore: has("ignore"),
             tokenizer: has_nested("search", "tokenizer"),
+            search_aliases: has_nested("search", "aliases"),
+            search_tags: has_nested("search", "tags"),
             naming_template: has_nested("naming", "template"),
             attachments_dir: has_nested("attachments", "dir"),
+            attachments_paste_image: has_nested("attachments", "paste_image"),
             templates_dir: has_nested("templates", "dir"),
             history_remote: has_nested("history", "remote"),
             history_auto_push: has_nested("history", "auto_push"),
@@ -239,6 +254,24 @@ pub fn resolve_vault_config(
         keys.tokenizer,
         defaults.search.tokenizer,
     )?;
+    let search_aliases = resolve_field(
+        None,
+        ENV_SEARCH_ALIASES,
+        &env_lookup,
+        |raw| parse_env_bool(ENV_SEARCH_ALIASES, &raw),
+        file.search.aliases,
+        keys.search_aliases,
+        defaults.search.aliases,
+    )?;
+    let search_tags = resolve_field(
+        None,
+        ENV_SEARCH_TAGS,
+        &env_lookup,
+        |raw| parse_env_bool(ENV_SEARCH_TAGS, &raw),
+        file.search.tags,
+        keys.search_tags,
+        defaults.search.tags,
+    )?;
     let naming_template = resolve_field(
         cli.naming_template.clone(),
         ENV_NAMING_TEMPLATE,
@@ -268,6 +301,16 @@ pub fn resolve_vault_config(
         file.attachments.dir.clone(),
         keys.attachments_dir,
         defaults.attachments.dir.clone(),
+    )?;
+
+    let attachments_paste_image = resolve_field(
+        None,
+        ENV_ATTACHMENTS_PASTE_IMAGE,
+        &env_lookup,
+        |raw| parse_env_bool(ENV_ATTACHMENTS_PASTE_IMAGE, &raw),
+        file.attachments.paste_image,
+        keys.attachments_paste_image,
+        defaults.attachments.paste_image,
     )?;
 
     let templates_dir = resolve_field(
@@ -311,12 +354,15 @@ pub fn resolve_vault_config(
         ignore: ignore.value.clone(),
         search: SearchConfig {
             tokenizer: tokenizer.value,
+            aliases: search_aliases.value,
+            tags: search_tags.value,
         },
         naming: NamingConfig {
             template: naming_template.value.clone(),
         },
         attachments: AttachmentsConfig {
             dir: attachments_dir.value.clone(),
+            paste_image: attachments_paste_image.value,
         },
         templates: TemplatesConfig {
             dir: templates_dir.value.clone(),
@@ -334,12 +380,17 @@ pub fn resolve_vault_config(
             env_var: frontmatter_format.env_var,
         },
         ignore,
-        search: ResolvedSearchConfig { tokenizer },
+        search: ResolvedSearchConfig {
+            tokenizer,
+            aliases: search_aliases,
+            tags: search_tags,
+        },
         naming: ResolvedNamingConfig {
             template: naming_template,
         },
         attachments: ResolvedAttachmentsConfig {
             dir: attachments_dir,
+            paste_image: attachments_paste_image,
         },
         templates: ResolvedTemplatesConfig { dir: templates_dir },
         history: ResolvedHistoryConfig {

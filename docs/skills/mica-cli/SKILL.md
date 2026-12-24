@@ -34,8 +34,9 @@ Remote mode rules:
 - Passing a local positional `[DIR]` argument in remote mode is rejected explicitly instead of
   being ignored, to prevent accidentally targeting the wrong vault.
 - Forwarded commands: `new`, `edit`, `rename`, `mv`, `folder`, `audit`, `tags`, `search`,
-  `backlinks`, `graph`, `trash`, `attachments`, `capture`, `template`, `index`, `reindex`.
-  `mica search --tag a --tag b` forwards all tags (repeated `tag` query parameters).
+  `backlinks`, `graph`, `trash`, `attachments`, `capture`, `template`, `index`, `reindex`,
+  `config`, `inbox`, `mentions`, `history`, `tasks`. `mica search --tag a --tag b` forwards
+  all tags (repeated `tag` query parameters).
 - Local-only commands: `parse`, `serve`. In remote mode they fail with a clear error; `parse`
   reads an arbitrary local filesystem path and has no remote API.
 - `mica reindex` follows the same rule: `--server <url>` > `MICA_SERVER` > local. Without a
@@ -68,18 +69,21 @@ ending in `.md`, for example `inbox/2025-01-01-thought.md`.
   remote mode forwards only the first `--tag`.
 - `mica backlinks <NOTE_ID> [DIR] [--json]` — notes linking to `NOTE_ID`. Local human output is
   `source_id<TAB>source_title`; remote human output is one source path per line.
-- `mica tags [DIR] [--json]` — list tags with distinct-note counts. Human output is
-  `tag (count)`. Local JSON is `[{"tag":"rust","count":3}]`; remote JSON is `{"rust":3}`.
+- `mica tags [DIR] [--json] [--details]` — list tags with distinct-note counts. Human output
+  is `tag (count)`. Local JSON is `[{"tag":"rust","count":3}]`; remote JSON is `{"rust":3}`.
+  With `--details`, both local and remote JSON return `TagMetadata` entries:
+  `{"tag","count","last_used"?,"family_total"}` (`family_total` includes nested child tags).
 - `mica graph [DIR] [--center <NOTE_ID>] [--depth <N>] [--include-unresolved] [--json]` — full
   vault graph or the neighborhood of `--center` (`--depth` defaults to 1).
 
 ### Create, edit, move
 
-- `mica new <TITLE> [DIR] [--path <NOTE_ID>] [--folder <FOLDER>] [--tag <TAG>]... [--alias
+- `mica new [TITLE] [DIR] [--path <NOTE_ID>] [--folder <FOLDER>] [--tag <TAG>]... [--alias
   <ALIAS>]... [--format <yaml|toml|json|none>] [--body <TEXT>] [--date <YYYY-MM-DD>]
   [--cover <PATH|URL>] [--icon <EMOJI|PATH>] [--template <NAME>] [--clipboard <TEXT>]
   [--json]` — create a note (visible alias: `mica create`). `--template` renders the named
-  template from `templates.dir`; `--clipboard` fills `{{clipboard}}`. Human: `created <id>`.
+  template from `templates.dir`; `--clipboard` fills `{{clipboard}}`. The title may be omitted
+  when the template supplies `title_format`. Human: `created <id>`.
 - `mica edit <NOTE_ID> [DIR] [--set-title <TITLE>] [--add-tag <TAG>]... [--remove-tag <TAG>]...
   [--add-alias <ALIAS>]... [--remove-alias <ALIAS>]... [--set <KEY=VALUE>]... [--unset <KEY>]...
   [--updated <DATE>] [--set-cover <PATH|"">] [--set-icon <ICON|"">] [--toggle-task <INDEX>]
@@ -91,12 +95,17 @@ ending in `.md`, for example `inbox/2025-01-01-thought.md`.
   note in `inbox/` (collisions get `-2`/`-3` suffixes). Human: `captured <path>`.
 - `mica rename <FROM> <TO> [DIR] [--dry-run] [--json]` — rewrite links and move a note
   atomically. Refuses ambiguous links. Human plan: `plan: <from> -> <to> (<N> link edits)`.
+- `mica rename <NOTE_ID> --title <TITLE> [DIR] [--json]` — change only the frontmatter title;
+  the file path stays unchanged (corresponds to `POST /api/rename-title`).
 - `mica mv <FROM> <TO> [DIR] [--dry-run] [--json]` — move a note (keeps its filename when `TO`
-  is a folder or ends with `/`) or a folder, rewriting links in both cases.
+  is a folder or ends with `/`) or a folder, rewriting links in both cases. If the destination
+  already exists, a `-2`/`-3`... suffix is appended instead of failing with a conflict.
 - `mica folder create <PATH> [DIR] [--json]` — create a folder and missing parents. Human:
   `created folder <path>`.
 - `mica folder list [DIR] [--json]` — all folders including empty ones. Human: one path per line
   or `no folders`.
+- `mica folder delete <PATH> [DIR] [--json]` — move a folder (and its contents) into the trash;
+  JSON is a `TrashDeleteReport` (`entry`, `backlink_count`).
 
 ### Templates
 
@@ -104,13 +113,21 @@ Templates are Markdown files under `templates.dir` (default `templates`, configu
 `.mica.toml` `[templates] dir` or `MICA_TEMPLATES_DIR`). Template files are excluded from the
 index, search, graph and orphan reports, but the folder still appears in `mica folder list`.
 
-- `mica template list [DIR] [--json]` — list template names. Human: one name per line or
-  `no templates`. JSON: an array of `{"name","path","title_format"?,"tags","icon"?}`
-  (`title_format` and `icon` are optional).
+- `mica template list [DIR] [--json]` — list templates. Human: one name per line or
+  `no templates`. JSON: an array of `{"name","path","title_format"?,"description"?,"tags",
+  "icon"?,"use_count"}`.
 - `mica template show <NAME> [DIR] [--json]` — print raw template content. Human: the template
-  content verbatim. JSON: the list fields plus `content`.
+  content verbatim. JSON: the list fields plus `content` and optional `diagnostics`.
+- `mica template new <NAME> [--content <TEXT>] [--description <TEXT>] [DIR] [--json]` — create
+  a blank or supplied-content template (defaults to `# {{title}}`).
+- `mica template edit <NAME> [--content <TEXT> | --from-file <FILE>] [--description <TEXT>]
+  [DIR] [--json]` — replace an existing template's content.
+- `mica template copy <FROM> <TO> [DIR] [--json]` — duplicate a template under a new name.
 - `mica template save <NOTE_ID> --name <NAME> [DIR] [--json]` — save a note as a template.
-  Human: `saved template <name>`. JSON: `{"name","path","title_format"?,"tags","icon"?}`.
+  Human: `saved template <name>`.
+- `mica template delete <NAME> [DIR] [--json]` — move a template into the vault trash.
+- `use_count` increments whenever a note is created from the template and is stored in
+  `.mica/template_usage.json`; it is never written into the template Markdown file.
 
 `template` output shapes are identical locally and remotely. Rendering happens when the note is
 created, via `mica new --template` or `POST /api/notes`:
@@ -137,10 +154,47 @@ like `rust/async` are supported. `--dry-run` returns a `TagOpPlan` (`op`, `from`
 - `mica trash list [DIR] [--json]` — soft-deleted entries (`id`, `original_path`, `kind`,
   `deleted_at`, optional `title`), newest first. Human: `trash is empty` or one line per entry.
 - `mica trash restore <ID> [DIR] [--json]` — restore an entry to its original path.
+- `mica trash purge <ID> [DIR] [--json]` — permanently delete one trash entry.
 - `mica trash empty [DIR] [--json]` — permanently delete all trash entries.
-- `mica attachments list [DIR] [--json]` — managed attachments (`path`, `size`, `referenced_by`,
-  `is_orphan`).
+- `mica attachments list [DIR] [--json]` — managed attachments (`path`, `size`, `kind`,
+  `modified`?, `referenced_by`, `is_orphan`).
 - `mica attachments orphans [DIR] [--json]` — only unreferenced attachments.
+- `mica attachments upload <FILE>... [DIR] [--json]` — upload one or more files in a single
+  multipart request; JSON has the first upload flattened (`path`, `filename`, `size`) plus
+  `files` for batches.
+- `mica attachments delete <PATH> [--force] [DIR] [--json]` — delete one attachment; without
+  `--force` a referenced attachment fails with the referencing notes.
+- `mica attachments cleanup-orphans [DIR] [--json]` — delete every orphan attachment; JSON is
+  `{"removed":[...],"removed_count":N,"freed_bytes":N}`.
+
+### Config, inbox, mentions, history, tasks
+
+- `mica config get [DIR] [--json]` — show effective config values and provenance
+  (`cli|env|file|default`), including `search.aliases`, `search.tags`,
+  `attachments.paste_image`.
+- `mica config set <KEY=VALUE>... [DIR] [--json]` — patch vault config (for example
+  `search.aliases=false attachments.paste_image=false`); returns the same resolved JSON shape
+  as `GET/PUT /api/config`. Env/CLI-overridden fields fail with a conflict error.
+- `mica inbox list [DIR] [--json]` — inbox items grouped by date (`date`, `items`).
+- `mica inbox promote <ID> [--folder <FOLDER>] [--title <TITLE>] [DIR] [--json]` — promote an
+  inbox item into the vault and register its timestamp alias.
+- `mica mentions list <NOTE_ID> [DIR] [--json]` — unlinked mentions of a target note
+  (`source_id`, `span`, `matched_text`).
+- `mica mentions link <NOTE_ID> --source <SOURCE_ID> (--span START:END | --start N --end N)
+  [DIR] [--json]` — convert one mention span into a wiki link.
+- `mica history status [DIR] [--json]` — git availability/enabled state, dirty files and
+  warnings.
+- `mica history init [DIR] [--json]` — initialize Git-backed history and create the initial
+  commit.
+- `mica history list <NOTE_ID> [--limit <N>] [DIR] [--json]` — commits touching one note
+  (`--follow` tracks renames).
+- `mica history show <NOTE_ID> <REV> [DIR] [--json]` — raw content of a note at one revision.
+- `mica history restore <NOTE_ID> <REV> --confirm [DIR] [--json]` — restore an older revision
+  (requires `--confirm`; uncommitted changes are auto-committed first).
+- `mica tasks list [--checked <true|false>] [--tag <TAG>] [--note <NOTE_ID>] [DIR] [--json]`
+  — vault-wide task items (`note_id`, `note_title`, `checked`, `text`, `span`).
+- `mica tasks toggle <NOTE_ID> <INDEX> [--checked <true|false>] [DIR] [--json]` — toggle or set
+  one task checkbox; JSON is `{"note_id","index","checked"}`.
 
 ### Server
 
@@ -162,13 +216,15 @@ like `rust/async` are supported. `--dry-run` returns a `TagOpPlan` (`op`, `from`
   non-loopback address without API token (set MICA_API_TOKEN or --api-token)`.
 - Credentials resolve in this order, first non-blank value wins:
   1. CLI flags: `--auth-username`, `--auth-nickname`, `--auth-password`, `--api-token`
-  2. Environment: `MICA_AUTH_USERNAME`, `MICA_AUTH_NICKNAME`, `MICA_AUTH_PASSWORD`, `MICA_API_TOKEN`
+  2. Environment: `MICA_USERNAME`, `MICA_NICKNAME`, `MICA_PASSWORD`, `MICA_API_TOKEN`
+  3. Legacy aliases: `MICA_AUTH_USERNAME`, `MICA_AUTH_NICKNAME`, `MICA_AUTH_PASSWORD`
 - Credentials never live on disk (not in `.mica.toml`, and legacy `<vault>/.mica/auth.toml` is
   ignored with a startup warning and must be deleted manually). `.mica.toml` stays vault config
-  (`frontmatter_format`, `ignore`, `search.tokenizer`, `naming.template`, `attachments.dir`,
+  (`frontmatter_format`, `ignore`, `search.*`, `naming.template`, `attachments.*`,
   `templates.dir`, `history.*`) and `GET /api/config` never returns secrets. Prefer
-  `MICA_API_TOKEN` / `MICA_AUTH_*` over CLI flags when launching the server so secrets do not
-  land in shell history or the process list.
+  `MICA_API_TOKEN` / `MICA_USERNAME` / `MICA_NICKNAME` / `MICA_PASSWORD` (or the legacy
+  `MICA_AUTH_*` aliases) over CLI flags when launching the server so secrets do not land in
+  shell history or the process list.
 - Host and Origin checks run on every request: Host must be `127.0.0.1`, `localhost`, `[::1]`,
   the serve bind address, or an entry in `MICA_ALLOWED_HOSTS` (comma-separated; also
   `--allowed-hosts`), otherwise `403`. Write methods (`POST`/`PUT`/`PATCH`/`DELETE`) reject an
@@ -238,12 +294,25 @@ mica mv inbox/todo.md archive/ ./notes --dry-run --json  # existing folder or tr
 mica mv projects docs/projects ./notes --dry-run --json  # folder move rewrites links
 
 mica template list ./notes --json
+mica template new meeting --content "# {{title}}\n" --description "Meeting notes" ./notes --json
+mica template edit meeting --content "# Updated {{title}}\n" ./notes --json
+mica template copy meeting meeting-copy ./notes --json
 mica new "Daily" ./notes --template daily --clipboard "pasted text" --json
 mica template save projects/release-checklist.md --name release ./notes --json
+
+mica inbox list ./notes --json
+mica inbox promote <id> --folder projects ./notes --json
+mica mentions list projects/roadmap.md ./notes --json
+mica tasks list ./notes --json
+mica config get ./notes --json
+mica history status ./notes --json
 ```
 
 Inspect `ambiguous_blockers` in the dry-run plan before executing; ambiguous links abort the
-real operation (exit 1 locally, HTTP 409 remotely).
+real operation (exit 1 locally, HTTP 409 remotely). File moves that hit an existing destination
+append `-2`/`-3`... automatically; use `mica rename NOTE --title "..."` when only the frontmatter
+title should change. The canonical HTTP paths are `/api/history/...` and `/api/mentions/...`
+(the older `/api/note/<path>/history|mentions` sketch was never shipped).
 
 Server workflows (reindex, health audit):
 
@@ -272,8 +341,9 @@ mica audit ./notes --json | jq '.broken_links[] | {source_id, raw_target}'
 | `search` | `[{"note":{...},"score":N,"snippet":...}]` (fuzzy: `[{"note":...,"score":N}]`) | `[{"path":...,"title":...,"tags":[...],"score":N,"snippet":...}]` |
 | `backlinks` | `[{"source_id":...,"source_title":...,"raw_target":...,"span":...}]` | `["source.md", ...]` (note detail `backlinks`) |
 
-  `rename`, `mv`, `folder`, `audit`, `tags rename|merge|delete`, `trash`, `attachments`,
-  `capture`, `template`, `graph` and `reindex` return the same shapes locally and remotely.
+  `rename`, `mv`, `folder`, `audit`, `tags rename|merge|delete`, `tags --details`, `trash`,
+  `attachments`, `capture`, `template`, `graph`, `reindex`, `config`, `inbox`, `mentions`,
+  `history` and `tasks` return the same shapes locally and remotely.
 - Portable snippets:
 
 ```sh

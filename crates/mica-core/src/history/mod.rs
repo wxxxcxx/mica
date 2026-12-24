@@ -150,6 +150,7 @@ pub fn note_history(
         store.root(),
         &[
             "log",
+            "--follow",
             "--format=%H%x1f%h%x1f%an%x1f%ae%x1f%aI%x1f%s",
             "-n",
             &limit_arg,

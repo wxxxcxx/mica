@@ -1,6 +1,8 @@
 //! Note templates: discovery, variable rendering and saving notes as templates.
 
 mod files;
+mod manage;
+mod usage;
 pub mod vars;
 
 use serde::{Deserialize, Serialize};
@@ -18,6 +20,8 @@ use crate::parse::{extract_frontmatter, frontmatter_raw_map};
 use crate::store::VaultStore;
 use crate::trash::{TrashDeleteReport, trash_note};
 
+pub use manage::{copy_template, create_template, save_note_as_template, update_template};
+pub(crate) use usage::record_template_use;
 pub use vars::{
     TemplateDateTime, TemplateLocale, VarValues, add_offset, expand_variables, format_date,
     iso_week, local_tz_offset_minutes, parse_date_baseline, parse_tz_offset, system_locale,
@@ -31,9 +35,13 @@ pub struct TemplateInfo {
     pub path: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub title_format: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
     pub tags: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub icon: Option<String>,
+    #[serde(default)]
+    pub use_count: u64,
 }
 
 /// Full template details including raw file content.
@@ -67,11 +75,16 @@ pub struct RenderedNote {
     pub cursor_offset: Option<usize>,
 }
 
-fn templates_dir(config: &VaultConfig) -> Result<String, MicaError> {
+pub(super) fn templates_dir(config: &VaultConfig) -> Result<String, MicaError> {
     files::templates_dir(config)
 }
 
-fn template_info_from_content(name: &str, path: &str, content: &str) -> TemplateInfo {
+pub(super) fn template_info_from_content(
+    name: &str,
+    path: &str,
+    content: &str,
+    use_count: u64,
+) -> TemplateInfo {
     let extraction = extract_frontmatter(content);
     let frontmatter = extraction.frontmatter;
     let title_format = frontmatter
@@ -81,12 +94,21 @@ fn template_info_from_content(name: &str, path: &str, content: &str) -> Template
         .map(str::trim)
         .filter(|value| !value.is_empty())
         .map(str::to_owned);
+    let description = frontmatter
+        .extra
+        .get("description")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_owned);
     TemplateInfo {
         name: name.to_owned(),
         path: path.to_owned(),
         title_format,
+        description,
         tags: frontmatter.tags,
         icon: frontmatter.icon,
+        use_count,
     }
 }
 
@@ -110,6 +132,7 @@ pub fn list_templates_with_diagnostics(
         diagnostics.sort_by(|left, right| left.path.cmp(&right.path));
         return Ok((templates, diagnostics));
     };
+    let counts = usage::load_counts(store).unwrap_or_default();
     for entry in scan.entries {
         match files::read_entry(base, &entry, &entry.name) {
             Ok(content) => {
@@ -127,10 +150,12 @@ pub fn list_templates_with_diagnostics(
                     });
                     continue;
                 }
+                let use_count = counts.get(&entry.name).copied().unwrap_or(0);
                 templates.push(template_info_from_content(
                     &entry.name,
                     &entry.rel_path,
                     &content,
+                    use_count,
                 ));
             }
             Err(err) => diagnostics.push(FileDiagnostic {
@@ -160,7 +185,11 @@ pub fn get_template(
             message: format!("malformed template frontmatter: {}", diagnostic.message),
         })
         .collect();
-    let info = template_info_from_content(&entry.name, &entry.rel_path, &content);
+    let use_count = usage::load_counts(store)
+        .ok()
+        .and_then(|counts| counts.get(&entry.name).copied())
+        .unwrap_or(0);
+    let info = template_info_from_content(&entry.name, &entry.rel_path, &content, use_count);
     Ok(TemplateDetail {
         info,
         content,
@@ -177,7 +206,9 @@ pub fn delete_template(
 ) -> Result<TrashDeleteReport, MicaError> {
     let (entry, _) = files::load_template(store, config, name)?;
     let id = NoteId::new(entry.rel_path)?;
-    trash_note(store, index, &id)
+    let report = trash_note(store, index, &id)?;
+    let _ = usage::remove_count(store, &entry.name);
+    Ok(report)
 }
 
 fn merge_unique(base: &[String], extra: &[String]) -> Vec<String> {
@@ -432,63 +463,4 @@ fn normalize_folder_display(raw: Option<&str>) -> String {
             .join("/")
     })
     .unwrap_or_default()
-}
-
-/// Save an existing note as a template, dropping `created` and `updated`.
-pub fn save_note_as_template(
-    store: &VaultStore,
-    config: &VaultConfig,
-    from_note: &NoteId,
-    template_name: &str,
-) -> Result<TemplateInfo, MicaError> {
-    let normalized = files::validate_template_name(template_name)?;
-    let content = store.read_existing_note(from_note)?;
-    let extraction = extract_frontmatter(&content);
-    if let Some(diagnostic) = extraction.diagnostics.first() {
-        return Err(MicaError::MalformedFrontmatter {
-            id: from_note.clone(),
-            message: diagnostic.message.clone(),
-        });
-    }
-    let fm = &extraction.frontmatter;
-    let stored = if fm.span.is_some() && fm.format != crate::model::FrontmatterFormat::None {
-        let mut map = Map::new();
-        if let Some(title) = &fm.title {
-            map.insert("title".to_string(), Value::String(title.clone()));
-        }
-        if !fm.tags.is_empty() {
-            map.insert("tags".to_string(), json_string_array(&fm.tags));
-        }
-        if !fm.aliases.is_empty() {
-            map.insert("aliases".to_string(), json_string_array(&fm.aliases));
-        }
-        if let Some(cover) = &fm.cover {
-            map.insert("cover".to_string(), Value::String(cover.clone()));
-        }
-        if let Some(icon) = &fm.icon {
-            map.insert("icon".to_string(), Value::String(icon.clone()));
-        }
-        for (key, value) in &fm.extra {
-            map.insert(key.clone(), value.clone());
-        }
-        if let Some((_, raw_map)) = frontmatter_raw_map(&content) {
-            for key in ["date", "modified", "created_at", "updated_at"] {
-                if let Some(value) = raw_map.get(key) {
-                    map.insert(key.to_owned(), value.clone());
-                }
-            }
-        }
-        if map.is_empty() {
-            extraction.body.trim_start_matches(['\r', '\n']).to_owned()
-        } else {
-            let block = render_fresh_block(fm.format, &map)?;
-            format!("{block}\n{}", extraction.body)
-        }
-    } else {
-        content.clone()
-    };
-    let rel_path = format!("{}/{normalized}.md", templates_dir(config)?);
-    let id = NoteId::new(rel_path.clone())?;
-    store.create_note_atomic(&id, &stored)?;
-    Ok(template_info_from_content(&normalized, &rel_path, &stored))
 }

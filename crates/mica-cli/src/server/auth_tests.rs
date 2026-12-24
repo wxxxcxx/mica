@@ -66,14 +66,10 @@ fn login_limiter_locks_for_window_then_recovers() {
 
 #[test]
 fn blank_credentials_are_treated_as_unset() {
-    assert_eq!(pick(Some("   "), None), None);
-    assert_eq!(pick(None, Some("\t\n".to_owned())), None);
+    assert_eq!(pick(Some("   "), &[]), None);
+    assert_eq!(pick(Some("  "), &["MICA_TEST_UNSET_ENV"]), None);
     assert_eq!(
-        pick(Some("  "), Some("envtok".to_owned())),
-        Some("envtok".to_owned())
-    );
-    assert_eq!(
-        pick(Some(" cli "), Some("envtok".to_owned())),
+        pick(Some(" cli "), &["MICA_TEST_UNSET_ENV"]),
         Some(" cli ".to_owned())
     );
 }

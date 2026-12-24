@@ -199,16 +199,17 @@ fn move_folder_rejects_invalid_sources_targets_and_self_nesting() {
     let missing = move_folder(&store, &mut index, "missing", "dest").unwrap_err();
     assert!(matches!(missing, MicaError::FolderNotFound(ref p) if p == "missing"));
 
-    let exists = move_folder(&store, &mut index, "a", "b").unwrap_err();
-    assert!(matches!(exists, MicaError::FolderAlreadyExists(ref p) if p == "b"));
-    assert!(root.join("a/note.md").is_file());
+    let collision = move_folder(&store, &mut index, "a", "b").unwrap();
+    assert_eq!(collision.to, "b-2");
+    assert!(!root.join("a/note.md").exists());
+    assert!(root.join("b-2/note.md").is_file());
 
-    let nested = move_folder(&store, &mut index, "a", "a/sub").unwrap_err();
+    let nested = move_folder(&store, &mut index, "b-2", "b-2/sub").unwrap_err();
     assert!(matches!(nested, MicaError::InvalidOperation(_)));
-    assert!(root.join("a/note.md").is_file());
-    assert!(!root.join("a/sub").exists());
+    assert!(root.join("b-2/note.md").is_file());
+    assert!(!root.join("b-2/sub").exists());
 
-    let same = plan_move_folder(&index, &store, "a", "a").unwrap_err();
+    let same = plan_move_folder(&index, &store, "b-2", "b-2").unwrap_err();
     assert!(matches!(same, MicaError::InvalidOperation(_)));
 }
 

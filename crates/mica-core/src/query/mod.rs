@@ -23,9 +23,14 @@ pub use filter::{FrontmatterPredicate, NoteFilter, NoteSort};
 pub use graph::{GraphEdge, GraphNode, GraphOptions, VaultGraph, export_graph};
 pub use links::{Backlink, OutgoingLink, backlinks, outgoing_links};
 pub use mentions::{LinkMentionReport, UnlinkedMention, find_unlinked_mentions};
-pub use search::{FuzzyMatch, SearchHit, fuzzy_find, search_by_tag, search_notes};
-pub use tags::{TagCount, is_tag_query, list_tags, strip_tag_prefix};
-pub use tasks::{TaskFilter, TaskRecord, list_tasks};
+pub use search::{
+    FuzzyMatch, SearchHit, SearchOptions, fuzzy_find, fuzzy_find_with_options, search_by_tag,
+    search_notes, search_notes_with_options,
+};
+pub use tags::{
+    TagCount, TagMetadata, is_tag_query, list_tags, list_tags_with_metadata, strip_tag_prefix,
+};
+pub use tasks::{TaskFilter, TaskRecord, TaskToggleReport, list_tasks};
 
 /// Structured metadata for a single note.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

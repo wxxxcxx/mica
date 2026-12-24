@@ -45,12 +45,15 @@ fn config_round_trips_through_disk() {
         ignore: vec!["drafts".to_owned(), "private/**".to_owned()],
         search: SearchConfig {
             tokenizer: TokenizerKind::Trigram,
+            aliases: true,
+            tags: true,
         },
         naming: NamingConfig {
             template: "{{date}}-{{slug}}".to_owned(),
         },
         attachments: mica_core::AttachmentsConfig {
             dir: "files/".to_owned(),
+            paste_image: true,
         },
         templates: mica_core::TemplatesConfig {
             dir: "templates/custom".to_owned(),

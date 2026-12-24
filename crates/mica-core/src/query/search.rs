@@ -33,6 +33,22 @@ pub struct FuzzyMatch {
     pub score: u32,
 }
 
+/// Which optional note fields participate in search matching.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SearchOptions {
+    pub aliases: bool,
+    pub tags: bool,
+}
+
+impl Default for SearchOptions {
+    fn default() -> Self {
+        Self {
+            aliases: true,
+            tags: true,
+        }
+    }
+}
+
 /// Search notes through the in-memory BM25 index, applying `filter` and relevance order.
 pub fn search_notes(
     index: &VaultIndex,
@@ -40,6 +56,18 @@ pub fn search_notes(
     query: &str,
     filter: &NoteFilter,
     limit: usize,
+) -> Result<Vec<SearchHit>, MicaError> {
+    search_notes_with_options(index, store, query, filter, limit, SearchOptions::default())
+}
+
+/// Search with configurable alias/tag participation.
+pub fn search_notes_with_options(
+    index: &VaultIndex,
+    store: Option<&VaultStore>,
+    query: &str,
+    filter: &NoteFilter,
+    limit: usize,
+    options: SearchOptions,
 ) -> Result<Vec<SearchHit>, MicaError> {
     if limit == 0 {
         return Ok(Vec::new());
@@ -74,6 +102,40 @@ pub fn search_notes(
             break;
         }
     }
+    let needle = query.trim().to_lowercase();
+    if !needle.is_empty() && (options.aliases || options.tags) && hits.len() < limit {
+        let existing: std::collections::BTreeSet<String> = hits
+            .iter()
+            .map(|hit| hit.note.id.as_str().to_owned())
+            .collect();
+        for record in load_records(index) {
+            if !filter.matches(&record) || existing.contains(record.summary.id.as_str()) {
+                continue;
+            }
+            let alias_match = options.aliases
+                && record
+                    .summary
+                    .aliases
+                    .iter()
+                    .any(|alias| alias.to_lowercase().contains(&needle));
+            let tag_match = options.tags
+                && record
+                    .summary
+                    .tags
+                    .iter()
+                    .any(|tag| tag.to_lowercase().contains(&needle));
+            if alias_match || tag_match {
+                hits.push(SearchHit {
+                    note: record.summary,
+                    score: 0.5,
+                    snippet: None,
+                });
+                if hits.len() >= limit {
+                    break;
+                }
+            }
+        }
+    }
     Ok(hits)
 }
 
@@ -82,6 +144,24 @@ pub fn fuzzy_find(
     index: &VaultIndex,
     pattern: &str,
     limit: usize,
+) -> Result<Vec<FuzzyMatch>, MicaError> {
+    fuzzy_find_with_options(
+        index,
+        pattern,
+        limit,
+        SearchOptions {
+            aliases: true,
+            tags: false,
+        },
+    )
+}
+
+/// Fuzzy-match with configurable alias/tag participation.
+pub fn fuzzy_find_with_options(
+    index: &VaultIndex,
+    pattern: &str,
+    limit: usize,
+    options: SearchOptions,
 ) -> Result<Vec<FuzzyMatch>, MicaError> {
     if limit == 0 || pattern.trim().is_empty() {
         return Ok(Vec::new());
@@ -92,9 +172,13 @@ pub fn fuzzy_find(
     let mut matches = Vec::new();
     for record in load_records(index) {
         let summary = record.summary;
-        let candidates = std::iter::once(summary.title.as_str())
-            .chain(std::iter::once(summary.id.as_str()))
-            .chain(summary.aliases.iter().map(String::as_str));
+        let mut candidates: Vec<&str> = vec![summary.title.as_str(), summary.id.as_str()];
+        if options.aliases {
+            candidates.extend(summary.aliases.iter().map(String::as_str));
+        }
+        if options.tags {
+            candidates.extend(summary.tags.iter().map(String::as_str));
+        }
         let mut best: Option<u32> = None;
         for candidate in candidates {
             if let Some(score) = pattern.score(Utf32Str::new(candidate, &mut buffer), &mut matcher)

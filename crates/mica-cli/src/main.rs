@@ -11,8 +11,8 @@ mod server;
 
 use commands::remote::RemoteClient;
 use commands::{
-    CommandError, attachments, audit, backlinks, capture, edit, folder, graph, index, mv, new,
-    parse, reindex, rename, search, tags, template, trash,
+    CommandError, attachments, audit, backlinks, capture, config, edit, folder, graph, history,
+    inbox, index, mentions, mv, new, parse, reindex, rename, search, tags, tasks, template, trash,
 };
 
 /// Mica: command-line manager and local web panel for a Markdown knowledge base.
@@ -65,6 +65,16 @@ enum Command {
     Capture(capture::CaptureArgs),
     /// List, show or save note templates.
     Template(template::TemplateArgs),
+    /// Read or patch vault configuration.
+    Config(config::ConfigArgs),
+    /// List or promote inbox captures.
+    Inbox(inbox::InboxArgs),
+    /// List or link unlinked mentions.
+    Mentions(mentions::MentionsArgs),
+    /// Inspect, initialize or restore version history.
+    History(history::HistoryArgs),
+    /// List tasks or toggle task checkboxes.
+    Tasks(tasks::TasksArgs),
     /// Serve the local web panel.
     Serve(server::ServeArgs),
 }
@@ -147,6 +157,11 @@ async fn run_local(command: Command) -> Result<(), CommandError> {
         Command::Attachments(args) => attachments::run(args),
         Command::Capture(args) => capture::run(args),
         Command::Template(args) => template::run(args),
+        Command::Config(args) => config::run(args),
+        Command::Inbox(args) => inbox::run(args),
+        Command::Mentions(args) => mentions::run(args),
+        Command::History(args) => history::run(args),
+        Command::Tasks(args) => tasks::run(args),
         Command::Serve(args) => server::run(args).await,
     }
 }

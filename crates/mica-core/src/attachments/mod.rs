@@ -1,7 +1,10 @@
 //! Attachment management: scanning, reference ownership, orphan detection, safe storage
 //! and protected deletion.
 
+mod cleanup;
 mod refs;
+
+pub use cleanup::cleanup_orphan_attachments;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -27,6 +30,9 @@ const MAX_COLLISION_ATTEMPTS: u32 = 10_000;
 pub struct AttachmentInfo {
     pub path: String,
     pub size: u64,
+    pub kind: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub modified: Option<String>,
     pub referenced_by: Vec<NoteId>,
     pub is_orphan: bool,
 }
@@ -37,6 +43,41 @@ pub struct AttachmentUploadReport {
     pub path: String,
     pub filename: String,
     pub size: u64,
+}
+
+/// Response for single or multi-file uploads; `files` is present only for batches.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AttachmentUploadResponse {
+    #[serde(flatten)]
+    pub first: AttachmentUploadReport,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub files: Option<Vec<AttachmentUploadReport>>,
+}
+
+impl AttachmentUploadResponse {
+    pub fn from_reports(reports: Vec<AttachmentUploadReport>) -> Result<Self, MicaError> {
+        let mut iter = reports.into_iter();
+        let first = iter
+            .next()
+            .ok_or_else(|| MicaError::InvalidOperation("no files were uploaded".to_owned()))?;
+        let rest: Vec<AttachmentUploadReport> = iter.collect();
+        let files = if rest.is_empty() {
+            None
+        } else {
+            let mut all = vec![first.clone()];
+            all.extend(rest);
+            Some(all)
+        };
+        Ok(Self { first, files })
+    }
+}
+
+/// Result of deleting all orphan attachments in one call.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AttachmentCleanupReport {
+    pub removed: Vec<String>,
+    pub removed_count: usize,
+    pub freed_bytes: u64,
 }
 
 /// Result of deleting an attachment.
@@ -195,6 +236,12 @@ pub fn save_attachment(
     if !canonical_dir.starts_with(root) {
         return Err(MicaError::PathOutsideVault(canonical_dir));
     }
+    let is_paste = original_filename.map(str::trim).is_none_or(str::is_empty);
+    if is_paste && !config.attachments.paste_image {
+        return Err(MicaError::InvalidOperation(
+            "pasted image saving is disabled (attachments.paste_image=false)".to_owned(),
+        ));
+    }
     let filename = sanitize_filename(original_filename, content_type);
     let (stem, extension) = split_name(&filename);
 
@@ -268,6 +315,22 @@ fn collect_files(root: &Path, dir: &Path, out: &mut Vec<PathBuf>) -> Result<(), 
     Ok(())
 }
 
+fn attachment_kind(path: &Path) -> String {
+    let ext = path
+        .extension()
+        .and_then(|ext| ext.to_str())
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    match ext.as_str() {
+        "png" | "jpg" | "jpeg" | "gif" | "webp" | "svg" | "bmp" | "ico" => "image".to_owned(),
+        "pdf" | "doc" | "docx" | "txt" | "md" | "csv" | "xls" | "xlsx" | "ppt" | "pptx" => {
+            "document".to_owned()
+        }
+        "json" | "yaml" | "yml" | "toml" | "xml" | "sql" | "bin" => "data".to_owned(),
+        _ => "other".to_owned(),
+    }
+}
+
 /// List all managed attachments with their reverse references and orphan flags.
 pub fn list_attachments(
     store: &VaultStore,
@@ -297,9 +360,12 @@ pub fn list_attachments(
             .get(&rel)
             .map(|set| set.iter().cloned().collect())
             .unwrap_or_default();
+        let modified = meta.modified().ok().map(system_time_to_iso8601);
         items.push(AttachmentInfo {
-            path: rel,
+            path: rel.clone(),
             size: meta.len(),
+            kind: attachment_kind(&path),
+            modified,
             is_orphan: referenced_by.is_empty(),
             referenced_by,
         });

@@ -24,6 +24,14 @@ pub struct TaskRecord {
     pub span: Span,
 }
 
+/// Result of toggling one task checkbox.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TaskToggleReport {
+    pub note_id: NoteId,
+    pub index: usize,
+    pub checked: bool,
+}
+
 /// List task items matching `filter`, ordered by note id then document order.
 pub fn list_tasks(index: &VaultIndex, filter: &TaskFilter) -> Result<Vec<TaskRecord>, MicaError> {
     let mut tasks = Vec::new();

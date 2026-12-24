@@ -4,8 +4,9 @@ use std::path::{Path, PathBuf};
 
 use clap::{Args, Subcommand};
 use mica_core::{
-    MicaError, TagCount, TagOpPlan, TagOpReport, VaultConfig, VaultIndex, VaultStore, delete_tag,
-    list_tags, merge_tags, plan_delete_tag, plan_merge_tags, plan_rename_tag, rename_tag,
+    MicaError, TagCount, TagMetadata, TagOpPlan, TagOpReport, VaultConfig, VaultIndex, VaultStore,
+    delete_tag, list_tags, list_tags_with_metadata, merge_tags, plan_delete_tag, plan_merge_tags,
+    plan_rename_tag, rename_tag,
 };
 
 use crate::commands::{
@@ -24,6 +25,9 @@ pub struct TagsArgs {
     /// Emit tag counts as JSON.
     #[arg(long)]
     pub json: bool,
+    /// Include last-used timestamps and family totals.
+    #[arg(long)]
+    pub details: bool,
 }
 
 /// Subcommands for vault-wide tag maintenance.
@@ -78,7 +82,7 @@ pub enum TagsCommand {
 /// Entry point for `mica tags`.
 pub fn run(args: TagsArgs) -> Result<(), CommandError> {
     match args.command {
-        None => list(args.dir, args.json),
+        None => list(args.dir, args.json, args.details),
         Some(TagsCommand::Rename {
             from,
             to,
@@ -120,8 +124,17 @@ pub fn run(args: TagsArgs) -> Result<(), CommandError> {
     }
 }
 
-fn list(dir: Option<PathBuf>, json: bool) -> Result<(), CommandError> {
+fn list(dir: Option<PathBuf>, json: bool, details: bool) -> Result<(), CommandError> {
     let dir = dir_or_current(dir);
+    if details {
+        let tags = with_synced_vault(&dir, |_, index| fail_core(list_tags_with_metadata(index)))?;
+        if json {
+            print_json(&to_json(&tags)?);
+        } else {
+            print_human_details(&tags);
+        }
+        return Ok(());
+    }
     let tags = with_synced_vault(&dir, |_, index| fail_core(list_tags(index)))?;
     if json {
         print_json(&to_json(&tags)?);
@@ -129,6 +142,16 @@ fn list(dir: Option<PathBuf>, json: bool) -> Result<(), CommandError> {
         print_human(&tags);
     }
     Ok(())
+}
+
+fn print_human_details(tags: &[TagMetadata]) {
+    for entry in tags {
+        let last = entry.last_used.as_deref().unwrap_or("-");
+        println!(
+            "{} ({}, family={}, last_used={})",
+            entry.tag, entry.count, entry.family_total, last
+        );
+    }
 }
 
 fn run_tag_op(

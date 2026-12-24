@@ -3,6 +3,7 @@
 use std::fmt;
 use std::io::{Read, Write};
 use std::net::{Ipv6Addr, TcpStream, ToSocketAddrs};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use serde::Serialize;
@@ -19,6 +20,8 @@ use url::{parse_authority, plaintext_transport_sensitive, validate_no_control};
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 const IO_TIMEOUT: Duration = Duration::from_secs(30);
 const MAX_RESPONSE_SIZE: usize = 64 * 1024 * 1024;
+
+static MULTIPART_COUNTER: AtomicU64 = AtomicU64::new(0);
 
 /// Blocking HTTP/1.1 client bound to one Mica server base URL.
 #[derive(Clone)]
@@ -184,11 +187,58 @@ impl RemoteClient {
         path: &str,
         body: Option<&str>,
     ) -> Result<String, CommandError> {
+        let payload = body.unwrap_or_default().as_bytes();
+        let content_type = body.is_some().then_some("application/json");
+        self.request_raw(method, path, content_type, payload)
+    }
+
+    /// Send multipart/form-data with one or more uploaded files.
+    pub fn post_multipart(
+        &self,
+        path: &str,
+        files: &[(String, String, Vec<u8>)],
+    ) -> Result<String, CommandError> {
+        if files.is_empty() {
+            return Err(CommandError::failure(
+                "multipart upload requires at least one file",
+            ));
+        }
+        let counter = MULTIPART_COUNTER.fetch_add(1, Ordering::Relaxed);
+        let boundary = format!("----MicaBoundary{counter:016x}");
+        let mut body = Vec::new();
+        for (filename, content_type, bytes) in files {
+            let safe_name = filename.replace(['\r', '\n', '"'], "_").replace('\\', "_");
+            body.extend_from_slice(format!("--{boundary}\r\n").as_bytes());
+            body.extend_from_slice(
+                format!(
+                    "Content-Disposition: form-data; name=\"file\"; filename=\"{safe_name}\"\r\n"
+                )
+                .as_bytes(),
+            );
+            body.extend_from_slice(format!("Content-Type: {content_type}\r\n\r\n").as_bytes());
+            body.extend_from_slice(bytes);
+            body.extend_from_slice(b"\r\n");
+        }
+        body.extend_from_slice(format!("--{boundary}--\r\n").as_bytes());
+        let content_type = format!("multipart/form-data; boundary={boundary}");
+        self.request_raw("POST", path, Some(&content_type), &body)
+    }
+
+    fn request_raw(
+        &self,
+        method: &str,
+        path: &str,
+        content_type: Option<&str>,
+        payload: &[u8],
+    ) -> Result<String, CommandError> {
         validate_no_control("HTTP method", method)?;
         validate_no_control("request path", path)?;
         validate_no_control("Host", &self.host_header)?;
         if let Some(token) = &self.token {
             validate_no_control("API token", token)?;
+        }
+        if let Some(content_type) = content_type {
+            validate_no_control("Content-Type", content_type)?;
         }
         let full_path = format!("{}{}", self.base_path, path);
         validate_no_control("request path", &full_path)?;
@@ -199,7 +249,6 @@ impl RemoteClient {
         stream
             .set_write_timeout(Some(IO_TIMEOUT))
             .map_err(|err| CommandError::failure(format!("cannot set write timeout: {err}")))?;
-        let payload = body.unwrap_or_default();
         let mut head = format!(
             "{method} {full_path} HTTP/1.1\r\nHost: {}\r\nConnection: close\r\n",
             self.host_header
@@ -207,13 +256,13 @@ impl RemoteClient {
         if let Some(token) = &self.token {
             head.push_str(&format!("Authorization: Bearer {token}\r\n"));
         }
-        if body.is_some() {
-            head.push_str("Content-Type: application/json\r\n");
+        if let Some(content_type) = content_type {
+            head.push_str(&format!("Content-Type: {content_type}\r\n"));
         }
         head.push_str(&format!("Content-Length: {}\r\n\r\n", payload.len()));
         stream
             .write_all(head.as_bytes())
-            .and_then(|()| stream.write_all(payload.as_bytes()))
+            .and_then(|()| stream.write_all(payload))
             .map_err(|err| CommandError::failure(format!("cannot send request: {err}")))?;
         let raw = read_limited(&mut stream, MAX_RESPONSE_SIZE)
             .map_err(|err| CommandError::failure(format!("cannot read response: {err}")))?;

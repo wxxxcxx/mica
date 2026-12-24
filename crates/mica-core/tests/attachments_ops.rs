@@ -332,6 +332,7 @@ fn save_rejects_symlinked_attachments_dir_without_creating_outside() {
     let config = VaultConfig {
         attachments: mica_core::AttachmentsConfig {
             dir: "linked/assets".to_owned(),
+            paste_image: true,
         },
         ..VaultConfig::default()
     };

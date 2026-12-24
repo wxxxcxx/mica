@@ -4,7 +4,8 @@ use std::path::PathBuf;
 
 use clap::{Args, Subcommand};
 use mica_core::{
-    TrashEntry, TrashItemKind, empty_trash, list_trash_with_diagnostics, restore_trash_entry,
+    TrashEntry, TrashItemKind, empty_trash, list_trash_with_diagnostics, purge_trash_entry,
+    restore_trash_entry,
 };
 
 use crate::commands::{CommandError, dir_or_current, fail_core, open_vault, print_json, to_json};
@@ -23,6 +24,8 @@ pub enum TrashCommand {
     List(TrashListArgs),
     /// Restore one trashed note or folder.
     Restore(TrashRestoreArgs),
+    /// Permanently delete one trashed entry.
+    Purge(TrashPurgeArgs),
     /// Permanently delete all trashed entries.
     Empty(TrashEmptyArgs),
 }
@@ -49,6 +52,18 @@ pub struct TrashRestoreArgs {
     pub json: bool,
 }
 
+/// Arguments for `mica trash purge`.
+#[derive(Debug, Args)]
+pub struct TrashPurgeArgs {
+    /// Trash entry id to permanently delete.
+    pub id: String,
+    /// Vault directory (defaults to the current directory).
+    pub dir: Option<PathBuf>,
+    /// Emit the purged entry as JSON.
+    #[arg(long)]
+    pub json: bool,
+}
+
 /// Arguments for `mica trash empty`.
 #[derive(Debug, Args)]
 pub struct TrashEmptyArgs {
@@ -64,6 +79,7 @@ pub fn run(args: TrashArgs) -> Result<(), CommandError> {
     match args.command {
         TrashCommand::List(args) => run_list(args),
         TrashCommand::Restore(args) => run_restore(args),
+        TrashCommand::Purge(args) => run_purge(args),
         TrashCommand::Empty(args) => run_empty(args),
     }
 }
@@ -98,6 +114,18 @@ fn run_restore(args: TrashRestoreArgs) -> Result<(), CommandError> {
         print_json(&to_json(&report)?);
     } else {
         println!("restored {}", report.restored_path);
+    }
+    Ok(())
+}
+
+fn run_purge(args: TrashPurgeArgs) -> Result<(), CommandError> {
+    let dir = dir_or_current(args.dir);
+    let (store, _) = open_vault(&dir)?;
+    let entry = fail_core(purge_trash_entry(&store, &args.id))?;
+    if args.json {
+        print_json(&to_json(&entry)?);
+    } else {
+        println!("purged {} ({})", entry.id, entry.original_path);
     }
     Ok(())
 }

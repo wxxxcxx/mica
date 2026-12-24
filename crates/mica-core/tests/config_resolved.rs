@@ -43,6 +43,7 @@ fn attachments_dir_defaults_and_round_trips() {
     let custom = VaultConfig {
         attachments: AttachmentsConfig {
             dir: "files/".to_owned(),
+            paste_image: true,
         },
         ..VaultConfig::default()
     };
@@ -66,6 +67,7 @@ fn invalid_attachments_dirs_are_rejected() {
     let config = VaultConfig {
         attachments: AttachmentsConfig {
             dir: "../escape".to_owned(),
+            paste_image: true,
         },
         ..VaultConfig::default()
     };
@@ -249,6 +251,7 @@ fn diff_write_only_changed_keys_and_removes_defaults() {
     let patch = VaultConfigPatch {
         attachments: Some(mica_core::AttachmentsConfigPatch {
             dir: Some("files/".to_owned()),
+            ..Default::default()
         }),
         ..VaultConfigPatch::default()
     };
@@ -267,6 +270,7 @@ fn diff_write_only_changed_keys_and_removes_defaults() {
     let patch = VaultConfigPatch {
         search: Some(SearchConfigPatch {
             tokenizer: Some(TokenizerKind::Trigram),
+            ..Default::default()
         }),
         ..VaultConfigPatch::default()
     };
@@ -279,6 +283,7 @@ fn diff_write_only_changed_keys_and_removes_defaults() {
     let patch = VaultConfigPatch {
         attachments: Some(mica_core::AttachmentsConfigPatch {
             dir: Some("assets/".to_owned()),
+            ..Default::default()
         }),
         ..VaultConfigPatch::default()
     };
@@ -290,6 +295,7 @@ fn diff_write_only_changed_keys_and_removes_defaults() {
     let patch = VaultConfigPatch {
         search: Some(SearchConfigPatch {
             tokenizer: Some(TokenizerKind::CjkBigram),
+            ..Default::default()
         }),
         ..VaultConfigPatch::default()
     };
@@ -307,12 +313,14 @@ fn diff_write_supports_all_fields_and_removes_empty_file() {
         ignore: Some(vec!["drafts".to_owned(), "*.tmp.md".to_owned()]),
         search: Some(SearchConfigPatch {
             tokenizer: Some(TokenizerKind::Unicode61),
+            ..Default::default()
         }),
         naming: Some(NamingConfigPatch {
             template: Some("{{date}}-{{slug}}".to_owned()),
         }),
         attachments: Some(mica_core::AttachmentsConfigPatch {
             dir: Some("files/".to_owned()),
+            ..Default::default()
         }),
         templates: None,
         history: None,
@@ -330,12 +338,14 @@ fn diff_write_supports_all_fields_and_removes_empty_file() {
         ignore: Some(Vec::new()),
         search: Some(SearchConfigPatch {
             tokenizer: Some(TokenizerKind::CjkBigram),
+            ..Default::default()
         }),
         naming: Some(NamingConfigPatch {
             template: Some("{{slug}}".to_owned()),
         }),
         attachments: Some(mica_core::AttachmentsConfigPatch {
             dir: Some("assets/".to_owned()),
+            ..Default::default()
         }),
         templates: None,
         history: None,
@@ -355,6 +365,7 @@ fn conflicts_reject_env_and_cli_overrides_without_touching_disk() {
     let patch = VaultConfigPatch {
         search: Some(SearchConfigPatch {
             tokenizer: Some(TokenizerKind::Unicode61),
+            ..Default::default()
         }),
         ..VaultConfigPatch::default()
     };
@@ -372,6 +383,7 @@ fn conflicts_reject_env_and_cli_overrides_without_touching_disk() {
     let patch = VaultConfigPatch {
         attachments: Some(mica_core::AttachmentsConfigPatch {
             dir: Some("files/".to_owned()),
+            ..Default::default()
         }),
         ..VaultConfigPatch::default()
     };
@@ -387,6 +399,7 @@ fn conflicts_reject_env_and_cli_overrides_without_touching_disk() {
     let patch = VaultConfigPatch {
         attachments: Some(mica_core::AttachmentsConfigPatch {
             dir: Some("other/".to_owned()),
+            ..Default::default()
         }),
         ..VaultConfigPatch::default()
     };
@@ -422,6 +435,7 @@ fn patch_trims_attachments_dir_before_writing() {
     let patch = VaultConfigPatch {
         attachments: Some(mica_core::AttachmentsConfigPatch {
             dir: Some("  files/  ".to_owned()),
+            ..Default::default()
         }),
         ..VaultConfigPatch::default()
     };
@@ -451,6 +465,7 @@ fn invalid_patch_values_leave_disk_untouched() {
         VaultConfigPatch {
             attachments: Some(mica_core::AttachmentsConfigPatch {
                 dir: Some("../escape".to_owned()),
+                ..Default::default()
             }),
             ..VaultConfigPatch::default()
         },
@@ -492,9 +507,11 @@ fn live_vault_update_config_reloads_atomically() {
     let patch = VaultConfigPatch {
         search: Some(SearchConfigPatch {
             tokenizer: Some(TokenizerKind::Trigram),
+            ..Default::default()
         }),
         attachments: Some(mica_core::AttachmentsConfigPatch {
             dir: Some("files/".to_owned()),
+            ..Default::default()
         }),
         ..VaultConfigPatch::default()
     };
@@ -509,9 +526,11 @@ fn live_vault_update_config_reloads_atomically() {
     let reset = VaultConfigPatch {
         search: Some(SearchConfigPatch {
             tokenizer: Some(TokenizerKind::CjkBigram),
+            ..Default::default()
         }),
         attachments: Some(mica_core::AttachmentsConfigPatch {
             dir: Some("assets/".to_owned()),
+            ..Default::default()
         }),
         ..VaultConfigPatch::default()
     };

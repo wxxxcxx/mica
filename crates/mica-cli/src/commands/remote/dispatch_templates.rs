@@ -7,8 +7,8 @@ use super::RemoteClient;
 use super::helpers::reject_remote_dir;
 use crate::commands::CommandError;
 use crate::commands::template::{
-    TemplateArgs, TemplateCommand, TemplateDeleteArgs, TemplateListArgs, TemplateSaveArgs,
-    TemplateShowArgs,
+    TemplateArgs, TemplateCommand, TemplateCopyArgs, TemplateDeleteArgs, TemplateEditArgs,
+    TemplateListArgs, TemplateNewArgs, TemplateSaveArgs, TemplateShowArgs,
 };
 
 pub(super) fn template_command(
@@ -20,6 +20,9 @@ pub(super) fn template_command(
         TemplateCommand::Show(args) => template_show(client, args),
         TemplateCommand::Save(args) => template_save(client, args),
         TemplateCommand::Delete(args) => template_delete(client, args),
+        TemplateCommand::New(args) => template_new(client, args),
+        TemplateCommand::Edit(args) => template_edit(client, args),
+        TemplateCommand::Copy(args) => template_copy(client, args),
     }
 }
 
@@ -74,6 +77,63 @@ fn template_delete(client: &RemoteClient, args: TemplateDeleteArgs) -> Result<()
         emit(&report)
     } else {
         println!("deleted template {}", args.name);
+        Ok(())
+    }
+}
+
+fn template_new(client: &RemoteClient, args: TemplateNewArgs) -> Result<(), CommandError> {
+    reject_remote_dir(args.dir.as_ref(), "template new")?;
+    let body = serde_json::json!({
+        "name": args.name,
+        "content": args.content,
+        "description": args.description,
+    });
+    let info: TemplateInfo = client.post_json("/api/templates/new", &body)?;
+    if args.json {
+        emit(&info)
+    } else {
+        println!("created template {}", info.name);
+        Ok(())
+    }
+}
+
+fn template_edit(client: &RemoteClient, args: TemplateEditArgs) -> Result<(), CommandError> {
+    reject_remote_dir(args.dir.as_ref(), "template edit")?;
+    if args.content.is_some() && args.from_file.is_some() {
+        return Err(CommandError::failure(
+            "use either --content or --from-file, not both",
+        ));
+    }
+    let content = if let Some(text) = args.content {
+        text
+    } else if let Some(path) = args.from_file {
+        std::fs::read_to_string(&path).map_err(|err| {
+            CommandError::failure(format!("cannot read {}: {err}", path.display()))
+        })?
+    } else {
+        let path = format!("/api/templates/{}", encode_path_value(&args.name));
+        let detail: TemplateDetail = client.get_json(&path)?;
+        detail.content
+    };
+    let path = format!("/api/templates/{}", encode_path_value(&args.name));
+    let body = serde_json::json!({"content": content, "description": args.description});
+    let detail: TemplateDetail = client.request_json("PUT", &path, Some(&body))?;
+    if args.json {
+        emit(&detail)
+    } else {
+        println!("updated template {}", detail.info.name);
+        Ok(())
+    }
+}
+
+fn template_copy(client: &RemoteClient, args: TemplateCopyArgs) -> Result<(), CommandError> {
+    reject_remote_dir(args.dir.as_ref(), "template copy")?;
+    let body = serde_json::json!({"from": args.from, "name": args.to});
+    let info: TemplateInfo = client.post_json("/api/templates/copy", &body)?;
+    if args.json {
+        emit(&info)
+    } else {
+        println!("copied template {} -> {}", args.from, info.name);
         Ok(())
     }
 }

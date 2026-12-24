@@ -3,10 +3,13 @@
 use std::path::PathBuf;
 
 use clap::Args;
-use mica_core::{AmbiguousLink, MicaError, RenamePlan, RenameReport, plan_rename, rename_note};
+use mica_core::{
+    AmbiguousLink, MicaError, RenamePlan, RenameReport, plan_rename, rename_note, rename_note_title,
+};
 
 use crate::commands::{
-    CommandError, dir_or_current, fail_core, open_vault, parse_note_id, print_json, to_json,
+    CommandError, dir_or_current, fail_core, open_vault, open_vault_with_config, parse_note_id,
+    print_json, to_json,
 };
 
 /// Arguments for `mica rename`.
@@ -14,8 +17,11 @@ use crate::commands::{
 pub struct RenameArgs {
     /// Existing note id to rename or move.
     pub from: String,
-    /// Destination note id.
-    pub to: String,
+    /// Destination note id for path rename.
+    pub to: Option<String>,
+    /// Rename only the frontmatter title, keeping the file path unchanged.
+    #[arg(long)]
+    pub title: Option<String>,
     /// Vault directory (defaults to the current directory).
     pub dir: Option<PathBuf>,
     /// Show the planned link rewrites without touching disk.
@@ -28,9 +34,32 @@ pub struct RenameArgs {
 
 /// Entry point for `mica rename`.
 pub fn run(args: RenameArgs) -> Result<(), CommandError> {
-    let dir = dir_or_current(args.dir);
     let from = parse_note_id(&args.from)?;
-    let to = parse_note_id(&args.to)?;
+    if let Some(title) = args.title {
+        if args.dry_run {
+            return Err(CommandError::failure(
+                "--dry-run is not supported with --title",
+            ));
+        }
+        let dir = dir_or_current(args.dir.or_else(|| args.to.map(PathBuf::from)));
+        let (config, store, mut index) = open_vault_with_config(&dir)?;
+        let summary = fail_core(rename_note_title(
+            &store, &mut index, &config, &from, &title,
+        ))?;
+        if args.json {
+            print_json(&to_json(&summary)?);
+        } else {
+            println!("renamed title {} -> {}", summary.id.as_str(), summary.title);
+        }
+        return Ok(());
+    }
+    let Some(to) = args.to else {
+        return Err(CommandError::failure(
+            "destination note id is required (or use --title to rename only the title)",
+        ));
+    };
+    let to = parse_note_id(&to)?;
+    let dir = dir_or_current(args.dir);
     let (store, mut index) = open_vault(&dir)?;
     if args.dry_run {
         fail_core(index.sync(&store))?;

@@ -4,11 +4,12 @@ use std::path::PathBuf;
 
 use clap::Args;
 use mica_core::{
-    FuzzyMatch, NoteFilter, VaultIndex, fuzzy_find, is_tag_query, search_by_tag, search_notes,
+    FuzzyMatch, NoteFilter, SearchOptions, VaultIndex, fuzzy_find_with_options, is_tag_query,
+    search_by_tag, search_notes_with_options,
 };
 
 use crate::commands::{
-    CommandError, dir_or_current, fail_core, print_json, to_json, with_synced_vault,
+    CommandError, dir_or_current, fail_core, load_config_and_store, print_json, to_json,
 };
 
 /// Arguments for `mica search`.
@@ -39,9 +40,15 @@ pub fn run(args: SearchArgs) -> Result<(), CommandError> {
         tags_all: args.tag.clone(),
         ..NoteFilter::default()
     };
-    with_synced_vault(&dir, |store, index| {
+    let (config, store) = load_config_and_store(&dir)?;
+    let (index, _) = fail_core(VaultIndex::build(&store, config.search.tokenizer))?;
+    let options = SearchOptions {
+        aliases: config.search.aliases,
+        tags: config.search.tags,
+    };
+    (|| -> Result<(), CommandError> {
         if is_tag_query(&args.query) {
-            let hits = fail_core(search_by_tag(index, &args.query, &filter, args.limit))?;
+            let hits = fail_core(search_by_tag(&index, &args.query, &filter, args.limit))?;
             if args.json {
                 print_json(&to_json(&hits)?);
             } else {
@@ -56,7 +63,7 @@ pub fn run(args: SearchArgs) -> Result<(), CommandError> {
                 print_human(&rows);
             }
         } else if args.fuzzy {
-            let matches = run_fuzzy(index, &args.query, &filter.tags_all, args.limit)?;
+            let matches = run_fuzzy(&index, &args.query, &filter.tags_all, args.limit, options)?;
             if args.json {
                 print_json(&to_json(&matches)?);
             } else {
@@ -71,12 +78,13 @@ pub fn run(args: SearchArgs) -> Result<(), CommandError> {
                 print_human(&rows);
             }
         } else {
-            let hits = fail_core(search_notes(
-                index,
-                Some(store),
+            let hits = fail_core(search_notes_with_options(
+                &index,
+                Some(&store),
                 &args.query,
                 &filter,
                 args.limit,
+                options,
             ))?;
             if args.json {
                 print_json(&to_json(&hits)?);
@@ -93,7 +101,7 @@ pub fn run(args: SearchArgs) -> Result<(), CommandError> {
             }
         }
         Ok(())
-    })
+    })()
 }
 
 fn run_fuzzy(
@@ -101,11 +109,12 @@ fn run_fuzzy(
     query: &str,
     tags: &[String],
     limit: usize,
+    options: SearchOptions,
 ) -> Result<Vec<FuzzyMatch>, CommandError> {
     if tags.is_empty() {
-        return fail_core(fuzzy_find(index, query, limit));
+        return fail_core(fuzzy_find_with_options(index, query, limit, options));
     }
-    let matches = fail_core(fuzzy_find(index, query, usize::MAX))?;
+    let matches = fail_core(fuzzy_find_with_options(index, query, usize::MAX, options))?;
     Ok(matches
         .into_iter()
         .filter(|hit| tags.iter().all(|tag| hit.note.tags.contains(tag)))

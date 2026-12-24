@@ -56,10 +56,22 @@ impl TokenizerKind {
 }
 
 /// Search-related configuration.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct SearchConfig {
     pub tokenizer: TokenizerKind,
+    pub aliases: bool,
+    pub tags: bool,
+}
+
+impl Default for SearchConfig {
+    fn default() -> Self {
+        Self {
+            tokenizer: TokenizerKind::default(),
+            aliases: true,
+            tags: true,
+        }
+    }
 }
 
 /// Note naming configuration.
@@ -83,12 +95,15 @@ impl Default for NamingConfig {
 pub struct AttachmentsConfig {
     /// Relative directory inside the vault for managed attachments.
     pub dir: String,
+    /// Whether unnamed pasted images are auto-saved with timestamp names.
+    pub paste_image: bool,
 }
 
 impl Default for AttachmentsConfig {
     fn default() -> Self {
         Self {
             dir: "assets/".to_owned(),
+            paste_image: true,
         }
     }
 }

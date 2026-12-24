@@ -18,7 +18,8 @@ pub mod templates;
 pub mod trash;
 
 pub use attachments::{
-    AttachmentDeleteReport, AttachmentInUseError, AttachmentInfo, AttachmentUploadReport,
+    AttachmentCleanupReport, AttachmentDeleteReport, AttachmentInUseError, AttachmentInfo,
+    AttachmentUploadReport, AttachmentUploadResponse, cleanup_orphan_attachments,
     delete_attachment, list_attachments, list_orphan_attachments, read_asset_bytes,
     save_attachment,
 };
@@ -41,7 +42,7 @@ pub use edit::{
     create_note_with_cursor_outcome, delete_tag, link_mention, merge_tags, move_entry, move_folder,
     normalize_tag_name, patch_frontmatter, patch_frontmatter_outcome, plan_delete_tag,
     plan_merge_tags, plan_move_entry, plan_move_folder, plan_rename, plan_rename_tag, rename_note,
-    rename_tag, render_new_note, rewrite_link_span, slugify, toggle_note_task,
+    rename_note_title, rename_tag, render_new_note, rewrite_link_span, slugify, toggle_note_task,
     toggle_note_task_outcome, toggle_task, update_frontmatter,
 };
 pub use error::{Diagnostic, DiagnosticKind, MicaError};
@@ -65,24 +66,26 @@ pub use parse::{FrontmatterExtraction, extract_frontmatter, parse_note};
 pub use query::{
     Backlink, FrontmatterPredicate, FuzzyMatch, GraphEdge, GraphNode, GraphOptions,
     LinkMentionReport, NoteDetail, NoteFilter, NoteSort, NoteSummary, OutgoingLink, SearchHit,
-    TagCount, TaskFilter, TaskRecord, UnlinkedMention, VaultGraph, backlinks, export_graph,
-    find_unlinked_mentions, fuzzy_find, get_note, get_note_detail, is_tag_query, list_notes,
-    list_tags, list_tasks, note_detail_from_disk, outgoing_links, search_by_tag, search_notes,
-    strip_tag_prefix,
+    SearchOptions, TagCount, TagMetadata, TaskFilter, TaskRecord, TaskToggleReport,
+    UnlinkedMention, VaultGraph, backlinks, export_graph, find_unlinked_mentions, fuzzy_find,
+    fuzzy_find_with_options, get_note, get_note_detail, is_tag_query, list_notes, list_tags,
+    list_tags_with_metadata, list_tasks, note_detail_from_disk, outgoing_links, search_by_tag,
+    search_notes, search_notes_with_options, strip_tag_prefix,
 };
 pub use resolve::{LinkResolution, LinkResolver, NoteRef};
 pub use store::{ScannedFile, VaultStore, VaultWatchEvent, VaultWatcher, system_time_to_iso8601};
 pub use templates::{
     RenderedNote, TemplateContext, TemplateDateTime, TemplateDetail, TemplateInfo, TemplateLocale,
-    VarValues, add_offset, delete_template, expand_variables, format_date, get_template, iso_week,
-    list_templates, list_templates_with_diagnostics, local_tz_offset_minutes, parse_date_baseline,
-    parse_tz_offset, render_template, save_note_as_template, system_locale,
-    validate_tz_offset_minutes, weekday_name,
+    VarValues, add_offset, copy_template, create_template, delete_template, expand_variables,
+    format_date, get_template, iso_week, list_templates, list_templates_with_diagnostics,
+    local_tz_offset_minutes, parse_date_baseline, parse_tz_offset, render_template,
+    save_note_as_template, system_locale, update_template, validate_tz_offset_minutes,
+    weekday_name,
 };
 pub use trash::{
     TrashDeleteReport, TrashEmptyReport, TrashEntry, TrashItemKind, TrashRestoreReport,
     empty_trash, list_trash, list_trash_with_diagnostics, purge_trash_entry, restore_trash_entry,
-    trash_note, validate_trash_id,
+    trash_folder, trash_note, validate_trash_id,
 };
 
 /// Hex-encoded BLAKE3 digest of `input`, used for stable content and session hashes.

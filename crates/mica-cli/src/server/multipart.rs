@@ -16,11 +16,11 @@ struct RawPart {
     bytes: Vec<u8>,
 }
 
-/// Parse the first file part from a `multipart/form-data` request body.
-pub(super) fn parse_multipart_file(
+/// Parse every file part from a `multipart/form-data` request body.
+pub(super) fn parse_multipart_files(
     content_type: &str,
     body: &[u8],
-) -> Result<MultipartFile, ApiError> {
+) -> Result<Vec<MultipartFile>, ApiError> {
     let boundary = extract_boundary(content_type)?;
     let delimiter = format!("--{boundary}");
     let starts = find_occurrences(body, delimiter.as_bytes());
@@ -43,16 +43,19 @@ pub(super) fn parse_multipart_file(
         };
         parts.push(part);
     }
-    let index = parts
-        .iter()
-        .position(|part| part.filename.is_some() || part.name.as_deref() == Some("file"))
-        .ok_or_else(|| ApiError::bad_request("multipart body has no file part"))?;
-    let selected = parts.remove(index);
-    Ok(MultipartFile {
-        filename: selected.filename,
-        content_type: selected.content_type,
-        bytes: selected.bytes,
-    })
+    let files: Vec<MultipartFile> = parts
+        .into_iter()
+        .filter(|part| part.filename.is_some() || part.name.as_deref() == Some("file"))
+        .map(|part| MultipartFile {
+            filename: part.filename,
+            content_type: part.content_type,
+            bytes: part.bytes,
+        })
+        .collect();
+    if files.is_empty() {
+        return Err(ApiError::bad_request("multipart body has no file part"));
+    }
+    Ok(files)
 }
 
 fn extract_boundary(content_type: &str) -> Result<String, ApiError> {

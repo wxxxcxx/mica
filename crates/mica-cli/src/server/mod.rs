@@ -10,6 +10,7 @@ mod mention_routes;
 mod multipart;
 mod routes;
 mod tag_routes;
+mod task_routes;
 mod template_routes;
 mod write_routes;
 

@@ -95,6 +95,7 @@ fn update_config_failure_leaves_file_and_memory_unchanged() {
     let patch = VaultConfigPatch {
         attachments: Some(crate::config::AttachmentsConfigPatch {
             dir: Some("files/".to_owned()),
+            ..Default::default()
         }),
         ..VaultConfigPatch::default()
     };

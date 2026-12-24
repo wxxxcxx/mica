@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 
 use clap::{Args, Subcommand};
-use mica_core::FolderReport;
+use mica_core::{FolderReport, trash_folder};
 
 use crate::commands::{
     CommandError, dir_or_current, fail_core, open_vault, print_json, to_json, with_synced_vault,
@@ -23,6 +23,8 @@ pub enum FolderCommand {
     Create(FolderCreateArgs),
     /// List vault folders, including empty ones.
     List(FolderListArgs),
+    /// Move a folder into the trash.
+    Delete(FolderDeleteArgs),
 }
 
 /// Arguments for `mica folder create`.
@@ -47,11 +49,24 @@ pub struct FolderListArgs {
     pub json: bool,
 }
 
+/// Arguments for `mica folder delete`.
+#[derive(Debug, Args)]
+pub struct FolderDeleteArgs {
+    /// Vault-relative folder path to move into trash.
+    pub path: String,
+    /// Vault directory (defaults to the current directory).
+    pub dir: Option<PathBuf>,
+    /// Emit the trash report as JSON.
+    #[arg(long)]
+    pub json: bool,
+}
+
 /// Entry point for `mica folder`.
 pub fn run(args: FolderArgs) -> Result<(), CommandError> {
     match args.command {
         FolderCommand::Create(args) => run_create(args),
         FolderCommand::List(args) => run_list(args),
+        FolderCommand::Delete(args) => run_delete(args),
     }
 }
 
@@ -79,6 +94,22 @@ fn run_list(args: FolderListArgs) -> Result<(), CommandError> {
         for folder in &folders {
             println!("{folder}");
         }
+    }
+    Ok(())
+}
+
+fn run_delete(args: FolderDeleteArgs) -> Result<(), CommandError> {
+    let dir = dir_or_current(args.dir);
+    let (store, mut index) = open_vault(&dir)?;
+    fail_core(index.sync(&store))?;
+    let report = fail_core(trash_folder(&store, &mut index, &args.path))?;
+    if args.json {
+        print_json(&to_json(&report)?);
+    } else {
+        println!(
+            "deleted folder {} (trash id {})",
+            report.entry.original_path, report.entry.id
+        );
     }
     Ok(())
 }

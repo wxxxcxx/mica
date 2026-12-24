@@ -11,10 +11,16 @@ use tempfile::TempDir;
 const ISOLATED_ENV: &[&str] = &[
     "MICA_SERVER",
     "MICA_API_TOKEN",
+    "MICA_USERNAME",
+    "MICA_NICKNAME",
+    "MICA_PASSWORD",
     "MICA_AUTH_USERNAME",
     "MICA_AUTH_NICKNAME",
     "MICA_AUTH_PASSWORD",
     "MICA_ALLOWED_HOSTS",
+    "MICA_SEARCH_ALIASES",
+    "MICA_SEARCH_TAGS",
+    "MICA_ATTACHMENTS_PASTE_IMAGE",
 ];
 
 pub fn mica(args: &[&str]) -> Output {

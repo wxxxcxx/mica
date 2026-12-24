@@ -11,12 +11,14 @@ use mica_core::{
     TrashDeleteReport, TrashEmptyReport, TrashEntry, TrashRestoreReport, VaultConfigPatch,
     apply_note_edits, create_note_with_cursor_outcome, empty_trash, get_note_detail, move_entry,
     move_folder, note_detail_from_disk, plan_move_entry, plan_move_folder, plan_rename,
-    purge_trash_entry, rename_note, restore_trash_entry, trash_note,
+    purge_trash_entry, rename_note, rename_note_title, restore_trash_entry, trash_folder,
+    trash_note,
 };
 
 use super::dto::{
     CreateFolderRequest, CreateNoteRequest, CreateNoteResponse, MoveRequest, MoveResponse,
-    NoteDetailDto, NoteSummaryDto, PatchNoteRequest, RenameRequest, RenameResponse, detail_dto,
+    NoteDetailDto, NoteSummaryDto, PatchNoteRequest, RenameRequest, RenameResponse,
+    RenameTitleRequest, detail_dto,
 };
 use super::{ApiError, AppState, run_write};
 
@@ -261,4 +263,35 @@ pub(super) async fn api_put_config(
         .map_err(|err| ApiError::internal(format!("config update task failed: {err}")))?
         .map_err(ApiError::from)?;
     Ok(Json(resolved))
+}
+
+/// `POST /api/rename-title`: change only frontmatter title, keeping the file path.
+pub(super) async fn api_rename_title(
+    State(state): State<Arc<AppState>>,
+    payload: Result<Json<RenameTitleRequest>, JsonRejection>,
+) -> Result<Json<NoteSummaryDto>, ApiError> {
+    let request = parse_json(payload)?;
+    let id = parse_md_note_id(&request.path, "path")?;
+    let title = request.title;
+    let summary = run_write(&state, move |store, index, config| {
+        rename_note_title(store, index, config, &id, &title)
+    })
+    .await?;
+    Ok(Json(NoteSummaryDto::from_summary_and_links(
+        &summary,
+        Vec::new(),
+    )))
+}
+
+/// `DELETE /api/folders/{*path}`: move a folder into the trash.
+pub(super) async fn api_delete_folder(
+    State(state): State<Arc<AppState>>,
+    AxumPath(raw_path): AxumPath<String>,
+) -> Result<Json<TrashDeleteReport>, ApiError> {
+    let path = raw_path.trim_start_matches('/').to_owned();
+    let report = run_write(&state, move |store, index, _config| {
+        trash_folder(store, index, &path)
+    })
+    .await?;
+    Ok(Json(report))
 }

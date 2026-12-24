@@ -200,33 +200,35 @@ impl AuthState {
     }
 }
 
-/// Resolve credentials with precedence CLI > environment. Blank values count as unset.
+/// Resolve credentials with precedence CLI > design env names > legacy env aliases.
 pub(crate) fn load_auth_config(args: &ServeArgs) -> AuthConfig {
     AuthConfig {
         username: pick(
             args.auth_username.as_deref(),
-            env_value("MICA_AUTH_USERNAME"),
+            &["MICA_USERNAME", "MICA_AUTH_USERNAME"],
         ),
         nickname: pick(
             args.auth_nickname.as_deref(),
-            env_value("MICA_AUTH_NICKNAME"),
+            &["MICA_NICKNAME", "MICA_AUTH_NICKNAME"],
         ),
         password: pick(
             args.auth_password.as_deref(),
-            env_value("MICA_AUTH_PASSWORD"),
+            &["MICA_PASSWORD", "MICA_AUTH_PASSWORD"],
         ),
-        token: pick(args.api_token.as_deref(), env_value("MICA_API_TOKEN")),
+        token: pick(args.api_token.as_deref(), &["MICA_API_TOKEN"]),
     }
 }
 
-fn pick(cli: Option<&str>, env: Option<String>) -> Option<String> {
+fn pick(cli: Option<&str>, env_names: &[&str]) -> Option<String> {
     cli.map(str::to_owned)
         .filter(|value| !value.trim().is_empty())
-        .or_else(|| env.filter(|value| !value.trim().is_empty()))
-}
-
-fn env_value(name: &str) -> Option<String> {
-    std::env::var(name).ok()
+        .or_else(|| {
+            env_names.iter().find_map(|name| {
+                std::env::var(name)
+                    .ok()
+                    .filter(|value| !value.trim().is_empty())
+            })
+        })
 }
 
 /// Compare equal-length byte slices without early exit so content timing does not leak.

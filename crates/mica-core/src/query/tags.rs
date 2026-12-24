@@ -23,6 +23,16 @@ pub struct TagCount {
     pub count: usize,
 }
 
+/// Enriched tag metadata used by management UIs.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TagMetadata {
+    pub tag: String,
+    pub count: usize,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_used: Option<String>,
+    pub family_total: usize,
+}
+
 /// List every tag with its distinct-note count, ordered by count desc then tag asc.
 pub fn list_tags(index: &VaultIndex) -> Result<Vec<TagCount>, MicaError> {
     let mut tags: Vec<TagCount> = index
@@ -39,5 +49,33 @@ pub fn list_tags(index: &VaultIndex) -> Result<Vec<TagCount>, MicaError> {
             .cmp(&left.count)
             .then_with(|| left.tag.cmp(&right.tag))
     });
+    Ok(tags)
+}
+
+/// List tags with last-used timestamps and parent+descendant family totals.
+pub fn list_tags_with_metadata(index: &VaultIndex) -> Result<Vec<TagMetadata>, MicaError> {
+    let base = list_tags(index)?;
+    let mut tags = Vec::with_capacity(base.len());
+    for entry in base {
+        let prefix = format!("{}/", entry.tag);
+        let family_total: usize = index
+            .tags()
+            .iter()
+            .filter(|(tag, _)| *tag == &entry.tag || tag.starts_with(&prefix))
+            .map(|(_, ids)| ids.len())
+            .sum();
+        let last_used = index.tags().get(&entry.tag).and_then(|ids| {
+            ids.iter()
+                .filter_map(|id| index.get_note(id))
+                .filter_map(|note| note.summary.updated.clone())
+                .max()
+        });
+        tags.push(TagMetadata {
+            tag: entry.tag,
+            count: entry.count,
+            last_used,
+            family_total,
+        });
+    }
     Ok(tags)
 }

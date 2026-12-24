@@ -115,6 +115,57 @@ pub fn trash_note(
     })
 }
 
+/// Move a vault folder into trash, keeping its notes and metadata restorable.
+pub fn trash_folder(
+    store: &VaultStore,
+    index: &mut VaultIndex,
+    raw_path: &str,
+) -> Result<TrashDeleteReport, MicaError> {
+    let _lock = store.lock_writes()?;
+    let (normalized, abs) = store.resolve_folder_path(raw_path)?;
+    if !abs.is_dir() {
+        return Err(MicaError::FolderNotFound(normalized));
+    }
+    let prefix = format!("{normalized}/");
+    let affected: Vec<NoteId> = index
+        .notes()
+        .keys()
+        .filter(|id| id.as_str().starts_with(&prefix))
+        .cloned()
+        .collect();
+    let backlink_count: usize = affected.iter().map(|id| index.backlinks(id).len()).sum();
+    let now = SystemTime::now();
+    let root = trash_root(store);
+    fs::create_dir_all(&root).map_err(|source| io_error(&root, source))?;
+    let entry_id = next_entry_id(&root, &normalized, now)?;
+    let entry_dir = root.join(&entry_id);
+    fs::create_dir(&entry_dir).map_err(|source| io_error(&entry_dir, source))?;
+    let entry = TrashEntry {
+        id: entry_id,
+        original_path: normalized.clone(),
+        kind: TrashItemKind::Folder,
+        deleted_at: system_time_to_iso8601(now),
+        title: None,
+    };
+    let content = entry_dir.join(CONTENT_NAME);
+    if let Err(source) = fs::rename(&abs, &content) {
+        cleanup_entry_dir(&entry_dir);
+        return Err(io_error(&content, source));
+    }
+    if let Err(err) = write_meta(&entry_dir, &entry) {
+        let _ = fs::rename(&content, &abs);
+        cleanup_entry_dir(&entry_dir);
+        return Err(err);
+    }
+    for id in affected {
+        let _ = index.remove_note(&id);
+    }
+    Ok(TrashDeleteReport {
+        entry,
+        backlink_count,
+    })
+}
+
 /// List all trash entries, newest first, skipping corrupt metadata.
 pub fn list_trash(store: &VaultStore) -> Result<Vec<TrashEntry>, MicaError> {
     Ok(list_trash_with_diagnostics(store)?.0)

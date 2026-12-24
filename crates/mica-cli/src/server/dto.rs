@@ -129,6 +129,14 @@ pub struct RenameRequest {
     pub dry_run: bool,
 }
 
+/// Request body for `POST /api/rename-title`.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RenameTitleRequest {
+    pub path: String,
+    pub title: String,
+}
+
 /// Request body for `POST /api/folders`.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]

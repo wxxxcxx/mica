@@ -9,9 +9,10 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, post};
 use axum::{Json, Router};
 use mica_core::{
-    GraphOptions, IndexStatus, NoteFilter, NoteId, NoteSort, ResolvedVaultConfig, SyncReport,
-    TrashEntry, audit_vault, export_graph, fuzzy_find, get_note_detail, is_tag_query, list_notes,
-    list_tags, list_trash_with_diagnostics, search_by_tag, search_notes, strip_tag_prefix,
+    GraphOptions, IndexStatus, NoteFilter, NoteId, NoteSort, ResolvedVaultConfig, SearchOptions,
+    SyncReport, TagMetadata, TrashEntry, audit_vault, export_graph, fuzzy_find_with_options,
+    get_note_detail, is_tag_query, list_notes, list_tags, list_tags_with_metadata,
+    list_trash_with_diagnostics, search_by_tag, search_notes_with_options, strip_tag_prefix,
 };
 use rust_embed::RustEmbed;
 
@@ -21,7 +22,7 @@ use super::dto::{
 };
 use super::{
     ApiError, AppState, attachment_routes, auth, guard, history_routes, inbox_routes,
-    mention_routes, run_read, tag_routes, template_routes, write_routes,
+    mention_routes, run_read, tag_routes, task_routes, template_routes, write_routes,
 };
 
 #[derive(RustEmbed)]
@@ -52,9 +53,14 @@ pub(crate) fn router(state: Arc<AppState>) -> Router {
             post(write_routes::api_restore_trash),
         )
         .route("/api/rename", post(write_routes::api_rename))
+        .route("/api/rename-title", post(write_routes::api_rename_title))
         .route(
             "/api/folders",
             get(api_list_folders).post(write_routes::api_create_folder),
+        )
+        .route(
+            "/api/folders/{*path}",
+            delete(write_routes::api_delete_folder),
         )
         .route("/api/move", post(write_routes::api_move))
         .route(
@@ -66,14 +72,27 @@ pub(crate) fn router(state: Arc<AppState>) -> Router {
             post(inbox_routes::api_promote_inbox),
         )
         .route("/api/search", get(api_search))
+        .route("/api/tasks", get(task_routes::api_list_tasks))
+        .route("/api/tasks/toggle", post(task_routes::api_toggle_task))
         .route("/api/tags", get(api_tags))
+        .route("/api/tags/details", get(api_tag_details))
         .route(
             "/api/templates",
             get(template_routes::api_list_templates).post(template_routes::api_save_template),
         )
         .route(
+            "/api/templates/new",
+            post(template_routes::api_create_template),
+        )
+        .route(
+            "/api/templates/copy",
+            post(template_routes::api_copy_template),
+        )
+        .route(
             "/api/templates/{*name}",
-            get(template_routes::api_get_template).delete(template_routes::api_delete_template),
+            get(template_routes::api_get_template)
+                .put(template_routes::api_update_template)
+                .delete(template_routes::api_delete_template),
         )
         .route("/api/tags/rename", post(tag_routes::api_rename_tag))
         .route("/api/tags/merge", post(tag_routes::api_merge_tags))
@@ -91,6 +110,10 @@ pub(crate) fn router(state: Arc<AppState>) -> Router {
             get(attachment_routes::api_list_attachments)
                 .post(attachment_routes::api_upload_attachment)
                 .layer(DefaultBodyLimit::max(50 * 1024 * 1024)),
+        )
+        .route(
+            "/api/attachments/cleanup-orphans",
+            post(attachment_routes::api_cleanup_orphans),
         )
         .route(
             "/api/attachments/{*path}",
@@ -219,8 +242,19 @@ async fn api_search(
                     tags_all: tags,
                     ..NoteFilter::default()
                 };
-                run_read(&state, move |store, index, _config| {
-                    let hits = search_notes(index, Some(store), &text, &filter, limit)?;
+                run_read(&state, move |store, index, config| {
+                    let options = SearchOptions {
+                        aliases: config.search.aliases,
+                        tags: config.search.tags,
+                    };
+                    let hits = search_notes_with_options(
+                        index,
+                        Some(store),
+                        &text,
+                        &filter,
+                        limit,
+                        options,
+                    )?;
                     Ok(hits.into_iter().map(SearchHitDto::from_fts).collect())
                 })
                 .await?
@@ -293,9 +327,13 @@ async fn run_fuzzy(
     tags: Vec<String>,
     limit: usize,
 ) -> Result<Vec<SearchHitDto>, ApiError> {
-    run_read(state, move |_store, index, _config| {
+    run_read(state, move |_store, index, config| {
         let fetch = if tags.is_empty() { limit } else { usize::MAX };
-        let matches = fuzzy_find(index, &text, fetch)?;
+        let options = SearchOptions {
+            aliases: config.search.aliases,
+            tags: config.search.tags,
+        };
+        let matches = fuzzy_find_with_options(index, &text, fetch, options)?;
         Ok(matches
             .into_iter()
             .filter(|hit| tags.iter().all(|tag| hit.note.tags.contains(tag)))
@@ -304,6 +342,16 @@ async fn run_fuzzy(
             .collect())
     })
     .await
+}
+
+async fn api_tag_details(
+    State(state): State<Arc<AppState>>,
+) -> Result<Json<Vec<TagMetadata>>, ApiError> {
+    let tags = run_read(&state, |_store, index, _config| {
+        list_tags_with_metadata(index)
+    })
+    .await?;
+    Ok(Json(tags))
 }
 
 async fn api_tags(

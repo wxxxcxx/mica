@@ -68,8 +68,11 @@ Precedence: **CLI flags > Environment variables (`MICA_*`) > `.mica.toml` > Buil
 | `frontmatter_format` | `"yaml"` | `MICA_FRONTMATTER_FORMAT` | Default format for new notes (`yaml`, `toml`, `json`, `none`) |
 | `ignore` | `[]` | `MICA_IGNORE` | Comma-separated ignore globs (`.git`, `.mica`, `node_modules`, `target`, hidden dirs always ignored) |
 | `search.tokenizer` | `"cjk_bigram"` | `MICA_SEARCH_TOKENIZER` | BM25 tokenizer (`cjk_bigram`, `trigram`, `unicode61`) |
+| `search.aliases` | `true` | `MICA_SEARCH_ALIASES` | Include note aliases in search matching |
+| `search.tags` | `true` | `MICA_SEARCH_TAGS` | Include note tags in search matching |
 | `naming.template` | `"{{slug}}"` | `MICA_NAMING_TEMPLATE` | Filename pattern for new notes (`{{slug}}`, `{{title}}`, `{{date}}`) |
 | `attachments.dir` | `"assets/"` | `MICA_ATTACHMENTS_DIR` | Managed attachment directory inside the vault |
+| `attachments.paste_image` | `true` | `MICA_ATTACHMENTS_PASTE_IMAGE` | Allow unnamed pasted images to be saved with timestamp names |
 | `templates.dir` | `"templates"` | `MICA_TEMPLATES_DIR` | Markdown templates directory (excluded from Index/graph) |
 | `history.remote` | `null` | `MICA_HISTORY_REMOTE` | Optional git remote name for auto-push |
 | `history.auto_push` | `false` | `MICA_HISTORY_AUTO_PUSH` | Opt-in push after auto-commit (`true`/`false`) |
@@ -78,7 +81,7 @@ Precedence: **CLI flags > Environment variables (`MICA_*`) > `.mica.toml` > Buil
 
 Auth is single-user and optional on `127.0.0.1`. Binding a non-loopback `--host` (e.g. `0.0.0.0`) **requires** an API token or `mica serve` refuses to start. Credentials are read only from CLI flags and environment variables — never from `.mica.toml` or a vault file. Legacy `<vault>/.mica/auth.toml` files are ignored with a startup warning and must be deleted manually.
 
-- **Sources** (highest first): `--auth-username` / `--auth-nickname` / `--auth-password` / `--api-token` → `MICA_AUTH_USERNAME` / `MICA_AUTH_NICKNAME` / `MICA_AUTH_PASSWORD` / `MICA_API_TOKEN` (blank values count as unset).
+- **Sources** (highest first): `--auth-username` / `--auth-nickname` / `--auth-password` / `--api-token` → `MICA_USERNAME` / `MICA_NICKNAME` / `MICA_PASSWORD` / `MICA_API_TOKEN` → legacy aliases `MICA_AUTH_USERNAME` / `MICA_AUTH_NICKNAME` / `MICA_AUTH_PASSWORD` (blank values count as unset). The design names are canonical; `MICA_AUTH_*` remains accepted for compatibility.
 - **Password login** requires both a username and a password; sessions expire after 7 days and login is rate-limited after 5 consecutive failures per source IP.
 - **Host/Origin guard**: Host must be loopback, the serve bind address, or listed in `MICA_ALLOWED_HOSTS` (comma-separated); write requests with a foreign `Origin` are rejected with `403`.
 - **Web panel**: password login via `POST /api/auth/login` sets an `HttpOnly; SameSite=Lax` session cookie (`Secure` behind `X-Forwarded-Proto: https`).
@@ -93,25 +96,51 @@ Every command works locally against a vault directory by default, and switches t
 mica new "Sprint Plan" ./vault --template meeting --folder work --cover assets/banner.png --icon 📋 --json
 mica template list ./vault --json
 mica template show meeting ./vault
+mica template new meeting --content "# {{title}}\n" --description "Meeting notes" ./vault --json
+mica template edit meeting --content "# Updated {{title}}\n" ./vault --json
+mica template copy meeting meeting-copy ./vault --json
 mica template save work/sprint.md --name meeting ./vault
+mica template delete meeting-copy ./vault --json
 
-# Inbox quick capture
+# Inbox quick capture, list & promote
 mica capture "Follow up on parser benchmarks" ./vault --tag ideas --json
+mica inbox list ./vault --json
+mica inbox promote <id> --folder notes --title "Parser benchmarks" ./vault --json
 
-# Search, tags, links & audit
+# Search, tags, mentions, tasks & audit
 mica search "benchmarks" ./vault --json
 mica search "#rust" ./vault --json
+mica tags ./vault --details --json
 mica tags rename old-tag new-tag ./vault --dry-run
 mica tags merge target --from a --from b ./vault
+mica mentions list note.md ./vault --json
+mica mentions link note.md --source other.md --span 4:10 ./vault --json
+mica tasks list ./vault --json
+mica tasks toggle note.md 0 --checked true ./vault --json
 mica backlinks note.md ./vault --json
 mica audit ./vault --json
 
 # Folders, move/rename, trash & attachments
 mica folder create projects/2026 ./vault
+mica folder delete projects/2026 ./vault --json
+mica rename note.md --title "New Title" ./vault --json
 mica mv projects archive/projects ./vault --dry-run
 mica trash list ./vault --json
 mica trash restore <id> ./vault
-mica attachments orphans ./vault --json
+mica trash purge <id> ./vault --json
+mica attachments list ./vault --json
+mica attachments upload photo.png ./vault --json
+mica attachments delete assets/photo.png ./vault --json
+mica attachments cleanup-orphans ./vault --json
+
+# Config & version history
+mica config get ./vault --json
+mica config set search.tags=false attachments.paste_image=false ./vault --json
+mica history status ./vault --json
+mica history init ./vault --json
+mica history list note.md ./vault --json
+mica history show note.md <rev> ./vault --json
+mica history restore note.md <rev> --confirm ./vault --json
 
 # Daemon & remote mode
 mica serve ./vault --host 127.0.0.1 --port 7717 --reindex-interval 0 --auto-commit-debounce 300
@@ -127,7 +156,7 @@ Templates are plain Markdown files under `templates/` (configurable via `templat
 - **Time**: `{{date}}`, `{{time}}`, `{{datetime}}`, `{{weekday}}` (locale-aware), `{{week}}` (ISO week), custom formats `{{date:YYYY/MM/DD}}` / `{{date:%Y-%m-%d}}`, and offsets `{{date:+1d}}`, `{{date:-1w}}`, `{{date:+1d:YYYY/MM/DD}}`.
 - **Note**: `{{title}}`, `{{filename}}`, `{{folder}}`.
 - **Interactive**: `{{cursor}}` (stripped; first occurrence reported as `cursor_offset` in UTF-16 code units, matching Web/JS indexes), `{{clipboard}}` (empty if omitted).
-- **Title & Frontmatter**: optional `title_format` generates the title; template `tags`, `aliases`, `icon`, `cover`, and extra fields are merged into the new note while `created`/`updated`/`title_format` are excluded.
+- **Title & Frontmatter**: optional `title_format` generates the title; template `tags`, `aliases`, `icon`, `cover`, and extra fields are merged into the new note while `created`/`updated`/`title_format` are excluded. `description` is metadata for template listings; `use_count` is tracked in `.mica/template_usage.json` (never written into template files).
 
 ## HTTP API Overview
 
@@ -136,17 +165,28 @@ All `/api/*` routes (except `/api/auth/me`, `/api/auth/login`, `/api/auth/logout
 | Area | Endpoints |
 | --- | --- |
 | **Notes** | `GET /api/notes` · `POST /api/notes` · `GET /api/note/{*path}` · `PATCH /api/note/{*path}` · `DELETE /api/note/{*path}` |
-| **Templates** | `GET /api/templates` · `GET /api/templates/{*name}` · `POST /api/templates` |
+| **Templates** | `GET /api/templates` · `POST /api/templates` · `POST /api/templates/new` · `GET /api/templates/{*name}` · `PUT /api/templates/{*name}` · `DELETE /api/templates/{*name}` · `POST /api/templates/copy` |
 | **Inbox** | `GET /api/inbox` · `POST /api/inbox` · `POST /api/inbox/{id}/promote` |
 | **Search & Graph** | `GET /api/search` (`fts`\|`fuzzy`\|`tag` or `#` prefix) · `GET /api/graph` · `GET /api/audit` |
-| **Tags** | `GET /api/tags` · `POST /api/tags/rename` · `POST /api/tags/merge` · `DELETE /api/tags/{*tag}` |
+| **Tags & Tasks** | `GET /api/tags` · `GET /api/tags/details` · `POST /api/tags/rename` · `POST /api/tags/merge` · `DELETE /api/tags/{*tag}` · `GET /api/tasks` · `POST /api/tasks/toggle` |
 | **Mentions** | `GET /api/mentions/{*path}` · `POST /api/mentions/link/{*path}` |
-| **Folders & Move** | `GET /api/folders` · `POST /api/folders` · `POST /api/move` · `POST /api/rename` |
+| **Folders & Move** | `GET /api/folders` · `POST /api/folders` · `DELETE /api/folders/{*path}` · `POST /api/move` · `POST /api/rename` · `POST /api/rename-title` |
 | **Trash** | `GET /api/trash` · `POST /api/trash/{id}/restore` · `DELETE /api/trash/{id}` · `POST /api/trash/empty` |
-| **Attachments** | `GET /api/attachments` · `POST /api/attachments` · `GET /api/asset/{*path}` · `DELETE /api/attachments/{*path}` |
+| **Attachments** | `GET /api/attachments` · `POST /api/attachments` (multi-file multipart) · `POST /api/attachments/cleanup-orphans` · `GET /api/asset/{*path}` · `DELETE /api/attachments/{*path}` |
 | **Version History** | `GET /api/history/status` · `POST /api/history/init` · `GET /api/history/note/{*path}` · `GET /api/history/rev/{rev}/{*path}` · `POST /api/history/restore/{rev}/{*path}` |
 | **Index & Config** | `GET /api/index` · `POST /api/reindex` · `GET /api/config` · `PUT /api/config` |
 | **Auth** | `GET /api/auth/me` · `POST /api/auth/login` · `POST /api/auth/logout` |
+
+**Canonical API paths**: version history lives under `/api/history/...` and unlinked mentions
+under `/api/mentions/...`. Earlier gap-plan notes sketched `/api/note/<path>/history` and
+`/api/note/<path>/mentions`; those were never shipped and are superseded by the canonical
+paths above (no compatibility aliases are needed).
+
+**File-operation semantics**: `POST /api/rename` (and `mica rename FROM TO`) moves/renames the
+file path and rewrites links; `POST /api/rename-title` (and `mica rename NOTE --title TEXT`)
+changes only the frontmatter title and keeps the path. Moves that collide with an existing
+file or folder append `-2`, `-3`, ... instead of returning `409`. Deleting a folder moves it
+into the trash (`DELETE /api/folders/{*path}`, `mica folder delete`).
 
 ## Repository Layout & Development
 

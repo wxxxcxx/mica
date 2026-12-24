@@ -4,7 +4,8 @@ use std::path::PathBuf;
 
 use clap::{Args, Subcommand};
 use mica_core::{
-    delete_template, get_template, list_templates_with_diagnostics, save_note_as_template,
+    copy_template, create_template, delete_template, get_template, list_templates_with_diagnostics,
+    save_note_as_template, update_template,
 };
 
 use crate::commands::{
@@ -30,6 +31,12 @@ pub enum TemplateCommand {
     Save(TemplateSaveArgs),
     /// Move a template into the vault trash.
     Delete(TemplateDeleteArgs),
+    /// Create a new blank or supplied-content template.
+    New(TemplateNewArgs),
+    /// Replace an existing template's content.
+    Edit(TemplateEditArgs),
+    /// Duplicate a template under a new name.
+    Copy(TemplateCopyArgs),
 }
 
 /// Arguments for `mica template list`.
@@ -66,6 +73,59 @@ pub struct TemplateDeleteArgs {
     pub json: bool,
 }
 
+/// Arguments for `mica template new`.
+#[derive(Debug, Args)]
+pub struct TemplateNewArgs {
+    /// Template name (without `.md`).
+    pub name: String,
+    /// Initial template content (defaults to `# {{title}}`).
+    #[arg(long)]
+    pub content: Option<String>,
+    /// Optional description stored in template frontmatter.
+    #[arg(long)]
+    pub description: Option<String>,
+    /// Vault directory (defaults to the current directory).
+    pub dir: Option<PathBuf>,
+    /// Emit template metadata as JSON.
+    #[arg(long)]
+    pub json: bool,
+}
+
+/// Arguments for `mica template edit`.
+#[derive(Debug, Args)]
+pub struct TemplateEditArgs {
+    /// Template name (with or without `.md`).
+    pub name: String,
+    /// New template content.
+    #[arg(long)]
+    pub content: Option<String>,
+    /// Read new template content from a local file.
+    #[arg(long)]
+    pub from_file: Option<PathBuf>,
+    /// Optional description stored in template frontmatter.
+    #[arg(long)]
+    pub description: Option<String>,
+    /// Vault directory (defaults to the current directory).
+    pub dir: Option<PathBuf>,
+    /// Emit template detail as JSON.
+    #[arg(long)]
+    pub json: bool,
+}
+
+/// Arguments for `mica template copy`.
+#[derive(Debug, Args)]
+pub struct TemplateCopyArgs {
+    /// Existing template name.
+    pub from: String,
+    /// New template name.
+    pub to: String,
+    /// Vault directory (defaults to the current directory).
+    pub dir: Option<PathBuf>,
+    /// Emit template metadata as JSON.
+    #[arg(long)]
+    pub json: bool,
+}
+
 /// Arguments for `mica template save`.
 #[derive(Debug, Args)]
 pub struct TemplateSaveArgs {
@@ -88,6 +148,9 @@ pub fn run(args: TemplateArgs) -> Result<(), CommandError> {
         TemplateCommand::Show(args) => run_show(args),
         TemplateCommand::Save(args) => run_save(args),
         TemplateCommand::Delete(args) => run_delete(args),
+        TemplateCommand::New(args) => run_new(args),
+        TemplateCommand::Edit(args) => run_edit(args),
+        TemplateCommand::Copy(args) => run_copy(args),
     }
 }
 
@@ -158,6 +221,68 @@ fn run_delete(args: TemplateDeleteArgs) -> Result<(), CommandError> {
             "deleted template {} (trash id {})",
             args.name, report.entry.id
         );
+    }
+    Ok(())
+}
+
+fn run_new(args: TemplateNewArgs) -> Result<(), CommandError> {
+    let dir = dir_or_current(args.dir);
+    let (config, store) = load_config_and_store(&dir)?;
+    let info = fail_core(create_template(
+        &store,
+        &config,
+        &args.name,
+        args.content.as_deref(),
+        args.description.as_deref(),
+    ))?;
+    if args.json {
+        print_json(&to_json(&info)?);
+    } else {
+        println!("created template {}", info.name);
+    }
+    Ok(())
+}
+
+fn run_edit(args: TemplateEditArgs) -> Result<(), CommandError> {
+    if args.content.is_some() && args.from_file.is_some() {
+        return Err(CommandError::failure(
+            "use either --content or --from-file, not both",
+        ));
+    }
+    let dir = dir_or_current(args.dir);
+    let (config, store) = load_config_and_store(&dir)?;
+    let content = if let Some(text) = args.content {
+        text
+    } else if let Some(path) = args.from_file {
+        std::fs::read_to_string(&path).map_err(|err| {
+            CommandError::failure(format!("cannot read {}: {err}", path.display()))
+        })?
+    } else {
+        fail_core(get_template(&store, &config, &args.name))?.content
+    };
+    let detail = fail_core(update_template(
+        &store,
+        &config,
+        &args.name,
+        &content,
+        args.description.as_deref(),
+    ))?;
+    if args.json {
+        print_json(&to_json(&detail)?);
+    } else {
+        println!("updated template {}", detail.info.name);
+    }
+    Ok(())
+}
+
+fn run_copy(args: TemplateCopyArgs) -> Result<(), CommandError> {
+    let dir = dir_or_current(args.dir);
+    let (config, store) = load_config_and_store(&dir)?;
+    let info = fail_core(copy_template(&store, &config, &args.from, &args.to))?;
+    if args.json {
+        print_json(&to_json(&info)?);
+    } else {
+        println!("copied template {} -> {}", args.from, info.name);
     }
     Ok(())
 }

@@ -29,7 +29,7 @@ pub use mentions::link_mention;
 pub use ops::{
     NoteEditResult, WriteOutcome, append_note_body, append_note_body_outcome, apply_note_edits,
     create_note, create_note_with_cursor, create_note_with_cursor_outcome, patch_frontmatter,
-    patch_frontmatter_outcome, toggle_note_task, toggle_note_task_outcome,
+    patch_frontmatter_outcome, rename_note_title, toggle_note_task, toggle_note_task_outcome,
 };
 pub(crate) use rename::rename_note_with_patch;
 pub use rename::{PlannedLinkEdit, RenamePlan, RenameReport, plan_rename, rename_note};

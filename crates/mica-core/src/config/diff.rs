@@ -10,8 +10,8 @@ use crate::error::MicaError;
 
 use super::resolved::{ConfigOverrides, ConfigSource, VaultConfigPatch, resolve_vault_config};
 use super::{
-    AttachmentsConfig, CONFIG_FILE_NAME, NamingConfig, SearchConfig, TemplatesConfig, VaultConfig,
-    frontmatter_format_str, parse_frontmatter_format,
+    CONFIG_FILE_NAME, NamingConfig, TemplatesConfig, VaultConfig, frontmatter_format_str,
+    parse_frontmatter_format,
 };
 
 /// Apply a partial config patch to `.mica.toml`, then return the re-resolved config.
@@ -71,20 +71,29 @@ fn check_conflicts(
     if patch.ignore.is_some() {
         reject_override("ignore", &current.ignore)?;
     }
-    if let Some(search) = &patch.search
-        && search.tokenizer.is_some()
-    {
-        reject_override("search.tokenizer", &current.search.tokenizer)?;
+    if let Some(search) = &patch.search {
+        if search.tokenizer.is_some() {
+            reject_override("search.tokenizer", &current.search.tokenizer)?;
+        }
+        if search.aliases.is_some() {
+            reject_override("search.aliases", &current.search.aliases)?;
+        }
+        if search.tags.is_some() {
+            reject_override("search.tags", &current.search.tags)?;
+        }
     }
     if let Some(naming) = &patch.naming
         && naming.template.is_some()
     {
         reject_override("naming.template", &current.naming.template)?;
     }
-    if let Some(attachments) = &patch.attachments
-        && attachments.dir.is_some()
-    {
-        reject_override("attachments.dir", &current.attachments.dir)?;
+    if let Some(attachments) = &patch.attachments {
+        if attachments.dir.is_some() {
+            reject_override("attachments.dir", &current.attachments.dir)?;
+        }
+        if attachments.paste_image.is_some() {
+            reject_override("attachments.paste_image", &current.attachments.paste_image)?;
+        }
     }
     if let Some(templates) = &patch.templates
         && templates.dir.is_some()
@@ -130,10 +139,16 @@ fn apply_patch_to_config(
     if let Some(ignore) = &patch.ignore {
         config.ignore = ignore.clone();
     }
-    if let Some(search) = &patch.search
-        && let Some(tokenizer) = search.tokenizer
-    {
-        config.search = SearchConfig { tokenizer };
+    if let Some(search) = &patch.search {
+        if let Some(tokenizer) = search.tokenizer {
+            config.search.tokenizer = tokenizer;
+        }
+        if let Some(aliases) = search.aliases {
+            config.search.aliases = aliases;
+        }
+        if let Some(tags) = search.tags {
+            config.search.tags = tags;
+        }
     }
     if let Some(naming) = &patch.naming
         && let Some(template) = &naming.template
@@ -142,12 +157,13 @@ fn apply_patch_to_config(
             template: template.clone(),
         };
     }
-    if let Some(attachments) = &patch.attachments
-        && let Some(dir) = &attachments.dir
-    {
-        config.attachments = AttachmentsConfig {
-            dir: dir.trim().to_owned(),
-        };
+    if let Some(attachments) = &patch.attachments {
+        if let Some(dir) = &attachments.dir {
+            config.attachments.dir = dir.trim().to_owned();
+        }
+        if let Some(paste_image) = attachments.paste_image {
+            config.attachments.paste_image = paste_image;
+        }
     }
     if let Some(templates) = &patch.templates
         && let Some(dir) = &templates.dir
@@ -206,6 +222,18 @@ fn write_diff(doc: &mut DocumentMut, file: &VaultConfig) {
     let tokenizer = (file.search.tokenizer != defaults.search.tokenizer)
         .then(|| file.search.tokenizer.as_str());
     set_section_string(root, "search", "tokenizer", tokenizer);
+    set_section_bool_optional(
+        root,
+        "search",
+        "aliases",
+        (file.search.aliases != defaults.search.aliases).then_some(file.search.aliases),
+    );
+    set_section_bool_optional(
+        root,
+        "search",
+        "tags",
+        (file.search.tags != defaults.search.tags).then_some(file.search.tags),
+    );
 
     let template =
         (file.naming.template != defaults.naming.template).then_some(file.naming.template.as_str());
@@ -214,6 +242,13 @@ fn write_diff(doc: &mut DocumentMut, file: &VaultConfig) {
     let dir =
         (file.attachments.dir != defaults.attachments.dir).then_some(file.attachments.dir.as_str());
     set_section_string(root, "attachments", "dir", dir);
+    set_section_bool_optional(
+        root,
+        "attachments",
+        "paste_image",
+        (file.attachments.paste_image != defaults.attachments.paste_image)
+            .then_some(file.attachments.paste_image),
+    );
 
     let templates_dir =
         (file.templates.dir != defaults.templates.dir).then_some(file.templates.dir.as_str());
@@ -239,6 +274,40 @@ fn set_section_string(
                 .and_then(toml_edit::Item::as_table_mut)
             {
                 table[key] = value(text);
+            }
+        }
+        None => {
+            let mut empty = false;
+            if let Some(table) = root
+                .get_mut(section)
+                .and_then(toml_edit::Item::as_table_mut)
+            {
+                table.remove(key);
+                empty = table.is_empty();
+            }
+            if empty {
+                root.remove(section);
+            }
+        }
+    }
+}
+
+fn set_section_bool_optional(
+    root: &mut toml_edit::Table,
+    section: &str,
+    key: &str,
+    new_value: Option<bool>,
+) {
+    match new_value {
+        Some(flag) => {
+            if !root.contains_key(section) {
+                root.insert(section, toml_edit::Item::Table(toml_edit::Table::new()));
+            }
+            if let Some(table) = root
+                .get_mut(section)
+                .and_then(toml_edit::Item::as_table_mut)
+            {
+                table[key] = value(flag);
             }
         }
         None => {

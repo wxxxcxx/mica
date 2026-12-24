@@ -1,41 +1,28 @@
 //! Forward parsed CLI commands to a running `mica serve` instance.
 
-use std::collections::BTreeMap;
+use std::path::PathBuf;
 
-use mica_core::{
-    AttachmentInfo, AuditReport, FolderReport, InboxCaptureRequest, InboxItem, TemplateLocale,
-    TrashEmptyReport, TrashEntry, TrashRestoreReport, VaultGraph,
-};
+use mica_core::TemplateLocale;
 use serde::Serialize;
 use serde_json::Value;
 
 use super::RemoteClient;
-use super::output::{
-    emit, encode_component, encode_path_value, output_tag_op, print_attachment, print_audit,
-    print_graph, print_move, print_rename, print_search_hits, print_trash_entry,
-};
+use super::output::{emit, encode_path_value, print_move, print_rename, str_field};
 use crate::Command;
-use crate::commands::attachments::{AttachmentsArgs, AttachmentsCommand, AttachmentsListArgs};
-use crate::commands::audit::AuditArgs;
-use crate::commands::backlinks::BacklinksArgs;
-use crate::commands::capture::CaptureArgs;
 use crate::commands::edit::{self, EditArgs};
-use crate::commands::folder::{FolderArgs, FolderCommand, FolderCreateArgs, FolderListArgs};
-use crate::commands::graph::GraphArgs;
 use crate::commands::mv::MvArgs;
 use crate::commands::new::NewArgs;
 use crate::commands::rename::RenameArgs;
-use crate::commands::search::SearchArgs;
-use crate::commands::tags::{TagsArgs, TagsCommand};
-use crate::commands::trash::{
-    TrashArgs, TrashCommand, TrashEmptyArgs, TrashListArgs, TrashRestoreArgs,
-};
 use crate::commands::{CommandError, parse_note_id, reindex};
 
+#[path = "dispatch_extra.rs"]
+mod extra;
 #[path = "dispatch_helpers.rs"]
 mod helpers;
 #[path = "dispatch_templates.rs"]
 mod templates;
+#[path = "dispatch_tools.rs"]
+mod tools;
 use helpers::{index_command, local_note_shape, reject_remote_dir};
 use templates::template_command;
 
@@ -46,15 +33,20 @@ pub fn dispatch(client: &RemoteClient, command: Command) -> Result<(), CommandEr
         Command::Edit(args) => edit_note(client, args),
         Command::Rename(args) => rename_note(client, args),
         Command::Mv(args) => move_entry(client, args),
-        Command::Folder(args) => folder_command(client, args),
-        Command::Audit(args) => run_audit(client, args),
-        Command::Tags(args) => tags_command(client, args),
-        Command::Search(args) => search_notes(client, args),
-        Command::Backlinks(args) => show_backlinks(client, args),
-        Command::Graph(args) => show_graph(client, args),
-        Command::Trash(args) => trash_command(client, args),
-        Command::Attachments(args) => attachments_command(client, args),
-        Command::Capture(args) => capture_note(client, args),
+        Command::Folder(args) => extra::folder_command(client, args),
+        Command::Audit(args) => extra::run_audit(client, args),
+        Command::Tags(args) => extra::tags_command(client, args),
+        Command::Search(args) => extra::search_notes(client, args),
+        Command::Backlinks(args) => extra::show_backlinks(client, args),
+        Command::Graph(args) => extra::show_graph(client, args),
+        Command::Trash(args) => extra::trash_command(client, args),
+        Command::Attachments(args) => extra::attachments_command(client, args),
+        Command::Capture(args) => extra::capture_note(client, args),
+        Command::Config(args) => tools::config_command(client, args),
+        Command::Inbox(args) => tools::inbox_command(client, args),
+        Command::Mentions(args) => tools::mentions_command(client, args),
+        Command::History(args) => tools::history_command(client, args),
+        Command::Tasks(args) => tools::tasks_command(client, args),
         Command::Template(args) => template_command(client, args),
         Command::Reindex(args) => reindex::run_with_client(client, args.json),
         Command::Index(args) => index_command(client, args),
@@ -165,8 +157,32 @@ fn edit_note(client: &RemoteClient, args: EditArgs) -> Result<(), CommandError> 
 }
 
 fn rename_note(client: &RemoteClient, args: RenameArgs) -> Result<(), CommandError> {
+    if let Some(title) = &args.title {
+        let dir = args
+            .dir
+            .clone()
+            .or_else(|| args.to.as_ref().map(PathBuf::from));
+        reject_remote_dir(dir.as_ref(), "rename")?;
+        let body = serde_json::json!({"path": args.from, "title": title});
+        let response: Value = client.post_json("/api/rename-title", &body)?;
+        return if args.json {
+            emit(&helpers::local_note_shape(&response))
+        } else {
+            println!(
+                "renamed title {} -> {}",
+                str_field(&response, "id"),
+                str_field(&response, "title")
+            );
+            Ok(())
+        };
+    }
     reject_remote_dir(args.dir.as_ref(), "rename")?;
-    let body = serde_json::json!({"from": args.from, "to": args.to, "dry_run": args.dry_run});
+    let to = args.to.as_deref().ok_or_else(|| {
+        CommandError::failure(
+            "destination note id is required (or use --title to rename only the title)",
+        )
+    })?;
+    let body = serde_json::json!({"from": args.from, "to": to, "dry_run": args.dry_run});
     let response: Value = client.post_json("/api/rename", &body)?;
     if args.json {
         emit(&response)
@@ -184,274 +200,6 @@ fn move_entry(client: &RemoteClient, args: MvArgs) -> Result<(), CommandError> {
         emit(&response)
     } else {
         print_move(&response, args.dry_run);
-        Ok(())
-    }
-}
-
-fn folder_command(client: &RemoteClient, args: FolderArgs) -> Result<(), CommandError> {
-    match args.command {
-        FolderCommand::Create(args) => folder_create(client, args),
-        FolderCommand::List(args) => folder_list(client, args),
-    }
-}
-
-#[derive(Serialize)]
-struct CreateFolderRequest<'a> {
-    path: &'a str,
-}
-
-fn folder_create(client: &RemoteClient, args: FolderCreateArgs) -> Result<(), CommandError> {
-    reject_remote_dir(args.dir.as_ref(), "folder create")?;
-    let request = CreateFolderRequest { path: &args.path };
-    let report: FolderReport = client.post_json("/api/folders", &request)?;
-    if args.json {
-        emit(&report)
-    } else {
-        println!("created folder {}", report.path);
-        Ok(())
-    }
-}
-
-fn folder_list(client: &RemoteClient, args: FolderListArgs) -> Result<(), CommandError> {
-    reject_remote_dir(args.dir.as_ref(), "folder list")?;
-    let folders: Vec<String> = client.get_json("/api/folders")?;
-    if args.json {
-        emit(&folders)
-    } else if folders.is_empty() {
-        println!("no folders");
-        Ok(())
-    } else {
-        for folder in &folders {
-            println!("{folder}");
-        }
-        Ok(())
-    }
-}
-
-fn run_audit(client: &RemoteClient, args: AuditArgs) -> Result<(), CommandError> {
-    reject_remote_dir(args.dir.as_ref(), "audit")?;
-    let report: AuditReport = client.get_json("/api/audit")?;
-    if args.json {
-        emit(&report)
-    } else {
-        print_audit(&report);
-        Ok(())
-    }
-}
-
-fn tags_command(client: &RemoteClient, args: TagsArgs) -> Result<(), CommandError> {
-    reject_remote_dir(args.dir.as_ref(), "tags")?;
-    match args.command {
-        None => tags_list(client, args.json),
-        Some(TagsCommand::Rename {
-            from,
-            to,
-            dir,
-            dry_run,
-            json,
-        }) => {
-            reject_remote_dir(dir.as_ref(), "tags rename")?;
-            let body = serde_json::json!({"from": from, "to": to, "dry_run": dry_run});
-            let response: Value = client.post_json("/api/tags/rename", &body)?;
-            output_tag_op(&response, json)
-        }
-        Some(TagsCommand::Merge {
-            target,
-            from,
-            dir,
-            dry_run,
-            json,
-        }) => {
-            reject_remote_dir(dir.as_ref(), "tags merge")?;
-            let body = serde_json::json!({"sources": from, "target": target, "dry_run": dry_run});
-            let response: Value = client.post_json("/api/tags/merge", &body)?;
-            output_tag_op(&response, json)
-        }
-        Some(TagsCommand::Delete {
-            tag,
-            dir,
-            dry_run,
-            json,
-        }) => {
-            reject_remote_dir(dir.as_ref(), "tags delete")?;
-            let path = format!("/api/tags/{}?dry_run={dry_run}", encode_path_value(&tag));
-            let response: Value = client.delete_json(&path)?;
-            output_tag_op(&response, json)
-        }
-    }
-}
-
-fn tags_list(client: &RemoteClient, json: bool) -> Result<(), CommandError> {
-    let counts: BTreeMap<String, usize> = client.get_json("/api/tags")?;
-    if json {
-        return emit(&counts);
-    }
-    let mut entries: Vec<(&String, &usize)> = counts.iter().collect();
-    entries.sort_by(|left, right| right.1.cmp(left.1).then_with(|| left.0.cmp(right.0)));
-    for (tag, count) in entries {
-        println!("{tag} ({count})");
-    }
-    Ok(())
-}
-
-fn search_notes(client: &RemoteClient, args: SearchArgs) -> Result<(), CommandError> {
-    reject_remote_dir(args.dir.as_ref(), "search")?;
-    let mode = if args.fuzzy { "fuzzy" } else { "fts" };
-    let mut path = format!(
-        "/api/search?q={}&mode={mode}&limit={}",
-        encode_component(&args.query),
-        args.limit,
-    );
-    for tag in &args.tag {
-        path.push_str(&format!("&tag={}", encode_component(tag)));
-    }
-    let hits: Value = client.get_json(&path)?;
-    if args.json {
-        emit(&hits)
-    } else {
-        print_search_hits(&hits);
-        Ok(())
-    }
-}
-
-fn show_backlinks(client: &RemoteClient, args: BacklinksArgs) -> Result<(), CommandError> {
-    reject_remote_dir(args.dir.as_ref(), "backlinks")?;
-    let path = format!("/api/note/{}", encode_path_value(&args.note_id));
-    let detail: Value = client.get_json(&path)?;
-    let backlinks = detail
-        .get("backlinks")
-        .cloned()
-        .unwrap_or_else(|| Value::Array(Vec::new()));
-    if args.json {
-        return emit(&backlinks);
-    }
-    if let Some(items) = backlinks.as_array() {
-        for item in items {
-            if let Some(source) = item.as_str() {
-                println!("{source}");
-            }
-        }
-    }
-    Ok(())
-}
-
-fn show_graph(client: &RemoteClient, args: GraphArgs) -> Result<(), CommandError> {
-    reject_remote_dir(args.dir.as_ref(), "graph")?;
-    let mut params = Vec::new();
-    if let Some(center) = &args.center {
-        params.push(format!("center={}", encode_component(center)));
-    }
-    if let Some(depth) = args.depth {
-        params.push(format!("depth={depth}"));
-    }
-    params.push(format!("include_unresolved={}", args.include_unresolved));
-    let path = format!("/api/graph?{}", params.join("&"));
-    let graph: VaultGraph = client.get_json(&path)?;
-    if args.json {
-        emit(&graph)
-    } else {
-        print_graph(&graph);
-        Ok(())
-    }
-}
-
-fn trash_command(client: &RemoteClient, args: TrashArgs) -> Result<(), CommandError> {
-    match args.command {
-        TrashCommand::List(args) => trash_list(client, args),
-        TrashCommand::Restore(args) => trash_restore(client, args),
-        TrashCommand::Empty(args) => trash_empty(client, args),
-    }
-}
-
-fn trash_list(client: &RemoteClient, args: TrashListArgs) -> Result<(), CommandError> {
-    reject_remote_dir(args.dir.as_ref(), "trash list")?;
-    let entries: Vec<TrashEntry> = client.get_json("/api/trash")?;
-    if args.json {
-        emit(&entries)
-    } else if entries.is_empty() {
-        println!("trash is empty");
-        Ok(())
-    } else {
-        for entry in &entries {
-            print_trash_entry(entry);
-        }
-        Ok(())
-    }
-}
-
-fn trash_restore(client: &RemoteClient, args: TrashRestoreArgs) -> Result<(), CommandError> {
-    reject_remote_dir(args.dir.as_ref(), "trash restore")?;
-    let path = format!("/api/trash/{}/restore", encode_path_value(&args.id));
-    let report: TrashRestoreReport =
-        client.request_json::<(), TrashRestoreReport>("POST", &path, None)?;
-    if args.json {
-        emit(&report)
-    } else {
-        println!("restored {}", report.restored_path);
-        Ok(())
-    }
-}
-
-fn trash_empty(client: &RemoteClient, args: TrashEmptyArgs) -> Result<(), CommandError> {
-    reject_remote_dir(args.dir.as_ref(), "trash empty")?;
-    let report: TrashEmptyReport =
-        client.request_json::<(), TrashEmptyReport>("POST", "/api/trash/empty", None)?;
-    if args.json {
-        emit(&report)
-    } else {
-        println!("emptied {} item(s)", report.removed_count);
-        Ok(())
-    }
-}
-
-fn attachments_command(client: &RemoteClient, args: AttachmentsArgs) -> Result<(), CommandError> {
-    match args.command {
-        AttachmentsCommand::List(args) => attachments_list(client, args, false),
-        AttachmentsCommand::Orphans(args) => attachments_list(client, args, true),
-    }
-}
-
-fn attachments_list(
-    client: &RemoteClient,
-    args: AttachmentsListArgs,
-    orphans_only: bool,
-) -> Result<(), CommandError> {
-    reject_remote_dir(args.dir.as_ref(), "attachments")?;
-    let path = if orphans_only {
-        "/api/attachments?orphans=true"
-    } else {
-        "/api/attachments"
-    };
-    let items: Vec<AttachmentInfo> = client.get_json(path)?;
-    if args.json {
-        emit(&items)
-    } else if items.is_empty() {
-        if orphans_only {
-            println!("no orphan attachments");
-        } else {
-            println!("no attachments");
-        }
-        Ok(())
-    } else {
-        for item in &items {
-            print_attachment(item);
-        }
-        Ok(())
-    }
-}
-
-fn capture_note(client: &RemoteClient, args: CaptureArgs) -> Result<(), CommandError> {
-    reject_remote_dir(args.dir.as_ref(), "capture")?;
-    let request = InboxCaptureRequest {
-        text: args.text,
-        title: args.title,
-        tags: args.tag,
-    };
-    let item: InboxItem = client.post_json("/api/inbox", &request)?;
-    if args.json {
-        emit(&item)
-    } else {
-        println!("captured {}", item.path.as_str());
         Ok(())
     }
 }

@@ -195,6 +195,7 @@ fn auto_commit_skips_clean_and_in_progress_and_updates_gitignore() {
     let moved = VaultConfig {
         attachments: AttachmentsConfig {
             dir: "files/".to_owned(),
+            paste_image: true,
         },
         ..VaultConfig::default()
     };
@@ -209,6 +210,7 @@ fn auto_commit_skips_clean_and_in_progress_and_updates_gitignore() {
     let patch = VaultConfigPatch {
         attachments: Some(AttachmentsConfigPatch {
             dir: Some("media/".to_owned()),
+            ..Default::default()
         }),
         ..VaultConfigPatch::default()
     };
@@ -480,4 +482,27 @@ fn auto_commit_only_stages_markdown_and_config_not_sensitive_or_user_staged_file
     let porcelain = git_out(root, &["status", "--porcelain"]);
     assert!(porcelain.contains(".env"), "{porcelain}");
     assert!(porcelain.contains("scratch.txt"), "{porcelain}");
+}
+
+#[test]
+fn note_history_follows_git_renames() {
+    let dir = TempDir::new().unwrap();
+    let root = dir.path();
+    write_file(root, "old.md", "# Old\n\nInitial body.\n");
+    let config = VaultConfig::default();
+    let store = VaultStore::new(root, &config).unwrap();
+    init_history(root, &config).unwrap();
+    git_out(root, &["mv", "old.md", "new.md"]);
+    git_out(root, &["commit", "-m", "rename note"]);
+
+    let commits = note_history(&store, &NoteId::new("new.md").unwrap(), 10).unwrap();
+    assert!(
+        commits.len() >= 2,
+        "expected rename commit and prior history: {commits:?}"
+    );
+    assert!(
+        commits
+            .iter()
+            .any(|commit| commit.message.contains("rename note"))
+    );
 }

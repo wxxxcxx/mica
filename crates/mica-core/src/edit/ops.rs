@@ -104,6 +104,9 @@ pub fn create_note_with_cursor_outcome(
         (id, content, None)
     };
     store.create_note_atomic(&id, &content)?;
+    if let Some(template_name) = options.template.as_deref() {
+        let _ = crate::templates::record_template_use(store, template_name);
+    }
     let template = store.is_template_id(&id);
     let index_warning = update_index_after_write(store, index, &id, template);
     let summary = if template || index_warning.is_some() {
@@ -264,4 +267,26 @@ fn update_index_after_write(
             .err()
             .map(|err| index_warning(&err))
     }
+}
+
+/// Rename only a note's frontmatter title without changing its file path.
+pub fn rename_note_title(
+    store: &VaultStore,
+    index: &mut VaultIndex,
+    config: &VaultConfig,
+    id: &NoteId,
+    title: &str,
+) -> Result<NoteSummary, MicaError> {
+    let trimmed = title.trim();
+    if trimmed.is_empty() {
+        return Err(MicaError::InvalidOperation(
+            "note title must not be empty".to_owned(),
+        ));
+    }
+    let patch = FrontmatterPatch {
+        title: Some(trimmed.to_owned()),
+        ..FrontmatterPatch::default()
+    };
+    let outcome = apply_note_edits(store, index, config, id, Some(&patch), None, None, None)?;
+    Ok(outcome.value.summary)
 }
