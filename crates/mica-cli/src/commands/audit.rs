@@ -1,18 +1,30 @@
 //! `mica audit`: sync the index and report vault health findings.
 
+use std::path::PathBuf;
+
+use clap::Args;
 use mica_core::{AuditReport, audit_vault};
 
-use crate::commands::{CommandError, fail_core, open_vault, parse_dir_and_flag};
+use crate::commands::{CommandError, dir_or_current, fail_core, open_vault, to_json};
+
+/// Arguments for `mica audit`.
+#[derive(Debug, Args)]
+pub struct AuditArgs {
+    /// Vault directory (defaults to the current directory).
+    pub dir: Option<PathBuf>,
+    /// Emit the audit report as JSON.
+    #[arg(long)]
+    pub json: bool,
+}
 
 /// Entry point for `mica audit`.
-pub fn run(args: &[String]) -> Result<(), CommandError> {
-    let (dir, json) = parse_dir_and_flag(args, "--json")?;
+pub fn run(args: AuditArgs) -> Result<(), CommandError> {
+    let dir = dir_or_current(args.dir);
     let (store, mut index) = open_vault(&dir)?;
     fail_core(index.sync(&store))?;
     let report = fail_core(audit_vault(&index, &store))?;
-    if json {
-        let rendered = serde_json::to_string_pretty(&report)
-            .map_err(|err| CommandError::failure(format!("cannot serialize report: {err}")))?;
+    if args.json {
+        let rendered = to_json(&report)?;
         print_json(&rendered);
     } else {
         print_human(&report);

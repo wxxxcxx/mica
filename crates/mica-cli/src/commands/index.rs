@@ -1,14 +1,27 @@
 //! `mica index`: build or incrementally sync the SQLite index.
 
+use std::path::PathBuf;
+
+use clap::Args;
 use mica_core::SyncReport;
 
-use crate::commands::{CommandError, fail_core, open_vault, parse_dir_and_flag};
+use crate::commands::{CommandError, dir_or_current, fail_core, open_vault};
+
+/// Arguments for `mica index`.
+#[derive(Debug, Args)]
+pub struct IndexArgs {
+    /// Vault directory (defaults to the current directory).
+    pub dir: Option<PathBuf>,
+    /// Drop the existing index and rebuild it from scratch.
+    #[arg(long)]
+    pub rebuild: bool,
+}
 
 /// Entry point for `mica index`.
-pub fn run(args: &[String]) -> Result<(), CommandError> {
-    let (dir, rebuild) = parse_dir_and_flag(args, "--rebuild")?;
+pub fn run(args: IndexArgs) -> Result<(), CommandError> {
+    let dir = dir_or_current(args.dir);
     let (store, mut index) = open_vault(&dir)?;
-    let report = if rebuild {
+    let report = if args.rebuild {
         fail_core(index.rebuild(&store))?
     } else {
         fail_core(index.sync(&store))?

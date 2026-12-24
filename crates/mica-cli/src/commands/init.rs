@@ -2,10 +2,11 @@
 
 use std::path::{Path, PathBuf};
 
+use clap::Args;
 use dialoguer::{Input, Select};
 use mica_core::{CONFIG_FILE_NAME, FrontmatterFormat, TokenizerKind, VaultConfig};
 
-use crate::commands::{CommandError, fail_core, flag_value};
+use crate::commands::{CommandError, dir_or_current, fail_core};
 
 const TOKENIZER_CHOICES: [(&str, TokenizerKind); 3] = [
     ("cjk_bigram", TokenizerKind::CjkBigram),
@@ -19,116 +20,69 @@ const FRONTMATTER_CHOICES: [(&str, FrontmatterFormat); 3] = [
     ("json", FrontmatterFormat::Json),
 ];
 
-#[derive(Debug)]
-struct InitArgs {
-    dir: PathBuf,
-    yes: bool,
-    force: bool,
-    tokenizer: Option<TokenizerKind>,
-    frontmatter: Option<FrontmatterFormat>,
-    ignore: Vec<String>,
-    naming: Option<String>,
-}
-
-impl Default for InitArgs {
-    fn default() -> Self {
-        Self {
-            dir: PathBuf::from("."),
-            yes: false,
-            force: false,
-            tokenizer: None,
-            frontmatter: None,
-            ignore: Vec::new(),
-            naming: None,
-        }
-    }
+/// Arguments for `mica init`.
+#[derive(Debug, Args)]
+pub struct InitArgs {
+    /// Vault directory (defaults to the current directory).
+    pub dir: Option<PathBuf>,
+    /// Accept defaults without prompting.
+    #[arg(long, short = 'y')]
+    pub yes: bool,
+    /// Overwrite an existing `.mica.toml`.
+    #[arg(long, short = 'f')]
+    pub force: bool,
+    /// Search tokenizer to configure.
+    #[arg(long, value_parser = parse_tokenizer)]
+    pub tokenizer: Option<TokenizerKind>,
+    /// Default frontmatter format to configure.
+    #[arg(long, value_parser = parse_frontmatter)]
+    pub frontmatter: Option<FrontmatterFormat>,
+    /// Extra ignore pattern (repeatable).
+    #[arg(long)]
+    pub ignore: Vec<String>,
+    /// New note naming template.
+    #[arg(long)]
+    pub naming: Option<String>,
 }
 
 /// Entry point for `mica init`.
-pub fn run(args: &[String]) -> Result<(), CommandError> {
-    let parsed = parse_args(args)?;
-    if !parsed.dir.is_dir() {
+pub fn run(args: InitArgs) -> Result<(), CommandError> {
+    let dir = dir_or_current(args.dir.clone());
+    if !dir.is_dir() {
         return Err(CommandError::failure(format!(
             "vault directory not found: {}",
-            parsed.dir.display()
+            dir.display()
         )));
     }
-    let config_path = parsed.dir.join(CONFIG_FILE_NAME);
-    if config_path.exists() && !parsed.force {
+    let config_path = dir.join(CONFIG_FILE_NAME);
+    if config_path.exists() && !args.force {
         return Err(CommandError::failure(format!(
             "{} already exists; pass --force to overwrite it",
             config_path.display()
         )));
     }
-    let config = build_config(&parsed)?;
-    let saved = fail_core(config.save(&parsed.dir))?;
+    let config = build_config(&args)?;
+    let saved = fail_core(config.save(&dir))?;
     print_saved(&saved);
     Ok(())
 }
 
-fn parse_args(args: &[String]) -> Result<InitArgs, CommandError> {
-    let mut parsed = InitArgs::default();
-    let mut dir: Option<PathBuf> = None;
-    let mut iter = args.iter();
-    while let Some(arg) = iter.next() {
-        match arg.as_str() {
-            "--yes" | "-y" => parsed.yes = true,
-            "--force" | "-f" => parsed.force = true,
-            "--tokenizer" => {
-                let raw = flag_value(&mut iter, "--tokenizer")?;
-                parsed.tokenizer = Some(parse_tokenizer(raw)?);
-            }
-            "--frontmatter" => {
-                let raw = flag_value(&mut iter, "--frontmatter")?;
-                parsed.frontmatter = Some(parse_frontmatter(raw)?);
-            }
-            "--ignore" => {
-                parsed
-                    .ignore
-                    .push(flag_value(&mut iter, "--ignore")?.to_owned());
-            }
-            "--naming" => {
-                parsed.naming = Some(flag_value(&mut iter, "--naming")?.to_owned());
-            }
-            other if other.starts_with('-') => {
-                return Err(CommandError::usage(format!("unknown flag: {other}")));
-            }
-            other => {
-                if dir.is_some() {
-                    return Err(CommandError::usage(format!("unexpected argument: {other}")));
-                }
-                dir = Some(PathBuf::from(other));
-            }
-        }
-    }
-    if let Some(dir) = dir {
-        parsed.dir = dir;
-    }
-    Ok(parsed)
-}
-
-fn parse_tokenizer(raw: &str) -> Result<TokenizerKind, CommandError> {
+fn parse_tokenizer(raw: &str) -> Result<TokenizerKind, String> {
     TOKENIZER_CHOICES
         .iter()
         .find(|(label, _)| *label == raw)
         .map(|(_, kind)| *kind)
         .ok_or_else(|| {
-            CommandError::usage(format!(
-                "invalid --tokenizer value: {raw} (expected cjk_bigram, trigram or unicode61)"
-            ))
+            format!("invalid --tokenizer value: {raw} (expected cjk_bigram, trigram or unicode61)")
         })
 }
 
-fn parse_frontmatter(raw: &str) -> Result<FrontmatterFormat, CommandError> {
+fn parse_frontmatter(raw: &str) -> Result<FrontmatterFormat, String> {
     FRONTMATTER_CHOICES
         .iter()
         .find(|(label, _)| *label == raw)
         .map(|(_, format)| *format)
-        .ok_or_else(|| {
-            CommandError::usage(format!(
-                "invalid --frontmatter value: {raw} (expected yaml, toml or json)"
-            ))
-        })
+        .ok_or_else(|| format!("invalid --frontmatter value: {raw} (expected yaml, toml or json)"))
 }
 
 fn build_config(parsed: &InitArgs) -> Result<VaultConfig, CommandError> {
