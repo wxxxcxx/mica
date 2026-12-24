@@ -3,6 +3,7 @@
 
 pub mod config;
 pub mod error;
+pub mod index;
 pub mod model;
 pub mod parse;
 pub mod resolve;
@@ -10,6 +11,7 @@ pub mod store;
 
 pub use config::{CONFIG_FILE_NAME, NamingConfig, SearchConfig, TokenizerKind, VaultConfig};
 pub use error::{Diagnostic, DiagnosticKind, MicaError};
+pub use index::{SyncReport, VaultIndex};
 pub use model::{
     AssetKind, AssetRef, CodeBlock, Frontmatter, FrontmatterFormat, Heading, LinkKind,
     LinkOccurrence, NoteId, NoteTimestamps, ParsedNote, Span, TagOccurrence, TaskItem,
