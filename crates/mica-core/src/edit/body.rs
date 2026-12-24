@@ -52,6 +52,15 @@ pub fn toggle_task(
     Ok(out)
 }
 
+/// Replace the entire note body while preserving the raw frontmatter block verbatim.
+pub fn replace_body(content: &str, new_body: &str) -> String {
+    let extraction = extract_frontmatter(content);
+    let mut out = String::with_capacity(extraction.body_offset + new_body.len());
+    out.push_str(&content[..extraction.body_offset]);
+    out.push_str(new_body);
+    out
+}
+
 /// Append text to a note body.
 pub fn append_body(content: &str, text: &str) -> String {
     if text.is_empty() {

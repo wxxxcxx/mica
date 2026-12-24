@@ -426,3 +426,42 @@ fn summary_dto_includes_extra_and_format_none_rejects_metadata() {
     );
     assert_eq!(status, 201, "{created}");
 }
+
+#[test]
+fn patch_body_replaces_body_while_preserving_frontmatter_and_checks_cas() {
+    let dir = TempDir::new().unwrap();
+    write_file(
+        dir.path(),
+        "note.md",
+        "---\ntitle: Note\ntags: [keep]\n---\n\nOld body.\n",
+    );
+    let server = TestServer::start(dir.path());
+    let detail = server.json("/api/note/note.md");
+    let hash = detail["content_hash"].as_str().unwrap().to_owned();
+
+    let (status, updated) = server.patch(
+        "/api/note/note.md",
+        json!({
+            "frontmatter": {"title": "Updated"},
+            "body": "# Heading\n\nNew body.\n",
+            "expected_hash": hash
+        }),
+    );
+    assert_eq!(status, 200, "{updated}");
+    let content = updated["content"].as_str().unwrap();
+    assert!(content.contains("title: Updated"), "{content}");
+    assert!(content.contains("tags: [keep]"), "{content}");
+    assert!(content.contains("# Heading\n\nNew body."), "{content}");
+    assert!(!content.contains("Old body."), "{content}");
+    assert_eq!(read(dir.path(), "note.md"), content);
+
+    let (status, conflict) = server.patch(
+        "/api/note/note.md",
+        json!({"body": "Stale overwrite", "expected_hash": hash}),
+    );
+    assert_eq!(status, 409, "{conflict}");
+    assert!(read(dir.path(), "note.md").contains("New body."));
+
+    let (status, _) = server.patch("/api/note/note.md", json!({}));
+    assert_eq!(status, 400);
+}

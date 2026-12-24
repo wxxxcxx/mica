@@ -38,12 +38,13 @@ pub use edit::{
     CreateNoteOptions, FolderReport, FrontmatterPatch, MovePlan, MoveReport, NoteEditResult,
     NoteMovePair, PatchField, PlannedLinkEdit, RenamePlan, RenameReport, TagEditSummary, TagOpPlan,
     TagOpReport, WriteOutcome, append_body, append_note_body, append_note_body_outcome,
-    apply_note_edits, apply_span_edits, create_note, create_note_with_cursor,
-    create_note_with_cursor_outcome, delete_tag, link_mention, merge_tags, move_entry, move_folder,
-    normalize_tag_name, patch_frontmatter, patch_frontmatter_outcome, plan_delete_tag,
-    plan_merge_tags, plan_move_entry, plan_move_folder, plan_rename, plan_rename_tag, rename_note,
-    rename_note_title, rename_tag, render_new_note, rewrite_link_span, slugify, toggle_note_task,
-    toggle_note_task_outcome, toggle_task, update_frontmatter,
+    apply_note_edits, apply_note_edits_with_body, apply_span_edits, create_note,
+    create_note_with_cursor, create_note_with_cursor_outcome, delete_tag, link_mention, merge_tags,
+    move_entry, move_folder, normalize_tag_name, patch_frontmatter, patch_frontmatter_outcome,
+    plan_delete_tag, plan_merge_tags, plan_move_entry, plan_move_folder, plan_rename,
+    plan_rename_tag, rename_note, rename_note_title, rename_tag, render_new_note,
+    rewrite_link_span, slugify, toggle_note_task, toggle_note_task_outcome, toggle_task,
+    update_frontmatter,
 };
 pub use error::{Diagnostic, DiagnosticKind, MicaError};
 pub use history::{

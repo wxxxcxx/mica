@@ -11,7 +11,7 @@ mod tags;
 
 use crate::error::MicaError;
 
-pub use body::{append_body, apply_span_edits, rewrite_link_span, toggle_task};
+pub use body::{append_body, apply_span_edits, replace_body, rewrite_link_span, toggle_task};
 
 /// Warning attached when files were written but the in-memory index update failed.
 pub(crate) fn index_warning(err: &MicaError) -> String {
@@ -28,8 +28,9 @@ pub(crate) use frontmatter::{json_string_array, render_fresh_block, trimmed_none
 pub use mentions::link_mention;
 pub use ops::{
     NoteEditResult, WriteOutcome, append_note_body, append_note_body_outcome, apply_note_edits,
-    create_note, create_note_with_cursor, create_note_with_cursor_outcome, patch_frontmatter,
-    patch_frontmatter_outcome, rename_note_title, toggle_note_task, toggle_note_task_outcome,
+    apply_note_edits_with_body, create_note, create_note_with_cursor,
+    create_note_with_cursor_outcome, patch_frontmatter, patch_frontmatter_outcome,
+    rename_note_title, toggle_note_task, toggle_note_task_outcome,
 };
 pub(crate) use rename::rename_note_with_patch;
 pub use rename::{PlannedLinkEdit, RenamePlan, RenameReport, plan_rename, rename_note};

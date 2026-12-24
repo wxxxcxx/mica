@@ -96,6 +96,9 @@ pub struct TaskToggleRequest {
 pub struct PatchNoteRequest {
     #[serde(default, deserialize_with = "deserialize_patch")]
     pub frontmatter: Option<FrontmatterPatch>,
+    /// Optional full body replacement (frontmatter is preserved separately).
+    #[serde(default)]
+    pub body: Option<String>,
     pub toggle_task: Option<TaskToggleRequest>,
     pub append: Option<String>,
     pub expected_hash: Option<String>,

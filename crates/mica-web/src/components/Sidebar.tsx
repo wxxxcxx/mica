@@ -1,0 +1,281 @@
+import { useState } from "react";
+import {
+  Home,
+  Inbox,
+  Network,
+  LayoutTemplate,
+  Search,
+  Star,
+  Settings,
+  Paperclip,
+  Trash2,
+  HeartPulse,
+  LogOut,
+  RefreshCw,
+  Check,
+  AlertTriangle,
+  PanelLeftClose,
+} from "lucide-react";
+import type { AuthMe, IndexStatus, NoteSummary, TagMetadata } from "@/lib/types";
+import type { Lang } from "@/lib/i18n";
+import { tr } from "@/lib/i18n";
+import { formatDateTime } from "@/lib/format";
+import type { Prefs } from "@/lib/prefs";
+import { cn } from "@/lib/utils";
+import { Dropdown, IconButton } from "./ui";
+import { FileTree } from "./FileTree";
+
+export type ViewName =
+  | "home"
+  | "editor"
+  | "inbox"
+  | "graph"
+  | "templates"
+  | "health"
+  | "attachments"
+  | "trash"
+  | "settings";
+
+export function Sidebar({
+  lang,
+  prefs,
+  auth,
+  view,
+  notes,
+  folders,
+  tags,
+  selected,
+  indexStatus,
+  healthCount,
+  inboxCount,
+  templateCount,
+  reindexing,
+  mobileOpen,
+  onCloseMobile,
+  onCollapse,
+  onNavigate,
+  onOpenNote,
+  onOpenSearch,
+  onOpenTag,
+  onReindex,
+  onRefresh,
+  onLogout,
+  onToast,
+}: {
+  lang: Lang;
+  prefs: Prefs;
+  auth: AuthMe;
+  view: ViewName;
+  notes: NoteSummary[];
+  folders: string[];
+  tags: TagMetadata[];
+  selected: string | null;
+  indexStatus: IndexStatus | null;
+  healthCount: number;
+  inboxCount: number;
+  templateCount: number;
+  reindexing: boolean;
+  mobileOpen: boolean;
+  onCloseMobile: () => void;
+  onCollapse: () => void;
+  onNavigate: (view: ViewName) => void;
+  onOpenNote: (path: string) => void;
+  onOpenSearch: () => void;
+  onOpenTag: (tag: string) => void;
+  onReindex: () => void;
+  onRefresh: () => void;
+  onLogout: () => void;
+  onToast: (text: string, tone?: "info" | "error" | "success") => void;
+}) {
+  const [userMenu, setUserMenu] = useState(false);
+  const [showAllTags, setShowAllTags] = useState(false);
+  const displayName = auth.nickname || auth.username || "mica";
+  const visibleTags = showAllTags ? tags : tags.slice(0, 12);
+  const maxCount = Math.max(1, ...tags.map((tag) => tag.count));
+
+  const navItems: { id: ViewName; label: string; icon: React.ReactNode; count?: number }[] = [
+    { id: "home", label: tr(lang, "主页", "Home"), icon: <Home className="size-4" /> },
+    { id: "inbox", label: tr(lang, "收件箱", "Inbox"), icon: <Inbox className="size-4" />, count: inboxCount },
+    { id: "graph", label: tr(lang, "图谱", "Graph"), icon: <Network className="size-4" /> },
+    {
+      id: "templates",
+      label: tr(lang, "模板管理", "Templates"),
+      icon: <LayoutTemplate className="size-4" />,
+      count: templateCount,
+    },
+  ];
+
+  return (
+    <>
+      {mobileOpen && <div className="sidebar-scrim" onClick={onCloseMobile} />}
+      <aside className={cn("sidebar", prefs.compact && "compact", mobileOpen && "mobile-open")}>
+        <div className="sb-top">
+          <button type="button" className="brand" onClick={() => onNavigate("home")}>
+            <span className="logo">🪨</span>
+            <span className="brand-name">mica</span>
+          </button>
+          <div className="sb-top-actions">
+            <IconButton title={tr(lang, "收起侧边栏", "Hide sidebar")} onClick={onCollapse} className="desktop-only">
+              <PanelLeftClose className="size-4" />
+            </IconButton>
+          </div>
+        </div>
+
+        <button type="button" className="sb-search" onClick={onOpenSearch}>
+          <Search className="size-4" />
+          <span>{tr(lang, "搜索笔记或命令…", "Search notes or commands…")}</span>
+          <kbd>⌘K</kbd>
+        </button>
+
+        <nav className="main-nav" aria-label={tr(lang, "主导航", "Main navigation")}>
+          {navItems.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              className={cn("nav-item", view === item.id && "active")}
+              onClick={() => {
+                onNavigate(item.id);
+                onCloseMobile();
+              }}
+            >
+              {item.icon}
+              <span className="nav-label">{item.label}</span>
+              {!!item.count && <span className="nav-count">{item.count}</span>}
+            </button>
+          ))}
+        </nav>
+
+        <div className="sb-section-label">
+          {tr(lang, "收藏", "Favorites")}
+          <span className="scope-badge" title={tr(lang, "即将推出", "Coming soon")}>
+            {tr(lang, "即将推出", "Coming soon")}
+          </span>
+        </div>
+        <button type="button" className="fav-placeholder" disabled>
+          <Star className="size-3.5" />
+          <span>{tr(lang, "收藏夹即将推出", "Favorites are coming soon")}</span>
+        </button>
+
+        <FileTree
+          lang={lang}
+          notes={notes}
+          folders={folders}
+          selected={selected}
+          onOpen={(path) => {
+            onOpenNote(path);
+            onCloseMobile();
+          }}
+          onRefresh={onRefresh}
+          onToast={onToast}
+        />
+
+        <div className="sb-tags">
+          <div className="sb-section-label">
+            {tr(lang, "标签", "Tags")}
+            {tags.length > 12 && (
+              <button type="button" className="link-btn" onClick={() => setShowAllTags((v) => !v)}>
+                {showAllTags ? tr(lang, "收起", "Less") : tr(lang, "全部", "All")}
+              </button>
+            )}
+          </div>
+          <div className="sb-tag-cloud">
+            {visibleTags.map((tag) => {
+              const tier = tag.count >= maxCount * 0.75 ? "xl" : tag.count >= maxCount * 0.5 ? "lg" : tag.count >= maxCount * 0.25 ? "md" : "sm";
+              return (
+                <button
+                  key={tag.tag}
+                  type="button"
+                  className={cn("tag-badge", `tier-${tier}`)}
+                  title={`${tag.tag} · ${tag.count}${tag.last_used ? ` · ${formatDateTime(tag.last_used, prefs)}` : ""}`}
+                  onClick={() => onOpenTag(tag.tag)}
+                >
+                  #{tag.tag}
+                  <span>{tag.count}</span>
+                </button>
+              );
+            })}
+            {tags.length === 0 && (
+              <span className="muted-text">{tr(lang, "还没有标签", "No tags yet")}</span>
+            )}
+          </div>
+        </div>
+
+        <div className="index-card">
+          <div className="index-card-head">
+            <span className={cn("dot-live", reindexing && "busy", indexStatus?.needs_rebuild && "warn")} />
+            <span className="font-semibold">
+              {reindexing || indexStatus?.rebuilding
+                ? tr(lang, "正在重建索引…", "Rebuilding index…")
+                : indexStatus?.needs_rebuild
+                  ? tr(lang, "建议重建索引", "Rebuild recommended")
+                  : tr(lang, "索引就绪", "Index ready")}
+            </span>
+            <span className="mono index-count">{indexStatus?.note_count ?? notes.length}</span>
+          </div>
+          <div className="progress">
+            <i style={{ width: reindexing || indexStatus?.rebuilding ? "65%" : indexStatus?.needs_rebuild ? "35%" : "100%" }} />
+          </div>
+          <div className="index-card-foot">
+            <span>
+              {indexStatus
+                ? `${tr(lang, "上次重建", "Last rebuilt")} ${formatDateTime(indexStatus.last_rebuilt_at, prefs)}`
+                : tr(lang, "尚未获取索引状态", "Index status unavailable")}
+            </span>
+            <button type="button" className="sync-btn" onClick={onReindex} disabled={reindexing}>
+              <RefreshCw className={cn("size-3.5", reindexing && "animate-spin")} />
+              {reindexing ? tr(lang, "重建中…", "Rebuilding…") : tr(lang, "重建索引", "Rebuild")}
+            </button>
+          </div>
+        </div>
+
+        <div className="sb-user-wrap">
+          <button
+            type="button"
+            className="sb-user"
+            aria-haspopup="menu"
+            aria-expanded={userMenu}
+            onClick={() => setUserMenu((v) => !v)}
+          >
+            <span className="avatar">{(displayName[0] ?? "M").toUpperCase()}</span>
+            <span className="sb-user-text">
+              <strong>{displayName}</strong>
+              <span>{tr(lang, "本地笔记库", "Local vault")}</span>
+            </span>
+            {healthCount > 0 && <span className="health-badge">{healthCount}</span>}
+          </button>
+          <Dropdown open={userMenu} onClose={() => setUserMenu(false)} className="user-menu">
+            <button type="button" className="menu-item" onClick={() => { setUserMenu(false); onNavigate("health"); onCloseMobile(); }}>
+              <HeartPulse className="size-3.5" />
+              {tr(lang, "库健康", "Vault health")}
+              {healthCount > 0 && <span className="menu-count">{healthCount}</span>}
+            </button>
+            <button type="button" className="menu-item" onClick={() => { setUserMenu(false); onNavigate("attachments"); onCloseMobile(); }}>
+              <Paperclip className="size-3.5" /> {tr(lang, "附件", "Attachments")}
+            </button>
+            <button type="button" className="menu-item" onClick={() => { setUserMenu(false); onNavigate("trash"); onCloseMobile(); }}>
+              <Trash2 className="size-3.5" /> {tr(lang, "回收站", "Trash")}
+            </button>
+            <button type="button" className="menu-item" onClick={() => { setUserMenu(false); onNavigate("settings"); onCloseMobile(); }}>
+              <Settings className="size-3.5" /> {tr(lang, "设置", "Settings")}
+            </button>
+            <div className="menu-sep" />
+            <button type="button" className="menu-item danger" onClick={() => { setUserMenu(false); onLogout(); }}>
+              <LogOut className="size-3.5" /> {tr(lang, "登出", "Sign out")}
+            </button>
+          </Dropdown>
+        </div>
+        {auth.auth_enabled && (
+          <div className="sb-auth-hint">
+            <Check className="size-3" /> {tr(lang, "已登录", "Signed in")}
+          </div>
+        )}
+        {indexStatus?.diagnostics && indexStatus.diagnostics.length > 0 && (
+          <div className="sb-diag" title={indexStatus.diagnostics.map((d) => `${d.path}: ${d.message}`).join("\n")}>
+            <AlertTriangle className="size-3.5" />
+            {tr(lang, `${indexStatus.diagnostics.length} 个文件未纳入索引`, `${indexStatus.diagnostics.length} file(s) skipped`)}
+          </div>
+        )}
+      </aside>
+    </>
+  );
+}

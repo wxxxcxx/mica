@@ -1,0 +1,221 @@
+import type {
+  AttachmentInfo,
+  AuditReport,
+  AuthMe,
+  GraphNode,
+  InboxGroup,
+  InboxItem,
+  IndexStatus,
+  NoteDetail,
+  NoteSummary,
+  ResolvedConfig,
+  SearchHit,
+  TagMetadata,
+  TemplateDetail,
+  TemplateInfo,
+  TrashEntry,
+  VaultGraph,
+} from "./types";
+
+export class ApiError extends Error {
+  status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
+type UnauthorizedHandler = () => void;
+let unauthorizedHandler: UnauthorizedHandler | null = null;
+
+export function setUnauthorizedHandler(handler: UnauthorizedHandler | null) {
+  unauthorizedHandler = handler;
+}
+
+export async function api<T>(
+  path: string,
+  init?: RequestInit & { raw?: boolean },
+): Promise<T> {
+  const headers = new Headers(init?.headers);
+  if (init?.body && !(init.body instanceof FormData) && !headers.has("Content-Type")) {
+    headers.set("Content-Type", "application/json");
+  }
+  const response = await fetch(path, { ...init, headers, credentials: "same-origin" });
+  if (response.status === 401 && !path.startsWith("/api/auth/")) {
+    unauthorizedHandler?.();
+  }
+  if (!response.ok) {
+    const text = (await response.text()).trim();
+    let message = text || `Request failed (${response.status})`;
+    try {
+      const parsed = JSON.parse(text) as { message?: string; error?: string };
+      message = parsed.message || parsed.error || message;
+    } catch {
+      // plain text error
+    }
+    throw new ApiError(response.status, message);
+  }
+  if (response.status === 204 || init?.raw) {
+    return (await response.text()) as unknown as T;
+  }
+  const text = await response.text();
+  if (!text) return undefined as T;
+  return JSON.parse(text) as T;
+}
+
+export function encodePath(path: string): string {
+  return path
+    .replace(/^\/+/, "")
+    .split("/")
+    .map(encodeURIComponent)
+    .join("/");
+}
+
+export const apiClient = {
+  me: () => api<AuthMe>("/api/auth/me"),
+  login: (username: string, password: string) =>
+    api<AuthMe>("/api/auth/login", {
+      method: "POST",
+      body: JSON.stringify({ username, password }),
+    }),
+  logout: () => api<void>("/api/auth/logout", { method: "POST", raw: true }),
+  notes: (params?: { tag?: string; path_prefix?: string; sort?: string }) => {
+    const qs = new URLSearchParams();
+    if (params?.tag) qs.set("tag", params.tag);
+    if (params?.path_prefix) qs.set("path_prefix", params.path_prefix);
+    if (params?.sort) qs.set("sort", params.sort);
+    const query = qs.toString();
+    return api<NoteSummary[]>(`/api/notes${query ? `?${query}` : ""}`);
+  },
+  note: (path: string) => api<NoteDetail>(`/api/note/${encodePath(path)}`),
+  createNote: (body: {
+    title?: string;
+    path?: string;
+    folder?: string;
+    tags?: string[];
+    aliases?: string[];
+    template?: string;
+    body?: string;
+    icon?: string;
+    cover?: string;
+  }) =>
+    api<NoteSummary>("/api/notes", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  patchNote: (
+    path: string,
+    body: {
+      frontmatter?: Record<string, unknown>;
+      body?: string;
+      toggle_task?: { index: number; checked?: boolean | null };
+      append?: string;
+      expected_hash?: string;
+    },
+  ) =>
+    api<NoteDetail>(`/api/note/${encodePath(path)}`, {
+      method: "PATCH",
+      body: JSON.stringify(body),
+    }),
+  deleteNote: (path: string) =>
+    api<{ entry: TrashEntry }>(`/api/note/${encodePath(path)}`, { method: "DELETE" }),
+  renameTitle: (path: string, title: string) =>
+    api<NoteSummary>("/api/rename-title", {
+      method: "POST",
+      body: JSON.stringify({ path, title }),
+    }),
+  renamePath: (from: string, to: string) =>
+    api<unknown>("/api/rename", {
+      method: "POST",
+      body: JSON.stringify({ from, to, dry_run: false }),
+    }),
+  move: (from: string, to: string) =>
+    api<{ from: string; to: string; moved_notes?: { from: string; to: string }[] }>("/api/move", {
+      method: "POST",
+      body: JSON.stringify({ from, to, dry_run: false }),
+    }),
+  folders: () => api<string[]>("/api/folders"),
+  createFolder: (path: string) =>
+    api<{ path: string }>("/api/folders", {
+      method: "POST",
+      body: JSON.stringify({ path }),
+    }),
+  deleteFolder: (path: string) =>
+    api<{ entry: TrashEntry }>(`/api/folders/${encodePath(path)}`, { method: "DELETE" }),
+  search: (q: string, options?: { tag?: string[]; limit?: number }) => {
+    const qs = new URLSearchParams({ q, limit: String(options?.limit ?? 30) });
+    for (const tag of options?.tag ?? []) qs.append("tag", tag);
+    return api<SearchHit[]>(`/api/search?${qs.toString()}`);
+  },
+  tags: () => api<Record<string, number>>("/api/tags"),
+  tagDetails: () => api<TagMetadata[]>("/api/tags/details"),
+  inbox: () => api<InboxGroup[]>("/api/inbox"),
+  capture: (body: { text: string; title?: string; tags?: string[] }) =>
+    api<InboxItem>("/api/inbox", { method: "POST", body: JSON.stringify(body) }),
+  promoteInbox: (id: string, body: { folder?: string; title?: string }) =>
+    api<{ from: string; to: string; registered_alias: string }>(
+      `/api/inbox/${encodeURIComponent(id)}/promote`,
+      { method: "POST", body: JSON.stringify(body) },
+    ),
+  templates: () => api<TemplateInfo[]>("/api/templates"),
+  template: (name: string) => api<TemplateDetail>(`/api/templates/${encodePath(name)}`),
+  createTemplate: (body: { name: string; content?: string; description?: string }) =>
+    api<TemplateInfo>("/api/templates/new", { method: "POST", body: JSON.stringify(body) }),
+  updateTemplate: (name: string, body: { content: string; description?: string }) =>
+    api<TemplateDetail>(`/api/templates/${encodePath(name)}`, {
+      method: "PUT",
+      body: JSON.stringify(body),
+    }),
+  copyTemplate: (from: string, name: string) =>
+    api<TemplateInfo>("/api/templates/copy", {
+      method: "POST",
+      body: JSON.stringify({ from, name }),
+    }),
+  deleteTemplate: (name: string) =>
+    api<{ entry: TrashEntry }>(`/api/templates/${encodePath(name)}`, { method: "DELETE" }),
+  saveTemplate: (fromNote: string, name: string) =>
+    api<TemplateInfo>("/api/templates", {
+      method: "POST",
+      body: JSON.stringify({ from_note: fromNote, name }),
+    }),
+  trash: () => api<TrashEntry[]>("/api/trash"),
+  restoreTrash: (id: string) =>
+    api<unknown>(`/api/trash/${encodeURIComponent(id)}/restore`, { method: "POST" }),
+  purgeTrash: (id: string) =>
+    api<TrashEntry>(`/api/trash/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  emptyTrash: () => api<unknown>("/api/trash/empty", { method: "POST" }),
+  attachments: () => api<AttachmentInfo[]>("/api/attachments"),
+  uploadAttachments: (files: File[]) => {
+    const form = new FormData();
+    for (const file of files) form.append("file", file, file.name);
+    return api<{ path: string; files?: { path: string }[] }>("/api/attachments", {
+      method: "POST",
+      body: form,
+    });
+  },
+  deleteAttachment: (path: string, force = false) =>
+    api<{ path: string; deleted: boolean }>(
+      `/api/attachments/${encodePath(path)}${force ? "?force=true" : ""}`,
+      { method: "DELETE" },
+    ),
+  cleanupAttachments: (confirm = true) =>
+    api<{ removed: string[]; removed_count: number; freed_bytes: number }>(
+      `/api/attachments/cleanup-orphans?confirm=${confirm}`,
+      { method: "POST" },
+    ),
+  indexStatus: () => api<IndexStatus>("/api/index"),
+  reindex: () => api<unknown>("/api/reindex", { method: "POST" }),
+  config: () => api<ResolvedConfig>("/api/config"),
+  patchConfig: (patch: Record<string, unknown>) =>
+    api<ResolvedConfig>("/api/config", { method: "PUT", body: JSON.stringify(patch) }),
+  audit: () => api<AuditReport>("/api/audit"),
+  graph: (center?: string, depth = 2) => {
+    const qs = new URLSearchParams();
+    if (center) qs.set("center", center);
+    if (center) qs.set("depth", String(depth));
+    const query = qs.toString();
+    return api<VaultGraph>(`/api/graph${query ? `?${query}` : ""}`);
+  },
+};
+
+export type { GraphNode };

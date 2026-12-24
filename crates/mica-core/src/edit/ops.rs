@@ -15,7 +15,7 @@ use crate::templates::{
     render_template_with_created, system_locale, validate_tz_offset_minutes,
 };
 
-use super::body::{append_body, toggle_task};
+use super::body::{append_body, replace_body, toggle_task};
 use super::create::{CreateNoteOptions, render_new_note_with_created};
 use super::frontmatter::{FrontmatterPatch, update_frontmatter_with_warning};
 use super::index_warning;
@@ -209,6 +209,31 @@ pub fn apply_note_edits(
     append: Option<&str>,
     expected_hash: Option<&str>,
 ) -> Result<WriteOutcome<NoteEditResult>, MicaError> {
+    apply_note_edits_with_body(
+        store,
+        index,
+        config,
+        id,
+        patch,
+        None,
+        task,
+        append,
+        expected_hash,
+    )
+}
+
+/// Patch frontmatter and/or replace the note body, optionally toggling a task and appending text.
+pub fn apply_note_edits_with_body(
+    store: &VaultStore,
+    index: &mut VaultIndex,
+    config: &VaultConfig,
+    id: &NoteId,
+    patch: Option<&FrontmatterPatch>,
+    body: Option<&str>,
+    task: Option<(usize, Option<bool>)>,
+    append: Option<&str>,
+    expected_hash: Option<&str>,
+) -> Result<WriteOutcome<NoteEditResult>, MicaError> {
     let original = store.read_existing_note(id)?;
     if let Some(expected) = expected_hash {
         let current = VaultStore::hash_content(&original);
@@ -223,6 +248,9 @@ pub fn apply_note_edits(
             update_frontmatter_with_warning(id, &updated, patch, config.frontmatter_format)?;
         updated = patched;
         warning = patch_warning;
+    }
+    if let Some(new_body) = body {
+        updated = replace_body(&updated, new_body);
     }
     let mut task_checked = None;
     if let Some((task_index, checked)) = task {

@@ -1,0 +1,151 @@
+export type AuthMe = {
+  auth_enabled: boolean;
+  authenticated: boolean;
+  username?: string;
+  nickname?: string;
+};
+
+export type NoteSummary = {
+  id: string;
+  path: string;
+  title: string;
+  frontmatter_format: string;
+  tags: string[];
+  dates: string[];
+  links: string[];
+  created?: string | null;
+  updated?: string | null;
+  aliases?: string[];
+  cover?: string | null;
+  icon?: string | null;
+  extra?: Record<string, unknown>;
+};
+
+export type Heading = { level: number; text: string; span: { start: number; end: number } };
+export type TaskItem = { checked: boolean; text: string; span: { start: number; end: number } };
+
+export type NoteDetail = NoteSummary & {
+  content: string;
+  backlinks: string[];
+  outgoing_links?: { target: string; raw_target: string; kind?: string; status?: string }[];
+  headings?: Heading[];
+  tasks?: TaskItem[];
+  content_hash?: string;
+  index_warning?: string;
+  warning?: string;
+};
+
+export type SearchHit = {
+  path: string;
+  title: string;
+  tags: string[];
+  score: number;
+  snippet: string | null;
+};
+
+export type TagMetadata = {
+  tag: string;
+  count: number;
+  last_used?: string;
+  family_total: number;
+};
+
+export type InboxItem = {
+  id: string;
+  path: string;
+  title: string;
+  created: string;
+  tags: string[];
+};
+
+export type InboxGroup = { date: string; items: InboxItem[] };
+
+export type TemplateInfo = {
+  name: string;
+  path: string;
+  title_format?: string;
+  description?: string;
+  tags: string[];
+  icon?: string;
+  use_count: number;
+};
+
+export type TemplateDetail = TemplateInfo & {
+  content: string;
+  diagnostics?: { path: string; message: string }[];
+};
+
+export type TrashEntry = {
+  id: string;
+  original_path: string;
+  kind: string;
+  deleted_at: string;
+  title?: string;
+};
+
+export type AttachmentInfo = {
+  path: string;
+  size: number;
+  kind: string;
+  modified?: string;
+  referenced_by: string[];
+  is_orphan: boolean;
+};
+
+export type IndexStatus = {
+  note_count: number;
+  last_rebuilt_at: string;
+  last_rebuild_duration_ms: number;
+  rebuilding: boolean;
+  needs_rebuild: boolean;
+  diagnostics?: { path: string; message: string }[];
+};
+
+export type ConfigField<T> = { value: T; source: string; env_var?: string };
+export type ResolvedConfig = {
+  frontmatter_format: ConfigField<string>;
+  ignore: ConfigField<string[]>;
+  search: {
+    tokenizer: ConfigField<string>;
+    aliases: ConfigField<boolean>;
+    tags: ConfigField<boolean>;
+  };
+  naming: { template: ConfigField<string> };
+  attachments: {
+    dir: ConfigField<string>;
+    paste_image: ConfigField<boolean>;
+  };
+  templates: { dir: ConfigField<string> };
+  history: {
+    remote: ConfigField<string | null>;
+    auto_push: ConfigField<boolean>;
+  };
+};
+
+export type GraphNode = { id: string; title: string; tags: string[]; resolved: boolean };
+export type GraphEdge = {
+  source: string;
+  target: string;
+  kind: string;
+  status: string;
+};
+export type VaultGraph = { nodes: GraphNode[]; edges: GraphEdge[] };
+
+export type AuditReport = {
+  summary: {
+    total_notes: number;
+    broken_link_count: number;
+    ambiguous_link_count: number;
+    orphan_count: number;
+    isolated_count: number;
+    missing_asset_count: number;
+    diagnostic_count: number;
+  };
+  broken_links: { source_id: string; raw_target: string; span?: unknown }[];
+  ambiguous_links: { source_id: string; raw_target: string; candidates: string[] }[];
+  orphan_notes: string[];
+  isolated_notes: string[];
+  missing_assets: { source_id: string; target: string }[];
+  parse_diagnostics: { path: string; message: string }[];
+  file_diagnostics?: { path: string; message: string }[];
+};

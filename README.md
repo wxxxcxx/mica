@@ -182,6 +182,10 @@ under `/api/mentions/...`. Earlier gap-plan notes sketched `/api/note/<path>/his
 `/api/note/<path>/mentions`; those were never shipped and are superseded by the canonical
 paths above (no compatibility aliases are needed).
 
+**Editor writes**: `PATCH /api/note/{*path}` accepts optional `body` (full body replacement,
+keeping frontmatter format), `frontmatter`, `toggle_task`, `append` and `expected_hash` for
+optimistic concurrency (`409 Conflict` when stale).
+
 **File-operation semantics**: `POST /api/rename` (and `mica rename FROM TO`) moves/renames the
 file path and rewrites links; `POST /api/rename-title` (and `mica rename NOTE --title TEXT`)
 changes only the frontmatter title and keeps the path. Moves that collide with an existing

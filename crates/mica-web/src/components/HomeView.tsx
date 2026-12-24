@@ -1,0 +1,248 @@
+import { useState } from "react";
+import { ArrowRight, Clock, Hash, HeartPulse, Inbox, Link2, PenLine, StickyNote, Tag, FilePlus2 } from "lucide-react";
+import type { AuditReport, InboxItem, NoteSummary, TagMetadata } from "@/lib/types";
+import type { Lang } from "@/lib/i18n";
+import { tr } from "@/lib/i18n";
+import type { Prefs } from "@/lib/prefs";
+import { formatDisplay } from "@/lib/format";
+import { apiClient } from "@/lib/api";
+import { cn } from "@/lib/utils";
+
+export function HomeView({
+  lang,
+  prefs,
+  nickname,
+  notes,
+  tags,
+  inboxCount,
+  audit,
+  onOpenNote,
+  onOpenTag,
+  onNavigate,
+  onCaptured,
+  onToast,
+  onNewNote,
+}: {
+  lang: Lang;
+  prefs: Prefs;
+  nickname: string;
+  notes: NoteSummary[];
+  tags: TagMetadata[];
+  inboxCount: number;
+  audit: AuditReport | null;
+  onOpenNote: (path: string) => void;
+  onOpenTag: (tag: string) => void;
+  onNavigate: (view: "inbox" | "health" | "settings") => void;
+  onCaptured: (item: InboxItem) => void;
+  onToast: (text: string, tone?: "info" | "error" | "success") => void;
+  onNewNote: () => void;
+}) {
+  const [quick, setQuick] = useState("");
+  const [capturing, setCapturing] = useState(false);
+  const hour = new Date().getHours();
+  const greeting =
+    hour < 6
+      ? tr(lang, "夜深了", "Working late")
+      : hour < 12
+        ? tr(lang, "早上好", "Good morning")
+        : hour < 18
+          ? tr(lang, "下午好", "Good afternoon")
+          : tr(lang, "晚上好", "Good evening");
+  const recent = [...notes]
+    .sort((a, b) => (b.updated ?? b.created ?? "").localeCompare(a.updated ?? a.created ?? ""))
+    .slice(0, 6);
+  const linkCount = notes.reduce((sum, note) => sum + (note.links?.length ?? 0), 0);
+  const tagCount = tags.length;
+  const healthTotal = audit
+    ? audit.summary.broken_link_count +
+      audit.summary.ambiguous_link_count +
+      audit.summary.orphan_count +
+      audit.summary.isolated_count +
+      audit.summary.missing_asset_count +
+      audit.summary.diagnostic_count
+    : 0;
+
+  async function capture() {
+    const text = quick.trim();
+    if (!text) return;
+    setCapturing(true);
+    try {
+      const item = await apiClient.capture({ text });
+      setQuick("");
+      onCaptured(item);
+      onToast(tr(lang, "已捕获到收件箱", "Captured to inbox"), "success");
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : "Capture failed", "error");
+    } finally {
+      setCapturing(false);
+    }
+  }
+
+  if (notes.length === 0) {
+    return (
+      <div className="home">
+        <h1 className="greet">{tr(lang, "空库，先写第一篇", "Your vault is empty — start with a note")}</h1>
+        <p className="sub">
+          {tr(
+            lang,
+            "不用做任何设置就能开始，笔记就是普通 Markdown 文件，随时能带走。",
+            "No setup needed. Notes are plain Markdown files you can take with you anytime.",
+          )}
+        </p>
+        <div className="empty-state">
+          <div className="empty-icon">🪨</div>
+          <h3>{tr(lang, "还没有笔记", "No notes yet")}</h3>
+          <p>
+            {tr(
+              lang,
+              "新建第一篇，或先把想法捕获进收件箱，之后再整理成笔记。",
+              "Create your first note, or capture a quick thought into the inbox to organize later.",
+            )}
+          </p>
+          <div className="empty-actions">
+            <button type="button" className="btn btn-primary" onClick={onNewNote}>
+              <FilePlus2 className="size-4" /> {tr(lang, "新建第一篇", "New note")}
+            </button>
+            <button type="button" className="btn btn-outline" onClick={() => onNavigate("inbox")}>
+              <Inbox className="size-4" /> {tr(lang, "去收件箱捕获", "Open inbox")}
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="home">
+      <h1 className="greet">
+        {greeting}，{nickname}
+      </h1>
+      <p className="sub">{tr(lang, "今天想写点什么？", "What would you like to write today?")}</p>
+      <div className="quick">
+        <PenLine className="size-4" />
+        <input
+          value={quick}
+          onChange={(e) => setQuick(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") void capture();
+          }}
+          placeholder={tr(lang, "快速捕获：写一句话，回车放进收件箱…", "Quick capture: jot a line and press Enter for the inbox…")}
+          aria-label={tr(lang, "快速捕获", "Quick capture")}
+        />
+        <button type="button" className="btn btn-primary" onClick={() => void capture()} disabled={capturing || !quick.trim()}>
+          {capturing ? tr(lang, "捕获中…", "Capturing…") : tr(lang, "捕获", "Capture")}
+        </button>
+      </div>
+
+      <div className="stat-grid">
+        <StatCard icon={<StickyNote className="size-4" />} value={notes.length} label={tr(lang, "篇笔记", "Notes")} tone="green" />
+        <StatCard icon={<Link2 className="size-4" />} value={linkCount} label={tr(lang, "条双链", "Links")} tone="teal" />
+        <StatCard icon={<Tag className="size-4" />} value={tagCount} label={tr(lang, "个标签", "Tags")} tone="violet" />
+        <StatCard icon={<Inbox className="size-4" />} value={inboxCount} label={tr(lang, "篇待整理", "In inbox")} tone="amber" />
+      </div>
+
+      <div className="home-cols">
+        <div>
+          <h2 className="sec-h">
+            <Clock className="size-4" /> {tr(lang, "最近编辑", "Recently edited")}
+            <span className="sp" />
+          </h2>
+          <div className="card-grid">
+            {recent.map((note) => (
+              <button key={note.path} type="button" className="magic-card" onClick={() => onOpenNote(note.path)}>
+                <div className="mc-icon">{note.icon || "📄"}</div>
+                <div className="mc-title">{note.title || note.path}</div>
+                <div className="mc-path mono">{note.path}</div>
+                <div className="mc-meta">
+                  {note.tags.slice(0, 2).map((tag) => (
+                    <span key={tag} className="tag-badge tier-sm">
+                      #{tag}
+                    </span>
+                  ))}
+                  <span className="mc-time">{formatDisplay(note.updated ?? note.created, prefs)}</span>
+                </div>
+              </button>
+            ))}
+          </div>
+
+          <h2 className="sec-h mt-8">
+            <Hash className="size-4" /> {tr(lang, "热门标签", "Popular tags")}
+          </h2>
+          <div className="tag-cloud">
+            {tags.slice(0, 16).map((tag) => (
+              <button key={tag.tag} type="button" className="tag-badge tier-md" onClick={() => onOpenTag(tag.tag)}>
+                #{tag.tag} <span>{tag.count}</span>
+              </button>
+            ))}
+            {tags.length === 0 && <span className="muted-text">{tr(lang, "还没有标签", "No tags yet")}</span>}
+          </div>
+        </div>
+
+        <div>
+          <h2 className="sec-h">
+            <HeartPulse className="size-4" /> {tr(lang, "库健康", "Vault health")}
+          </h2>
+          <button type="button" className="index-card health-card" onClick={() => onNavigate("health")}>
+            <span className="row">
+              <span className="font-semibold">{tr(lang, "检查结果", "Checkup")}</span>
+              <span className={cn("badge", healthTotal ? "amber" : "green")}>
+                {healthTotal ? tr(lang, `${healthTotal} 项待处理`, `${healthTotal} item(s)`) : tr(lang, "无问题", "All clear")}
+              </span>
+            </span>
+            <span className="health-card-sub">
+              {tr(lang, "死链 · 孤儿 · 缺失附件 · 解析错误", "Broken links · orphans · missing assets · parse errors")}
+            </span>
+            {audit && (
+              <span className="health-card-grid">
+                <span>{tr(lang, "死链", "Broken")} {audit.summary.broken_link_count}</span>
+                <span>{tr(lang, "孤儿", "Orphans")} {audit.summary.orphan_count}</span>
+                <span>{tr(lang, "缺失附件", "Missing")} {audit.summary.missing_asset_count}</span>
+                <span>{tr(lang, "解析错误", "Parse errors")} {audit.summary.diagnostic_count}</span>
+              </span>
+            )}
+          </button>
+          <div className="index-card mt-3">
+            <div className="row">
+              <span className="dot-live" />
+              <span className="font-semibold">{tr(lang, "文件变化自动更新中", "Watching file changes")}</span>
+            </div>
+            <div className="health-card-sub">
+              {tr(lang, "变化自动纳入 · 需要时手动重建", "Changes update automatically · rebuild when needed")}
+            </div>
+          </div>
+          <button type="button" className="index-card mt-3 quick-link" onClick={() => onNavigate("inbox")}>
+            <span className="row">
+              <span className="font-semibold">{tr(lang, "收件箱", "Inbox")}</span>
+              <ArrowRight className="size-4 ml-auto" />
+            </span>
+            <span className="health-card-sub">
+              {inboxCount ? tr(lang, `${inboxCount} 篇待整理`, `${inboxCount} item(s) to organize`) : tr(lang, "没有待整理内容", "Nothing to organize")}
+            </span>
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function StatCard({
+  icon,
+  value,
+  label,
+  tone,
+}: {
+  icon: React.ReactNode;
+  value: number;
+  label: string;
+  tone: "green" | "teal" | "violet" | "amber";
+}) {
+  return (
+    <div className="stat-card">
+      <div className={cn("stat-icon", tone)}>{icon}</div>
+      <div>
+        <div className="stat-num">{value}</div>
+        <div className="stat-label">{label}</div>
+      </div>
+    </div>
+  );
+}

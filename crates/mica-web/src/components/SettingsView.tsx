@@ -1,0 +1,960 @@
+import { useEffect, useMemo, useState } from "react";
+import {
+  Sliders,
+  Sun,
+  PenLine,
+  Keyboard,
+  Search,
+  Folder,
+  Info,
+  RefreshCw,
+  RotateCcw,
+  Trash2,
+  Copy,
+  LogOut,
+  HeartPulse,
+  Paperclip,
+  LayoutTemplate,
+  AlertTriangle,
+} from "lucide-react";
+import { apiClient } from "@/lib/api";
+import type { AuthMe, IndexStatus, ResolvedConfig } from "@/lib/types";
+import type { Lang } from "@/lib/i18n";
+import { tr } from "@/lib/i18n";
+import {
+  DEFAULT_PREFS,
+  SHORTCUT_DEFS,
+  bindingFromEvent,
+  bindingText,
+  sameBinding,
+  type Prefs,
+  type ShortcutBinding,
+} from "@/lib/prefs";
+import { formatDateTime, systemTimeZone, timezoneList } from "@/lib/format";
+import { cn } from "@/lib/utils";
+import { ConfirmModal, Segmented, Switch } from "./ui";
+import type { ViewName } from "./Sidebar";
+
+type Tab = "general" | "appearance" | "editor" | "shortcuts" | "index" | "files" | "about";
+
+type VaultDraft = {
+  searchAliases: boolean;
+  searchTags: boolean;
+  attachmentsDir: string;
+  pasteImage: boolean;
+};
+
+export function SettingsView({
+  lang,
+  prefs,
+  setPrefs,
+  auth,
+  indexStatus,
+  reindexing,
+  trashCount,
+  healthCount,
+  onReindex,
+  onNavigate,
+  onRefresh,
+  onLogout,
+  onToast,
+}: {
+  lang: Lang;
+  prefs: Prefs;
+  setPrefs: (next: Prefs) => void;
+  auth: AuthMe;
+  indexStatus: IndexStatus | null;
+  reindexing: boolean;
+  trashCount: number;
+  healthCount: number;
+  onReindex: () => void;
+  onNavigate: (view: ViewName) => void;
+  onRefresh: () => void;
+  onLogout: () => void;
+  onToast: (text: string, tone?: "info" | "error" | "success") => void;
+}) {
+  const [tab, setTab] = useState<Tab>("general");
+  const [config, setConfig] = useState<ResolvedConfig | null>(null);
+  const [draft, setDraft] = useState<VaultDraft>({
+    searchAliases: true,
+    searchTags: true,
+    attachmentsDir: "assets/",
+    pasteImage: true,
+  });
+  const [configError, setConfigError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [emptyTrashConfirm, setEmptyTrashConfirm] = useState(false);
+  const [shortcutQuery, setShortcutQuery] = useState("");
+  const [shortcutFilter, setShortcutFilter] = useState<"all" | "modified" | "unbound">("all");
+  const [recordingId, setRecordingId] = useState<string | null>(null);
+  const [recordingError, setRecordingError] = useState<string | null>(null);
+  const [recordingConflict, setRecordingConflict] = useState<{ otherId: string; binding: ShortcutBinding } | null>(null);
+
+  const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
+
+  useEffect(() => {
+    let cancelled = false;
+    void apiClient
+      .config()
+      .then((resolved) => {
+        if (cancelled) return;
+        setConfig(resolved);
+        setDraft({
+          searchAliases: resolved.search.aliases.value,
+          searchTags: resolved.search.tags.value,
+          attachmentsDir: resolved.attachments.dir.value,
+          pasteImage: resolved.attachments.paste_image.value,
+        });
+        setConfigError(null);
+      })
+      .catch((err) => {
+        if (!cancelled) setConfigError(err instanceof Error ? err.message : "Configuration unavailable");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!recordingId) return;
+    const onKey = (event: KeyboardEvent) => {
+      event.preventDefault();
+      event.stopPropagation();
+      if (event.key === "Escape") {
+        setRecordingId(null);
+        setRecordingError(null);
+        setRecordingConflict(null);
+        return;
+      }
+      if (event.key === "Backspace" || event.key === "Delete") {
+        updateShortcut(recordingId, null);
+        setRecordingId(null);
+        setRecordingError(null);
+        setRecordingConflict(null);
+        return;
+      }
+      const binding = bindingFromEvent(event);
+      if (!binding) return;
+      const def = SHORTCUT_DEFS.find((item) => item.id === recordingId);
+      if (!def) return;
+      if (!binding.mod && !binding.alt && binding.key.length === 1 && /^[a-z0-9]$/i.test(binding.key)) {
+        setRecordingError(tr(lang, "字母快捷键需要搭配 Ctrl / ⌘ 或 Alt。", "Letter shortcuts need Ctrl / ⌘ or Alt."));
+        return;
+      }
+      const other = SHORTCUT_DEFS.find(
+        (item) => item.id !== recordingId && sameBinding(prefs.shortcuts[item.id], binding),
+      );
+      if (other) {
+        setRecordingConflict({ otherId: other.id, binding });
+        setRecordingError(
+          tr(
+            lang,
+            `与「${lang === "zh" ? other.zh : other.en}」冲突。`,
+            `Conflicts with “${other.en}”.`,
+          ),
+        );
+        return;
+      }
+      updateShortcut(recordingId, binding);
+      setRecordingId(null);
+      setRecordingError(null);
+      setRecordingConflict(null);
+      onToast(tr(lang, "快捷键已更新", "Shortcut updated"), "success");
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [recordingId, prefs, lang, onToast]);
+
+  function updatePref<K extends keyof Prefs>(key: K, value: Prefs[K]) {
+    setPrefs({ ...prefs, [key]: value });
+  }
+
+  function updateShortcut(id: string, binding: ShortcutBinding | null) {
+    setPrefs({ ...prefs, shortcuts: { ...prefs.shortcuts, [id]: binding } });
+  }
+
+  const dirtyKeys = useMemo(() => {
+    if (!config) return [] as (keyof VaultDraft)[];
+    const keys: (keyof VaultDraft)[] = [];
+    if (draft.searchAliases !== config.search.aliases.value) keys.push("searchAliases");
+    if (draft.searchTags !== config.search.tags.value) keys.push("searchTags");
+    if (draft.attachmentsDir.trim() !== config.attachments.dir.value) keys.push("attachmentsDir");
+    if (draft.pasteImage !== config.attachments.paste_image.value) keys.push("pasteImage");
+    return keys;
+  }, [config, draft]);
+
+  async function saveConfig() {
+    if (!config || dirtyKeys.length === 0) return;
+    setSaving(true);
+    try {
+      const patch: Record<string, unknown> = {};
+      if (dirtyKeys.includes("searchAliases") || dirtyKeys.includes("searchTags")) {
+        patch.search = {
+          ...(dirtyKeys.includes("searchAliases") ? { aliases: draft.searchAliases } : {}),
+          ...(dirtyKeys.includes("searchTags") ? { tags: draft.searchTags } : {}),
+        };
+      }
+      if (dirtyKeys.includes("attachmentsDir") || dirtyKeys.includes("pasteImage")) {
+        patch.attachments = {
+          ...(dirtyKeys.includes("attachmentsDir") ? { dir: draft.attachmentsDir.trim() } : {}),
+          ...(dirtyKeys.includes("pasteImage") ? { paste_image: draft.pasteImage } : {}),
+        };
+      }
+      const resolved = await apiClient.patchConfig(patch);
+      setConfig(resolved);
+      setDraft({
+        searchAliases: resolved.search.aliases.value,
+        searchTags: resolved.search.tags.value,
+        attachmentsDir: resolved.attachments.dir.value,
+        pasteImage: resolved.attachments.paste_image.value,
+      });
+      onToast(tr(lang, "设置已保存", "Settings saved"), "success");
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : "Save failed", "error");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  function sourceBadge(source: string | undefined, envVar?: string) {
+    if (!source || source === "default" || source === "file") return null;
+    return (
+      <span className="src-tag" title={envVar}>
+        {source === "env" ? (envVar ?? "env") : source}
+      </span>
+    );
+  }
+
+  function overrideDisabled(source: string | undefined) {
+    return source === "env" || source === "cli";
+  }
+
+  const tabs: { id: Tab; label: string; icon: React.ReactNode; section: "pref" | "vault" }[] = [
+    { id: "general", label: tr(lang, "通用", "General"), icon: <Sliders className="size-4" />, section: "pref" },
+    { id: "appearance", label: tr(lang, "外观", "Appearance"), icon: <Sun className="size-4" />, section: "pref" },
+    { id: "editor", label: tr(lang, "编辑器", "Editor"), icon: <PenLine className="size-4" />, section: "pref" },
+    { id: "shortcuts", label: tr(lang, "快捷键", "Shortcuts"), icon: <Keyboard className="size-4" />, section: "pref" },
+    { id: "index", label: tr(lang, "索引与搜索", "Index & search"), icon: <Search className="size-4" />, section: "vault" },
+    { id: "files", label: tr(lang, "文件与存储", "Files & storage"), icon: <Folder className="size-4" />, section: "vault" },
+    { id: "about", label: tr(lang, "关于", "About"), icon: <Info className="size-4" />, section: "vault" },
+  ];
+
+  const filteredShortcuts = SHORTCUT_DEFS.filter((def) => {
+    const q = shortcutQuery.trim().toLowerCase();
+    if (q && !`${def.zh} ${def.en} ${def.id}`.toLowerCase().includes(q)) return false;
+    if (shortcutFilter === "modified") return !sameBinding(prefs.shortcuts[def.id], def.def);
+    if (shortcutFilter === "unbound") return !prefs.shortcuts[def.id];
+    return true;
+  });
+  const modifiedShortcutCount = SHORTCUT_DEFS.filter((def) => !sameBinding(prefs.shortcuts[def.id], def.def)).length;
+
+  return (
+    <div className="settings-layout">
+      <nav className="settings-nav" aria-label={tr(lang, "设置分组", "Settings sections")}>
+        <div className="settings-nav-label">{tr(lang, "偏好", "Preferences")}</div>
+        {tabs.filter((item) => item.section === "pref").map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            className={cn("settings-tab", tab === item.id && "active")}
+            onClick={() => setTab(item.id)}
+          >
+            {item.icon}
+            {item.label}
+          </button>
+        ))}
+        <div className="settings-nav-label">{tr(lang, "笔记库", "Vault")}</div>
+        {tabs.filter((item) => item.section === "vault").map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            className={cn("settings-tab", tab === item.id && "active")}
+            onClick={() => setTab(item.id)}
+          >
+            {item.icon}
+            {item.label}
+          </button>
+        ))}
+      </nav>
+
+      <div className="settings-main">
+        <div className="settings-panels">
+          {tab === "general" && (
+            <section className="settings-panel">
+              <h3 className="setting-group-title">{tr(lang, "通用", "General")}</h3>
+              <h4 className="setting-subhead">{tr(lang, "启动与新建", "Startup & creation")}</h4>
+              <SettingRow
+                title={tr(lang, "启动时打开", "Open on startup")}
+                desc={tr(lang, "打开 mica 时先看到什么。", "What to show when mica opens.")}
+              >
+                <Segmented
+                  label={tr(lang, "启动时打开", "Open on startup")}
+                  value={prefs.startup}
+                  options={[
+                    { value: "home", label: tr(lang, "主页", "Home") },
+                    { value: "last", label: tr(lang, "上次笔记", "Last note") },
+                    { value: "inbox", label: tr(lang, "收件箱", "Inbox") },
+                  ]}
+                  onChange={(value) => updatePref("startup", value)}
+                />
+              </SettingRow>
+              <SettingRow
+                title={tr(lang, "新建笔记位置", "New note location")}
+                desc={tr(lang, "默认放在库根目录；改标题不会改文件名。", "Defaults to the vault root; renaming the title never changes the file name.")}
+              >
+                <Segmented
+                  label={tr(lang, "新建笔记位置", "New note location")}
+                  value={prefs.newNoteLocation}
+                  options={[
+                    { value: "root", label: tr(lang, "库根目录", "Vault root") },
+                    { value: "current", label: tr(lang, "当前文件夹", "Current folder") },
+                  ]}
+                  onChange={(value) => updatePref("newNoteLocation", value)}
+                />
+              </SettingRow>
+              <SettingRow
+                title={tr(lang, "捕获后打开编辑", "Open after capture")}
+                desc={tr(lang, "快速捕获提交后直接打开那篇笔记继续写；关闭则留在收件箱列表。", "Open the captured note right away; otherwise stay in the inbox list.")}
+              >
+                <Switch
+                  checked={prefs.captureOpen}
+                  onChange={(value) => updatePref("captureOpen", value)}
+                  label={tr(lang, "捕获后打开编辑", "Open after capture")}
+                />
+              </SettingRow>
+              <h4 className="setting-subhead">{tr(lang, "语言与时间", "Language & time")}</h4>
+              <SettingRow
+                title={tr(lang, "界面语言", "Interface language")}
+                desc={tr(lang, "中英双语，默认 English。界面文案与日期格式随语言切换，笔记内容不翻译。", "Chinese and English, English by default. Interface text and date formats switch; note content stays unchanged.")}
+              >
+                <Segmented
+                  label={tr(lang, "界面语言", "Interface language")}
+                  value={prefs.language}
+                  options={[
+                    { value: "en", label: "English" },
+                    { value: "zh", label: "中文" },
+                  ]}
+                  onChange={(value) => updatePref("language", value)}
+                />
+              </SettingRow>
+              <SettingRow
+                title={tr(lang, "时区", "Time zone")}
+                desc={tr(lang, `界面按你选的时区显示时间。当前：${prefs.timezone === "system" ? systemTimeZone() : prefs.timezone}。`, `Times are shown in the selected zone. Current: ${prefs.timezone === "system" ? systemTimeZone() : prefs.timezone}.`)}
+              >
+                <select
+                  className="setting-input"
+                  value={prefs.timezone}
+                  onChange={(e) => updatePref("timezone", e.target.value)}
+                  aria-label={tr(lang, "时区", "Time zone")}
+                >
+                  <option value="system">{tr(lang, `跟随系统（${systemTimeZone()}）`, `System (${systemTimeZone()})`)}</option>
+                  {timezoneList().map(([zone, label]) => (
+                    <option key={zone} value={zone}>{label}</option>
+                  ))}
+                </select>
+              </SettingRow>
+              <SettingRow
+                title={tr(lang, "日期显示", "Date display")}
+                desc={tr(lang, "列表与属性区里用相对时间还是绝对日期。", "Show relative times or absolute dates in lists and properties.")}
+              >
+                <Segmented
+                  label={tr(lang, "日期显示", "Date display")}
+                  value={prefs.dateFormat}
+                  options={[
+                    { value: "relative", label: tr(lang, "相对时间", "Relative") },
+                    { value: "absolute", label: tr(lang, "绝对日期", "Absolute") },
+                  ]}
+                  onChange={(value) => updatePref("dateFormat", value)}
+                />
+              </SettingRow>
+              <h4 className="setting-subhead">{tr(lang, "删除", "Deletion")}</h4>
+              <SettingRow
+                title={tr(lang, "删除确认", "Delete confirmation")}
+                desc={tr(lang, "彻底删除、清空回收站、清理孤儿附件永远两段确认，不提供关闭开关；移到回收站不确认，可随时恢复。", "Permanent deletion, emptying trash and cleaning orphan attachments always ask twice. Moving to trash can be undone.")}
+              >
+                <span className="setting-value">{tr(lang, "两段确认 · 不可关", "Two-step · always on")}</span>
+              </SettingRow>
+            </section>
+          )}
+
+          {tab === "appearance" && (
+            <section className="settings-panel">
+              <h3 className="setting-group-title">{tr(lang, "外观", "Appearance")}</h3>
+              <h4 className="setting-subhead">{tr(lang, "主题", "Theme")}</h4>
+              <SettingRow
+                title={tr(lang, "主题", "Theme")}
+                desc={tr(lang, "跟随系统时随操作系统外观切换；顶栏按钮可手动切换明暗。", "Follow the system appearance, or switch light and dark from the top bar.")}
+              >
+                <Segmented
+                  label={tr(lang, "主题", "Theme")}
+                  value={prefs.themeMode}
+                  options={[
+                    { value: "system", label: tr(lang, "跟随系统", "System") },
+                    { value: "light", label: tr(lang, "浅色", "Light") },
+                    { value: "dark", label: tr(lang, "深色", "Dark") },
+                  ]}
+                  onChange={(value) => updatePref("themeMode", value)}
+                />
+              </SettingRow>
+              <h4 className="setting-subhead">{tr(lang, "布局", "Layout")}</h4>
+              <SettingRow
+                title={tr(lang, "紧凑侧边栏", "Compact sidebar")}
+                desc={tr(lang, "文件树和导航行高收紧，适合长列表。", "Tighter rows in the tree and navigation for long lists.")}
+              >
+                <Switch checked={prefs.compact} onChange={(value) => updatePref("compact", value)} label={tr(lang, "紧凑侧边栏", "Compact sidebar")} />
+              </SettingRow>
+              <SettingRow
+                title={tr(lang, "页面封面", "Page cover")}
+                desc={tr(lang, "在笔记顶部显示封面图。", "Show the cover image at the top of a note.")}
+              >
+                <Switch checked={prefs.showCover} onChange={(value) => updatePref("showCover", value)} label={tr(lang, "页面封面", "Page cover")} />
+              </SettingRow>
+              <SettingRow
+                title={tr(lang, "内容宽度", "Content width")}
+                desc={tr(lang, "编辑区正文行宽；宽适合表格与代码多的笔记。", "Reading width in the editor; wide suits tables and code.")}
+              >
+                <Segmented
+                  label={tr(lang, "内容宽度", "Content width")}
+                  value={prefs.pageWidth}
+                  options={[
+                    { value: "narrow", label: tr(lang, "窄", "Narrow") },
+                    { value: "standard", label: tr(lang, "标准", "Standard") },
+                    { value: "wide", label: tr(lang, "宽", "Wide") },
+                  ]}
+                  onChange={(value) => updatePref("pageWidth", value)}
+                />
+              </SettingRow>
+            </section>
+          )}
+
+          {tab === "editor" && (
+            <section className="settings-panel">
+              <h3 className="setting-group-title">{tr(lang, "编辑器", "Editor")}</h3>
+              <h4 className="setting-subhead">{tr(lang, "字体与排版", "Typography")}</h4>
+              <div className="ed-preview">
+                <div className="ed-preview-bar">
+                  <span>{tr(lang, "实时预览", "Live preview")}</span>
+                  <span>{prefs.editorFont}px · {prefs.lineHeight}</span>
+                </div>
+                <div
+                  className="ed-preview-body"
+                  style={{
+                    fontSize: prefs.editorFont,
+                    lineHeight: prefs.lineHeight === "compact" ? 1.55 : prefs.lineHeight === "loose" ? 1.9 : 1.72,
+                  }}
+                >
+                  <p className="ed-t">{tr(lang, "把想法写下来，慢慢整理", "Write it down, shape it over time")}</p>
+                  <p className="ed-p">{tr(lang, "好的排版让长文不累：字号、行高和字体一起决定阅读节奏。AaBb 123", "Good typography keeps long notes comfortable: size, line height and fonts set the rhythm. AaBb 123")}</p>
+                  <p className="ed-code mono">const note = open("mica"); // preview</p>
+                </div>
+              </div>
+              <SettingRow
+                title={tr(lang, "普通文本字体", "Text font")}
+                desc={tr(lang, "编辑区标题与正文。未安装的字体会自动回退到系统字体。", "Headings and body text. Missing fonts fall back to the system font.")}
+              >
+                <select className="setting-input" value={prefs.textFont} onChange={(e) => updatePref("textFont", e.target.value)}>
+                  <option value="system-sans">{tr(lang, "系统无衬线", "System sans")}</option>
+                  <option value="serif">Serif</option>
+                  <option value="rounded">Rounded</option>
+                </select>
+              </SettingRow>
+              <SettingRow
+                title={tr(lang, "等宽字体", "Monospace font")}
+                desc={tr(lang, "代码块、行内代码与 Markdown 源码。", "Code blocks, inline code and Markdown source.")}
+              >
+                <select className="setting-input" value={prefs.monoFont} onChange={(e) => updatePref("monoFont", e.target.value)}>
+                  <option value="system-mono">{tr(lang, "系统等宽", "System mono")}</option>
+                  <option value="jetbrains">JetBrains Mono</option>
+                  <option value="menlo">Menlo</option>
+                </select>
+              </SettingRow>
+              <SettingRow
+                title={tr(lang, "字号", "Font size")}
+                desc={tr(lang, "只影响正文，不放大侧边栏和属性区。", "Affects note text only, not the sidebar or properties.")}
+              >
+                <div className="font-scale">
+                  {[15, 15.5, 16, 16.5, 17, 17.5, 18].map((size) => (
+                    <button
+                      key={size}
+                      type="button"
+                      className={cn(prefs.editorFont === size && "active")}
+                      onClick={() => updatePref("editorFont", size)}
+                      title={`${size}px`}
+                    >
+                      <span style={{ fontSize: size }}>A</span>
+                    </button>
+                  ))}
+                  <span className="fs-readout">{prefs.editorFont}px</span>
+                </div>
+              </SettingRow>
+              <SettingRow
+                title={tr(lang, "行高", "Line height")}
+                desc={tr(lang, "正文行距，宽松更适合长文阅读。", "Body line spacing; loose is easier for long reading.")}
+              >
+                <Segmented
+                  label={tr(lang, "行高", "Line height")}
+                  value={prefs.lineHeight}
+                  options={[
+                    { value: "compact", label: tr(lang, "紧凑", "Compact") },
+                    { value: "standard", label: tr(lang, "标准", "Standard") },
+                    { value: "loose", label: tr(lang, "宽松", "Loose") },
+                  ]}
+                  onChange={(value) => updatePref("lineHeight", value)}
+                />
+              </SettingRow>
+              <h4 className="setting-subhead">{tr(lang, "输入", "Input")}</h4>
+              <SettingRow
+                title={tr(lang, "双链补全", "Wiki-link completion")}
+                desc={tr(lang, "输入 [[ 按标题与别名提示笔记，输入 ![[ 提示附件。", "Type [[ to suggest notes by title and alias; type ![[ to suggest attachments.")}
+              >
+                <Switch checked={prefs.wikiComplete} onChange={(value) => updatePref("wikiComplete", value)} label={tr(lang, "双链补全", "Wiki-link completion")} />
+              </SettingRow>
+              <SettingRow
+                title={tr(lang, "Markdown 快捷输入", "Markdown shortcuts")}
+                desc={tr(lang, "支持在块里直接输入 Markdown 标记。", "Type Markdown markers directly in blocks.")}
+              >
+                <Switch checked={prefs.mdShortcuts} onChange={(value) => updatePref("mdShortcuts", value)} label={tr(lang, "Markdown 快捷输入", "Markdown shortcuts")} />
+              </SettingRow>
+              <SettingRow
+                title={tr(lang, "拼写检查", "Spell check")}
+                desc={tr(lang, "用浏览器拼写检查标出疑似错字，中文内容建议关。", "Use browser spell check to flag possible typos; off is recommended for Chinese.")}
+              >
+                <Switch checked={prefs.spellcheck} onChange={(value) => updatePref("spellcheck", value)} label={tr(lang, "拼写检查", "Spell check")} />
+              </SettingRow>
+              <h4 className="setting-subhead">{tr(lang, "保存", "Saving")}</h4>
+              <SettingRow title={tr(lang, "保存方式", "Saving")} desc={tr(lang, "修改后点击保存或按快捷键保存；冲突时会提示。", "Save with the button or shortcut; conflicts are surfaced before overwriting.")}>
+                <span className="setting-value">{tr(lang, "手动保存 · 冲突提示", "Manual save · conflict warning")}</span>
+              </SettingRow>
+              <SettingRow
+                title={tr(lang, "模板管理", "Templates")}
+                desc={tr(lang, "新建笔记时可先选模板，模板在主导航「模板管理」里维护。", "Pick a template when creating a note; manage templates from the Templates page.")}
+              >
+                <button type="button" className="btn btn-outline" onClick={() => onNavigate("templates")}>
+                  <LayoutTemplate className="size-3.5" /> {tr(lang, "打开模板管理", "Open templates")}
+                </button>
+              </SettingRow>
+            </section>
+          )}
+
+          {tab === "shortcuts" && (
+            <section className="settings-panel">
+              <h3 className="setting-group-title">{tr(lang, "快捷键", "Shortcuts")}</h3>
+              <p className="sc-note">
+                {tr(
+                  lang,
+                  "点任意键位，再按下新的组合键即可改绑，改完立即生效。主修饰键在 Mac 上是 ⌘，其他系统上是 Ctrl。按 Backspace 清除绑定。",
+                  "Click a shortcut and press the new combination to rebind it; changes apply immediately. Use ⌘ on Mac and Ctrl elsewhere. Press Backspace to clear a binding.",
+                )}
+              </p>
+              <div className="sc-tools">
+                <div className="sc-search">
+                  <Search className="size-3.5" />
+                  <input
+                    value={shortcutQuery}
+                    onChange={(e) => setShortcutQuery(e.target.value)}
+                    placeholder={tr(lang, "搜索命令或键位", "Search commands or keys")}
+                  />
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-outline"
+                  disabled={modifiedShortcutCount === 0}
+                  onClick={() => {
+                    setPrefs({ ...prefs, shortcuts: Object.fromEntries(SHORTCUT_DEFS.map((d) => [d.id, d.def])) });
+                    onToast(tr(lang, "快捷键已全部恢复默认", "All shortcuts reset"), "success");
+                  }}
+                >
+                  <RotateCcw className="size-3.5" /> {tr(lang, "恢复全部默认", "Reset all")}
+                </button>
+              </div>
+              <div className="sc-filters">
+                <Segmented
+                  label={tr(lang, "筛选快捷键", "Filter shortcuts")}
+                  value={shortcutFilter}
+                  options={[
+                    { value: "all", label: `${tr(lang, "全部", "All")} ${SHORTCUT_DEFS.length}` },
+                    { value: "modified", label: `${tr(lang, "已修改", "Modified")} ${modifiedShortcutCount}` },
+                    { value: "unbound", label: `${tr(lang, "未绑定", "Unbound")} ${SHORTCUT_DEFS.filter((d) => !prefs.shortcuts[d.id]).length}` },
+                  ]}
+                  onChange={setShortcutFilter}
+                />
+              </div>
+              {recordingError && (
+                <div className="sc-error">
+                  <AlertTriangle className="size-3.5" />
+                  <span>{recordingError}</span>
+                  {recordingConflict && (
+                    <button
+                      type="button"
+                      className="btn btn-outline btn-xs"
+                      onClick={() => {
+                        if (!recordingId) return;
+                        const binding = recordingConflict.binding;
+                        setPrefs({
+                          ...prefs,
+                          shortcuts: {
+                            ...prefs.shortcuts,
+                            [recordingConflict.otherId]: null,
+                            [recordingId]: binding,
+                          },
+                        });
+                        setRecordingId(null);
+                        setRecordingConflict(null);
+                        setRecordingError(null);
+                      }}
+                    >
+                      {tr(lang, "替换", "Replace")}
+                    </button>
+                  )}
+                </div>
+              )}
+              <div className="sc-list">
+                {filteredShortcuts.map((def) => {
+                  const binding = prefs.shortcuts[def.id];
+                  const recording = recordingId === def.id;
+                  return (
+                    <div key={def.id} className="sc-row">
+                      <div>
+                        <div className="sc-name">{lang === "zh" ? def.zh : def.en}</div>
+                        <div className="sc-desc">{def.group === "nav" ? tr(lang, "导航", "Navigation") : def.group === "note" ? tr(lang, "笔记", "Note") : tr(lang, "视图", "View")}</div>
+                      </div>
+                      <button
+                        type="button"
+                        className={cn("sc-bind", recording && "recording", !binding && "unbound")}
+                        onClick={() => {
+                          setRecordingId(recording ? null : def.id);
+                          setRecordingError(null);
+                          setRecordingConflict(null);
+                        }}
+                      >
+                        {recording ? tr(lang, "按下快捷键…", "Press keys…") : bindingText(binding, isMac)}
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+              <h4 className="setting-subhead">{tr(lang, "固定键位", "Fixed keys")}</h4>
+              <div className="sc-fixed-row">
+                <div>
+                  <div className="sc-name">{tr(lang, "关闭浮层 / 退出编辑", "Close overlays / leave editing")}</div>
+                  <div className="sc-desc">{tr(lang, "浮层、菜单与行内编辑都用它退出。", "Closes overlays, menus and inline editing.")}</div>
+                </div>
+                <kbd>Esc</kbd>
+              </div>
+              <div className="sc-fixed-row">
+                <div>
+                  <div className="sc-name">{tr(lang, "命令面板选择与打开", "Pick and open in the palette")}</div>
+                  <div className="sc-desc">{tr(lang, "上下移动选中项，回车打开。", "Move with arrows, open with Enter.")}</div>
+                </div>
+                <span><kbd>↑</kbd> <kbd>↓</kbd> <kbd>Enter</kbd></span>
+              </div>
+            </section>
+          )}
+
+          {tab === "index" && (
+            <section className="settings-panel">
+              <h3 className="setting-group-title">{tr(lang, "索引与搜索", "Index & search")}</h3>
+              <h4 className="setting-subhead">{tr(lang, "索引状态", "Index status")}</h4>
+              <SettingRow
+                title={tr(lang, "当前索引", "Current index")}
+                desc={tr(lang, "文件变化会自动更新搜索；需要时可手动重建。", "File changes update search automatically; rebuild manually when needed.")}
+              >
+                <span className={cn("badge", indexStatus?.needs_rebuild ? "amber" : "green")}>
+                  {indexStatus
+                    ? `${indexStatus.note_count} ${tr(lang, "篇", "notes")} · ${indexStatus.needs_rebuild ? tr(lang, "建议重建", "Rebuild recommended") : tr(lang, "索引就绪", "Ready")}`
+                    : tr(lang, "状态未知", "Unavailable")}
+                </span>
+              </SettingRow>
+              <SettingRow
+                title={tr(lang, "重建索引", "Rebuild index")}
+                desc={tr(lang, "重新整理全部笔记的搜索索引。不会修改笔记内容，重建时不影响阅读和编辑。", "Reorganizes the search index without changing notes. Editing stays available while rebuilding.")}
+              >
+                <button type="button" className="btn btn-outline" onClick={onReindex} disabled={reindexing}>
+                  <RefreshCw className={cn("size-3.5", reindexing && "animate-spin")} />
+                  {reindexing ? tr(lang, "重建中…", "Rebuilding…") : tr(lang, "重建索引", "Rebuild index")}
+                </button>
+              </SettingRow>
+              {indexStatus && (
+                <div className="index-times">
+                  <span>{tr(lang, "上次重建", "Last rebuilt")} {formatDateTime(indexStatus.last_rebuilt_at, prefs)}</span>
+                  <span>{tr(lang, "耗时", "Duration")} {indexStatus.last_rebuild_duration_ms} ms</span>
+                </div>
+              )}
+              <h4 className="setting-subhead">{tr(lang, "搜索范围", "Search scope")}</h4>
+              <SettingRow
+                title={tr(lang, "别名参与搜索", "Include aliases")}
+                desc={tr(lang, "全文搜索也能按别名找到笔记。", "Find notes by alias in full-text search.")}
+              >
+                <div className="flex items-center gap-2">
+                  {sourceBadge(config?.search.aliases.source, config?.search.aliases.env_var)}
+                  <Switch
+                    checked={draft.searchAliases}
+                    disabled={!config || overrideDisabled(config.search.aliases.source)}
+                    onChange={(value) => setDraft({ ...draft, searchAliases: value })}
+                    label={tr(lang, "别名参与搜索", "Include aliases")}
+                  />
+                </div>
+              </SettingRow>
+              <SettingRow
+                title={tr(lang, "标签参与搜索", "Include tags")}
+                desc={tr(lang, "全文搜索同时查找标签；#标签 搜索不受此开关影响，始终只搜标签。", "Full-text search also matches tags. #tag search is unaffected and always searches tags only.")}
+              >
+                <div className="flex items-center gap-2">
+                  {sourceBadge(config?.search.tags.source, config?.search.tags.env_var)}
+                  <Switch
+                    checked={draft.searchTags}
+                    disabled={!config || overrideDisabled(config.search.tags.source)}
+                    onChange={(value) => setDraft({ ...draft, searchTags: value })}
+                    label={tr(lang, "标签参与搜索", "Include tags")}
+                  />
+                </div>
+              </SettingRow>
+              <SettingRow
+                title={
+                  <span>
+                    {tr(lang, "附件文本参与搜索", "Search inside attachments")}{" "}
+                    <span className="scope-badge">{tr(lang, "即将推出", "Coming soon")}</span>
+                  </span>
+                }
+                desc={tr(lang, "搜索时也查找 PDF、文本附件里的内容，即将推出。", "Search text inside PDFs and text attachments — coming soon.")}
+              >
+                <Switch checked={false} disabled onChange={() => undefined} label={tr(lang, "附件文本参与搜索", "Search inside attachments")} />
+              </SettingRow>
+            </section>
+          )}
+
+          {tab === "files" && (
+            <section className="settings-panel">
+              <h3 className="setting-group-title">{tr(lang, "文件与存储", "Files & storage")}</h3>
+              <h4 className="setting-subhead">{tr(lang, "存储", "Storage")}</h4>
+              <SettingRow
+                title={tr(lang, "笔记格式", "Note format")}
+                desc={tr(lang, "笔记是普通 Markdown 文件，标题、别名、标签都记在文件里。复制整个文件夹即可带走全部笔记。", "Notes are plain Markdown files. Titles, aliases and tags live in the files; copy the folder to take everything with you.")}
+              >
+                <span className="setting-value">Markdown</span>
+              </SettingRow>
+              <h4 className="setting-subhead">{tr(lang, "库维护", "Maintenance")}</h4>
+              <SettingRow
+                title={tr(lang, "库健康", "Vault health")}
+                desc={tr(lang, "死链、孤儿、缺失附件与解析错误集中查看。", "Review broken links, orphans, missing attachments and parse errors in one place.")}
+              >
+                <button type="button" className="btn btn-outline" onClick={() => onNavigate("health")}>
+                  <HeartPulse className="size-3.5" /> {tr(lang, "打开库健康", "Open vault health")}
+                  {healthCount > 0 ? ` (${healthCount})` : ""}
+                </button>
+              </SettingRow>
+              <h4 className="setting-subhead">{tr(lang, "附件", "Attachments")}</h4>
+              <SettingRow
+                title={tr(lang, "附件目录", "Attachment folder")}
+                desc={tr(lang, "新附件存到这里。改目录只影响之后的新附件，已有附件留在原地。", "New attachments are stored here. Changing this only affects future uploads.")}
+              >
+                <div className="flex items-center gap-2">
+                  {sourceBadge(config?.attachments.dir.source, config?.attachments.dir.env_var)}
+                  <input
+                    className="setting-input mono"
+                    value={draft.attachmentsDir}
+                    disabled={!config || overrideDisabled(config.attachments.dir.source)}
+                    onChange={(e) => setDraft({ ...draft, attachmentsDir: e.target.value })}
+                    placeholder="assets/"
+                    aria-label={tr(lang, "附件目录", "Attachment folder")}
+                    spellCheck={false}
+                  />
+                </div>
+              </SettingRow>
+              <SettingRow
+                title={tr(lang, "粘贴图片自动保存", "Auto-save pasted images")}
+                desc={tr(lang, "粘贴或拖入图片时自动保存并插入正文；手动上传的附件保留原文件名，同名自动加后缀。", "Pasted images are saved automatically; manual uploads keep their names and collisions get a suffix.")}
+              >
+                <div className="flex items-center gap-2">
+                  {sourceBadge(config?.attachments.paste_image.source, config?.attachments.paste_image.env_var)}
+                  <Switch
+                    checked={draft.pasteImage}
+                    disabled={!config || overrideDisabled(config.attachments.paste_image.source)}
+                    onChange={(value) => setDraft({ ...draft, pasteImage: value })}
+                    label={tr(lang, "粘贴图片自动保存", "Auto-save pasted images")}
+                  />
+                </div>
+              </SettingRow>
+              <SettingRow
+                title={tr(lang, "附件管理", "Attachment manager")}
+                desc={tr(lang, "全库附件列表、引用关系、孤儿附件清理；孤儿只手动清理，不自动删除。", "Browse attachments, references and orphan cleanup. Orphans are only removed manually.")}
+              >
+                <button type="button" className="btn btn-outline" onClick={() => onNavigate("attachments")}>
+                  <Paperclip className="size-3.5" /> {tr(lang, "打开附件管理", "Open attachments")}
+                </button>
+              </SettingRow>
+              <h4 className="setting-subhead">
+                {tr(lang, "版本历史", "Version history")} <span className="scope-badge">{tr(lang, "即将推出", "Coming soon")}</span>
+              </h4>
+              <SettingRow
+                title={tr(lang, "自动记版本", "Automatic versions")}
+                desc={tr(lang, "开启版本历史后，停止编辑 5 分钟自动记一个版本。", "Once enabled, a version is recorded 5 minutes after you stop editing.")}
+              >
+                <span className="setting-value">{tr(lang, "即将推出", "Coming soon")}</span>
+              </SettingRow>
+              <h4 className="setting-subhead">{tr(lang, "账号", "Account")}</h4>
+              <SettingRow
+                title={tr(lang, "用户名", "Username")}
+                desc={tr(lang, "登录时用的名字，由部署环境管理。", "The name used to sign in, managed by the deployment environment.")}
+              >
+                <input className="setting-input" value={auth.username ?? ""} readOnly aria-label={tr(lang, "用户名", "Username")} />
+              </SettingRow>
+              <SettingRow
+                title={tr(lang, "昵称", "Nickname")}
+                desc={tr(lang, "界面上显示的名字：主页问候、侧栏用户行都用它。", "Shown in the home greeting and the sidebar account row.")}
+              >
+                <input className="setting-input" value={auth.nickname ?? ""} readOnly aria-label={tr(lang, "昵称", "Nickname")} />
+              </SettingRow>
+              <SettingRow
+                title={tr(lang, "部署配置", "Deployment config")}
+                desc={tr(lang, "凭据只通过环境变量或命令行提供，不会写入笔记库。", "Credentials are provided only through environment variables or the command line and are never stored in the vault.")}
+              >
+                <div className="flex flex-wrap gap-2 justify-end">
+                  <button
+                    type="button"
+                    className="btn btn-outline"
+                    onClick={() => {
+                      const text = [
+                        `MICA_USERNAME=${auth.username ?? ""}`,
+                        `MICA_NICKNAME=${auth.nickname ?? ""}`,
+                        "MICA_PASSWORD=",
+                        "MICA_API_TOKEN=",
+                      ].join("\n");
+                      void navigator.clipboard?.writeText(text).then(
+                        () => onToast(tr(lang, "已复制部署配置模板", "Deployment template copied"), "success"),
+                        () => onToast(tr(lang, "无法访问剪贴板", "Clipboard unavailable"), "error"),
+                      );
+                    }}
+                  >
+                    <Copy className="size-3.5" /> {tr(lang, "复制部署配置", "Copy config")}
+                  </button>
+                  <button type="button" className="btn btn-outline" onClick={onLogout}>
+                    <LogOut className="size-3.5" /> {tr(lang, "登出", "Sign out")}
+                  </button>
+                </div>
+              </SettingRow>
+              <h4 className="setting-subhead">{tr(lang, "回收站", "Trash")}</h4>
+              <SettingRow
+                title={tr(lang, "清空回收站", "Empty trash")}
+                desc={tr(lang, "回收站不会自动清理；清空后里面的笔记无法恢复。", "Trash is never cleaned automatically; emptying it is permanent.")}
+              >
+                <button type="button" className="btn btn-danger" disabled={trashCount === 0} onClick={() => setEmptyTrashConfirm(true)}>
+                  <Trash2 className="size-3.5" /> {tr(lang, "清空回收站", "Empty trash")}
+                  {trashCount > 0 ? ` (${trashCount})` : ""}
+                </button>
+              </SettingRow>
+            </section>
+          )}
+
+          {tab === "about" && (
+            <section className="settings-panel">
+              <h3 className="setting-group-title">{tr(lang, "关于", "About")}</h3>
+              <h4 className="setting-subhead">{tr(lang, "关于 mica", "About mica")}</h4>
+              <SettingRow
+                title={tr(lang, "版本", "Version")}
+                desc={tr(lang, "为一个人准备的笔记：文件就是普通 Markdown，随时能带走。", "A note-taking space for one person: plain Markdown files you can take anywhere.")}
+              >
+                <span className="setting-value">{tr(lang, "单用户版", "Single-user")}</span>
+              </SettingRow>
+              <SettingRow
+                title={tr(lang, "数据归属", "Your data")}
+                desc={tr(lang, "单用户、单仓库：没有分享、多用户或仓库切换，也没有云端副本；备份就是备份整个笔记文件夹。", "Single user, single vault: no sharing, multi-user or cloud copy. Back up by copying the whole notes folder.")}
+              >
+                <span className="setting-value">{tr(lang, "本地文件", "Local files")}</span>
+              </SettingRow>
+              <h4 className="setting-subhead">{tr(lang, "偏好", "Preferences")}</h4>
+              <SettingRow
+                title={tr(lang, "恢复默认偏好", "Reset preferences")}
+                desc={tr(lang, "把通用、外观、编辑器等本机偏好恢复默认；笔记与笔记库设置都不动。", "Resets local preferences for general, appearance and editor. Notes and vault settings stay untouched.")}
+              >
+                <button
+                  type="button"
+                  className="btn btn-outline"
+                  onClick={() => {
+                    setPrefs(structuredClone(DEFAULT_PREFS));
+                    onToast(tr(lang, "偏好已恢复默认", "Preferences reset"), "success");
+                  }}
+                >
+                  <RotateCcw className="size-3.5" /> {tr(lang, "恢复默认", "Reset")}
+                </button>
+              </SettingRow>
+            </section>
+          )}
+
+          {configError && (tab === "index" || tab === "files") && (
+            <div className="settings-error">
+              <AlertTriangle className="size-4" /> {configError}
+            </div>
+          )}
+        </div>
+
+        {(tab === "index" || tab === "files") && (
+          <div className="vault-savebar">
+            <span className="vs-txt">
+              {dirtyKeys.length === 0
+                ? tr(lang, "没有未保存的笔记库设置", "No unsaved vault settings")
+                : tr(lang, `有 ${dirtyKeys.length} 项未保存`, `${dirtyKeys.length} change(s) pending`)}
+            </span>
+            <button
+              type="button"
+              className="btn btn-outline"
+              disabled={dirtyKeys.length === 0 || saving}
+              onClick={() => {
+                if (!config) return;
+                setDraft({
+                  searchAliases: config.search.aliases.value,
+                  searchTags: config.search.tags.value,
+                  attachmentsDir: config.attachments.dir.value,
+                  pasteImage: config.attachments.paste_image.value,
+                });
+              }}
+            >
+              {tr(lang, "还原", "Reset")}
+            </button>
+            <button type="button" className="btn btn-primary" disabled={dirtyKeys.length === 0 || saving} onClick={() => void saveConfig()}>
+              {saving ? tr(lang, "保存中…", "Saving…") : tr(lang, "保存", "Save")}
+            </button>
+          </div>
+        )}
+      </div>
+
+      <ConfirmModal
+        open={emptyTrashConfirm}
+        title={tr(lang, "清空回收站", "Empty trash")}
+        message={tr(lang, "清空后无法恢复。确定要彻底删除回收站里的全部内容吗？", "This cannot be undone. Permanently delete everything in the trash?")}
+        confirmLabel={tr(lang, "彻底删除", "Delete permanently")}
+        danger
+        onClose={() => setEmptyTrashConfirm(false)}
+        onConfirm={() => {
+          void apiClient
+            .emptyTrash()
+            .then(() => {
+              onToast(tr(lang, "回收站已清空", "Trash emptied"), "success");
+              onRefresh();
+            })
+            .catch((err) => onToast(err instanceof Error ? err.message : "Failed to empty trash", "error"));
+        }}
+      />
+    </div>
+  );
+}
+
+function SettingRow({
+  title,
+  desc,
+  children,
+}: {
+  title: React.ReactNode;
+  desc: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="setting-row">
+      <div>
+        <h3>{title}</h3>
+        <p>{desc}</p>
+      </div>
+      <div className="setting-control">{children}</div>
+    </div>
+  );
+}

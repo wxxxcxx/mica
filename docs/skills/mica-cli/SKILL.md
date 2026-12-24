@@ -93,6 +93,8 @@ ending in `.md`, for example `inbox/2025-01-01-thought.md`.
   (local output adds `(task <N>: checked|unchecked)` when toggling).
 - `mica capture <TEXT> [DIR] [--title <TITLE>] [--tag <TAG>]... [--json]` — create a timestamped
   note in `inbox/` (collisions get `-2`/`-3` suffixes). Human: `captured <path>`.
+- HTTP `PATCH /api/note/{*path}` accepts `frontmatter`, `body` (full body replacement while
+  preserving frontmatter), `toggle_task`, `append` and `expected_hash` (`409` on stale hash).
 - `mica rename <FROM> <TO> [DIR] [--dry-run] [--json]` — rewrite links and move a note
   atomically. Refuses ambiguous links. Human plan: `plan: <from> -> <to> (<N> link edits)`.
 - `mica rename <NOTE_ID> --title <TITLE> [DIR] [--json]` — change only the frontmatter title;
