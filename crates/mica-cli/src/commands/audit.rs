@@ -1,26 +1,16 @@
 //! `mica audit`: sync the index and report vault health findings.
 
-use std::path::PathBuf;
+use mica_core::{AuditReport, audit_vault};
 
-use mica_core::{AuditReport, VaultConfig, VaultIndex, VaultStore, audit_vault};
-
-use crate::commands::{CommandError, fail_core};
-
-#[derive(Debug)]
-struct AuditArgs {
-    dir: PathBuf,
-    json: bool,
-}
+use crate::commands::{CommandError, fail_core, open_vault, parse_dir_and_flag};
 
 /// Entry point for `mica audit`.
 pub fn run(args: &[String]) -> Result<(), CommandError> {
-    let parsed = parse_args(args)?;
-    let config = fail_core(VaultConfig::load(&parsed.dir))?;
-    let store = fail_core(VaultStore::new(&parsed.dir, &config))?;
-    let mut index = fail_core(VaultIndex::open(&parsed.dir, config.search.tokenizer))?;
+    let (dir, json) = parse_dir_and_flag(args, "--json")?;
+    let (store, mut index) = open_vault(&dir)?;
     fail_core(index.sync(&store))?;
     let report = fail_core(audit_vault(&index, &store))?;
-    if parsed.json {
+    if json {
         let rendered = serde_json::to_string_pretty(&report)
             .map_err(|err| CommandError::failure(format!("cannot serialize report: {err}")))?;
         print_json(&rendered);
@@ -28,32 +18,6 @@ pub fn run(args: &[String]) -> Result<(), CommandError> {
         print_human(&report);
     }
     Ok(())
-}
-
-fn parse_args(args: &[String]) -> Result<AuditArgs, CommandError> {
-    let mut parsed = AuditArgs {
-        dir: PathBuf::from("."),
-        json: false,
-    };
-    let mut dir: Option<PathBuf> = None;
-    for arg in args {
-        match arg.as_str() {
-            "--json" => parsed.json = true,
-            other if other.starts_with('-') => {
-                return Err(CommandError::usage(format!("unknown flag: {other}")));
-            }
-            other => {
-                if dir.is_some() {
-                    return Err(CommandError::usage(format!("unexpected argument: {other}")));
-                }
-                dir = Some(PathBuf::from(other));
-            }
-        }
-    }
-    if let Some(dir) = dir {
-        parsed.dir = dir;
-    }
-    Ok(parsed)
 }
 
 #[allow(clippy::print_stdout)] // CLI prints the serialized JSON audit report on stdout.

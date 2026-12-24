@@ -7,16 +7,16 @@ use mica_core::{CONFIG_FILE_NAME, FrontmatterFormat, TokenizerKind, VaultConfig}
 
 use crate::commands::{CommandError, fail_core, flag_value};
 
-const TOKENIZER_OPTIONS: [TokenizerKind; 3] = [
-    TokenizerKind::CjkBigram,
-    TokenizerKind::Trigram,
-    TokenizerKind::Unicode61,
+const TOKENIZER_CHOICES: [(&str, TokenizerKind); 3] = [
+    ("cjk_bigram", TokenizerKind::CjkBigram),
+    ("trigram", TokenizerKind::Trigram),
+    ("unicode61", TokenizerKind::Unicode61),
 ];
 
-const FRONTMATTER_OPTIONS: [FrontmatterFormat; 3] = [
-    FrontmatterFormat::Yaml,
-    FrontmatterFormat::Toml,
-    FrontmatterFormat::Json,
+const FRONTMATTER_CHOICES: [(&str, FrontmatterFormat); 3] = [
+    ("yaml", FrontmatterFormat::Yaml),
+    ("toml", FrontmatterFormat::Toml),
+    ("json", FrontmatterFormat::Json),
 ];
 
 #[derive(Debug)]
@@ -108,25 +108,27 @@ fn parse_args(args: &[String]) -> Result<InitArgs, CommandError> {
 }
 
 fn parse_tokenizer(raw: &str) -> Result<TokenizerKind, CommandError> {
-    match raw {
-        "cjk_bigram" => Ok(TokenizerKind::CjkBigram),
-        "trigram" => Ok(TokenizerKind::Trigram),
-        "unicode61" => Ok(TokenizerKind::Unicode61),
-        other => Err(CommandError::usage(format!(
-            "invalid --tokenizer value: {other} (expected cjk_bigram, trigram or unicode61)"
-        ))),
-    }
+    TOKENIZER_CHOICES
+        .iter()
+        .find(|(label, _)| *label == raw)
+        .map(|(_, kind)| *kind)
+        .ok_or_else(|| {
+            CommandError::usage(format!(
+                "invalid --tokenizer value: {raw} (expected cjk_bigram, trigram or unicode61)"
+            ))
+        })
 }
 
 fn parse_frontmatter(raw: &str) -> Result<FrontmatterFormat, CommandError> {
-    match raw {
-        "yaml" => Ok(FrontmatterFormat::Yaml),
-        "toml" => Ok(FrontmatterFormat::Toml),
-        "json" => Ok(FrontmatterFormat::Json),
-        other => Err(CommandError::usage(format!(
-            "invalid --frontmatter value: {other} (expected yaml, toml or json)"
-        ))),
-    }
+    FRONTMATTER_CHOICES
+        .iter()
+        .find(|(label, _)| *label == raw)
+        .map(|(_, format)| *format)
+        .ok_or_else(|| {
+            CommandError::usage(format!(
+                "invalid --frontmatter value: {raw} (expected yaml, toml or json)"
+            ))
+        })
 }
 
 fn build_config(parsed: &InitArgs) -> Result<VaultConfig, CommandError> {
@@ -156,10 +158,10 @@ fn config_from_flags(parsed: &InitArgs) -> VaultConfig {
 }
 
 fn prompt_config(mut config: VaultConfig) -> Result<VaultConfig, CommandError> {
-    let tokenizer_labels: Vec<&str> = TOKENIZER_OPTIONS.iter().map(|t| t.as_str()).collect();
-    let tokenizer_default = TOKENIZER_OPTIONS
+    let tokenizer_labels: Vec<&str> = TOKENIZER_CHOICES.iter().map(|(label, _)| *label).collect();
+    let tokenizer_default = TOKENIZER_CHOICES
         .iter()
-        .position(|t| *t == config.search.tokenizer)
+        .position(|(_, kind)| *kind == config.search.tokenizer)
         .unwrap_or(0);
     let tokenizer_index = Select::new()
         .with_prompt("Search tokenizer")
@@ -167,15 +169,17 @@ fn prompt_config(mut config: VaultConfig) -> Result<VaultConfig, CommandError> {
         .default(tokenizer_default)
         .interact()
         .map_err(|err| CommandError::failure(format!("prompt failed: {err}")))?;
-    config.search.tokenizer = TOKENIZER_OPTIONS
-        .get(tokenizer_index)
-        .copied()
-        .unwrap_or_default();
+    if let Some((_, kind)) = TOKENIZER_CHOICES.get(tokenizer_index) {
+        config.search.tokenizer = *kind;
+    }
 
-    let frontmatter_labels = ["yaml", "toml", "json"];
-    let frontmatter_default = FRONTMATTER_OPTIONS
+    let frontmatter_labels: Vec<&str> = FRONTMATTER_CHOICES
         .iter()
-        .position(|f| *f == config.frontmatter_format)
+        .map(|(label, _)| *label)
+        .collect();
+    let frontmatter_default = FRONTMATTER_CHOICES
+        .iter()
+        .position(|(_, format)| *format == config.frontmatter_format)
         .unwrap_or(0);
     let frontmatter_index = Select::new()
         .with_prompt("Default frontmatter format")
@@ -183,10 +187,9 @@ fn prompt_config(mut config: VaultConfig) -> Result<VaultConfig, CommandError> {
         .default(frontmatter_default)
         .interact()
         .map_err(|err| CommandError::failure(format!("prompt failed: {err}")))?;
-    config.frontmatter_format = FRONTMATTER_OPTIONS
-        .get(frontmatter_index)
-        .copied()
-        .unwrap_or(FrontmatterFormat::Yaml);
+    if let Some((_, format)) = FRONTMATTER_CHOICES.get(frontmatter_index) {
+        config.frontmatter_format = *format;
+    }
 
     let ignore_input = Input::<String>::new()
         .with_prompt("Extra ignore patterns (comma-separated)")

@@ -2,8 +2,9 @@
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
 use std::fs;
+use std::io::{BufRead, BufReader};
 use std::path::Path;
-use std::process::{Command, Output};
+use std::process::{Command, Output, Stdio};
 
 use mica_core::{FrontmatterFormat, TokenizerKind, VaultConfig};
 use serde_json::Value;
@@ -257,4 +258,41 @@ fn existing_parse_and_tags_commands_still_work() {
     let tags_text = stdout(&tags);
     assert!(tags_text.contains("alpha"), "stdout: {tags_text}");
     assert!(tags_text.contains("beta"), "stdout: {tags_text}");
+}
+
+#[test]
+fn index_and_audit_report_usage_and_missing_directory_errors() {
+    let dir = TempDir::new().unwrap();
+    let index_bad = mica(&["index", dir_str(&dir), "--bogus"]);
+    assert_eq!(index_bad.status.code(), Some(2));
+    assert!(stderr(&index_bad).contains("--bogus"));
+
+    let audit_bad = mica(&["audit", dir_str(&dir), "--bogus"]);
+    assert_eq!(audit_bad.status.code(), Some(2));
+    assert!(stderr(&audit_bad).contains("--bogus"));
+
+    let missing = dir.path().join("missing");
+    let missing_str = missing.to_str().unwrap();
+    let index_missing = mica(&["index", missing_str]);
+    assert_eq!(index_missing.status.code(), Some(1));
+    let audit_missing = mica(&["audit", missing_str]);
+    assert_eq!(audit_missing.status.code(), Some(1));
+}
+
+#[test]
+fn existing_serve_command_starts_and_reports_address() {
+    let dir = TempDir::new().unwrap();
+    write_file(dir.path(), "note.md", "# Note\n");
+    let mut child = Command::new(env!("CARGO_BIN_EXE_mica"))
+        .args(["serve", "--port", "0", "--root", dir_str(&dir)])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let stdout = child.stdout.take().unwrap();
+    let mut line = String::new();
+    BufReader::new(stdout).read_line(&mut line).unwrap();
+    assert!(line.contains("Mica serving"), "stdout: {line}");
+    let _ = child.kill();
+    let _ = child.wait();
 }

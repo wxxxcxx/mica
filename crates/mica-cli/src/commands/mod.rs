@@ -4,9 +4,10 @@ pub mod audit;
 pub mod index;
 pub mod init;
 
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use mica_core::MicaError;
+use mica_core::{MicaError, VaultConfig, VaultIndex, VaultStore};
 
 /// Error raised by a subcommand, mapped to a process exit code.
 #[derive(Debug)]
@@ -69,4 +70,31 @@ pub fn flag_value<'a>(
     iter.next()
         .map(String::as_str)
         .ok_or_else(|| CommandError::usage(format!("{flag} requires a value")))
+}
+
+/// Parse an optional positional vault directory plus one boolean flag.
+pub fn parse_dir_and_flag(args: &[String], flag: &str) -> Result<(PathBuf, bool), CommandError> {
+    let mut dir: Option<PathBuf> = None;
+    let mut enabled = false;
+    for arg in args {
+        if arg == flag {
+            enabled = true;
+        } else if arg.starts_with('-') {
+            return Err(CommandError::usage(format!("unknown flag: {arg}")));
+        } else if dir.is_some() {
+            return Err(CommandError::usage(format!("unexpected argument: {arg}")));
+        } else {
+            dir = Some(PathBuf::from(arg));
+        }
+    }
+    let dir = dir.unwrap_or_else(|| PathBuf::from("."));
+    Ok((dir, enabled))
+}
+
+/// Load vault config and open the store and index rooted at `dir`.
+pub fn open_vault(dir: &Path) -> Result<(VaultStore, VaultIndex), CommandError> {
+    let config = fail_core(VaultConfig::load(dir))?;
+    let store = fail_core(VaultStore::new(dir, &config))?;
+    let index = fail_core(VaultIndex::open(store.root(), config.search.tokenizer))?;
+    Ok((store, index))
 }

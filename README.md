@@ -16,6 +16,10 @@ cargo test
 # CLI
 cargo run -p mica-cli -- parse note.md
 cargo run -p mica-cli -- tags ./notes
+cargo run -p mica-cli -- init ./notes          # interactive .mica.toml wizard
+cargo run -p mica-cli -- init ./notes --yes    # non-interactive defaults
+cargo run -p mica-cli -- index ./notes         # sync derived .mica/index.db
+cargo run -p mica-cli -- audit ./notes         # health report (add --json for JSON)
 
 # Web panel (serves the embedded UI + JSON API on 127.0.0.1:7717)
 cargo run -p mica-cli -- serve --root ./notes

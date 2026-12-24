@@ -1,7 +1,5 @@
 //! mica: command-line manager and local web panel for a Mica Markdown knowledge base.
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
-// This crate is a CLI: writing to stdout/stderr is its user-facing output.
-#![allow(clippy::print_stdout, clippy::print_stderr)]
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::net::SocketAddr;
@@ -247,6 +245,7 @@ fn note_id_for_path(path: &str) -> Option<mica_core::NoteId> {
     })
 }
 
+#[allow(clippy::print_stdout, clippy::print_stderr)] // CLI prints note metadata and errors to the terminal.
 fn print_meta(path: &str, src: &str) {
     let Some(id) = note_id_for_path(path) else {
         eprintln!("mica: invalid note path: {path}");
@@ -271,6 +270,7 @@ fn print_meta(path: &str, src: &str) {
     println!("links: {:?}", links);
 }
 
+#[allow(clippy::print_stdout, clippy::print_stderr)] // CLI prints command output and errors to the terminal.
 #[tokio::main]
 async fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -354,8 +354,10 @@ async fn main() -> ExitCode {
         }
         _ => {
             eprintln!(
-                "usage: mica <parse <note.md> | tags [dir] | init [dir] [--yes|-y] [--force|-f] \
-                 | index [dir] [--rebuild] | audit [dir] [--json] | serve [--port 7717] [--root dir]>"
+                "usage: mica <parse <note.md> | tags [dir] | serve [--port 7717] [--root dir] |\n\
+                 init [dir] [--yes|-y] [--force|-f] [--tokenizer cjk_bigram|trigram|unicode61]\n\
+                 [--frontmatter yaml|toml|json] [--ignore <pattern>] [--naming <template>] |\n\
+                 index [dir] [--rebuild] | audit [dir] [--json]>"
             );
             ExitCode::from(2)
         }
