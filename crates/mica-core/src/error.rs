@@ -4,7 +4,8 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
-use crate::model::Span;
+use crate::audit::AmbiguousLink;
+use crate::model::{NoteId, Span};
 
 /// Category of a recoverable parse diagnostic.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -42,4 +43,17 @@ pub enum MicaError {
     Sqlite(#[from] rusqlite::Error),
     #[error("watch error: {0}")]
     Watch(String),
+    #[error("note not found: {0}")]
+    NoteNotFound(NoteId),
+    #[error("note already exists: {0}")]
+    NoteAlreadyExists(NoteId),
+    #[error("malformed frontmatter in {id}: {message}")]
+    MalformedFrontmatter { id: NoteId, message: String },
+    #[error("ambiguous links block renaming {from} ({} blockers)", blockers.len())]
+    AmbiguousRename {
+        from: NoteId,
+        blockers: Vec<AmbiguousLink>,
+    },
+    #[error("invalid operation: {0}")]
+    InvalidOperation(String),
 }

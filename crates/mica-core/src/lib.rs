@@ -3,6 +3,7 @@
 
 pub mod audit;
 pub mod config;
+pub mod edit;
 pub mod error;
 pub mod index;
 pub mod model;
@@ -15,6 +16,10 @@ pub use audit::{
     AmbiguousLink, AuditReport, AuditSummary, BrokenLink, MissingAsset, NoteDiagnostic, audit_vault,
 };
 pub use config::{CONFIG_FILE_NAME, NamingConfig, SearchConfig, TokenizerKind, VaultConfig};
+pub use edit::{
+    CreateNoteOptions, FrontmatterPatch, append_body, apply_span_edits, render_new_note,
+    rewrite_link_span, slugify, toggle_task, update_frontmatter,
+};
 pub use error::{Diagnostic, DiagnosticKind, MicaError};
 pub use index::{SyncReport, VaultIndex};
 pub use model::{

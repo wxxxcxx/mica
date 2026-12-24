@@ -1,0 +1,153 @@
+//! New note rendering.
+
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
+
+use super::frontmatter::render_fresh_block;
+use crate::config::VaultConfig;
+use crate::error::MicaError;
+use crate::model::{FrontmatterFormat, NoteId};
+
+/// Options for rendering a new note.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CreateNoteOptions {
+    pub title: String,
+    pub path: Option<NoteId>,
+    pub folder: Option<String>,
+    pub tags: Vec<String>,
+    pub aliases: Vec<String>,
+    pub format: Option<FrontmatterFormat>,
+    pub body: Option<String>,
+    pub date: Option<String>,
+}
+
+/// Convert a title into a filename slug.
+pub fn slugify(title: &str) -> String {
+    let mut out = String::new();
+    let mut pending_dash = false;
+    for ch in title.chars() {
+        if ch.is_alphanumeric() {
+            if pending_dash && !out.is_empty() {
+                out.push('-');
+            }
+            pending_dash = false;
+            out.push(ch.to_ascii_lowercase());
+        } else {
+            pending_dash = true;
+        }
+    }
+    if out.is_empty() {
+        "untitled".to_string()
+    } else {
+        out
+    }
+}
+
+/// Render a new note id and content from options and vault config.
+pub fn render_new_note(
+    options: &CreateNoteOptions,
+    config: &VaultConfig,
+) -> Result<(NoteId, String), MicaError> {
+    let title = options.title.trim();
+    if title.is_empty() {
+        return Err(MicaError::InvalidOperation(
+            "note title must not be empty".to_string(),
+        ));
+    }
+    let id = note_id_from_options(options, title, config)?;
+    let format = options.format.unwrap_or(config.frontmatter_format);
+    let mut content = String::new();
+    if format != FrontmatterFormat::None {
+        let mut map = Map::new();
+        map.insert("title".to_string(), Value::String(title.to_string()));
+        if !options.tags.is_empty() {
+            map.insert("tags".to_string(), json_string_array(&options.tags));
+        }
+        if !options.aliases.is_empty() {
+            map.insert("aliases".to_string(), json_string_array(&options.aliases));
+        }
+        if let Some(date) = options
+            .date
+            .as_deref()
+            .filter(|date| !date.trim().is_empty())
+        {
+            map.insert("created".to_string(), Value::String(date.to_string()));
+        }
+        let block = render_fresh_block(format, &map)?;
+        content.push_str(&block);
+        content.push_str("\n\n");
+    }
+    content.push_str("# ");
+    content.push_str(title);
+    content.push('\n');
+    if let Some(body) = &options.body
+        && !body.is_empty()
+    {
+        content.push('\n');
+        content.push_str(body);
+        if !content.ends_with('\n') {
+            content.push('\n');
+        }
+    }
+    Ok((id, content))
+}
+
+fn note_id_from_options(
+    options: &CreateNoteOptions,
+    title: &str,
+    config: &VaultConfig,
+) -> Result<NoteId, MicaError> {
+    if let Some(path) = &options.path {
+        return Ok(path.clone());
+    }
+    let date = options.date.as_deref().unwrap_or("");
+    let rendered = render_template(&config.naming.template, title, date);
+    let mut name = if rendered.trim().is_empty() {
+        slugify(title)
+    } else {
+        rendered
+    };
+    if !name.to_ascii_lowercase().ends_with(".md") {
+        name.push_str(".md");
+    }
+    if let Some(folder) = options
+        .folder
+        .as_deref()
+        .map(str::trim)
+        .filter(|folder| !folder.is_empty())
+    {
+        name = format!("{folder}/{name}");
+    }
+    NoteId::new(name)
+}
+
+fn render_template(template: &str, title: &str, date: &str) -> String {
+    let slug = slugify(title);
+    let mut out = String::new();
+    let mut rest = template;
+    while let Some(open) = rest.find("{{") {
+        out.push_str(&rest[..open]);
+        let after_open = &rest[open + 2..];
+        let Some(close) = after_open.find("}}") else {
+            out.push_str(&rest[open..]);
+            return out;
+        };
+        match &after_open[..close] {
+            "slug" => out.push_str(&slug),
+            "title" => out.push_str(title),
+            "date" => out.push_str(date),
+            other => {
+                out.push_str("{{");
+                out.push_str(other);
+                out.push_str("}}");
+            }
+        }
+        rest = &after_open[close + 2..];
+    }
+    out.push_str(rest);
+    out
+}
+
+fn json_string_array(items: &[String]) -> Value {
+    Value::Array(items.iter().cloned().map(Value::String).collect())
+}

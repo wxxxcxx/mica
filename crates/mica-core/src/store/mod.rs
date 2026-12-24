@@ -13,6 +13,7 @@ use crate::error::MicaError;
 use crate::model::{NoteId, NoteTimestamps};
 
 pub mod watcher;
+mod write;
 
 pub use watcher::{VaultWatchEvent, VaultWatcher};
 
