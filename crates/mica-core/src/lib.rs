@@ -4,6 +4,17 @@
 use serde::Serialize;
 use std::collections::BTreeSet;
 
+pub mod error;
+pub mod model;
+pub mod parse;
+
+pub use error::{Diagnostic, DiagnosticKind, MicaError};
+pub use model::{
+    AssetKind, AssetRef, CodeBlock, Frontmatter, FrontmatterFormat, Heading, LinkKind,
+    LinkOccurrence, NoteId, NoteTimestamps, ParsedNote, Span, TagOccurrence, TaskItem,
+};
+pub use parse::{FrontmatterExtraction, extract_frontmatter};
+
 /// Metadata extracted from one Markdown note.
 #[derive(Debug, Default, Clone, Serialize)]
 pub struct NoteMeta {

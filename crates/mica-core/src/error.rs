@@ -1,0 +1,29 @@
+//! Error and diagnostic types shared across the core.
+
+use serde::{Deserialize, Serialize};
+
+use crate::model::Span;
+
+/// Category of a recoverable parse diagnostic.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum DiagnosticKind {
+    /// Frontmatter was delimited but could not be parsed.
+    InvalidFrontmatter,
+    /// A frontmatter opening delimiter was found without a closing one.
+    UnclosedFrontmatter,
+}
+
+/// A non-fatal problem found while parsing a note.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Diagnostic {
+    pub kind: DiagnosticKind,
+    pub message: String,
+    pub span: Option<Span>,
+}
+
+/// Fatal errors for core operations.
+#[derive(Debug, thiserror::Error)]
+pub enum MicaError {
+    #[error("invalid note id: {0}")]
+    InvalidNoteId(String),
+}
