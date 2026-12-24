@@ -65,6 +65,7 @@ pub struct CreateNoteRequest {
     pub template: Option<String>,
     pub clipboard: Option<String>,
     pub locale: Option<TemplateLocale>,
+    #[serde(default, alias = "tz_offset")]
     pub tz_offset_minutes: Option<i32>,
 }
 

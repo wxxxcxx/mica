@@ -778,7 +778,7 @@ fn render_new_note_renders_yaml_toml_and_json_frontmatter() {
         assert_eq!(note.frontmatter.tags, vec!["t1", "t2"]);
         assert_eq!(note.frontmatter.aliases, vec!["alias"]);
         assert_eq!(note.frontmatter.created.as_deref(), Some("2026-03-04"));
-        assert_eq!(note.frontmatter.updated, None);
+        assert_eq!(note.frontmatter.updated.as_deref(), Some("2026-03-04"));
         assert_eq!(note.title, "Format Note");
         assert_eq!(note.headings[0].text, "Format Note");
     }
@@ -841,7 +841,8 @@ fn render_new_note_body_variants_and_empty_date() {
     };
     let (id, content) = render_new_note(&empty_date, &VaultConfig::default()).unwrap();
     let note = parse_note(id, &content, None);
-    assert_eq!(note.frontmatter.created, None);
+    assert!(note.frontmatter.created.is_some());
+    assert_eq!(note.frontmatter.created, note.frontmatter.updated);
 }
 
 #[test]

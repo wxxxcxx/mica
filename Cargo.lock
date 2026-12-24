@@ -918,6 +918,7 @@ dependencies = [
  "arc-swap",
  "blake3",
  "ignore",
+ "libc",
  "notify",
  "notify-debouncer-mini",
  "nucleo-matcher",

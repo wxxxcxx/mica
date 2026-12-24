@@ -73,7 +73,7 @@ pub(crate) fn router(state: Arc<AppState>) -> Router {
         )
         .route(
             "/api/templates/{*name}",
-            get(template_routes::api_get_template),
+            get(template_routes::api_get_template).delete(template_routes::api_delete_template),
         )
         .route("/api/tags/rename", post(tag_routes::api_rename_tag))
         .route("/api/tags/merge", post(tag_routes::api_merge_tags))

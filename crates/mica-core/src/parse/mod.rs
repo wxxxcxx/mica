@@ -4,6 +4,7 @@ pub mod body;
 pub mod frontmatter;
 pub mod inline;
 
+pub(crate) use frontmatter::frontmatter_raw_map;
 pub use frontmatter::{FrontmatterExtraction, extract_frontmatter};
 
 use crate::model::{NoteId, NoteTimestamps, ParsedNote, Span};

@@ -7,9 +7,10 @@ use std::path::Path;
 use mica_core::{
     CreateNoteOptions, FrontmatterFormat, GraphOptions, MicaError, NoteId, TemplateContext,
     TemplateDateTime, TemplateLocale, VarValues, VaultConfig, VaultIndex, VaultStore, add_offset,
-    audit_vault, create_note, create_note_with_cursor, expand_variables, export_graph, format_date,
-    get_template, iso_week, list_templates, list_templates_with_diagnostics, render_template,
-    restore_trash_entry, save_note_as_template, search_notes, trash_note, weekday_name,
+    audit_vault, create_note, create_note_with_cursor, create_note_with_cursor_outcome,
+    delete_template, expand_variables, export_graph, format_date, get_template, iso_week,
+    list_templates, list_templates_with_diagnostics, render_template, restore_trash_entry,
+    save_note_as_template, search_notes, trash_note, weekday_name,
 };
 use tempfile::TempDir;
 
@@ -208,7 +209,7 @@ fn render_template_merges_frontmatter_and_computes_cursor() {
     assert!(rendered.content.contains("created: 2024-12-25T14:30:45Z"));
     assert!(!rendered.content.contains("title_format"));
     assert!(!rendered.content.contains("2020-01-01"));
-    assert!(!rendered.content.contains("updated:"));
+    assert!(rendered.content.contains("updated: 2024-12-25T14:30:45Z"));
     assert!(rendered.content.contains("# My Day"));
     assert!(
         rendered
@@ -472,4 +473,313 @@ fn notes_created_under_templates_folder_stay_out_of_index() {
     let trash = trash_note(&store, &mut index, &summary.id).unwrap();
     restore_trash_entry(&store, &mut index, &trash.entry.id).unwrap();
     assert!(index.get_note(&summary.id).is_none());
+}
+
+#[test]
+fn templates_dir_validation_rejects_bypass_values() {
+    use mica_core::config::validate_templates_dir;
+    use mica_core::{
+        ConfigOverrides, TemplatesConfigPatch, VaultConfigPatch, apply_config_patch,
+        resolve_vault_config,
+    };
+    for bad in [".", "..\\outside", ".micaX", "a\\b", "notes//sub"] {
+        assert!(
+            validate_templates_dir(bad).is_err(),
+            "expected templates.dir rejection for {bad:?}"
+        );
+    }
+    let dir = TempDir::new().unwrap();
+    let err = resolve_vault_config(dir.path(), &ConfigOverrides::default(), |key| {
+        (key == "MICA_TEMPLATES_DIR").then(|| "..\\outside".to_owned())
+    })
+    .unwrap_err();
+    assert!(matches!(err, MicaError::InvalidOperation(_)), "{err}");
+
+    let patch = VaultConfigPatch {
+        templates: Some(TemplatesConfigPatch {
+            dir: Some(".micaX".to_owned()),
+        }),
+        ..VaultConfigPatch::default()
+    };
+    assert!(apply_config_patch(dir.path(), &ConfigOverrides::default(), |_| None, &patch).is_err());
+    assert!(!dir.path().join(".mica.toml").exists());
+}
+
+#[test]
+fn template_rendering_uses_local_date_utc_timestamps_and_updated() {
+    // 2024-01-01T18:00:00Z is 2024-01-02 02:00 at UTC+8.
+    let utc = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_704_132_000);
+    let local = TemplateDateTime::from_system_time_offset(utc, 480);
+    assert_eq!((local.year, local.month, local.day), (2024, 1, 2));
+    let dir = TempDir::new().unwrap();
+    write_file(
+        dir.path(),
+        "templates/dated.md",
+        "---\ntitle_format: \"{{date}}\"\n---\n# {{title}}\n\n{{date}}\n",
+    );
+    let config = VaultConfig::default();
+    let store = VaultStore::new(dir.path(), &config).unwrap();
+    let ctx = TemplateContext {
+        title: None,
+        folder: String::new(),
+        clipboard: None,
+        now: local,
+        locale: TemplateLocale::En,
+    };
+    let rendered = render_template(
+        &store,
+        &config,
+        "dated",
+        &ctx,
+        &CreateNoteOptions {
+            path: Some(NoteId::new("dated.md").unwrap()),
+            ..CreateNoteOptions::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(rendered.title, "2024-01-02");
+    assert!(rendered.content.contains("created: 2024-01-01T18:00:00Z"));
+    assert!(rendered.content.contains("updated: 2024-01-01T18:00:00Z"));
+    assert!(rendered.content.contains("2024-01-02"));
+}
+
+#[test]
+fn create_uses_date_baseline_final_folder_and_writes_updated() {
+    let dir = TempDir::new().unwrap();
+    write_file(
+        dir.path(),
+        "templates/folder.md",
+        "---\ntitle_format: \"{{date}}\"\n---\n# {{title}}\n\n{{folder}} {{date}}\n",
+    );
+    let config = VaultConfig::default();
+    let store = VaultStore::new(dir.path(), &config).unwrap();
+    let (mut index, _) = VaultIndex::build(&store, config.search.tokenizer).unwrap();
+    let options = CreateNoteOptions {
+        title: "Ignored".to_owned(),
+        path: Some(NoteId::new("custom/dir/note.md").unwrap()),
+        folder: Some("ignored".to_owned()),
+        date: Some("2020-01-01".to_owned()),
+        template: Some("folder".to_owned()),
+        tz_offset_minutes: Some(480),
+        locale: Some(TemplateLocale::En),
+        ..CreateNoteOptions::default()
+    };
+    let outcome = create_note_with_cursor_outcome(&store, &mut index, &config, &options).unwrap();
+    assert_eq!(outcome.value.0.id.as_str(), "custom/dir/note.md");
+    let content = fs::read_to_string(dir.path().join("custom/dir/note.md")).unwrap();
+    assert!(content.contains("custom/dir 2020-01-01"), "{content}");
+    assert!(content.contains("created: 2020-01-01"), "{content}");
+    assert!(content.contains("updated: 2020-01-01"), "{content}");
+    assert!(!content.contains("ignored"), "{content}");
+}
+
+#[test]
+fn frontmatter_variables_and_custom_date_modified_are_expanded_and_preserved() {
+    let dir = TempDir::new().unwrap();
+    write_file(
+        dir.path(),
+        "templates/vars.md",
+        concat!(
+            "---\n",
+            "tags: [\"tag-{{date}}\"]\n",
+            "aliases: [\"alias-{{filename}}\"]\n",
+            "icon: \"{{title}}\"\n",
+            "cover: \"covers/{{filename}}.png\"\n",
+            "author: \"{{title}}\"\n",
+            "date: \"{{date}}\"\n",
+            "modified: \"{{date}}\"\n",
+            "---\n# {{title}}\n",
+        ),
+    );
+    let config = VaultConfig::default();
+    let store = VaultStore::new(dir.path(), &config).unwrap();
+    let ctx = TemplateContext {
+        title: Some("My Note".to_owned()),
+        folder: String::new(),
+        clipboard: None,
+        now: fixed_now(),
+        locale: TemplateLocale::En,
+    };
+    let rendered = render_template(
+        &store,
+        &config,
+        "vars",
+        &ctx,
+        &CreateNoteOptions {
+            path: Some(NoteId::new("my-note.md").unwrap()),
+            ..CreateNoteOptions::default()
+        },
+    )
+    .unwrap();
+    let c = &rendered.content;
+    assert!(c.contains("tag-2024-12-25"), "{c}");
+    assert!(c.contains("alias-my-note"), "{c}");
+    assert!(c.contains("icon: My Note"), "{c}");
+    assert!(c.contains("covers/my-note.png"), "{c}");
+    assert!(c.contains("author: My Note"), "{c}");
+    assert!(c.contains("date: 2024-12-25"), "{c}");
+    assert!(c.contains("modified: 2024-12-25"), "{c}");
+    assert!(c.contains("created: 2024-12-25T14:30:45Z"), "{c}");
+    assert!(c.contains("updated: 2024-12-25T14:30:45Z"), "{c}");
+}
+
+#[test]
+fn uppercase_md_extension_and_md_suffix_template_names_work() {
+    let dir = TempDir::new().unwrap();
+    write_file(dir.path(), "templates/upper.MD", "# Upper\n");
+    let config = VaultConfig::default();
+    let store = VaultStore::new(dir.path(), &config).unwrap();
+    let templates = list_templates(&store, &config).unwrap();
+    assert_eq!(templates.len(), 1);
+    assert_eq!(templates[0].name, "upper");
+    assert_eq!(templates[0].path, "templates/upper.MD");
+    assert!(get_template(&store, &config, "upper").is_ok());
+    assert!(get_template(&store, &config, "upper.md").is_ok());
+    let ctx = TemplateContext {
+        title: Some("Title".to_owned()),
+        folder: String::new(),
+        clipboard: None,
+        now: fixed_now(),
+        locale: TemplateLocale::En,
+    };
+    let rendered = render_template(
+        &store,
+        &config,
+        "upper.MD",
+        &ctx,
+        &CreateNoteOptions::default(),
+    )
+    .unwrap();
+    assert_eq!(rendered.id.as_str(), "title.md");
+}
+
+#[test]
+fn malformed_template_frontmatter_is_diagnostic_and_create_errors() {
+    let dir = TempDir::new().unwrap();
+    write_file(
+        dir.path(),
+        "templates/broken.md",
+        "---\ntitle: [unclosed\n---\n# Body\n",
+    );
+    write_file(dir.path(), "templates/good.md", "# Good\n");
+    let config = VaultConfig::default();
+    let store = VaultStore::new(dir.path(), &config).unwrap();
+    let (templates, diagnostics) = list_templates_with_diagnostics(&store, &config).unwrap();
+    assert_eq!(templates.len(), 1);
+    assert_eq!(templates[0].name, "good");
+    assert!(
+        diagnostics
+            .iter()
+            .any(|d| d.path == "templates/broken.md" && d.message.contains("frontmatter")),
+        "{diagnostics:?}"
+    );
+    let detail = get_template(&store, &config, "broken").unwrap();
+    assert_eq!(detail.diagnostics.len(), 1);
+    let (mut index, _) = VaultIndex::build(&store, config.search.tokenizer).unwrap();
+    let options = CreateNoteOptions {
+        title: "Broken".to_owned(),
+        path: Some(NoteId::new("broken.md").unwrap()),
+        template: Some("broken".to_owned()),
+        ..CreateNoteOptions::default()
+    };
+    let err = create_note_with_cursor_outcome(&store, &mut index, &config, &options).unwrap_err();
+    assert!(
+        matches!(err, MicaError::MalformedFrontmatter { .. }),
+        "{err}"
+    );
+    assert!(!dir.path().join("broken.md").exists());
+}
+
+#[test]
+fn save_template_preserves_custom_date_and_modified_fields() {
+    let dir = TempDir::new().unwrap();
+    write_file(
+        dir.path(),
+        "source.md",
+        "---\ntitle: Source\ndate: 2020-01-01\nmodified: 2020-01-02\n---\n# Source\n",
+    );
+    let config = VaultConfig::default();
+    let store = VaultStore::new(dir.path(), &config).unwrap();
+    let info = save_note_as_template(&store, &config, &NoteId::new("source.md").unwrap(), "saved")
+        .unwrap();
+    let raw = fs::read_to_string(dir.path().join(&info.path)).unwrap();
+    assert!(raw.contains("date: 2020-01-01"), "{raw}");
+    assert!(raw.contains("modified: 2020-01-02"), "{raw}");
+}
+
+#[test]
+fn variable_boundaries_and_tz_validation() {
+    assert_eq!(expand("{{date:}}"), "{{date:}}");
+    assert_eq!(expand("{{date:+999999999y}}"), "2124-12-25");
+    let dir = TempDir::new().unwrap();
+    write_file(dir.path(), "templates/plain.md", "# {{title}}\n");
+    let config = VaultConfig::default();
+    let store = VaultStore::new(dir.path(), &config).unwrap();
+    let (mut index, _) = VaultIndex::build(&store, config.search.tokenizer).unwrap();
+    let options = CreateNoteOptions {
+        title: "Bad TZ".to_owned(),
+        path: Some(NoteId::new("bad-tz.md").unwrap()),
+        template: Some("plain".to_owned()),
+        tz_offset_minutes: Some(14 * 60 + 1),
+        ..CreateNoteOptions::default()
+    };
+    let err = create_note_with_cursor_outcome(&store, &mut index, &config, &options).unwrap_err();
+    assert!(matches!(err, MicaError::InvalidOperation(_)), "{err}");
+    assert!(!dir.path().join("bad-tz.md").exists());
+}
+
+#[cfg(unix)]
+#[test]
+fn template_symlinks_outside_and_loops_are_not_followed() {
+    use std::os::unix::fs::symlink;
+
+    let dir = TempDir::new().unwrap();
+    let outside = TempDir::new().unwrap();
+    let secret = outside.path().join("secret.md");
+    fs::write(&secret, "# Secret\n").unwrap();
+    write_file(dir.path(), "templates/good.md", "# Good\n");
+    fs::create_dir_all(dir.path().join("templates")).unwrap();
+    symlink(&secret, dir.path().join("templates/link.md")).unwrap();
+    symlink(
+        dir.path().join("templates"),
+        dir.path().join("templates/loop"),
+    )
+    .unwrap();
+    let large = dir.path().join("templates/large.md");
+    fs::write(&large, "x".repeat(1024 * 1024 + 1)).unwrap();
+    let config = VaultConfig::default();
+    let store = VaultStore::new(dir.path(), &config).unwrap();
+    let (templates, diagnostics) = list_templates_with_diagnostics(&store, &config).unwrap();
+    assert_eq!(templates.len(), 1);
+    assert_eq!(templates[0].name, "good");
+    assert!(
+        diagnostics
+            .iter()
+            .any(|d| d.path == "templates/link.md" && d.message.contains("symlink")),
+        "{diagnostics:?}"
+    );
+    assert!(
+        diagnostics
+            .iter()
+            .any(|d| d.path == "templates/large.md" && d.message.contains("exceeds")),
+        "{diagnostics:?}"
+    );
+    assert!(get_template(&store, &config, "link").is_err());
+    assert!(get_template(&store, &config, "loop").is_err());
+    assert!(get_template(&store, &config, "large").is_err());
+}
+
+#[test]
+fn delete_template_moves_to_trash_and_lists_without_it() {
+    let dir = TempDir::new().unwrap();
+    write_file(dir.path(), "templates/daily.md", "# Daily\n");
+    let config = VaultConfig::default();
+    let store = VaultStore::new(dir.path(), &config).unwrap();
+    let (mut index, _) = VaultIndex::build(&store, config.search.tokenizer).unwrap();
+    let report = delete_template(&store, &mut index, &config, "daily.md").unwrap();
+    assert_eq!(report.entry.original_path, "templates/daily.md");
+    assert!(list_templates(&store, &config).unwrap().is_empty());
+    let trash = mica_core::list_trash(&store).unwrap();
+    assert_eq!(trash.len(), 1);
+    assert_eq!(trash[0].original_path, "templates/daily.md");
 }

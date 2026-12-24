@@ -13,6 +13,8 @@ pub struct TemplateDateTime {
     pub hour: u8,
     pub minute: u8,
     pub second: u8,
+    /// Offset from UTC in minutes used to derive these local calendar fields.
+    pub utc_offset_minutes: i32,
 }
 
 impl Default for TemplateDateTime {
@@ -31,6 +33,7 @@ impl TemplateDateTime {
             hour,
             minute,
             second,
+            utc_offset_minutes: 0,
         }
     }
 
@@ -40,6 +43,7 @@ impl TemplateDateTime {
             Ok(duration) => i64::try_from(duration.as_secs()).unwrap_or(i64::MAX),
             Err(err) => -i64::try_from(err.duration().as_secs()).unwrap_or(i64::MAX),
         };
+        let offset_minutes = offset_minutes.clamp(-14 * 60, 14 * 60);
         let shifted = seconds.saturating_add(i64::from(offset_minutes) * 60);
         let days = shifted.div_euclid(86_400);
         let of_day = shifted.rem_euclid(86_400);
@@ -51,8 +55,151 @@ impl TemplateDateTime {
             hour: u8::try_from(of_day / 3600).unwrap_or(0),
             minute: u8::try_from((of_day % 3600) / 60).unwrap_or(0),
             second: u8::try_from(of_day % 60).unwrap_or(0),
+            utc_offset_minutes: offset_minutes,
         }
     }
+
+    /// Convert these local calendar fields back to a UTC calendar date-time.
+    pub fn to_utc(self) -> Self {
+        let local_seconds = days_from_civil(
+            i64::from(self.year),
+            i64::from(self.month),
+            i64::from(self.day),
+        ) * 86_400
+            + i64::from(self.hour) * 3600
+            + i64::from(self.minute) * 60
+            + i64::from(self.second);
+        let utc_seconds = local_seconds.saturating_sub(i64::from(self.utc_offset_minutes) * 60);
+        let days = utc_seconds.div_euclid(86_400);
+        let of_day = utc_seconds.rem_euclid(86_400);
+        let (year, month, day) = civil_from_days(days);
+        Self {
+            year: i32::try_from(year).unwrap_or(i32::MAX),
+            month: u8::try_from(month).unwrap_or(1),
+            day: u8::try_from(day).unwrap_or(1),
+            hour: u8::try_from(of_day / 3600).unwrap_or(0),
+            minute: u8::try_from((of_day % 3600) / 60).unwrap_or(0),
+            second: u8::try_from(of_day % 60).unwrap_or(0),
+            utc_offset_minutes: 0,
+        }
+    }
+}
+
+/// Validate a UTC offset in minutes is within +/-14 hours.
+pub fn validate_tz_offset_minutes(offset_minutes: i32) -> Result<(), crate::error::MicaError> {
+    if (-14 * 60..=14 * 60).contains(&offset_minutes) {
+        Ok(())
+    } else {
+        Err(crate::error::MicaError::InvalidOperation(format!(
+            "tz_offset_minutes must be between -840 and 840: {offset_minutes}"
+        )))
+    }
+}
+/// Parse `+08:00`, `-05:30`, `Z`/`UTC` or raw minutes into an offset in minutes.
+pub fn parse_tz_offset(raw: &str) -> Option<i32> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    if trimmed.eq_ignore_ascii_case("z") || trimmed.eq_ignore_ascii_case("utc") {
+        return Some(0);
+    }
+    if let Ok(minutes) = trimmed.parse::<i32>() {
+        return validate_tz_offset_minutes(minutes).ok().map(|()| minutes);
+    }
+    let (sign, rest) = match trimmed.chars().next()? {
+        '+' => (1, &trimmed[1..]),
+        '-' => (-1, &trimmed[1..]),
+        _ => return None,
+    };
+    let (hours, minutes) = if let Some((h, m)) = rest.split_once(':') {
+        (h.parse::<i32>().ok()?, m.parse::<i32>().ok()?)
+    } else if rest.len() == 4 {
+        (
+            rest[..2].parse::<i32>().ok()?,
+            rest[2..].parse::<i32>().ok()?,
+        )
+    } else {
+        (rest.parse::<i32>().ok()?, 0)
+    };
+    if !(0..=23).contains(&hours) || !(0..=59).contains(&minutes) {
+        return None;
+    }
+    let total = sign * (hours * 60 + minutes);
+    validate_tz_offset_minutes(total).ok().map(|()| total)
+}
+/// Detect the current system UTC offset in minutes.
+pub fn local_tz_offset_minutes() -> i32 {
+    #[cfg(unix)]
+    {
+        // SAFETY: localtime_r writes into a zeroed `tm` for the provided time value.
+        unsafe {
+            libc::tzset();
+            let now = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map(|d| d.as_secs() as libc::time_t)
+                .unwrap_or(0);
+            let mut tm: libc::tm = std::mem::zeroed();
+            if libc::localtime_r(&now, &mut tm).is_null() {
+                return 0;
+            }
+            let offset = i32::try_from(tm.tm_gmtoff / 60).unwrap_or(0);
+            offset.clamp(-14 * 60, 14 * 60)
+        }
+    }
+    #[cfg(not(unix))]
+    {
+        0
+    }
+}
+/// Infer a template locale from standard locale environment variables.
+pub fn system_locale() -> TemplateLocale {
+    for key in ["LC_ALL", "LC_MESSAGES", "LANG"] {
+        if let Ok(value) = std::env::var(key) {
+            let lower = value.trim().to_ascii_lowercase();
+            if !lower.is_empty() {
+                return if lower.starts_with("zh") {
+                    TemplateLocale::Zh
+                } else {
+                    TemplateLocale::En
+                };
+            }
+        }
+    }
+    TemplateLocale::En
+}
+/// Parse a `--date` baseline like `YYYY-MM-DD` or `YYYY-MM-DDTHH:MM:SSZ`.
+pub fn parse_date_baseline(raw: &str) -> Option<TemplateDateTime> {
+    let trimmed = raw.trim();
+    let date_part = trimmed.get(..10)?;
+    let mut date_parts = date_part.split('-');
+    let year = date_parts.next()?.parse::<i32>().ok()?;
+    let month = date_parts.next()?.parse::<u8>().ok()?;
+    let day = date_parts.next()?.parse::<u8>().ok()?;
+    if date_parts.next().is_some() || !(1..=12).contains(&month) || !(1..=31).contains(&day) {
+        return None;
+    }
+    let (hour, minute, second) = if let Some(rest) = trimmed.get(10..) {
+        let rest = rest.trim_start_matches(['T', ' ']);
+        if rest.is_empty() {
+            (0, 0, 0)
+        } else {
+            let time = rest.trim_end_matches('Z');
+            let mut parts = time.split(':');
+            let hour = parts.next()?.parse::<u8>().ok()?;
+            let minute = parts.next()?.parse::<u8>().ok()?;
+            let second = parts.next().unwrap_or("0").parse::<u8>().ok()?;
+            if hour > 23 || minute > 59 || second > 59 {
+                return None;
+            }
+            (hour, minute, second)
+        }
+    } else {
+        (0, 0, 0)
+    };
+    Some(TemplateDateTime::from_ymd_hms(
+        year, month, day, hour, minute, second,
+    ))
 }
 
 /// Template weekday locale.
@@ -253,6 +400,9 @@ fn default_date(dt: TemplateDateTime) -> String {
 }
 
 fn render_date_arg(now: TemplateDateTime, arg: &str) -> Option<String> {
+    if arg.is_empty() {
+        return None;
+    }
     if !arg.starts_with(['+', '-']) {
         return Some(format_date(now, arg));
     }
@@ -266,12 +416,20 @@ fn render_date_arg(now: TemplateDateTime, arg: &str) -> Option<String> {
     if digit_len == 0 {
         return None;
     }
-    let magnitude: i32 = body[..digit_len].parse().ok()?;
+    let magnitude = body[..digit_len].parse::<i64>().unwrap_or(i64::MAX);
     let mut rest = body[digit_len..].chars();
     let unit = rest.next()?;
     if rest.next().is_some() || !matches!(unit, 'd' | 'w' | 'm' | 'y') {
         return None;
     }
+    let max_magnitude = match unit {
+        'd' => 36_500,
+        'w' => 5_200,
+        'm' => 1_200,
+        'y' => 100,
+        _ => 0,
+    };
+    let magnitude = magnitude.min(max_magnitude) as i32;
     let amount = if sign == '-' { -magnitude } else { magnitude };
     let shifted = add_offset(now, amount, unit);
     match format_part {

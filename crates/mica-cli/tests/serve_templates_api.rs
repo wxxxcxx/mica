@@ -151,6 +151,11 @@ fn create_note_with_template_returns_cursor_offset_and_merges_fields() {
         created_line >= before.as_str() && created_line <= after.as_str(),
         "created {created_line} should be UTC within {before}..{after}"
     );
+    let updated_line = content
+        .lines()
+        .find_map(|line| line.strip_prefix("updated: "))
+        .unwrap();
+    assert_eq!(updated_line, created_line);
     assert_eq!(content.chars().nth(offset), Some('T'));
 
     let (status, explicit) = server.post(
@@ -177,4 +182,54 @@ fn create_note_with_template_returns_cursor_offset_and_merges_fields() {
     assert_eq!(status, 201, "plain: {plain}");
     assert!(plain.get("cursor_offset").is_none(), "plain: {plain}");
     let _: Value = plain;
+}
+
+#[test]
+fn template_delete_goes_to_trash_and_uppercase_extension_is_served() {
+    let dir = TempDir::new().unwrap();
+    seed_vault(dir.path());
+    write_file(dir.path(), "templates/upper.MD", "# Upper\n");
+    let server = TestServer::start(dir.path());
+
+    let (status, listed) = server.get("/api/templates");
+    assert_eq!(status, 200, "listed: {listed}");
+    assert!(
+        listed
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|item| item["name"] == "upper" && item["path"] == "templates/upper.MD"),
+        "listed: {listed}"
+    );
+    let (status, detail) = server.get("/api/templates/upper.md");
+    assert_eq!(status, 200, "upper.md: {detail}");
+    assert_eq!(detail["name"], "upper");
+
+    let (status, deleted) = server.call("DELETE", "/api/templates/upper.md", None);
+    assert_eq!(status, 200, "deleted: {deleted}");
+    assert_eq!(deleted["entry"]["original_path"], "templates/upper.MD");
+    let (_, listed) = server.get("/api/templates");
+    assert!(
+        listed
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|item| item["name"] != "upper"),
+        "listed: {listed}"
+    );
+    let (_, trash) = server.get("/api/trash");
+    assert!(
+        trash
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|entry| entry["original_path"] == "templates/upper.MD"),
+        "trash: {trash}"
+    );
+
+    let (status, _) = server.post(
+        "/api/notes",
+        json!({"title": "Bad TZ", "template": "daily", "tz_offset_minutes": 9999}),
+    );
+    assert_eq!(status, 400);
 }

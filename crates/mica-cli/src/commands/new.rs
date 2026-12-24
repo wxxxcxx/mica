@@ -3,7 +3,10 @@
 use std::path::PathBuf;
 
 use clap::Args;
-use mica_core::{CreateNoteOptions, FrontmatterFormat, create_note_with_cursor_outcome};
+use mica_core::{
+    CreateNoteOptions, FrontmatterFormat, TemplateLocale, create_note_with_cursor_outcome,
+    local_tz_offset_minutes, parse_tz_offset, system_locale,
+};
 
 use crate::commands::{
     CommandError, dir_or_current, fail_core, open_vault_with_config, parse_note_id, print_json,
@@ -50,6 +53,12 @@ pub struct NewArgs {
     /// Clipboard text available to `{{clipboard}}` in templates.
     #[arg(long)]
     pub clipboard: Option<String>,
+    /// Timezone offset for template dates, e.g. +08:00 (defaults to local timezone).
+    #[arg(long)]
+    pub tz: Option<String>,
+    /// Template locale: en or zh (defaults to system locale).
+    #[arg(long)]
+    pub locale: Option<String>,
     /// Emit the created note summary as JSON.
     #[arg(long)]
     pub json: bool,
@@ -67,6 +76,8 @@ pub fn run(args: NewArgs) -> Result<(), CommandError> {
         None => None,
     };
     let (config, store, mut index) = open_vault_with_config(&dir)?;
+    let (tz_offset_minutes, locale) =
+        resolve_tz_and_locale(args.tz.as_deref(), args.locale.as_deref())?;
     let options = CreateNoteOptions {
         title: args.title,
         path,
@@ -80,8 +91,8 @@ pub fn run(args: NewArgs) -> Result<(), CommandError> {
         icon: args.icon,
         template: args.template,
         clipboard: args.clipboard,
-        locale: None,
-        tz_offset_minutes: None,
+        locale: Some(locale),
+        tz_offset_minutes: Some(tz_offset_minutes),
     };
     let outcome = fail_core(create_note_with_cursor_outcome(
         &store, &mut index, &config, &options,
@@ -111,6 +122,38 @@ pub fn run(args: NewArgs) -> Result<(), CommandError> {
         println!("created {}", summary.id.as_str());
     }
     Ok(())
+}
+
+pub(crate) fn resolve_tz_and_locale(
+    tz: Option<&str>,
+    locale: Option<&str>,
+) -> Result<(i32, TemplateLocale), CommandError> {
+    let offset = match tz {
+        Some(raw) => parse_tz_offset(raw).ok_or_else(|| {
+            CommandError::failure(format!(
+                "invalid --tz value: {raw} (expected e.g. +08:00, -05:30, UTC or minutes within +/-840)"
+            ))
+        })?,
+        None => local_tz_offset_minutes(),
+    };
+    let locale = match locale {
+        Some(raw) => parse_locale(raw)?,
+        None => system_locale(),
+    };
+    Ok((offset, locale))
+}
+
+fn parse_locale(raw: &str) -> Result<TemplateLocale, CommandError> {
+    let lower = raw.trim().to_ascii_lowercase();
+    if lower.starts_with("zh") {
+        Ok(TemplateLocale::Zh)
+    } else if lower.starts_with("en") {
+        Ok(TemplateLocale::En)
+    } else {
+        Err(CommandError::failure(format!(
+            "invalid --locale value: {raw} (expected en or zh)"
+        )))
+    }
 }
 
 pub(crate) fn parse_format(raw: &str) -> Result<FrontmatterFormat, CommandError> {

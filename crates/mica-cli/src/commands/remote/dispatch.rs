@@ -4,7 +4,8 @@ use std::collections::BTreeMap;
 
 use mica_core::{
     AttachmentInfo, AuditReport, FolderReport, InboxCaptureRequest, InboxItem, TemplateDetail,
-    TemplateInfo, TrashEmptyReport, TrashEntry, TrashRestoreReport, VaultGraph,
+    TemplateInfo, TemplateLocale, TrashDeleteReport, TrashEmptyReport, TrashEntry,
+    TrashRestoreReport, VaultGraph,
 };
 use serde::Serialize;
 use serde_json::Value;
@@ -28,7 +29,8 @@ use crate::commands::rename::RenameArgs;
 use crate::commands::search::SearchArgs;
 use crate::commands::tags::{TagsArgs, TagsCommand};
 use crate::commands::template::{
-    TemplateArgs, TemplateCommand, TemplateListArgs, TemplateSaveArgs, TemplateShowArgs,
+    TemplateArgs, TemplateCommand, TemplateDeleteArgs, TemplateListArgs, TemplateSaveArgs,
+    TemplateShowArgs,
 };
 use crate::commands::trash::{
     TrashArgs, TrashCommand, TrashEmptyArgs, TrashListArgs, TrashRestoreArgs,
@@ -73,9 +75,13 @@ struct CreateNoteRequest<'a> {
     icon: Option<&'a str>,
     template: Option<&'a str>,
     clipboard: Option<&'a str>,
+    locale: Option<TemplateLocale>,
+    tz_offset_minutes: Option<i32>,
 }
 
 fn create_note(client: &RemoteClient, args: NewArgs) -> Result<(), CommandError> {
+    let (tz_offset_minutes, locale) =
+        crate::commands::new::resolve_tz_and_locale(args.tz.as_deref(), args.locale.as_deref())?;
     let request = CreateNoteRequest {
         title: &args.title,
         path: args.path.as_deref(),
@@ -89,6 +95,8 @@ fn create_note(client: &RemoteClient, args: NewArgs) -> Result<(), CommandError>
         icon: args.icon.as_deref(),
         template: args.template.as_deref(),
         clipboard: args.clipboard.as_deref(),
+        locale: Some(locale),
+        tz_offset_minutes: Some(tz_offset_minutes),
     };
     let created: Value = client.post_json("/api/notes", &request)?;
     if args.json {
@@ -416,6 +424,7 @@ fn template_command(client: &RemoteClient, args: TemplateArgs) -> Result<(), Com
         TemplateCommand::List(args) => template_list(client, args),
         TemplateCommand::Show(args) => template_show(client, args),
         TemplateCommand::Save(args) => template_save(client, args),
+        TemplateCommand::Delete(args) => template_delete(client, args),
     }
 }
 
@@ -455,6 +464,17 @@ fn template_save(client: &RemoteClient, args: TemplateSaveArgs) -> Result<(), Co
         emit(&info)
     } else {
         println!("saved template {}", info.name);
+        Ok(())
+    }
+}
+
+fn template_delete(client: &RemoteClient, args: TemplateDeleteArgs) -> Result<(), CommandError> {
+    let path = format!("/api/templates/{}", encode_path_value(&args.name));
+    let report: TrashDeleteReport = client.delete_json(&path)?;
+    if args.json {
+        emit(&report)
+    } else {
+        println!("deleted template {}", args.name);
         Ok(())
     }
 }

@@ -193,61 +193,73 @@ impl VaultConfig {
     }
 }
 
-/// Normalize a validated vault-relative directory path to `a/b` form.
-pub(crate) fn normalize_relative_dir(dir: &str) -> String {
-    dir.trim()
-        .replace('\\', "/")
-        .split('/')
-        .filter(|segment| !segment.is_empty() && *segment != ".")
-        .collect::<Vec<_>>()
-        .join("/")
-}
-
-fn validate_relative_dir(name: &str, dir: &str) -> Result<(), MicaError> {
+/// Validate and normalize a vault-relative directory path to `a/b` form.
+///
+/// Rejects empty/`.` values, absolute paths, backslashes, `..` or hidden
+/// segments (including `.mica`/`.git`) and any path that would escape the vault.
+pub(crate) fn validate_and_normalize_relative_dir(
+    name: &str,
+    dir: &str,
+) -> Result<String, MicaError> {
     let trimmed = dir.trim();
-    if trimmed.is_empty() {
+    if trimmed.is_empty() || trimmed == "." {
         return Err(MicaError::InvalidOperation(format!(
-            "{name} must not be empty"
+            "{name} must not be empty or '.': {dir}"
         )));
     }
-    let path = Path::new(trimmed);
-    if path.is_absolute() {
+    if trimmed.contains('\\') {
+        return Err(MicaError::InvalidOperation(format!(
+            "{name} must not contain backslashes: {dir}"
+        )));
+    }
+    if trimmed.starts_with('/') || Path::new(trimmed).is_absolute() {
         return Err(MicaError::InvalidOperation(format!(
             "{name} must be relative: {dir}"
         )));
     }
-    let mut first_segment: Option<String> = None;
-    for component in path.components() {
-        match component {
-            Component::ParentDir | Component::RootDir | Component::Prefix(_) => {
-                return Err(MicaError::InvalidOperation(format!(
-                    "{name} must stay inside the vault: {dir}"
-                )));
-            }
-            Component::Normal(segment) => {
-                if first_segment.is_none() {
-                    first_segment = Some(segment.to_string_lossy().into_owned());
-                }
-            }
-            Component::CurDir => {}
-        }
-    }
-    if matches!(first_segment.as_deref(), Some(".mica" | ".git")) {
+    let stripped = trimmed.trim_end_matches('/');
+    if stripped.is_empty() {
         return Err(MicaError::InvalidOperation(format!(
-            "{name} must not target an internal directory: {dir}"
+            "{name} must not be empty: {dir}"
         )));
     }
-    Ok(())
+    let mut segments = Vec::new();
+    for segment in stripped.split('/') {
+        if segment.is_empty() || segment == "." || segment == ".." || segment.starts_with('.') {
+            return Err(MicaError::InvalidOperation(format!(
+                "{name} must stay inside the vault without hidden or '.'/'..' segments: {dir}"
+            )));
+        }
+        segments.push(segment);
+    }
+    let normalized = segments.join("/");
+    let path = Path::new(&normalized);
+    if normalized.is_empty()
+        || path.is_absolute()
+        || path
+            .components()
+            .any(|component| !matches!(component, Component::Normal(_)))
+    {
+        return Err(MicaError::InvalidOperation(format!(
+            "{name} must be a non-empty relative path inside the vault: {dir}"
+        )));
+    }
+    Ok(normalized)
+}
+
+/// Normalize a validated vault-relative directory path to `a/b` form.
+pub(crate) fn normalize_relative_dir(dir: &str) -> String {
+    validate_and_normalize_relative_dir("directory", dir).unwrap_or_default()
 }
 
 /// Validate an attachments directory: relative, non-empty and outside internal dirs.
 pub fn validate_attachments_dir(dir: &str) -> Result<(), MicaError> {
-    validate_relative_dir("attachments.dir", dir)
+    validate_and_normalize_relative_dir("attachments.dir", dir).map(|_| ())
 }
 
 /// Validate a templates directory: relative, non-empty and outside internal dirs.
 pub fn validate_templates_dir(dir: &str) -> Result<(), MicaError> {
-    validate_relative_dir("templates.dir", dir)
+    validate_and_normalize_relative_dir("templates.dir", dir).map(|_| ())
 }
 
 /// Validate every configured ignore pattern using gitignore glob semantics.

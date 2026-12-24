@@ -67,6 +67,42 @@ pub fn extract_frontmatter(content: &str) -> FrontmatterExtraction<'_> {
     }
 }
 
+/// Return the raw top-level frontmatter map when frontmatter parses cleanly.
+pub(crate) fn frontmatter_raw_map(
+    content: &str,
+) -> Option<(FrontmatterFormat, serde_json::Map<String, Value>)> {
+    let extraction = extract_frontmatter(content);
+    if !extraction.diagnostics.is_empty() {
+        return None;
+    }
+    let span = extraction.frontmatter.span?;
+    let format = extraction.frontmatter.format;
+    if format == FrontmatterFormat::None {
+        return None;
+    }
+    let block = &content[span.start..span.end];
+    let payload = match format {
+        FrontmatterFormat::Yaml | FrontmatterFormat::Toml => {
+            let first_newline = block.find('\n')?;
+            let after = &block[first_newline + 1..];
+            match after.rfind('\n') {
+                Some(last_newline) => &after[..last_newline],
+                None => "",
+            }
+        }
+        FrontmatterFormat::Json => {
+            let open = block.find('{')?;
+            let close = block.rfind('}')?;
+            &block[open..=close]
+        }
+        FrontmatterFormat::None => return None,
+    };
+    match parse_payload(format, payload).ok()? {
+        Value::Object(map) => Some((format, map)),
+        _ => None,
+    }
+}
+
 /// Return the line at `start` without its line ending, plus the next line offset.
 fn line_at(content: &str, start: usize) -> Option<(&str, usize)> {
     if start >= content.len() {

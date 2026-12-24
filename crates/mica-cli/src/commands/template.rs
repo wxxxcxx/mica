@@ -3,7 +3,9 @@
 use std::path::PathBuf;
 
 use clap::{Args, Subcommand};
-use mica_core::{get_template, list_templates_with_diagnostics, save_note_as_template};
+use mica_core::{
+    delete_template, get_template, list_templates_with_diagnostics, save_note_as_template,
+};
 
 use crate::commands::{
     CommandError, dir_or_current, fail_core, load_config_and_store, parse_note_id, print_json,
@@ -26,6 +28,8 @@ pub enum TemplateCommand {
     Show(TemplateShowArgs),
     /// Save an existing note as a template.
     Save(TemplateSaveArgs),
+    /// Move a template into the vault trash.
+    Delete(TemplateDeleteArgs),
 }
 
 /// Arguments for `mica template list`.
@@ -46,6 +50,18 @@ pub struct TemplateShowArgs {
     /// Vault directory (defaults to the current directory).
     pub dir: Option<PathBuf>,
     /// Emit template metadata and content as JSON.
+    #[arg(long)]
+    pub json: bool,
+}
+
+/// Arguments for `mica template delete`.
+#[derive(Debug, Args)]
+pub struct TemplateDeleteArgs {
+    /// Template name (with or without `.md` suffix).
+    pub name: String,
+    /// Vault directory (defaults to the current directory).
+    pub dir: Option<PathBuf>,
+    /// Emit the trash report as JSON.
     #[arg(long)]
     pub json: bool,
 }
@@ -71,6 +87,7 @@ pub fn run(args: TemplateArgs) -> Result<(), CommandError> {
         TemplateCommand::List(args) => run_list(args),
         TemplateCommand::Show(args) => run_show(args),
         TemplateCommand::Save(args) => run_save(args),
+        TemplateCommand::Delete(args) => run_delete(args),
     }
 }
 
@@ -100,6 +117,12 @@ fn run_show(args: TemplateShowArgs) -> Result<(), CommandError> {
     let dir = dir_or_current(args.dir);
     let (config, store) = load_config_and_store(&dir)?;
     let detail = fail_core(get_template(&store, &config, &args.name))?;
+    for diagnostic in &detail.diagnostics {
+        eprintln!(
+            "mica: diagnostic: {}: {}",
+            diagnostic.path, diagnostic.message
+        );
+    }
     if args.json {
         print_json(&to_json(&detail)?);
     } else {
@@ -120,6 +143,21 @@ fn run_save(args: TemplateSaveArgs) -> Result<(), CommandError> {
         print_json(&to_json(&info)?);
     } else {
         println!("saved template {}", info.name);
+    }
+    Ok(())
+}
+
+fn run_delete(args: TemplateDeleteArgs) -> Result<(), CommandError> {
+    let dir = dir_or_current(args.dir);
+    let (config, store, mut index) = crate::commands::open_vault_with_config(&dir)?;
+    let report = fail_core(delete_template(&store, &mut index, &config, &args.name))?;
+    if args.json {
+        print_json(&to_json(&report)?);
+    } else {
+        println!(
+            "deleted template {} (trash id {})",
+            args.name, report.entry.id
+        );
     }
     Ok(())
 }

@@ -217,3 +217,65 @@ fn template_and_create_commands_work_in_remote_mode() {
     let content = read(dir.path(), &path);
     assert!(content.contains("remote clip"), "{content}");
 }
+
+#[test]
+fn template_delete_cli_and_remote_moves_to_trash() {
+    let dir = TempDir::new().unwrap();
+    seed_vault(dir.path());
+    let deleted = run(&["template", "delete", "daily.md", dir_str(&dir), "--json"]);
+    let report: Value = serde_json::from_str(&stdout(&deleted)).unwrap();
+    assert_eq!(report["entry"]["original_path"], "templates/daily.md");
+    let listed = run(&["template", "list", dir_str(&dir)]);
+    assert!(!stdout(&listed).contains("daily"));
+    let trash = run(&["trash", "list", dir_str(&dir), "--json"]);
+    let entries: Value = serde_json::from_str(&stdout(&trash)).unwrap();
+    assert!(
+        entries
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|entry| entry["original_path"] == "templates/daily.md"),
+        "trash: {entries}"
+    );
+
+    seed_vault(dir.path());
+    let server = TestServer::start_with_args(dir.path(), &["--api-token", "tok"]);
+    let url = format!("http://127.0.0.1:{}", server.port);
+    let deleted = run_remote(
+        &["--server", &url, "template", "delete", "daily", "--json"],
+        "tok",
+    );
+    assert!(deleted.status.success(), "stderr: {}", stderr(&deleted));
+    let report: Value = serde_json::from_str(&stdout(&deleted)).unwrap();
+    assert_eq!(report["entry"]["original_path"], "templates/daily.md");
+}
+
+#[test]
+fn cli_new_template_flags_tz_locale_date_and_updated() {
+    let dir = TempDir::new().unwrap();
+    write_file(
+        dir.path(),
+        "templates/dated.md",
+        "---\ntitle_format: \"{{date}}\"\n---\n# {{title}}\n\n{{folder}} {{date}} {{weekday}}\n",
+    );
+    let created = run(&[
+        "new",
+        "",
+        "--template",
+        "dated",
+        "--path",
+        "notes/entry.md",
+        "--date",
+        "2020-01-01",
+        "--tz",
+        "+08:00",
+        "--locale",
+        "zh",
+        dir_str(&dir),
+    ]);
+    assert!(created.status.success());
+    let content = read(dir.path(), "notes/entry.md");
+    assert!(content.contains("notes 2020-01-01 星期三"), "{content}");
+    assert!(content.contains("created: 2020-01-01"), "{content}");
+    assert!(content.contains("updated: 2020-01-01"), "{content}");
+}

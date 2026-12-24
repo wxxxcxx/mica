@@ -7,8 +7,8 @@ use axum::extract::rejection::JsonRejection;
 use axum::extract::{Path as AxumPath, State};
 use axum::http::StatusCode;
 use mica_core::{
-    NoteId, TemplateDetail, TemplateInfo, get_template, list_templates_with_diagnostics,
-    save_note_as_template,
+    NoteId, TemplateDetail, TemplateInfo, TrashDeleteReport, delete_template, get_template,
+    list_templates_with_diagnostics, save_note_as_template,
 };
 use serde::Deserialize;
 
@@ -43,6 +43,19 @@ pub(super) async fn api_get_template(
     })
     .await?;
     Ok(Json(detail))
+}
+
+/// `DELETE /api/templates/{*name}`: move a template into the vault trash.
+pub(super) async fn api_delete_template(
+    State(state): State<Arc<AppState>>,
+    AxumPath(raw_name): AxumPath<String>,
+) -> Result<Json<TrashDeleteReport>, ApiError> {
+    let name = raw_name.trim_start_matches('/').to_owned();
+    let report = run_write(&state, move |store, index, config| {
+        delete_template(store, index, config, &name)
+    })
+    .await?;
+    Ok(Json(report))
 }
 
 /// Request body for `POST /api/templates`.

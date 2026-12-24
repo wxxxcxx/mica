@@ -10,10 +10,13 @@ use crate::model::NoteId;
 use crate::parse::parse_note;
 use crate::query::{NoteSummary, get_note, note_detail_from_disk};
 use crate::store::{VaultStore, system_time_to_iso8601};
-use crate::templates::{TemplateContext, TemplateDateTime, render_template_with_created};
+use crate::templates::{
+    TemplateContext, TemplateDateTime, local_tz_offset_minutes, parse_date_baseline,
+    render_template_with_created, system_locale, validate_tz_offset_minutes,
+};
 
 use super::body::{append_body, toggle_task};
-use super::create::{CreateNoteOptions, render_new_note};
+use super::create::{CreateNoteOptions, render_new_note_with_created};
 use super::frontmatter::{FrontmatterPatch, update_frontmatter};
 use super::index_warning;
 
@@ -61,9 +64,25 @@ pub fn create_note_with_cursor_outcome(
     config: &VaultConfig,
     options: &CreateNoteOptions,
 ) -> Result<WriteOutcome<(NoteSummary, Option<usize>)>, MicaError> {
+    let now = SystemTime::now();
+    let created = system_time_to_iso8601(now);
+    let offset = match options.tz_offset_minutes {
+        Some(offset) => {
+            validate_tz_offset_minutes(offset)?;
+            offset
+        }
+        None => local_tz_offset_minutes(),
+    };
+    let locale = options.locale.unwrap_or_else(system_locale);
+    let template_now = options
+        .date
+        .as_deref()
+        .map(str::trim)
+        .filter(|date| !date.is_empty())
+        .and_then(parse_date_baseline)
+        .unwrap_or_else(|| TemplateDateTime::from_system_time_offset(now, offset));
     let (id, content, cursor_offset) = if let Some(template) = options.template.as_deref() {
         let title = options.title.trim();
-        let now = SystemTime::now();
         let ctx = TemplateContext {
             title: (!title.is_empty()).then(|| title.to_owned()),
             folder: options
@@ -73,18 +92,14 @@ pub fn create_note_with_cursor_outcome(
                 .unwrap_or_default()
                 .to_owned(),
             clipboard: options.clipboard.clone(),
-            now: TemplateDateTime::from_system_time_offset(
-                now,
-                options.tz_offset_minutes.unwrap_or(0),
-            ),
-            locale: options.locale.unwrap_or_default(),
+            now: template_now,
+            locale,
         };
-        let created = system_time_to_iso8601(now);
         let rendered =
             render_template_with_created(store, config, template, &ctx, options, &created)?;
         (rendered.id, rendered.content, rendered.cursor_offset)
     } else {
-        let (id, content) = render_new_note(options, config)?;
+        let (id, content) = render_new_note_with_created(options, config, &created)?;
         (id, content, None)
     };
     store.create_note_atomic(&id, &content)?;

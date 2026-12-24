@@ -73,8 +73,10 @@ pub use resolve::{LinkResolution, LinkResolver, NoteRef};
 pub use store::{ScannedFile, VaultStore, VaultWatchEvent, VaultWatcher, system_time_to_iso8601};
 pub use templates::{
     RenderedNote, TemplateContext, TemplateDateTime, TemplateDetail, TemplateInfo, TemplateLocale,
-    VarValues, add_offset, expand_variables, format_date, get_template, iso_week, list_templates,
-    list_templates_with_diagnostics, render_template, save_note_as_template, weekday_name,
+    VarValues, add_offset, delete_template, expand_variables, format_date, get_template, iso_week,
+    list_templates, list_templates_with_diagnostics, local_tz_offset_minutes, parse_date_baseline,
+    parse_tz_offset, render_template, save_note_as_template, system_locale,
+    validate_tz_offset_minutes, weekday_name,
 };
 pub use trash::{
     TrashDeleteReport, TrashEmptyReport, TrashEntry, TrashItemKind, TrashRestoreReport,

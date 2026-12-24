@@ -1,9 +1,7 @@
 //! Note templates: discovery, variable rendering and saving notes as templates.
 
+mod files;
 pub mod vars;
-
-use std::fs;
-use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -14,14 +12,16 @@ use crate::edit::{
     trimmed_nonempty,
 };
 use crate::error::MicaError;
-use crate::index::FileDiagnostic;
+use crate::index::{FileDiagnostic, VaultIndex};
 use crate::model::NoteId;
-use crate::parse::extract_frontmatter;
+use crate::parse::{extract_frontmatter, frontmatter_raw_map};
 use crate::store::VaultStore;
+use crate::trash::{TrashDeleteReport, trash_note};
 
 pub use vars::{
     TemplateDateTime, TemplateLocale, VarValues, add_offset, expand_variables, format_date,
-    iso_week, weekday_name,
+    iso_week, local_tz_offset_minutes, parse_date_baseline, parse_tz_offset, system_locale,
+    validate_tz_offset_minutes, weekday_name,
 };
 
 /// Summary metadata of one template file.
@@ -42,6 +42,8 @@ pub struct TemplateDetail {
     #[serde(flatten)]
     pub info: TemplateInfo,
     pub content: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub diagnostics: Vec<FileDiagnostic>,
 }
 
 /// Inputs supplied when rendering a template into a new note.
@@ -64,25 +66,8 @@ pub struct RenderedNote {
     pub cursor_offset: Option<usize>,
 }
 
-fn templates_dir(config: &VaultConfig) -> String {
-    config.templates.normalized_dir()
-}
-
-fn validate_template_name(raw: &str) -> Result<String, MicaError> {
-    let trimmed = raw.trim().replace('\\', "/");
-    if trimmed.is_empty() || trimmed.starts_with('/') {
-        return Err(MicaError::InvalidOperation(format!(
-            "invalid template name: {raw}"
-        )));
-    }
-    for segment in trimmed.split('/') {
-        if segment.is_empty() || segment == "." || segment == ".." || segment.starts_with('.') {
-            return Err(MicaError::InvalidOperation(format!(
-                "invalid template name: {raw}"
-            )));
-        }
-    }
-    Ok(trimmed)
+fn templates_dir(config: &VaultConfig) -> Result<String, MicaError> {
+    files::templates_dir(config)
 }
 
 fn template_info_from_content(name: &str, path: &str, content: &str) -> TemplateInfo {
@@ -104,78 +89,6 @@ fn template_info_from_content(name: &str, path: &str, content: &str) -> Template
     }
 }
 
-fn collect_template_files(
-    dir: &Path,
-    base: &Path,
-    out: &mut Vec<(String, PathBuf)>,
-) -> Result<(), MicaError> {
-    let read = match fs::read_dir(dir) {
-        Ok(read) => read,
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(()),
-        Err(source) => {
-            return Err(MicaError::Io {
-                path: dir.to_path_buf(),
-                source,
-            });
-        }
-    };
-    let mut paths = Vec::new();
-    for entry in read {
-        let entry = entry.map_err(|source| MicaError::Io {
-            path: dir.to_path_buf(),
-            source,
-        })?;
-        paths.push(entry.path());
-    }
-    paths.sort();
-    for path in paths {
-        let Some(file_name) = path.file_name().and_then(|name| name.to_str()) else {
-            continue;
-        };
-        if file_name.starts_with('.') {
-            continue;
-        }
-        if path.is_dir() {
-            collect_template_files(&path, base, out)?;
-            continue;
-        }
-        if !path
-            .extension()
-            .and_then(|ext| ext.to_str())
-            .is_some_and(|ext| ext.eq_ignore_ascii_case("md"))
-        {
-            continue;
-        }
-        let Ok(relative) = path.strip_prefix(base) else {
-            continue;
-        };
-        let Some(rel) = relative.to_str() else {
-            continue;
-        };
-        let rel = rel.replace('\\', "/");
-        let name = if rel.len() > 3 && rel[rel.len() - 3..].eq_ignore_ascii_case(".md") {
-            rel[..rel.len() - 3].to_owned()
-        } else {
-            rel.clone()
-        };
-        out.push((name, path));
-    }
-    Ok(())
-}
-
-fn read_template_file(path: &Path, name: &str) -> Result<String, MicaError> {
-    match fs::read_to_string(path) {
-        Ok(content) => Ok(content),
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
-            Err(MicaError::TemplateNotFound(name.to_owned()))
-        }
-        Err(source) => Err(MicaError::Io {
-            path: path.to_path_buf(),
-            source,
-        }),
-    }
-}
-
 /// List all templates under the configured templates directory, sorted by name.
 pub fn list_templates(
     store: &VaultStore,
@@ -184,25 +97,43 @@ pub fn list_templates(
     Ok(list_templates_with_diagnostics(store, config)?.0)
 }
 
-/// List readable templates plus diagnostics for unreadable template files.
+/// List readable templates plus diagnostics for unreadable/malformed template files.
 pub fn list_templates_with_diagnostics(
     store: &VaultStore,
     config: &VaultConfig,
 ) -> Result<(Vec<TemplateInfo>, Vec<FileDiagnostic>), MicaError> {
-    let dir_name = templates_dir(config);
-    let base = store.root().join(&dir_name);
-    let mut files = Vec::new();
-    collect_template_files(&base, &base, &mut files)?;
-    let mut templates = Vec::with_capacity(files.len());
-    let mut diagnostics = Vec::new();
-    for (name, path) in files {
-        let rel_path = format!("{dir_name}/{name}.md");
-        match read_template_file(&path, &name) {
+    let scan = files::scan_templates(store, config)?;
+    let mut templates = Vec::with_capacity(scan.entries.len());
+    let mut diagnostics = scan.diagnostics;
+    let Some(base) = scan.base_canonical.as_deref() else {
+        diagnostics.sort_by(|left, right| left.path.cmp(&right.path));
+        return Ok((templates, diagnostics));
+    };
+    for entry in scan.entries {
+        match files::read_entry(base, &entry, &entry.name) {
             Ok(content) => {
-                templates.push(template_info_from_content(&name, &rel_path, &content));
+                let extraction = extract_frontmatter(&content);
+                if !extraction.diagnostics.is_empty() {
+                    let message = extraction
+                        .diagnostics
+                        .iter()
+                        .map(|diagnostic| diagnostic.message.as_str())
+                        .collect::<Vec<_>>()
+                        .join("; ");
+                    diagnostics.push(FileDiagnostic {
+                        path: entry.rel_path,
+                        message: format!("malformed template frontmatter: {message}"),
+                    });
+                    continue;
+                }
+                templates.push(template_info_from_content(
+                    &entry.name,
+                    &entry.rel_path,
+                    &content,
+                ));
             }
             Err(err) => diagnostics.push(FileDiagnostic {
-                path: rel_path,
+                path: entry.rel_path,
                 message: err.to_string(),
             }),
         }
@@ -218,17 +149,34 @@ pub fn get_template(
     config: &VaultConfig,
     name: &str,
 ) -> Result<TemplateDetail, MicaError> {
-    let normalized = validate_template_name(name)?;
-    let rel_path = format!("{}/{normalized}.md", templates_dir(config));
-    let path = store.root().join(&rel_path);
-    let content = read_template_file(&path, &normalized)?;
-    if let Ok(canonical) = fs::canonicalize(&path)
-        && !canonical.starts_with(store.root())
-    {
-        return Err(MicaError::PathOutsideVault(canonical));
-    }
-    let info = template_info_from_content(&normalized, &rel_path, &content);
-    Ok(TemplateDetail { info, content })
+    let (entry, content) = files::load_template(store, config, name)?;
+    let extraction = extract_frontmatter(&content);
+    let diagnostics = extraction
+        .diagnostics
+        .iter()
+        .map(|diagnostic| FileDiagnostic {
+            path: entry.rel_path.clone(),
+            message: format!("malformed template frontmatter: {}", diagnostic.message),
+        })
+        .collect();
+    let info = template_info_from_content(&entry.name, &entry.rel_path, &content);
+    Ok(TemplateDetail {
+        info,
+        content,
+        diagnostics,
+    })
+}
+
+/// Move one template into the vault trash so it can be restored later.
+pub fn delete_template(
+    store: &VaultStore,
+    index: &mut VaultIndex,
+    config: &VaultConfig,
+    name: &str,
+) -> Result<TrashDeleteReport, MicaError> {
+    let (entry, _) = files::load_template(store, config, name)?;
+    let id = NoteId::new(entry.rel_path)?;
+    trash_note(store, index, &id)
 }
 
 fn merge_unique(base: &[String], extra: &[String]) -> Vec<String> {
@@ -242,9 +190,10 @@ fn merge_unique(base: &[String], extra: &[String]) -> Vec<String> {
 }
 
 fn iso_from_datetime(dt: TemplateDateTime) -> String {
+    let utc = dt.to_utc();
     format!(
         "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}Z",
-        dt.year, dt.month, dt.day, dt.hour, dt.minute, dt.second
+        utc.year, utc.month, utc.day, utc.hour, utc.minute, utc.second
     )
 }
 
@@ -277,9 +226,25 @@ pub(crate) fn render_template_with_created(
     fallback_created: &str,
 ) -> Result<RenderedNote, MicaError> {
     let detail = get_template(store, config, template_name)?;
-    let extraction = extract_frontmatter(&detail.content);
-    let frontmatter = extraction.frontmatter;
+    let original_extraction = extract_frontmatter(&detail.content);
+    if !original_extraction.diagnostics.is_empty() {
+        let message = original_extraction
+            .diagnostics
+            .iter()
+            .map(|diagnostic| diagnostic.message.as_str())
+            .collect::<Vec<_>>()
+            .join("; ");
+        return Err(MicaError::MalformedFrontmatter {
+            id: NoteId::new(detail.info.path.clone())?,
+            message,
+        });
+    }
     let title_format = detail.info.title_format.clone();
+    let pre_folder = if let Some(path) = &extra_options.path {
+        path.parent_dir().to_owned()
+    } else {
+        normalize_folder_display(extra_options.folder.as_deref())
+    };
 
     let title = match ctx
         .title
@@ -295,7 +260,7 @@ pub(crate) fn render_template_with_created(
                     locale: ctx.locale,
                     title: None,
                     filename: None,
-                    folder: Some(ctx.folder.clone()),
+                    folder: Some(pre_folder),
                     clipboard: ctx.clipboard.clone(),
                 };
                 let (rendered, _) = expand_variables(&format, &vars);
@@ -312,16 +277,47 @@ pub(crate) fn render_template_with_created(
 
     let id = note_id_from_options(extra_options, &title, config)?;
     let filename = id.stem().to_owned();
-    let tags = merge_unique(&frontmatter.tags, &extra_options.tags);
-    let aliases = merge_unique(&frontmatter.aliases, &extra_options.aliases);
+    let folder = id.parent_dir().to_owned();
+    let vars = VarValues {
+        now: ctx.now,
+        locale: ctx.locale,
+        title: Some(title.clone()),
+        filename: Some(filename),
+        folder: Some(folder),
+        clipboard: ctx.clipboard.clone(),
+    };
+    let (expanded_content, cursor_whole) = expand_variables(&detail.content, &vars);
+    let extraction = extract_frontmatter(&expanded_content);
+    if !extraction.diagnostics.is_empty() {
+        let message = extraction
+            .diagnostics
+            .iter()
+            .map(|diagnostic| diagnostic.message.as_str())
+            .collect::<Vec<_>>()
+            .join("; ");
+        return Err(MicaError::MalformedFrontmatter {
+            id: NoteId::new(detail.info.path.clone())?,
+            message,
+        });
+    }
+    let expanded_frontmatter = extraction.frontmatter;
+    let tags = merge_unique(&expanded_frontmatter.tags, &extra_options.tags);
+    let aliases = merge_unique(&expanded_frontmatter.aliases, &extra_options.aliases);
     let cover = trimmed_nonempty(&extra_options.cover)
         .map(str::to_owned)
-        .or_else(|| frontmatter.cover.clone());
+        .or_else(|| expanded_frontmatter.cover.clone());
     let icon = trimmed_nonempty(&extra_options.icon)
         .map(str::to_owned)
-        .or_else(|| frontmatter.icon.clone());
-    let mut extra = frontmatter.extra.clone();
+        .or_else(|| expanded_frontmatter.icon.clone());
+    let mut extra = expanded_frontmatter.extra.clone();
     extra.remove("title_format");
+    if let Some((_, raw_map)) = frontmatter_raw_map(&expanded_content) {
+        for key in ["date", "modified", "created_at", "updated_at"] {
+            if let Some(value) = raw_map.get(key) {
+                extra.insert(key.to_owned(), value.clone());
+            }
+        }
+    }
     let created = extra_options
         .date
         .as_deref()
@@ -329,6 +325,7 @@ pub(crate) fn render_template_with_created(
         .filter(|value| !value.is_empty())
         .map(str::to_owned)
         .unwrap_or_else(|| fallback_created.to_owned());
+    let updated = created.clone();
 
     let format = extra_options.format.unwrap_or(config.frontmatter_format);
     let prefix = if format == crate::model::FrontmatterFormat::None {
@@ -343,6 +340,7 @@ pub(crate) fn render_template_with_created(
             map.insert("aliases".to_string(), json_string_array(&aliases));
         }
         map.insert("created".to_string(), Value::String(created));
+        map.insert("updated".to_string(), Value::String(updated));
         if let Some(cover) = cover {
             map.insert("cover".to_string(), Value::String(cover));
         }
@@ -356,23 +354,21 @@ pub(crate) fn render_template_with_created(
         format!("{block}\n\n")
     };
 
-    let body_raw = if frontmatter.span.is_some() {
-        extraction.body.trim_start_matches(['\r', '\n'])
+    let (body_raw, trim_bytes) = if expanded_frontmatter.span.is_some() {
+        let trimmed = extraction.body.trim_start_matches(['\r', '\n']);
+        (trimmed, extraction.body.len() - trimmed.len())
     } else {
-        extraction.body
+        (extraction.body, 0)
     };
-    let vars = VarValues {
-        now: ctx.now,
-        locale: ctx.locale,
-        title: Some(title.clone()),
-        filename: Some(filename),
-        folder: Some(ctx.folder.clone()),
-        clipboard: ctx.clipboard.clone(),
-    };
-    let (rendered_body, body_cursor) = expand_variables(body_raw, &vars);
+    let body_start_chars = expanded_content[..extraction.body_offset + trim_bytes]
+        .chars()
+        .count();
+    let body_cursor = cursor_whole
+        .filter(|offset| *offset >= body_start_chars)
+        .map(|offset| offset - body_start_chars);
     let cursor_offset = body_cursor.map(|offset| prefix.chars().count() + offset);
     let mut content = prefix;
-    content.push_str(&rendered_body);
+    content.push_str(body_raw);
     if let Some(body) = extra_options
         .body
         .as_deref()
@@ -394,6 +390,19 @@ pub(crate) fn render_template_with_created(
     })
 }
 
+fn normalize_folder_display(raw: Option<&str>) -> String {
+    raw.map(|folder| {
+        folder
+            .trim()
+            .replace('\\', "/")
+            .split('/')
+            .filter(|segment| !segment.is_empty() && *segment != ".")
+            .collect::<Vec<_>>()
+            .join("/")
+    })
+    .unwrap_or_default()
+}
+
 /// Save an existing note as a template, dropping `created` and `updated`.
 pub fn save_note_as_template(
     store: &VaultStore,
@@ -401,7 +410,7 @@ pub fn save_note_as_template(
     from_note: &NoteId,
     template_name: &str,
 ) -> Result<TemplateInfo, MicaError> {
-    let normalized = validate_template_name(template_name)?;
+    let normalized = files::validate_template_name(template_name)?;
     let content = store.read_existing_note(from_note)?;
     let extraction = extract_frontmatter(&content);
     if let Some(diagnostic) = extraction.diagnostics.first() {
@@ -431,6 +440,13 @@ pub fn save_note_as_template(
         for (key, value) in &fm.extra {
             map.insert(key.clone(), value.clone());
         }
+        if let Some((_, raw_map)) = frontmatter_raw_map(&content) {
+            for key in ["date", "modified", "created_at", "updated_at"] {
+                if let Some(value) = raw_map.get(key) {
+                    map.insert(key.to_owned(), value.clone());
+                }
+            }
+        }
         if map.is_empty() {
             extraction.body.trim_start_matches(['\r', '\n']).to_owned()
         } else {
@@ -440,7 +456,7 @@ pub fn save_note_as_template(
     } else {
         content.clone()
     };
-    let rel_path = format!("{}/{normalized}.md", templates_dir(config));
+    let rel_path = format!("{}/{normalized}.md", templates_dir(config)?);
     let id = NoteId::new(rel_path.clone())?;
     store.create_note_atomic(&id, &stored)?;
     Ok(template_info_from_content(&normalized, &rel_path, &stored))

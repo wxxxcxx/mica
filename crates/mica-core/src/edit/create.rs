@@ -1,5 +1,7 @@
 //! New note rendering.
 
+use std::time::SystemTime;
+
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
@@ -7,6 +9,7 @@ use super::frontmatter::{json_string_array, render_fresh_block, trimmed_nonempty
 use crate::config::VaultConfig;
 use crate::error::MicaError;
 use crate::model::{FrontmatterFormat, NoteId};
+use crate::store::system_time_to_iso8601;
 use crate::templates::TemplateLocale;
 
 /// Options for rendering a new note.
@@ -61,6 +64,16 @@ pub fn render_new_note(
     options: &CreateNoteOptions,
     config: &VaultConfig,
 ) -> Result<(NoteId, String), MicaError> {
+    let fallback = system_time_to_iso8601(SystemTime::now());
+    render_new_note_with_created(options, config, &fallback)
+}
+
+/// Render a new note using `fallback_created` when no explicit date is given.
+pub(crate) fn render_new_note_with_created(
+    options: &CreateNoteOptions,
+    config: &VaultConfig,
+    fallback_created: &str,
+) -> Result<(NoteId, String), MicaError> {
     let title = options.title.trim();
     if title.is_empty() {
         return Err(MicaError::InvalidOperation(
@@ -79,13 +92,15 @@ pub fn render_new_note(
         if !options.aliases.is_empty() {
             map.insert("aliases".to_string(), json_string_array(&options.aliases));
         }
-        if let Some(date) = options
+        let created = options
             .date
             .as_deref()
-            .filter(|date| !date.trim().is_empty())
-        {
-            map.insert("created".to_string(), Value::String(date.to_string()));
-        }
+            .map(str::trim)
+            .filter(|date| !date.is_empty())
+            .map(str::to_owned)
+            .unwrap_or_else(|| fallback_created.to_owned());
+        map.insert("created".to_string(), Value::String(created.clone()));
+        map.insert("updated".to_string(), Value::String(created));
         for (key, value) in [("cover", &options.cover), ("icon", &options.icon)] {
             if let Some(text) = trimmed_nonempty(value) {
                 map.insert(key.to_string(), Value::String(text.to_string()));
