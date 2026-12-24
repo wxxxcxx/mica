@@ -6,6 +6,9 @@ use crate::error::{Diagnostic, DiagnosticKind};
 use crate::model::{Frontmatter, FrontmatterFormat, Span};
 
 /// Result of extracting frontmatter from raw note content.
+///
+/// Invariant: `body == &content[body_offset..]` for the content passed to
+/// [`extract_frontmatter`].
 #[derive(Debug, Clone, PartialEq)]
 pub struct FrontmatterExtraction<'a> {
     pub frontmatter: Frontmatter,
@@ -17,6 +20,17 @@ pub struct FrontmatterExtraction<'a> {
 const BOM: &str = "\u{feff}";
 const CREATED_KEYS: &[&str] = &["created", "date", "created_at"];
 const UPDATED_KEYS: &[&str] = &["updated", "updated_at", "modified"];
+const KNOWN_KEYS: &[&str] = &[
+    "title",
+    "tags",
+    "aliases",
+    "created",
+    "date",
+    "created_at",
+    "updated",
+    "updated_at",
+    "modified",
+];
 
 /// Sniff and parse a leading frontmatter block, degrading gracefully on errors.
 pub fn extract_frontmatter(content: &str) -> FrontmatterExtraction<'_> {
@@ -51,8 +65,8 @@ pub fn extract_frontmatter(content: &str) -> FrontmatterExtraction<'_> {
     }
 }
 
-/// Return the line starting at `start` without its line ending, plus the next line offset.
-fn line_at(content: &str, start: usize) -> Option<(usize, &str, usize)> {
+/// Return the line at `start` without its line ending, plus the next line offset.
+fn line_at(content: &str, start: usize) -> Option<(&str, usize)> {
     if start >= content.len() {
         return None;
     }
@@ -60,15 +74,11 @@ fn line_at(content: &str, start: usize) -> Option<(usize, &str, usize)> {
     match rest.find('\n') {
         Some(rel) => {
             let raw = &rest[..rel];
-            Some((
-                start,
-                raw.strip_suffix('\r').unwrap_or(raw),
-                start + rel + 1,
-            ))
+            Some((raw.strip_suffix('\r').unwrap_or(raw), start + rel + 1))
         }
         None => {
             let raw = rest;
-            Some((start, raw.strip_suffix('\r').unwrap_or(raw), content.len()))
+            Some((raw.strip_suffix('\r').unwrap_or(raw), content.len()))
         }
     }
 }
@@ -86,14 +96,14 @@ fn extract_delimited<'a>(
         content.len()
     };
     let mut pos = payload_start;
-    while let Some((line_start, line, next)) = line_at(content, pos) {
+    while let Some((line, next)) = line_at(content, pos) {
         if closers.contains(&line.trim()) {
-            let payload = &content[payload_start..line_start];
+            let payload = &content[payload_start..pos];
             let span = Span {
                 start,
-                end: line_start + line.len(),
+                end: pos + line.len(),
             };
-            return finish(content, format, payload, span, next);
+            return build_extraction(content, format, payload, span, next);
         }
         pos = next;
     }
@@ -106,10 +116,7 @@ fn extract_json<'a>(
     first_line_end: usize,
 ) -> FrontmatterExtraction<'a> {
     let first_line = &content[start..first_line_end];
-    let Some(rel_open) = first_line.find('{') else {
-        return unclosed(content, start);
-    };
-    let open = start + rel_open;
+    let open = start + (first_line.len() - first_line.trim_start().len());
     let mut depth = 0usize;
     let mut in_string = false;
     let mut escaped = false;
@@ -154,10 +161,10 @@ fn extract_json<'a>(
     if content[body_offset..].starts_with('\n') {
         body_offset += 1;
     }
-    finish(content, FrontmatterFormat::Json, payload, span, body_offset)
+    build_extraction(content, FrontmatterFormat::Json, payload, span, body_offset)
 }
 
-fn finish<'a>(
+fn build_extraction<'a>(
     content: &'a str,
     format: FrontmatterFormat,
     payload: &str,
@@ -239,14 +246,33 @@ fn build_frontmatter(
 }
 
 fn is_known_key(key: &str) -> bool {
-    matches!(key, "title" | "tags" | "aliases")
-        || CREATED_KEYS.contains(&key)
-        || UPDATED_KEYS.contains(&key)
+    KNOWN_KEYS.contains(&key)
 }
 
 fn pick_scalar(map: &serde_json::Map<String, Value>, keys: &[&str]) -> Option<String> {
     keys.iter()
         .find_map(|key| map.get(*key).and_then(scalar_string))
+        .map(|value| normalize_iso_date(&value))
+}
+
+/// Convert `YYYY-MM-DD HH:MM:SS...` timestamps to ISO `T` form; other values pass through.
+fn normalize_iso_date(value: &str) -> String {
+    let bytes = value.as_bytes();
+    let looks_like_date = bytes.len() > 10
+        && bytes[10] == b' '
+        && bytes[..10].iter().enumerate().all(|(idx, byte)| match idx {
+            4 | 7 => *byte == b'-',
+            _ => byte.is_ascii_digit(),
+        });
+    if looks_like_date {
+        let mut out = String::with_capacity(value.len());
+        out.push_str(&value[..10]);
+        out.push('T');
+        out.push_str(&value[11..]);
+        out
+    } else {
+        value.to_string()
+    }
 }
 
 fn scalar_string(value: &Value) -> Option<String> {
@@ -293,41 +319,39 @@ fn push_token(out: &mut Vec<String>, raw: &str) {
 }
 
 fn plain(content: &str) -> FrontmatterExtraction<'_> {
-    FrontmatterExtraction {
-        frontmatter: Frontmatter::default(),
-        body: content,
-        body_offset: 0,
-        diagnostics: Vec::new(),
-    }
+    degraded(content, None)
 }
 
 fn unclosed(content: &str, start: usize) -> FrontmatterExtraction<'_> {
-    let diagnostic = Diagnostic {
-        kind: DiagnosticKind::UnclosedFrontmatter,
-        message: "frontmatter delimiter is not closed".to_string(),
-        span: Some(Span {
-            start,
-            end: content.len(),
+    degraded(
+        content,
+        Some(Diagnostic {
+            kind: DiagnosticKind::UnclosedFrontmatter,
+            message: "frontmatter delimiter is not closed".to_string(),
+            span: Some(Span {
+                start,
+                end: content.len(),
+            }),
         }),
-    };
-    FrontmatterExtraction {
-        frontmatter: Frontmatter::default(),
-        body: content,
-        body_offset: 0,
-        diagnostics: vec![diagnostic],
-    }
+    )
 }
 
 fn invalid<'a>(content: &'a str, span: Span, message: &str) -> FrontmatterExtraction<'a> {
-    let diagnostic = Diagnostic {
-        kind: DiagnosticKind::InvalidFrontmatter,
-        message: message.to_string(),
-        span: Some(span),
-    };
+    degraded(
+        content,
+        Some(Diagnostic {
+            kind: DiagnosticKind::InvalidFrontmatter,
+            message: message.to_string(),
+            span: Some(span),
+        }),
+    )
+}
+
+fn degraded(content: &str, diagnostic: Option<Diagnostic>) -> FrontmatterExtraction<'_> {
     FrontmatterExtraction {
         frontmatter: Frontmatter::default(),
         body: content,
         body_offset: 0,
-        diagnostics: vec![diagnostic],
+        diagnostics: diagnostic.into_iter().collect(),
     }
 }

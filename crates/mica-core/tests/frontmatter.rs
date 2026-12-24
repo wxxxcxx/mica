@@ -146,6 +146,13 @@ fn falls_back_to_date_and_modified_aliases() {
 }
 
 #[test]
+fn normalizes_space_separated_datetime_to_iso() {
+    let content = "---\ndate: 2026-12-24 10:00:00+08:00\n---\n";
+    let fm = extract_frontmatter(content).frontmatter;
+    assert_eq!(fm.created.as_deref(), Some("2026-12-24T10:00:00+08:00"));
+}
+
+#[test]
 fn no_frontmatter_leaves_body_untouched() {
     let content = "# Just a heading\n";
     let out = extract_frontmatter(content);
