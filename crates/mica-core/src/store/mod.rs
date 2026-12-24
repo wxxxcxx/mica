@@ -12,6 +12,10 @@ use crate::config::{CONFIG_FILE_NAME, VaultConfig};
 use crate::error::MicaError;
 use crate::model::{NoteId, NoteTimestamps};
 
+pub mod watcher;
+
+pub use watcher::{VaultWatchEvent, VaultWatcher};
+
 /// Directory names that are never scanned, regardless of ignore configuration.
 const HARD_IGNORED_DIRS: [&str; 4] = [".git", ".mica", "node_modules", "target"];
 
@@ -63,6 +67,14 @@ impl VaultStore {
         builder
             .build()
             .map_err(|err| self.config_error(format!("invalid ignore configuration: {err}")))
+    }
+
+    /// Whether a vault-relative path is matched by configured ignore patterns.
+    pub(crate) fn is_ignored_rel(&self, rel: &Path) -> bool {
+        match self.build_overrides() {
+            Ok(overrides) => overrides.matched(self.root.join(rel), false).is_ignore(),
+            Err(_) => false,
+        }
     }
 
     fn config_error(&self, message: String) -> MicaError {
