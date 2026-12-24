@@ -15,8 +15,8 @@ pub use diff::apply_config_patch;
 pub use resolved::{
     AttachmentsConfigPatch, ConfigField, ConfigOverrides, ConfigSource, HistoryConfigPatch,
     NamingConfigPatch, ResolvedAttachmentsConfig, ResolvedHistoryConfig, ResolvedNamingConfig,
-    ResolvedSearchConfig, ResolvedVaultConfig, SearchConfigPatch, VaultConfigPatch,
-    resolve_vault_config, resolve_vault_config_from_env,
+    ResolvedSearchConfig, ResolvedTemplatesConfig, ResolvedVaultConfig, SearchConfigPatch,
+    TemplatesConfigPatch, VaultConfigPatch, resolve_vault_config, resolve_vault_config_from_env,
 };
 
 /// Name of the vault configuration file at the vault root.
@@ -129,6 +129,29 @@ impl Default for AttachmentsConfig {
     }
 }
 
+/// Template storage settings.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct TemplatesConfig {
+    /// Relative directory inside the vault for note templates.
+    pub dir: String,
+}
+
+impl Default for TemplatesConfig {
+    fn default() -> Self {
+        Self {
+            dir: "templates".to_owned(),
+        }
+    }
+}
+
+impl TemplatesConfig {
+    /// Normalized vault-relative templates directory without leading/trailing slashes.
+    pub fn normalized_dir(&self) -> String {
+        normalize_relative_dir(&self.dir)
+    }
+}
+
 /// Version history settings backed by system `git`.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -147,6 +170,7 @@ pub struct VaultConfig {
     pub search: SearchConfig,
     pub naming: NamingConfig,
     pub attachments: AttachmentsConfig,
+    pub templates: TemplatesConfig,
     pub history: HistoryConfig,
 }
 
@@ -158,6 +182,7 @@ impl Default for VaultConfig {
             search: SearchConfig::default(),
             naming: NamingConfig::default(),
             attachments: AttachmentsConfig::default(),
+            templates: TemplatesConfig::default(),
             history: HistoryConfig::default(),
         }
     }
@@ -200,22 +225,32 @@ impl VaultConfig {
             ));
         }
         validate_attachments_dir(&self.attachments.dir)?;
+        validate_templates_dir(&self.templates.dir)?;
         validate_ignore_globs(vault_root, &self.ignore)
     }
 }
 
-/// Validate an attachments directory: relative, non-empty and outside internal dirs.
-pub fn validate_attachments_dir(dir: &str) -> Result<(), MicaError> {
+/// Normalize a validated vault-relative directory path to `a/b` form.
+pub(crate) fn normalize_relative_dir(dir: &str) -> String {
+    dir.trim()
+        .replace('\\', "/")
+        .split('/')
+        .filter(|segment| !segment.is_empty() && *segment != ".")
+        .collect::<Vec<_>>()
+        .join("/")
+}
+
+fn validate_relative_dir(name: &str, dir: &str) -> Result<(), MicaError> {
     let trimmed = dir.trim();
     if trimmed.is_empty() {
-        return Err(MicaError::InvalidOperation(
-            "attachments.dir must not be empty".to_owned(),
-        ));
+        return Err(MicaError::InvalidOperation(format!(
+            "{name} must not be empty"
+        )));
     }
     let path = Path::new(trimmed);
     if path.is_absolute() {
         return Err(MicaError::InvalidOperation(format!(
-            "attachments.dir must be relative: {dir}"
+            "{name} must be relative: {dir}"
         )));
     }
     let mut first_segment: Option<String> = None;
@@ -223,7 +258,7 @@ pub fn validate_attachments_dir(dir: &str) -> Result<(), MicaError> {
         match component {
             Component::ParentDir | Component::RootDir | Component::Prefix(_) => {
                 return Err(MicaError::InvalidOperation(format!(
-                    "attachments.dir must stay inside the vault: {dir}"
+                    "{name} must stay inside the vault: {dir}"
                 )));
             }
             Component::Normal(segment) => {
@@ -236,10 +271,20 @@ pub fn validate_attachments_dir(dir: &str) -> Result<(), MicaError> {
     }
     if matches!(first_segment.as_deref(), Some(".mica" | ".git")) {
         return Err(MicaError::InvalidOperation(format!(
-            "attachments.dir must not target an internal directory: {dir}"
+            "{name} must not target an internal directory: {dir}"
         )));
     }
     Ok(())
+}
+
+/// Validate an attachments directory: relative, non-empty and outside internal dirs.
+pub fn validate_attachments_dir(dir: &str) -> Result<(), MicaError> {
+    validate_relative_dir("attachments.dir", dir)
+}
+
+/// Validate a templates directory: relative, non-empty and outside internal dirs.
+pub fn validate_templates_dir(dir: &str) -> Result<(), MicaError> {
+    validate_relative_dir("templates.dir", dir)
 }
 
 /// Validate every configured ignore pattern using gitignore glob semantics.

@@ -8,7 +8,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use ignore::WalkBuilder;
 use ignore::overrides::{Override, OverrideBuilder};
 
-use crate::config::{CONFIG_FILE_NAME, VaultConfig};
+use crate::config::{CONFIG_FILE_NAME, VaultConfig, validate_templates_dir};
 use crate::error::MicaError;
 use crate::model::{NoteId, NoteTimestamps};
 
@@ -35,6 +35,7 @@ pub struct ScannedFile {
 pub struct VaultStore {
     root: PathBuf,
     extra_ignores: Vec<String>,
+    templates_dir: String,
 }
 
 impl VaultStore {
@@ -45,9 +46,11 @@ impl VaultStore {
             path: requested.to_path_buf(),
             source,
         })?;
+        validate_templates_dir(&config.templates.dir)?;
         let store = Self {
             root,
             extra_ignores: config.ignore.clone(),
+            templates_dir: config.templates.normalized_dir(),
         };
         store.build_overrides()?;
         Ok(store)
@@ -56,6 +59,16 @@ impl VaultStore {
     /// Canonical vault root.
     pub fn root(&self) -> &Path {
         &self.root
+    }
+
+    /// Whether a vault-relative path lies inside the templates directory.
+    pub(crate) fn is_template_rel(&self, rel: &Path) -> bool {
+        let Some(text) = rel.to_str() else {
+            return false;
+        };
+        let normalized = text.replace('\\', "/");
+        normalized == self.templates_dir
+            || normalized.starts_with(&format!("{}/", self.templates_dir))
     }
 
     fn build_overrides(&self) -> Result<Override, MicaError> {
@@ -114,6 +127,11 @@ impl VaultStore {
         for result in builder.build() {
             let entry = result.map_err(|err| self.walk_error(err))?;
             if !entry_is_candidate(entry.path(), entry.file_type()) {
+                continue;
+            }
+            if let Ok(relative) = entry.path().strip_prefix(&self.root)
+                && self.is_template_rel(relative)
+            {
                 continue;
             }
             if let Some(scanned) = self.scanned_file(entry.path())? {

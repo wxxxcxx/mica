@@ -393,7 +393,8 @@ fn replay_events(
 }
 
 fn is_ignored(store: &VaultStore, id: &NoteId) -> bool {
-    store.is_ignored_rel(Path::new(id.as_str()))
+    let rel = Path::new(id.as_str());
+    store.is_ignored_rel(rel) || store.is_template_rel(rel)
 }
 
 fn is_missing_note(err: &MicaError) -> bool {

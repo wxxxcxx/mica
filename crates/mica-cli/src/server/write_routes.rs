@@ -9,14 +9,14 @@ use axum::http::StatusCode;
 use mica_core::{
     CreateNoteOptions, FolderReport, FrontmatterFormat, MicaError, NoteId, ResolvedVaultConfig,
     TrashDeleteReport, TrashEmptyReport, TrashEntry, TrashRestoreReport, VaultConfigPatch,
-    append_note_body, create_note, empty_trash, get_note_detail, move_entry, move_folder,
-    patch_frontmatter, plan_move_entry, plan_move_folder, plan_rename, purge_trash_entry,
-    rename_note, restore_trash_entry, toggle_note_task, trash_note,
+    append_note_body, create_note_with_cursor, empty_trash, get_note_detail, move_entry,
+    move_folder, patch_frontmatter, plan_move_entry, plan_move_folder, plan_rename,
+    purge_trash_entry, rename_note, restore_trash_entry, toggle_note_task, trash_note,
 };
 
 use super::dto::{
-    CreateFolderRequest, CreateNoteRequest, MoveRequest, MoveResponse, NoteDetailDto,
-    NoteSummaryDto, PatchNoteRequest, RenameRequest, RenameResponse, detail_dto,
+    CreateFolderRequest, CreateNoteRequest, CreateNoteResponse, MoveRequest, MoveResponse,
+    NoteDetailDto, NoteSummaryDto, PatchNoteRequest, RenameRequest, RenameResponse, detail_dto,
 };
 use super::{ApiError, AppState, run_write};
 
@@ -40,7 +40,7 @@ pub(super) fn parse_json<T>(payload: Result<Json<T>, JsonRejection>) -> Result<T
 pub(super) async fn api_create_note(
     State(state): State<Arc<AppState>>,
     payload: Result<Json<CreateNoteRequest>, JsonRejection>,
-) -> Result<(StatusCode, Json<NoteSummaryDto>), ApiError> {
+) -> Result<(StatusCode, Json<CreateNoteResponse>), ApiError> {
     let request = parse_json(payload)?;
     let path = match request.path.as_deref() {
         Some(raw) => Some(parse_md_note_id(raw, "path")?),
@@ -61,13 +61,20 @@ pub(super) async fn api_create_note(
         date: request.date,
         cover: request.cover,
         icon: request.icon,
+        template: request.template,
+        clipboard: request.clipboard,
+        locale: request.locale,
+        tz_offset_minutes: request.tz_offset_minutes,
     };
-    let summary = run_write(&state, move |store, index, config| {
-        let summary = create_note(store, index, config, &options)?;
-        Ok(NoteSummaryDto::from_summary(index, &summary))
+    let response = run_write(&state, move |store, index, config| {
+        let (summary, cursor_offset) = create_note_with_cursor(store, index, config, &options)?;
+        Ok(CreateNoteResponse {
+            summary: NoteSummaryDto::from_summary(index, &summary),
+            cursor_offset,
+        })
     })
     .await?;
-    Ok((StatusCode::CREATED, Json(summary)))
+    Ok((StatusCode::CREATED, Json(response)))
 }
 
 /// `PATCH /api/note/{*path}`: patch frontmatter, toggle a task and/or append body.

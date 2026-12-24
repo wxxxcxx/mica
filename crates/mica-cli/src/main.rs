@@ -12,7 +12,7 @@ mod server;
 use commands::remote::RemoteClient;
 use commands::{
     CommandError, attachments, audit, backlinks, capture, edit, folder, graph, index, mv, new,
-    parse, reindex, rename, search, tags, trash,
+    parse, reindex, rename, search, tags, template, trash,
 };
 
 /// Mica: command-line manager and local web panel for a Markdown knowledge base.
@@ -30,7 +30,8 @@ struct Cli {
 /// Every supported `mica` subcommand.
 #[derive(Debug, Subcommand)]
 enum Command {
-    /// Create a new Markdown note.
+    /// Create a new Markdown note (alias: create).
+    #[command(visible_alias = "create")]
     New(new::NewArgs),
     /// Edit frontmatter, tasks or body of a note.
     Edit(edit::EditArgs),
@@ -62,6 +63,8 @@ enum Command {
     Attachments(attachments::AttachmentsArgs),
     /// Quickly capture a note into the inbox folder.
     Capture(capture::CaptureArgs),
+    /// List, show or save note templates.
+    Template(template::TemplateArgs),
     /// Serve the local web panel.
     Serve(server::ServeArgs),
 }
@@ -130,6 +133,7 @@ async fn run_local(command: Command) -> Result<(), CommandError> {
         Command::Trash(args) => trash::run(args),
         Command::Attachments(args) => attachments::run(args),
         Command::Capture(args) => capture::run(args),
+        Command::Template(args) => template::run(args),
         Command::Serve(args) => server::run(args).await,
     }
 }

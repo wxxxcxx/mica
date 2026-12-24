@@ -33,7 +33,7 @@ Remote mode rules:
   `unsupported server URL (expected http://host:port): ...`.
 - The positional `[DIR]` argument is ignored in remote mode; the server's vault root is used.
 - Forwarded commands: `new`, `edit`, `rename`, `mv`, `folder`, `audit`, `tags`, `search`,
-  `backlinks`, `graph`, `trash`, `attachments`, `capture`, `reindex`.
+  `backlinks`, `graph`, `trash`, `attachments`, `capture`, `template`, `reindex`.
 - Local-only commands: `parse`, `index`, `serve`. In remote mode all three fail with
   `mica: command is only available in local mode`.
 - `mica reindex` is special: it always targets a running server and defaults to
@@ -77,7 +77,9 @@ ending in `.md`, for example `inbox/2025-01-01-thought.md`.
 
 - `mica new <TITLE> [DIR] [--path <NOTE_ID>] [--folder <FOLDER>] [--tag <TAG>]... [--alias
   <ALIAS>]... [--format <yaml|toml|json|none>] [--body <TEXT>] [--date <YYYY-MM-DD>]
-  [--cover <PATH|URL>] [--icon <EMOJI|PATH>] [--json]` — create a note. Human: `created <id>`.
+  [--cover <PATH|URL>] [--icon <EMOJI|PATH>] [--template <NAME>] [--clipboard <TEXT>]
+  [--json]` — create a note (visible alias: `mica create`). `--template` renders the named
+  template from `templates.dir`; `--clipboard` fills `{{clipboard}}`. Human: `created <id>`.
 - `mica edit <NOTE_ID> [DIR] [--set-title <TITLE>] [--add-tag <TAG>]... [--remove-tag <TAG>]...
   [--add-alias <ALIAS>]... [--remove-alias <ALIAS>]... [--set <KEY=VALUE>]... [--unset <KEY>]...
   [--updated <DATE>] [--set-cover <PATH|"">] [--set-icon <ICON|"">] [--toggle-task <INDEX>]
@@ -95,6 +97,31 @@ ending in `.md`, for example `inbox/2025-01-01-thought.md`.
   `created folder <path>`.
 - `mica folder list [DIR] [--json]` — all folders including empty ones. Human: one path per line
   or `no folders`.
+
+### Templates
+
+Templates are Markdown files under `templates.dir` (default `templates`, configurable via
+`.mica.toml` `[templates] dir` or `MICA_TEMPLATES_DIR`). Template files are excluded from the
+index, search, graph and orphan reports, but the folder still appears in `mica folder list`.
+
+- `mica template list [DIR] [--json]` — list template names. Human: one name per line or
+  `no templates`. JSON: an array of `{"name","path","title_format"?,"tags","icon"?}`
+  (`title_format` and `icon` are optional).
+- `mica template show <NAME> [DIR] [--json]` — print raw template content. Human: the template
+  content verbatim. JSON: the list fields plus `content`.
+- `mica template save <NOTE_ID> --name <NAME> [DIR] [--json]` — save a note as a template.
+  Human: `saved template <name>`. JSON: `{"name","path","title_format"?,"tags","icon"?}`.
+
+`template` output shapes are identical locally and remotely. Rendering happens when the note is
+created, via `mica new --template` or `POST /api/notes`:
+
+- `{{date}}`, `{{time}}`, `{{datetime}}`, `{{weekday}}` (locale-aware via API `locale`, default English), `{{week}}` (ISO week)
+- `{{date:FMT}}` and `{{date:+1d:YYYY/MM/DD}}` (offsets `d`/`w`/`m`/`y`)
+- `{{title}}`, `{{filename}}`, `{{folder}}`, `{{clipboard}}` (missing clipboard becomes empty)
+- `{{cursor}}` — the first occurrence sets `cursor_offset`; every occurrence is replaced by empty
+- Unknown variables are left untouched. A template's `title_format` frontmatter generates the
+  title; `tags`/`aliases`/`icon`/`cover` and custom fields are copied, but `created`/`updated`
+  and `title_format` are not; the new note gets an ISO 8601 UTC `created`.
 
 ### Tags, trash, attachments
 
@@ -139,9 +166,9 @@ like `rust/async` are supported. `--dry-run` returns a `TagOpPlan` (`op`, `from`
   3. `<vault>/.mica/auth.toml` `[auth]` table with keys `username`, `nickname`, `password`, `token`
 - `[auth]` credentials never live in `.mica.toml`; `.mica.toml` stays vault config
   (`frontmatter_format`, `ignore`, `search.tokenizer`, `naming.template`, `attachments.dir`,
-  `history.*`) and `GET /api/config` never returns secrets. Prefer `MICA_API_TOKEN` or
-  `.mica/auth.toml` over `--api-token` when launching the server so secrets do not land in shell
-  history or the process list.
+  `templates.dir`, `history.*`) and `GET /api/config` never returns secrets. Prefer
+  `MICA_API_TOKEN` or `.mica/auth.toml` over `--api-token` when launching the server so secrets
+  do not land in shell history or the process list.
 - Auth is enabled when a token or a password is configured (username/nickname alone do not
   enable it). When enabled:
   - `Authorization: Bearer <token>` authenticates API and CLI clients.
@@ -197,6 +224,10 @@ mica tags delete old ./notes --dry-run --json
 mica rename inbox/todo.md archive/todo.md ./notes --dry-run --json
 mica mv inbox/todo.md archive/ ./notes --dry-run --json  # existing folder or trailing / keeps filename
 mica mv projects docs/projects ./notes --dry-run --json  # folder move rewrites links
+
+mica template list ./notes --json
+mica new "Daily" ./notes --template daily --clipboard "pasted text" --json
+mica template save projects/release-checklist.md --name release ./notes --json
 ```
 
 Inspect `ambiguous_blockers` in the dry-run plan before executing; ambiguous links abort the
@@ -230,7 +261,7 @@ mica audit ./notes --json | jq '.broken_links[] | {source_id, raw_target}'
 | `backlinks` | `[{"source_id":...,"source_title":...,"raw_target":...,"span":...}]` | `["source.md", ...]` (note detail `backlinks`) |
 
   `rename`, `mv`, `folder`, `audit`, `tags rename|merge|delete`, `trash`, `attachments`,
-  `capture`, `graph` and `reindex` return the same shapes locally and remotely.
+  `capture`, `template`, `graph` and `reindex` return the same shapes locally and remotely.
 - Portable snippets:
 
 ```sh

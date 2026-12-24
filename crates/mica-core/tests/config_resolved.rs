@@ -185,6 +185,7 @@ fn precedence_default_file_env_cli_with_sources() {
         search_tokenizer: Some(TokenizerKind::Unicode61),
         naming_template: Some("cli-{{slug}}".to_owned()),
         attachments_dir: Some("cli-assets/".to_owned()),
+        templates_dir: None,
     };
     let env = env_lookup(&[
         ("MICA_FRONTMATTER_FORMAT", "toml"),
@@ -313,6 +314,7 @@ fn diff_write_supports_all_fields_and_removes_empty_file() {
         attachments: Some(mica_core::AttachmentsConfigPatch {
             dir: Some("files/".to_owned()),
         }),
+        templates: None,
         history: None,
     };
     let (config, resolved) = apply_config_patch(root, &cli, no_env, &patch).unwrap();
@@ -335,6 +337,7 @@ fn diff_write_supports_all_fields_and_removes_empty_file() {
         attachments: Some(mica_core::AttachmentsConfigPatch {
             dir: Some("assets/".to_owned()),
         }),
+        templates: None,
         history: None,
     };
     apply_config_patch(root, &cli, no_env, &reset).unwrap();

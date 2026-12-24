@@ -9,6 +9,7 @@ mod mention_routes;
 mod multipart;
 mod routes;
 mod tag_routes;
+mod template_routes;
 mod write_routes;
 
 use std::net::{IpAddr, SocketAddr};
@@ -110,7 +111,8 @@ impl From<MicaError> for ApiError {
             MicaError::NoteNotFound(_)
             | MicaError::FolderNotFound(_)
             | MicaError::TrashEntryNotFound(_)
-            | MicaError::AttachmentNotFound(_) => StatusCode::NOT_FOUND,
+            | MicaError::AttachmentNotFound(_)
+            | MicaError::TemplateNotFound(_) => StatusCode::NOT_FOUND,
             MicaError::NoteAlreadyExists(_)
             | MicaError::FolderAlreadyExists(_)
             | MicaError::AmbiguousRename { .. }

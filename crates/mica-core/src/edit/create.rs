@@ -7,6 +7,7 @@ use super::frontmatter::{json_string_array, render_fresh_block, trimmed_nonempty
 use crate::config::VaultConfig;
 use crate::error::MicaError;
 use crate::model::{FrontmatterFormat, NoteId};
+use crate::templates::TemplateLocale;
 
 /// Options for rendering a new note.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -23,6 +24,14 @@ pub struct CreateNoteOptions {
     pub cover: Option<String>,
     #[serde(default)]
     pub icon: Option<String>,
+    #[serde(default)]
+    pub template: Option<String>,
+    #[serde(default)]
+    pub clipboard: Option<String>,
+    #[serde(default)]
+    pub locale: Option<TemplateLocale>,
+    #[serde(default)]
+    pub tz_offset_minutes: Option<i32>,
 }
 
 /// Convert a title into a filename slug.
@@ -101,7 +110,7 @@ pub fn render_new_note(
     Ok((id, content))
 }
 
-fn note_id_from_options(
+pub(crate) fn note_id_from_options(
     options: &CreateNoteOptions,
     title: &str,
     config: &VaultConfig,

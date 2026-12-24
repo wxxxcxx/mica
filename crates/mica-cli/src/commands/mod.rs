@@ -16,6 +16,7 @@ pub mod remote;
 pub mod rename;
 pub mod search;
 pub mod tags;
+pub mod template;
 pub mod trash;
 
 use std::path::{Path, PathBuf};
@@ -103,7 +104,7 @@ pub fn open_vault_with_config(
     Ok((config, store, index))
 }
 
-fn load_config_and_store(dir: &Path) -> Result<(VaultConfig, VaultStore), CommandError> {
+pub(crate) fn load_config_and_store(dir: &Path) -> Result<(VaultConfig, VaultStore), CommandError> {
     let (config, _) = fail_core(resolve_vault_config_from_env(
         dir,
         &ConfigOverrides::default(),

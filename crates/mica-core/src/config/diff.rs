@@ -10,7 +10,7 @@ use crate::error::MicaError;
 
 use super::resolved::{ConfigOverrides, ConfigSource, VaultConfigPatch, resolve_vault_config};
 use super::{
-    AttachmentsConfig, CONFIG_FILE_NAME, NamingConfig, SearchConfig, VaultConfig,
+    AttachmentsConfig, CONFIG_FILE_NAME, NamingConfig, SearchConfig, TemplatesConfig, VaultConfig,
     frontmatter_format_str, parse_frontmatter_format,
 };
 
@@ -67,6 +67,11 @@ fn check_conflicts(
     {
         reject_override("attachments.dir", &current.attachments.dir)?;
     }
+    if let Some(templates) = &patch.templates
+        && templates.dir.is_some()
+    {
+        reject_override("templates.dir", &current.templates.dir)?;
+    }
     if let Some(history) = &patch.history {
         if history.remote.is_some() {
             reject_override("history.remote", &current.history.remote)?;
@@ -122,6 +127,13 @@ fn apply_patch_to_config(
         && let Some(dir) = &attachments.dir
     {
         config.attachments = AttachmentsConfig {
+            dir: dir.trim().to_owned(),
+        };
+    }
+    if let Some(templates) = &patch.templates
+        && let Some(dir) = &templates.dir
+    {
+        config.templates = TemplatesConfig {
             dir: dir.trim().to_owned(),
         };
     }
@@ -183,6 +195,10 @@ fn write_diff(doc: &mut DocumentMut, file: &VaultConfig) {
     let dir =
         (file.attachments.dir != defaults.attachments.dir).then_some(file.attachments.dir.as_str());
     set_section_string(root, "attachments", "dir", dir);
+
+    let templates_dir =
+        (file.templates.dir != defaults.templates.dir).then_some(file.templates.dir.as_str());
+    set_section_string(root, "templates", "dir", templates_dir);
 
     set_section_string(root, "history", "remote", file.history.remote.as_deref());
     set_section_bool(root, "history", "auto_push", file.history.auto_push);

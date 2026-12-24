@@ -3,8 +3,8 @@
 use std::collections::BTreeMap;
 
 use mica_core::{
-    AttachmentInfo, AuditReport, FolderReport, InboxCaptureRequest, InboxItem, TrashEmptyReport,
-    TrashEntry, TrashRestoreReport, VaultGraph,
+    AttachmentInfo, AuditReport, FolderReport, InboxCaptureRequest, InboxItem, TemplateDetail,
+    TemplateInfo, TrashEmptyReport, TrashEntry, TrashRestoreReport, VaultGraph,
 };
 use serde::Serialize;
 use serde_json::Value;
@@ -27,6 +27,9 @@ use crate::commands::new::NewArgs;
 use crate::commands::rename::RenameArgs;
 use crate::commands::search::SearchArgs;
 use crate::commands::tags::{TagsArgs, TagsCommand};
+use crate::commands::template::{
+    TemplateArgs, TemplateCommand, TemplateListArgs, TemplateSaveArgs, TemplateShowArgs,
+};
 use crate::commands::trash::{
     TrashArgs, TrashCommand, TrashEmptyArgs, TrashListArgs, TrashRestoreArgs,
 };
@@ -48,6 +51,7 @@ pub fn dispatch(client: &RemoteClient, command: Command) -> Result<(), CommandEr
         Command::Trash(args) => trash_command(client, args),
         Command::Attachments(args) => attachments_command(client, args),
         Command::Capture(args) => capture_note(client, args),
+        Command::Template(args) => template_command(client, args),
         Command::Reindex(args) => reindex::run_with_client(client, args.json),
         Command::Parse(_) | Command::Index(_) | Command::Serve(_) => Err(CommandError::failure(
             "command is only available in local mode",
@@ -67,6 +71,8 @@ struct CreateNoteRequest<'a> {
     date: Option<&'a str>,
     cover: Option<&'a str>,
     icon: Option<&'a str>,
+    template: Option<&'a str>,
+    clipboard: Option<&'a str>,
 }
 
 fn create_note(client: &RemoteClient, args: NewArgs) -> Result<(), CommandError> {
@@ -81,6 +87,8 @@ fn create_note(client: &RemoteClient, args: NewArgs) -> Result<(), CommandError>
         date: args.date.as_deref(),
         cover: args.cover.as_deref(),
         icon: args.icon.as_deref(),
+        template: args.template.as_deref(),
+        clipboard: args.clipboard.as_deref(),
     };
     let created: Value = client.post_json("/api/notes", &request)?;
     if args.json {
@@ -393,6 +401,54 @@ fn capture_note(client: &RemoteClient, args: CaptureArgs) -> Result<(), CommandE
         emit(&item)
     } else {
         println!("captured {}", item.path.as_str());
+        Ok(())
+    }
+}
+
+fn template_command(client: &RemoteClient, args: TemplateArgs) -> Result<(), CommandError> {
+    match args.command {
+        TemplateCommand::List(args) => template_list(client, args),
+        TemplateCommand::Show(args) => template_show(client, args),
+        TemplateCommand::Save(args) => template_save(client, args),
+    }
+}
+
+fn template_list(client: &RemoteClient, args: TemplateListArgs) -> Result<(), CommandError> {
+    let templates: Vec<TemplateInfo> = client.get_json("/api/templates")?;
+    if args.json {
+        emit(&templates)
+    } else if templates.is_empty() {
+        println!("no templates");
+        Ok(())
+    } else {
+        for info in &templates {
+            println!("{}", info.name);
+        }
+        Ok(())
+    }
+}
+
+fn template_show(client: &RemoteClient, args: TemplateShowArgs) -> Result<(), CommandError> {
+    let path = format!("/api/templates/{}", encode_path_value(&args.name));
+    let detail: TemplateDetail = client.get_json(&path)?;
+    if args.json {
+        emit(&detail)
+    } else {
+        print!("{}", detail.content);
+        if !detail.content.ends_with('\n') {
+            println!();
+        }
+        Ok(())
+    }
+}
+
+fn template_save(client: &RemoteClient, args: TemplateSaveArgs) -> Result<(), CommandError> {
+    let body = serde_json::json!({"from_note": args.note_path, "name": args.name});
+    let info: TemplateInfo = client.post_json("/api/templates", &body)?;
+    if args.json {
+        emit(&info)
+    } else {
+        println!("saved template {}", info.name);
         Ok(())
     }
 }

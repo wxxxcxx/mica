@@ -47,6 +47,8 @@ pub enum MicaError {
     NoteNotFound(NoteId),
     #[error("note already exists: {0}")]
     NoteAlreadyExists(NoteId),
+    #[error("template not found: {0}")]
+    TemplateNotFound(String),
     #[error("folder not found: {0}")]
     FolderNotFound(String),
     #[error("folder already exists: {0}")]

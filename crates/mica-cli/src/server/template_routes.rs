@@ -1,0 +1,71 @@
+//! HTTP routes for listing, reading and saving note templates.
+
+use std::sync::Arc;
+
+use axum::Json;
+use axum::extract::rejection::JsonRejection;
+use axum::extract::{Path as AxumPath, State};
+use axum::http::StatusCode;
+use mica_core::{
+    NoteId, TemplateDetail, TemplateInfo, get_template, list_templates, save_note_as_template,
+};
+use serde::Deserialize;
+
+use super::write_routes::parse_json;
+use super::{ApiError, AppState, run_read, run_write};
+
+/// `GET /api/templates`: list template metadata sorted by name.
+pub(super) async fn api_list_templates(
+    State(state): State<Arc<AppState>>,
+) -> Result<Json<Vec<TemplateInfo>>, ApiError> {
+    let templates = run_read(&state, |store, _index, config| {
+        list_templates(store, config)
+    })
+    .await?;
+    Ok(Json(templates))
+}
+
+/// `GET /api/templates/{*name}`: read one template with raw content.
+pub(super) async fn api_get_template(
+    State(state): State<Arc<AppState>>,
+    AxumPath(raw_name): AxumPath<String>,
+) -> Result<Json<TemplateDetail>, ApiError> {
+    let name = raw_name.trim_start_matches('/').to_owned();
+    let detail = run_read(&state, move |store, _index, config| {
+        get_template(store, config, &name)
+    })
+    .await?;
+    Ok(Json(detail))
+}
+
+/// Request body for `POST /api/templates`.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct CreateTemplateRequest {
+    from_note: String,
+    name: String,
+}
+
+/// `POST /api/templates`: save an existing note as a template.
+pub(super) async fn api_save_template(
+    State(state): State<Arc<AppState>>,
+    payload: Result<Json<CreateTemplateRequest>, JsonRejection>,
+) -> Result<(StatusCode, Json<TemplateInfo>), ApiError> {
+    let request = parse_json(payload)?;
+    let CreateTemplateRequest { from_note, name } = request;
+    let id = parse_note_id(&from_note)?;
+    let info = run_write(&state, move |store, _index, config| {
+        save_note_as_template(store, config, &id, &name)
+    })
+    .await?;
+    Ok((StatusCode::CREATED, Json(info)))
+}
+
+fn parse_note_id(raw: &str) -> Result<NoteId, ApiError> {
+    let id = NoteId::new(raw.trim().to_owned())
+        .map_err(|_| ApiError::bad_request(format!("invalid from_note: {raw}")))?;
+    if !id.as_str().to_ascii_lowercase().ends_with(".md") {
+        return Err(ApiError::bad_request(format!("invalid from_note: {raw}")));
+    }
+    Ok(id)
+}

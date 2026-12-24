@@ -17,6 +17,7 @@ A local-first Markdown knowledge base: thin layers of notes, peeled apart and li
 - Rebuilds are atomic and non-blocking for readers: a fresh index is built off-lock, buffered watch events are replayed onto it, and the live pointer is swapped. Watcher errors/overflows and large batches (50+ markdown files) no longer rebuild automatically; they mark the index as needing a rebuild (`needs_rebuild` in `GET /api/index`).
 - Full rebuilds are requested manually with `POST /api/reindex`, the Web panel's Reindex button, or `mica reindex`, which also clears `needs_rebuild`. Optional periodic rebuilds use `mica serve --reindex-interval <secs>` (default `0` disables periodic rebuilds).
 - Version history reuses the system `git` binary (no embedded git library): `mica serve` silently auto-commits pending vault changes after 5 minutes of quiescence (`--auto-commit-debounce <secs>`, default `300`, `0` disables) as `mica <mica@localhost>`, skipping merges/rebases in progress. Configure `[history]` in `.mica.toml` (`remote`, `auto_push`, both overridable via `MICA_HISTORY_REMOTE` and `MICA_HISTORY_AUTO_PUSH`); `.gitignore` keeps a managed block for `.mica/` and `attachments.dir`. Pushing is opt-in (`auto_push` defaults to `false`) and only targets the configured remote; CLI one-shot commands never auto-commit.
+- Templates are plain Markdown files under `[templates] dir` in `.mica.toml` (default `templates`, overridable via `MICA_TEMPLATES_DIR`). Template files are excluded from the index, search, graph and orphan reports, while the folder itself still shows up in folder listings. `mica new --template <NAME>` (and `POST /api/notes` with `template`) renders `{{date}}`, `{{time}}`, `{{title}}`, `{{cursor}}` and friends; unknown variables are left as-is.
 
 ## Usage
 
@@ -37,8 +38,12 @@ cargo run -p mica-cli -- backlinks note.md ./notes         # notes linking to no
 cargo run -p mica-cli -- graph ./notes                     # vault graph (add --center, --depth, --include-unresolved, --json)
 
 # Write commands (format-preserving, atomic, memory-index-synced)
-cargo run -p mica-cli -- new "My Note" ./notes             # create (--path, --folder, --tag, --alias, --format, --body, --date, --cover, --icon, --json)
+cargo run -p mica-cli -- new "My Note" ./notes             # create, alias: create (--path, --folder, --tag, --alias, --format, --body, --date, --cover, --icon, --template, --clipboard, --json)
+cargo run -p mica-cli -- new "Daily" ./notes --template daily --clipboard "pasted text"  # render a template
 cargo run -p mica-cli -- capture "Quick thought" ./notes   # capture into inbox/ (--title, --tag, --json)
+cargo run -p mica-cli -- template list ./notes             # list template names (--json)
+cargo run -p mica-cli -- template show daily ./notes       # print raw template content (--json)
+cargo run -p mica-cli -- template save inbox/note.md --name daily ./notes  # save a note as a template (--json)
 cargo run -p mica-cli -- edit note.md ./notes --add-tag rust --set-cover cover.png --set-icon 🚀 --toggle-task 0 --append "More"
 cargo run -p mica-cli -- rename old.md new.md ./notes --dry-run  # preview link rewrites (--json)
 cargo run -p mica-cli -- rename old.md new.md ./notes    # rewrite links and move atomically (--json)
@@ -82,7 +87,7 @@ Any vault command can target a running `mica serve` instance instead of opening 
 - Target resolution: global `--server <url>` flag > `MICA_SERVER` environment variable > local direct access to the vault directory argument.
 - Remote mode requires a non-empty `MICA_API_TOKEN` environment variable; tokens are never passed in command-line arguments, and the CLI sends `Authorization: Bearer <token>` on every request.
 - Server URLs must be `http://host[:port][/base]` (default port 80); `https://` is rejected.
-- Forwarded commands: `new`, `edit`, `rename`, `mv`, `folder`, `audit`, `tags`, `search`, `backlinks`, `graph`, `trash`, `attachments`, `capture`, `reindex`.
+- Forwarded commands: `new`, `edit`, `rename`, `mv`, `folder`, `audit`, `tags`, `search`, `backlinks`, `graph`, `trash`, `attachments`, `capture`, `template`, `reindex`.
 - Local-only commands: `parse`, `index`, `serve`. In remote mode all three fail with `command is only available in local mode`.
 - The positional vault directory argument is ignored in remote mode; the server's vault root is used.
 - `mica reindex` defaults to `http://127.0.0.1:7717` (`--server <url>` or `MICA_SERVER` overrides). The CLI does not require `MICA_API_TOKEN` for `reindex`, but attaches the Bearer header when `MICA_API_TOKEN` is set (needed when the server has auth enabled).
@@ -120,7 +125,7 @@ All `/api/*` endpoints except the `/api/auth/*` routes require `Authorization: B
 | `GET /api/graph` | `center`, `depth`, `include_unresolved` | Link graph (full vault or local neighborhood) |
 | `GET /api/audit` | — | Vault health report (broken/ambiguous links, orphans, missing assets) |
 | `GET /api/index` | — | Live index status (`note_count`, `last_rebuilt_at`, `last_rebuild_duration_ms`, `rebuilding`, `needs_rebuild`) |
-| `POST /api/notes` | — | Create a note from JSON (`title`, optional `path`, `folder`, `tags`, `aliases`, `format`, `body`, `date`, `cover`, `icon`); `201 Created`, `409` if it already exists, `400` for invalid `.md` path or format |
+| `POST /api/notes` | — | Create a note from JSON (`title`, optional `path`, `folder`, `tags`, `aliases`, `format`, `body`, `date`, `cover`, `icon`, `template`, `clipboard`, `locale` (`en`\|`zh`), `tz_offset_minutes`); returns the note summary fields plus optional `cursor_offset`; `201 Created`, `409` if it already exists, `400` for invalid `.md` path or format |
 | `PATCH /api/note/<path>` | — | Patch frontmatter, toggle a task (`toggle_task: {index, checked?}`) and/or `append` body text; returns the updated detail; `400` on empty/malformed/out-of-range requests, `404` if missing |
 | `DELETE /api/note/<path>` | — | Soft-delete a note into `.mica/trash/<id>/` without rewriting backlinks; returns `TrashDeleteReport` (`entry`, `backlink_count`); `404` if missing |
 | `GET /api/trash` | — | List trash entries (`id`, `original_path`, `kind`, `deleted_at`, optional `title`), newest first |
@@ -135,8 +140,11 @@ All `/api/*` endpoints except the `/api/auth/*` routes require `Authorization: B
 | `GET /api/inbox` | — | List inbox notes grouped by date (`InboxDateGroup`), newest first |
 | `POST /api/inbox/<id>/promote` | — | Move an inbox note out of `inbox/` (optional JSON `{folder, title}`; empty body allowed), keeping the timestamp filename, registering it as an alias and rewriting links; returns `InboxPromoteReport`; `404` if missing, `409` on existing target, `400` on invalid inbox/folder |
 | `POST /api/reindex` | — | Rebuild the in-memory index atomically from Markdown and return a `SyncReport` (`added`, `updated`, `unchanged`, `removed`, `rebuilt`, `links_recomputed`, `duration_ms`) |
-| `GET /api/config` | — | Effective vault config (`frontmatter_format`, `ignore`, `search.tokenizer`, `naming.template`, `attachments.dir`, `history.remote`, `history.auto_push`) with per-field `value`, `source` (`cli`\|`env`\|`file`\|`default`) and optional `env_var` |
-| `PUT /api/config` | — | Partial config patch; persists only non-default keys to `.mica.toml` and reloads the live vault; `400` on unknown/invalid fields, `409` when a field is overridden by env or CLI |
+| `GET /api/templates` | — | List templates under `templates.dir` as an array of `{name, path, title_format?, tags, icon?}` |
+| `GET /api/templates/<name>` | — | One template: the list fields plus `content`; `404` if missing |
+| `POST /api/templates` | — | JSON `{from_note, name}` (`deny_unknown_fields`); saves a note as a template and returns `201 Created` with `{name, path, title_format?, tags, icon?}`; `409` if it exists, `400` on invalid input |
+| `GET /api/config` | — | Effective vault config (`frontmatter_format`, `ignore`, `search.tokenizer`, `naming.template`, `attachments.dir`, `templates.dir`, `history.remote`, `history.auto_push`) with per-field `value`, `source` (`cli`\|`env`\|`file`\|`default`) and optional `env_var` |
+| `PUT /api/config` | — | Partial config patch (including `templates.dir`); persists only non-default keys to `.mica.toml` and reloads the live vault; `400` on unknown/invalid fields, `409` when a field is overridden by env or CLI |
 | `POST /api/attachments` | — | Upload a `multipart/form-data` file into `attachments.dir`; preserves the original name, adds `-2`/`-3` suffixes on collisions, generates timestamped names for unnamed pastes; returns `201 Created` with `AttachmentUploadReport` (`path`, `filename`, `size`) |
 | `GET /api/attachments` | `orphans` | List managed attachments with `path`, `size`, `referenced_by` and `is_orphan`; `?orphans=true` returns only unreferenced files |
 | `GET /api/asset/<path>` | — | Serve raw bytes of a vault file with a guessed `Content-Type`; `400` on traversal or hidden paths, `404` if missing |

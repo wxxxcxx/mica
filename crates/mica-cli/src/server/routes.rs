@@ -21,7 +21,7 @@ use super::dto::{
 };
 use super::{
     ApiError, AppState, attachment_routes, auth, history_routes, inbox_routes, mention_routes,
-    run_read, tag_routes, write_routes,
+    run_read, tag_routes, template_routes, write_routes,
 };
 
 #[derive(RustEmbed)]
@@ -67,6 +67,14 @@ pub(crate) fn router(state: Arc<AppState>) -> Router {
         )
         .route("/api/search", get(api_search))
         .route("/api/tags", get(api_tags))
+        .route(
+            "/api/templates",
+            get(template_routes::api_list_templates).post(template_routes::api_save_template),
+        )
+        .route(
+            "/api/templates/{*name}",
+            get(template_routes::api_get_template),
+        )
         .route("/api/tags/rename", post(tag_routes::api_rename_tag))
         .route("/api/tags/merge", post(tag_routes::api_merge_tags))
         .route("/api/tags/{*tag}", delete(tag_routes::api_delete_tag))

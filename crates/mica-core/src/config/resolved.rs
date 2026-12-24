@@ -8,8 +8,9 @@ use serde::{Deserialize, Serialize};
 use crate::error::MicaError;
 
 use super::{
-    AttachmentsConfig, CONFIG_FILE_NAME, HistoryConfig, NamingConfig, SearchConfig, TokenizerKind,
-    VaultConfig, parse_frontmatter_format, validate_attachments_dir,
+    AttachmentsConfig, CONFIG_FILE_NAME, HistoryConfig, NamingConfig, SearchConfig,
+    TemplatesConfig, TokenizerKind, VaultConfig, parse_frontmatter_format,
+    validate_attachments_dir, validate_templates_dir,
 };
 
 const ENV_FRONTMATTER_FORMAT: &str = "MICA_FRONTMATTER_FORMAT";
@@ -17,6 +18,7 @@ const ENV_IGNORE: &str = "MICA_IGNORE";
 const ENV_SEARCH_TOKENIZER: &str = "MICA_SEARCH_TOKENIZER";
 const ENV_NAMING_TEMPLATE: &str = "MICA_NAMING_TEMPLATE";
 const ENV_ATTACHMENTS_DIR: &str = "MICA_ATTACHMENTS_DIR";
+const ENV_TEMPLATES_DIR: &str = "MICA_TEMPLATES_DIR";
 const ENV_HISTORY_REMOTE: &str = "MICA_HISTORY_REMOTE";
 const ENV_HISTORY_AUTO_PUSH: &str = "MICA_HISTORY_AUTO_PUSH";
 
@@ -57,6 +59,12 @@ pub struct ResolvedAttachmentsConfig {
     pub dir: ConfigField<String>,
 }
 
+/// Resolved template settings.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ResolvedTemplatesConfig {
+    pub dir: ConfigField<String>,
+}
+
 /// Resolved version history settings.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ResolvedHistoryConfig {
@@ -72,6 +80,7 @@ pub struct ResolvedVaultConfig {
     pub search: ResolvedSearchConfig,
     pub naming: ResolvedNamingConfig,
     pub attachments: ResolvedAttachmentsConfig,
+    pub templates: ResolvedTemplatesConfig,
     pub history: ResolvedHistoryConfig,
 }
 
@@ -83,6 +92,7 @@ pub struct ConfigOverrides {
     pub search_tokenizer: Option<TokenizerKind>,
     pub naming_template: Option<String>,
     pub attachments_dir: Option<String>,
+    pub templates_dir: Option<String>,
 }
 
 /// Partial config update accepted by `PUT /api/config`.
@@ -94,6 +104,7 @@ pub struct VaultConfigPatch {
     pub search: Option<SearchConfigPatch>,
     pub naming: Option<NamingConfigPatch>,
     pub attachments: Option<AttachmentsConfigPatch>,
+    pub templates: Option<TemplatesConfigPatch>,
     pub history: Option<HistoryConfigPatch>,
 }
 
@@ -118,6 +129,13 @@ pub struct AttachmentsConfigPatch {
     pub dir: Option<String>,
 }
 
+/// Partial `[templates]` patch.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TemplatesConfigPatch {
+    pub dir: Option<String>,
+}
+
 /// Partial `[history]` patch.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -134,6 +152,7 @@ struct FileKeys {
     tokenizer: bool,
     naming_template: bool,
     attachments_dir: bool,
+    templates_dir: bool,
     history_remote: bool,
     history_auto_push: bool,
 }
@@ -164,6 +183,7 @@ impl FileKeys {
             tokenizer: has_nested("search", "tokenizer"),
             naming_template: has_nested("naming", "template"),
             attachments_dir: has_nested("attachments", "dir"),
+            templates_dir: has_nested("templates", "dir"),
             history_remote: has_nested("history", "remote"),
             history_auto_push: has_nested("history", "auto_push"),
         })
@@ -250,6 +270,20 @@ pub fn resolve_vault_config(
         defaults.attachments.dir.clone(),
     )?;
 
+    let templates_dir = resolve_field(
+        cli.templates_dir.clone(),
+        ENV_TEMPLATES_DIR,
+        &env_lookup,
+        |raw| {
+            let trimmed = raw.trim().to_owned();
+            validate_templates_dir(&trimmed)?;
+            Ok(trimmed)
+        },
+        file.templates.dir.clone(),
+        keys.templates_dir,
+        defaults.templates.dir.clone(),
+    )?;
+
     let history_remote = resolve_field(
         None,
         ENV_HISTORY_REMOTE,
@@ -284,6 +318,9 @@ pub fn resolve_vault_config(
         attachments: AttachmentsConfig {
             dir: attachments_dir.value.clone(),
         },
+        templates: TemplatesConfig {
+            dir: templates_dir.value.clone(),
+        },
         history: HistoryConfig {
             remote: history_remote.value.clone(),
             auto_push: history_auto_push.value,
@@ -304,6 +341,7 @@ pub fn resolve_vault_config(
         attachments: ResolvedAttachmentsConfig {
             dir: attachments_dir,
         },
+        templates: ResolvedTemplatesConfig { dir: templates_dir },
         history: ResolvedHistoryConfig {
             remote: history_remote,
             auto_push: history_auto_push,

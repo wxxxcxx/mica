@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 
 use clap::Args;
-use mica_core::{CreateNoteOptions, FrontmatterFormat, create_note};
+use mica_core::{CreateNoteOptions, FrontmatterFormat, create_note_with_cursor};
 
 use crate::commands::{
     CommandError, dir_or_current, fail_core, open_vault_with_config, parse_note_id, print_json,
@@ -44,6 +44,12 @@ pub struct NewArgs {
     /// Icon emoji or attachment path.
     #[arg(long)]
     pub icon: Option<String>,
+    /// Template name to render the new note from.
+    #[arg(long)]
+    pub template: Option<String>,
+    /// Clipboard text available to `{{clipboard}}` in templates.
+    #[arg(long)]
+    pub clipboard: Option<String>,
     /// Emit the created note summary as JSON.
     #[arg(long)]
     pub json: bool,
@@ -72,11 +78,23 @@ pub fn run(args: NewArgs) -> Result<(), CommandError> {
         date: args.date,
         cover: args.cover,
         icon: args.icon,
+        template: args.template,
+        clipboard: args.clipboard,
+        locale: None,
+        tz_offset_minutes: None,
     };
-    let summary = fail_core(create_note(&store, &mut index, &config, &options))?;
+    let (summary, cursor_offset) = fail_core(create_note_with_cursor(
+        &store, &mut index, &config, &options,
+    ))?;
     if args.json {
-        let rendered = to_json(&summary)?;
-        print_json(&rendered);
+        let mut value = serde_json::to_value(&summary)
+            .map_err(|err| CommandError::failure(format!("cannot serialize output: {err}")))?;
+        if let Some(offset) = cursor_offset
+            && let Some(object) = value.as_object_mut()
+        {
+            object.insert("cursor_offset".to_owned(), serde_json::json!(offset));
+        }
+        print_json(&to_json(&value)?);
     } else {
         println!("created {}", summary.id.as_str());
     }

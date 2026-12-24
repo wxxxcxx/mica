@@ -4,7 +4,8 @@ use std::collections::BTreeSet;
 
 use mica_core::{
     FrontmatterPatch, FuzzyMatch, Heading, MovePlan, MoveReport, NoteDetail, NoteSummary,
-    OutgoingLink, RenamePlan, RenameReport, SearchHit, TaskItem, VaultIndex, outgoing_links,
+    OutgoingLink, RenamePlan, RenameReport, SearchHit, TaskItem, TemplateLocale, VaultIndex,
+    outgoing_links,
 };
 use serde::{Deserialize, Deserializer, Serialize};
 
@@ -48,6 +49,7 @@ pub struct GraphQuery {
 /// Request body for `POST /api/notes`.
 #[derive(Debug, Deserialize)]
 pub struct CreateNoteRequest {
+    #[serde(default)]
     pub title: String,
     pub path: Option<String>,
     pub folder: Option<String>,
@@ -60,6 +62,19 @@ pub struct CreateNoteRequest {
     pub date: Option<String>,
     pub cover: Option<String>,
     pub icon: Option<String>,
+    pub template: Option<String>,
+    pub clipboard: Option<String>,
+    pub locale: Option<TemplateLocale>,
+    pub tz_offset_minutes: Option<i32>,
+}
+
+/// Response body for `POST /api/notes`: flattened note summary plus optional cursor offset.
+#[derive(Debug, Serialize)]
+pub struct CreateNoteResponse {
+    #[serde(flatten)]
+    pub summary: NoteSummaryDto,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cursor_offset: Option<usize>,
 }
 
 /// Task toggle instruction inside `PATCH /api/note/{*path}`.

@@ -130,7 +130,7 @@ fn classify(store: &VaultStore, abs_path: &Path) -> Option<VaultWatchEvent> {
     if rel == Path::new(CONFIG_FILE_NAME) {
         return Some(VaultWatchEvent::ConfigChanged);
     }
-    if super::has_ignored_segment(rel) || store.is_ignored_rel(rel) {
+    if super::has_ignored_segment(rel) || store.is_ignored_rel(rel) || store.is_template_rel(rel) {
         return None;
     }
     if !super::is_markdown_path(rel) {

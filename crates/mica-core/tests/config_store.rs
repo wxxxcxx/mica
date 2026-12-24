@@ -52,6 +52,9 @@ fn config_round_trips_through_disk() {
         attachments: mica_core::AttachmentsConfig {
             dir: "files/".to_owned(),
         },
+        templates: mica_core::TemplatesConfig {
+            dir: "templates/custom".to_owned(),
+        },
         history: mica_core::HistoryConfig::default(),
     };
     let path = config.save(dir.path()).unwrap();

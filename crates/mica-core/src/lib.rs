@@ -14,6 +14,7 @@ pub mod parse;
 pub mod query;
 pub mod resolve;
 pub mod store;
+pub mod templates;
 pub mod trash;
 
 pub use attachments::{
@@ -28,18 +29,19 @@ pub use config::{
     AttachmentsConfig, AttachmentsConfigPatch, CONFIG_FILE_NAME, ConfigField, ConfigOverrides,
     ConfigSource, HistoryConfig, HistoryConfigPatch, LocalAuthFile, NamingConfig,
     NamingConfigPatch, ResolvedAttachmentsConfig, ResolvedHistoryConfig, ResolvedNamingConfig,
-    ResolvedSearchConfig, ResolvedVaultConfig, SearchConfig, SearchConfigPatch, TokenizerKind,
-    VaultConfig, VaultConfigPatch, apply_config_patch, load_local_auth_toml, resolve_vault_config,
+    ResolvedSearchConfig, ResolvedTemplatesConfig, ResolvedVaultConfig, SearchConfig,
+    SearchConfigPatch, TemplatesConfig, TemplatesConfigPatch, TokenizerKind, VaultConfig,
+    VaultConfigPatch, apply_config_patch, load_local_auth_toml, resolve_vault_config,
     resolve_vault_config_from_env,
 };
 pub use edit::{
     CreateNoteOptions, FolderReport, FrontmatterPatch, MovePlan, MoveReport, NoteMovePair,
     PlannedLinkEdit, RenamePlan, RenameReport, TagEditSummary, TagOpPlan, TagOpReport, append_body,
-    append_note_body, apply_span_edits, create_note, delete_tag, link_mention, merge_tags,
-    move_entry, move_folder, normalize_tag_name, patch_frontmatter, plan_delete_tag,
-    plan_merge_tags, plan_move_entry, plan_move_folder, plan_rename, plan_rename_tag, rename_note,
-    rename_tag, render_new_note, rewrite_link_span, slugify, toggle_note_task, toggle_task,
-    update_frontmatter,
+    append_note_body, apply_span_edits, create_note, create_note_with_cursor, delete_tag,
+    link_mention, merge_tags, move_entry, move_folder, normalize_tag_name, patch_frontmatter,
+    plan_delete_tag, plan_merge_tags, plan_move_entry, plan_move_folder, plan_rename,
+    plan_rename_tag, rename_note, rename_tag, render_new_note, rewrite_link_span, slugify,
+    toggle_note_task, toggle_task, update_frontmatter,
 };
 pub use error::{Diagnostic, DiagnosticKind, MicaError};
 pub use history::{
@@ -67,6 +69,11 @@ pub use query::{
 };
 pub use resolve::{LinkResolution, LinkResolver, NoteRef};
 pub use store::{ScannedFile, VaultStore, VaultWatchEvent, VaultWatcher, system_time_to_iso8601};
+pub use templates::{
+    RenderedNote, TemplateContext, TemplateDateTime, TemplateDetail, TemplateInfo, TemplateLocale,
+    VarValues, add_offset, expand_variables, format_date, get_template, iso_week, list_templates,
+    render_template, save_note_as_template, weekday_name,
+};
 pub use trash::{
     TrashDeleteReport, TrashEmptyReport, TrashEntry, TrashItemKind, TrashRestoreReport,
     empty_trash, list_trash, purge_trash_entry, restore_trash_entry, trash_note, validate_trash_id,
