@@ -23,8 +23,10 @@ pub use model::{
 };
 pub use parse::{FrontmatterExtraction, extract_frontmatter, parse_note};
 pub use query::{
-    FrontmatterPredicate, FuzzyMatch, NoteFilter, NoteSort, NoteSummary, SearchHit, fuzzy_find,
-    get_note, list_notes, search_notes,
+    Backlink, FrontmatterPredicate, FuzzyMatch, GraphEdge, GraphNode, GraphOptions, NoteDetail,
+    NoteFilter, NoteSort, NoteSummary, OutgoingLink, SearchHit, TagCount, TaskFilter, TaskRecord,
+    VaultGraph, backlinks, export_graph, fuzzy_find, get_note, get_note_detail, list_notes,
+    list_tags, list_tasks, outgoing_links, search_notes,
 };
 pub use resolve::{LinkResolution, LinkResolver, NoteRef};
 pub use store::{ScannedFile, VaultStore, VaultWatchEvent, VaultWatcher};

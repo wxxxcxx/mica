@@ -1,19 +1,29 @@
 //! Read-only query layer over the derived SQLite index.
 
+mod detail;
 pub mod filter;
+pub mod graph;
+pub mod links;
 pub mod search;
 pub mod snippet;
+pub mod tags;
+pub mod tasks;
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
-use crate::error::MicaError;
+use crate::error::{Diagnostic, MicaError};
 use crate::index::VaultIndex;
-use crate::model::{FrontmatterFormat, NoteId};
+use crate::model::{AssetRef, FrontmatterFormat, Heading, NoteId, TaskItem};
+use crate::store::VaultStore;
 
 pub use filter::{FrontmatterPredicate, NoteFilter, NoteSort};
+pub use graph::{GraphEdge, GraphNode, GraphOptions, VaultGraph, export_graph};
+pub use links::{Backlink, OutgoingLink, backlinks, outgoing_links};
 pub use search::{FuzzyMatch, SearchHit, fuzzy_find, search_notes};
+pub use tags::{TagCount, list_tags};
+pub use tasks::{TaskFilter, TaskRecord, list_tasks};
 
 /// Structured metadata for a single note.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -26,6 +36,19 @@ pub struct NoteSummary {
     pub created: Option<String>,
     pub updated: Option<String>,
     pub extra: BTreeMap<String, serde_json::Value>,
+}
+
+/// Full detail view of a single note combining index rows and raw content.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NoteDetail {
+    pub summary: NoteSummary,
+    pub content: String,
+    pub headings: Vec<Heading>,
+    pub outgoing_links: Vec<OutgoingLink>,
+    pub backlinks: Vec<Backlink>,
+    pub tasks: Vec<TaskItem>,
+    pub assets: Vec<AssetRef>,
+    pub diagnostics: Vec<Diagnostic>,
 }
 
 /// Summary plus precomputed task counters used by filters.
@@ -54,6 +77,30 @@ pub fn get_note(index: &VaultIndex, id: &NoteId) -> Result<Option<NoteSummary>, 
         .into_iter()
         .find(|record| &record.summary.id == id)
         .map(|record| record.summary))
+}
+
+/// Fetch a note's full detail including raw Markdown content.
+///
+/// Returns `Ok(None)` when `id` is not present in the index.
+pub fn get_note_detail(
+    index: &VaultIndex,
+    store: &VaultStore,
+    id: &NoteId,
+) -> Result<Option<NoteDetail>, MicaError> {
+    let Some(summary) = get_note(index, id)? else {
+        return Ok(None);
+    };
+    let (content, _hash) = store.read_note(id)?;
+    Ok(Some(NoteDetail {
+        summary,
+        content,
+        headings: detail::load_headings(index, id)?,
+        outgoing_links: outgoing_links(index, id)?,
+        backlinks: backlinks(index, id)?,
+        tasks: detail::load_tasks(index, id)?,
+        assets: detail::load_assets(index, id)?,
+        diagnostics: detail::load_diagnostics(index, id)?,
+    }))
 }
 
 /// Load every indexed note with tags and task counts attached.
