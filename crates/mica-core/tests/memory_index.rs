@@ -170,6 +170,7 @@ fn bm25_ranks_title_above_body_and_ignores_filename() {
         "filename_only.md",
         "# unrelated\n\nnothing to see\n",
     );
+    write_file(dir.path(), "plain_stem.md", "bodyword only\n");
     let store = open_store(dir.path());
     let index = build_index(&store, TokenizerKind::CjkBigram);
 
@@ -180,6 +181,11 @@ fn bm25_ranks_title_above_body_and_ignores_filename() {
     assert!(ranked[0].1 > ranked[1].1);
 
     assert!(search_ids(&index, "filename_only", 10).is_empty());
+    assert!(search_ids(&index, "plain_stem", 10).is_empty());
+    assert_eq!(
+        search_ids(&index, "bodyword", 10),
+        vec![note_id("plain_stem.md")]
+    );
     assert!(search_ids(&index, "title", 10).is_empty());
     assert!(search_ids(&index, "   ", 10).is_empty());
     assert!(index.search_bm25("quantum", 0).unwrap().is_empty());

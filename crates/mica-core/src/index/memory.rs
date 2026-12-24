@@ -1,16 +1,13 @@
 //! Pure in-memory vault index with Rayon parallel builds and Tantivy BM25.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::fs;
-use std::time::{Instant, SystemTime, UNIX_EPOCH};
+use std::time::Instant;
 
 use rayon::prelude::*;
 
 use crate::config::TokenizerKind;
 use crate::error::{Diagnostic, MicaError};
-use crate::model::{
-    AssetRef, Heading, LinkOccurrence, NoteId, NoteTimestamps, ParsedNote, TaskItem,
-};
+use crate::model::{AssetRef, Heading, LinkOccurrence, NoteId, ParsedNote, TaskItem};
 use crate::parse::{extract_frontmatter, parse_note};
 use crate::query::{Backlink, NoteSummary, OutgoingLink};
 use crate::resolve::{LinkResolution, LinkResolver, NoteRef};
@@ -47,6 +44,7 @@ pub struct MemoryIndex {
 struct ParsedFile {
     note: IndexedNote,
     plain_body: String,
+    search_title: String,
 }
 
 impl MemoryIndex {
@@ -79,11 +77,10 @@ impl MemoryIndex {
         let mut docs = Vec::with_capacity(parsed.len());
         for entry in parsed {
             let id = entry.note.summary.id.clone();
-            let title = entry.note.summary.title.clone();
             for tag in &entry.note.summary.tags {
                 tags.entry(tag.clone()).or_default().insert(id.clone());
             }
-            docs.push((id.clone(), title, entry.plain_body));
+            docs.push((id.clone(), entry.search_title, entry.plain_body));
             notes.insert(id, entry.note);
         }
         let search = SearchIndex::build_batch(tokenizer, &docs)?;
@@ -125,7 +122,6 @@ impl MemoryIndex {
         let mut report = SyncReport::default();
         let mut seen: BTreeSet<NoteId> = BTreeSet::new();
         let mut changed_sources: Vec<NoteId> = Vec::new();
-        let mut search_updates: Vec<(NoteId, String, String)> = Vec::new();
         let mut full_graph_recompute = false;
 
         for file in &scanned {
@@ -147,20 +143,17 @@ impl MemoryIndex {
                 continue;
             }
             let parsed = parse_content(file, &content, hash);
-            let previous = self.notes.get(&file.id);
-            let is_new = previous.is_none();
-            let identity_changed = previous.is_some_and(|prev| {
-                prev.summary.title != parsed.note.summary.title
-                    || prev.summary.aliases != parsed.note.summary.aliases
-            });
-            if let Some(prev) = self.notes.remove(&file.id) {
-                self.remove_tags_for(&prev.summary);
-            }
-            self.add_tags_for(&parsed.note.summary);
             let id = parsed.note.summary.id.clone();
             let title = parsed.note.summary.title.clone();
-            search_updates.push((id.clone(), title, parsed.plain_body));
-            self.notes.insert(id.clone(), parsed.note);
+            let aliases = parsed.note.summary.aliases.clone();
+            self.search
+                .upsert(&id, &parsed.search_title, &parsed.plain_body)?;
+            let previous = self.replace_note(parsed.note);
+            let is_new = previous.is_none();
+            let identity_changed = match &previous {
+                Some(prev) => prev.summary.title != title || prev.summary.aliases != aliases,
+                None => true,
+            };
             changed_sources.push(id);
             if is_new {
                 report.added += 1;
@@ -177,10 +170,11 @@ impl MemoryIndex {
             .cloned()
             .collect();
         for id in removed_ids {
-            if let Some(note) = self.notes.remove(&id) {
-                self.remove_tags_for(&note.summary);
-            }
             self.search.remove(&id)?;
+            let Some(note) = self.notes.remove(&id) else {
+                continue;
+            };
+            self.remove_tags_for(&note.summary);
             report.removed += 1;
             full_graph_recompute = true;
         }
@@ -195,9 +189,6 @@ impl MemoryIndex {
             }
             report.links_recomputed = true;
         }
-        for (id, title, body) in &search_updates {
-            self.search.upsert(id, title, body)?;
-        }
         report.duration_ms = elapsed_ms(started);
         Ok(report)
     }
@@ -207,47 +198,45 @@ impl MemoryIndex {
     /// Returns `false` when the file content is unchanged.
     pub fn upsert_note(&mut self, store: &VaultStore, id: &NoteId) -> Result<bool, MicaError> {
         let (content, hash) = store.read_note(id)?;
-        let (timestamps, mtime_ns, size) = file_stat(store, id)?;
+        let stat = store.stat_note(id)?;
         if let Some(prev) = self.notes.get_mut(id)
             && prev.content_hash == hash
         {
-            prev.mtime_ns = mtime_ns;
-            prev.size = size;
+            prev.mtime_ns = stat.mtime_ns;
+            prev.size = stat.size;
             return Ok(false);
         }
-        let parsed = parse_note(id.clone(), &content, Some(timestamps));
+        let parsed = parse_note(id.clone(), &content, Some(stat.timestamps));
         let plain_body = extract_plain_text(extract_frontmatter(&content).body);
-        let note = indexed_note_from_parsed(parsed, hash, mtime_ns, size);
-        let identity_changed = match self.notes.get(id) {
-            Some(prev) => {
-                prev.summary.title != note.summary.title
-                    || prev.summary.aliases != note.summary.aliases
-            }
+        let search_title = search_title_for(&parsed);
+        let note = indexed_note_from_parsed(parsed, hash, stat.mtime_ns, stat.size);
+        let title = note.summary.title.clone();
+        let aliases = note.summary.aliases.clone();
+        self.search.upsert(id, &search_title, &plain_body)?;
+        let previous = self.replace_note(note);
+        let identity_changed = match &previous {
+            Some(prev) => prev.summary.title != title || prev.summary.aliases != aliases,
             None => true,
         };
-        if let Some(prev) = self.notes.remove(id) {
-            self.remove_tags_for(&prev.summary);
-        }
-        self.add_tags_for(&note.summary);
-        let title = note.summary.title.clone();
-        self.notes.insert(id.clone(), note);
         if identity_changed {
             self.rebuild_graph();
         } else {
             let resolver = self.build_resolver();
             self.update_source_links(id, &resolver);
         }
-        self.search.upsert(id, &title, &plain_body)?;
         Ok(true)
     }
 
     /// Remove a note and recompute links that referenced it.
     pub fn remove_note(&mut self, id: &NoteId) -> Result<bool, MicaError> {
+        if !self.notes.contains_key(id) {
+            return Ok(false);
+        }
+        self.search.remove(id)?;
         let Some(note) = self.notes.remove(id) else {
             return Ok(false);
         };
         self.remove_tags_for(&note.summary);
-        self.search.remove(id)?;
         self.rebuild_graph();
         Ok(true)
     }
@@ -280,6 +269,17 @@ impl MemoryIndex {
     /// Tag-to-notes map across the vault.
     pub fn tags(&self) -> &BTreeMap<String, BTreeSet<NoteId>> {
         &self.tags
+    }
+
+    fn replace_note(&mut self, note: IndexedNote) -> Option<IndexedNote> {
+        let id = note.summary.id.clone();
+        let previous = self.notes.remove(&id);
+        if let Some(prev) = &previous {
+            self.remove_tags_for(&prev.summary);
+        }
+        self.add_tags_for(&note.summary);
+        self.notes.insert(id, note);
+        previous
     }
 
     fn add_tags_for(&mut self, summary: &NoteSummary) {
@@ -318,14 +318,7 @@ impl MemoryIndex {
         self.backlinks.clear();
         for (id, note) in &self.notes {
             let links = resolve_links(id, note, &resolver);
-            for outgoing in &links {
-                if let LinkResolution::Resolved { target, .. } = &outgoing.resolution {
-                    self.backlinks
-                        .entry(target.clone())
-                        .or_default()
-                        .push(backlink_for(id, &note.summary.title, outgoing));
-                }
-            }
+            push_backlinks(&mut self.backlinks, id, &note.summary.title, &links);
             self.outgoing.insert(id.clone(), links);
         }
     }
@@ -341,16 +334,7 @@ impl MemoryIndex {
         };
         let links = resolve_links(id, note, resolver);
         let source_title = note.summary.title.clone();
-        let mut touched: BTreeSet<NoteId> = BTreeSet::new();
-        for outgoing in &links {
-            if let LinkResolution::Resolved { target, .. } = &outgoing.resolution {
-                self.backlinks
-                    .entry(target.clone())
-                    .or_default()
-                    .push(backlink_for(id, &source_title, outgoing));
-                touched.insert(target.clone());
-            }
-        }
+        let touched = push_backlinks(&mut self.backlinks, id, &source_title, &links);
         self.outgoing.insert(id.clone(), links);
         for target in touched {
             if let Some(backlinks) = self.backlinks.get_mut(&target) {
@@ -373,9 +357,29 @@ fn parse_scanned(store: &VaultStore, file: &ScannedFile) -> Result<ParsedFile, M
 fn parse_content(file: &ScannedFile, content: &str, hash: String) -> ParsedFile {
     let parsed = parse_note(file.id.clone(), content, Some(file.timestamps.clone()));
     let plain_body = extract_plain_text(extract_frontmatter(content).body);
+    let search_title = search_title_for(&parsed);
     ParsedFile {
         note: indexed_note_from_parsed(parsed, hash, file.mtime_ns, file.size),
         plain_body,
+        search_title,
+    }
+}
+
+/// Only index an explicit title (frontmatter or H1); never the filename stem fallback.
+fn search_title_for(parsed: &ParsedNote) -> String {
+    let has_title = parsed
+        .frontmatter
+        .title
+        .as_deref()
+        .is_some_and(|title| !title.is_empty())
+        || parsed
+            .headings
+            .iter()
+            .any(|heading| heading.level == 1 && !heading.text.is_empty());
+    if has_title {
+        parsed.title.clone()
+    } else {
+        String::new()
     }
 }
 
@@ -423,6 +427,25 @@ fn resolve_links(id: &NoteId, note: &IndexedNote, resolver: &LinkResolver) -> Ve
         .collect()
 }
 
+fn push_backlinks(
+    backlinks: &mut BTreeMap<NoteId, Vec<Backlink>>,
+    source_id: &NoteId,
+    source_title: &str,
+    links: &[OutgoingLink],
+) -> BTreeSet<NoteId> {
+    let mut touched = BTreeSet::new();
+    for outgoing in links {
+        if let LinkResolution::Resolved { target, .. } = &outgoing.resolution {
+            backlinks
+                .entry(target.clone())
+                .or_default()
+                .push(backlink_for(source_id, source_title, outgoing));
+            touched.insert(target.clone());
+        }
+    }
+    touched
+}
+
 fn backlink_for(source_id: &NoteId, source_title: &str, outgoing: &OutgoingLink) -> Backlink {
     Backlink {
         source_id: source_id.clone(),
@@ -436,61 +459,4 @@ fn backlink_for(source_id: &NoteId, source_title: &str, outgoing: &OutgoingLink)
 
 fn elapsed_ms(started: Instant) -> u64 {
     u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX)
-}
-
-fn file_stat(store: &VaultStore, id: &NoteId) -> Result<(NoteTimestamps, i64, u64), MicaError> {
-    let path = store.root().join(id.as_str());
-    let metadata = fs::metadata(&path).map_err(|source| MicaError::Io {
-        path: path.clone(),
-        source,
-    })?;
-    let modified = metadata.modified().map_err(|source| MicaError::Io {
-        path: path.clone(),
-        source,
-    })?;
-    let timestamps = NoteTimestamps {
-        created: metadata.created().ok().map(format_iso8601),
-        updated: Some(format_iso8601(modified)),
-    };
-    Ok((timestamps, system_time_to_nanos(modified), metadata.len()))
-}
-
-fn system_time_to_nanos(time: SystemTime) -> i64 {
-    match time.duration_since(UNIX_EPOCH) {
-        Ok(duration) => i64::try_from(duration.as_nanos()).unwrap_or(i64::MAX),
-        Err(err) => -i64::try_from(err.duration().as_nanos()).unwrap_or(i64::MAX),
-    }
-}
-
-fn format_iso8601(time: SystemTime) -> String {
-    let (days, seconds_of_day) = match time.duration_since(UNIX_EPOCH) {
-        Ok(duration) => {
-            let secs = i64::try_from(duration.as_secs()).unwrap_or(i64::MAX);
-            (secs.div_euclid(86_400), secs.rem_euclid(86_400))
-        }
-        Err(err) => {
-            let secs = i64::try_from(err.duration().as_secs()).unwrap_or(i64::MAX);
-            let negative = -secs;
-            (negative.div_euclid(86_400), negative.rem_euclid(86_400))
-        }
-    };
-    let (year, month, day) = civil_from_days(days);
-    let hour = seconds_of_day / 3600;
-    let minute = (seconds_of_day % 3600) / 60;
-    let second = seconds_of_day % 60;
-    format!("{year:04}-{month:02}-{day:02}T{hour:02}:{minute:02}:{second:02}Z")
-}
-
-fn civil_from_days(days: i64) -> (i64, i64, i64) {
-    let z = days + 719_468;
-    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
-    let doe = z - era * 146_097;
-    let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
-    let year = yoe + era * 400;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let day = doy - (153 * mp + 2) / 5 + 1;
-    let month = if mp < 10 { mp + 3 } else { mp - 9 };
-    let year = if month <= 2 { year + 1 } else { year };
-    (year, month, day)
 }

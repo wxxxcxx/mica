@@ -10,7 +10,7 @@ use crate::config::TokenizerKind;
 pub(crate) const MEMORY_TOKENIZER_NAME: &str = "mica_memory";
 
 /// Build the Tantivy analyzer for the configured tokenizer kind.
-pub fn analyzer_for(kind: TokenizerKind) -> TextAnalyzer {
+pub(crate) fn analyzer_for(kind: TokenizerKind) -> TextAnalyzer {
     match kind {
         TokenizerKind::Unicode61 => TextAnalyzer::builder(SimpleTokenizer::default())
             .filter(LowerCaser)

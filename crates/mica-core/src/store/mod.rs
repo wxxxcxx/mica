@@ -191,6 +191,18 @@ impl VaultStore {
         Ok((content, hash))
     }
 
+    /// Stat a single note by id using the same canonicalization and timestamp rules as scanning.
+    pub(crate) fn stat_note(&self, id: &NoteId) -> Result<ScannedFile, MicaError> {
+        let path = self.root.join(id.as_str());
+        match self.scanned_file(&path)? {
+            Some(file) => Ok(file),
+            None => Err(MicaError::Io {
+                path,
+                source: std::io::Error::new(std::io::ErrorKind::NotFound, "note not found"),
+            }),
+        }
+    }
+
     /// Read an existing note's content, mapping a missing file to `NoteNotFound`.
     pub(crate) fn read_existing_note(&self, id: &NoteId) -> Result<String, MicaError> {
         match self.read_note(id) {
