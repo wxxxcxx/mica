@@ -43,7 +43,7 @@ struct NoteDetail {
     backlinks: Vec<String>,
 }
 
-fn collect_notes(root: &Path) -> Vec<(String, mica_core::NoteMeta, String)> {
+fn collect_notes(root: &Path) -> Vec<(String, mica_core::ParsedNote, String)> {
     let mut out = Vec::new();
     let mut stack = vec![root.to_path_buf()];
     while let Some(dir) = stack.pop() {
@@ -61,13 +61,16 @@ fn collect_notes(root: &Path) -> Vec<(String, mica_core::NoteMeta, String)> {
             } else if p.extension().is_some_and(|e| e == "md")
                 && let Ok(src) = std::fs::read_to_string(&p)
             {
-                let meta = mica_core::parse_note(&src);
                 let rel = p
                     .strip_prefix(root)
                     .unwrap_or(&p)
                     .to_string_lossy()
                     .trim_start_matches('/')
                     .to_string();
+                let Ok(id) = mica_core::NoteId::new(rel.clone()) else {
+                    continue;
+                };
+                let meta = mica_core::parse_note(id, &src, None);
                 out.push((rel, meta, src));
             }
         }
@@ -76,13 +79,25 @@ fn collect_notes(root: &Path) -> Vec<(String, mica_core::NoteMeta, String)> {
     out
 }
 
-fn summary(path: &str, meta: &mica_core::NoteMeta) -> NoteSummary {
+fn summary(path: &str, meta: &mica_core::ParsedNote) -> NoteSummary {
+    let mut dates = BTreeSet::new();
+    if let Some(created) = &meta.timestamps.created {
+        dates.insert(created.clone());
+    }
+    if let Some(updated) = &meta.timestamps.updated {
+        dates.insert(updated.clone());
+    }
+    let links: BTreeSet<String> = meta
+        .links
+        .iter()
+        .map(|link| link.raw_target.clone())
+        .collect();
     NoteSummary {
         path: path.to_string(),
         title: meta.title.clone(),
-        tags: meta.tags.iter().cloned().collect(),
-        dates: meta.dates.iter().cloned().collect(),
-        links: meta.links.iter().cloned().collect(),
+        tags: meta.all_tags().into_iter().collect(),
+        dates: dates.into_iter().collect(),
+        links: links.into_iter().collect(),
     }
 }
 
@@ -108,7 +123,10 @@ async fn api_note(
     let Ok(content) = std::fs::read_to_string(&full) else {
         return Err((StatusCode::NOT_FOUND, "note not readable".into()));
     };
-    let meta = mica_core::parse_note(&content);
+    let Ok(id) = mica_core::NoteId::new(path.clone()) else {
+        return Err((StatusCode::NOT_FOUND, "note not found".into()));
+    };
+    let meta = mica_core::parse_note(id, &content, None);
     let stem = Path::new(&path)
         .file_stem()
         .and_then(|s| s.to_str())
@@ -119,9 +137,9 @@ async fn api_note(
         .iter()
         .filter(|(p, m, _)| {
             p != &path
-                && m.links
-                    .iter()
-                    .any(|l| l == &stem || l == &path || l == &meta.title)
+                && m.links.iter().any(|l| {
+                    l.raw_target == stem || l.raw_target == path || l.raw_target == meta.title
+                })
         })
         .map(|(p, _, _)| p.clone())
         .collect();
@@ -136,7 +154,7 @@ async fn api_note(
 async fn api_tags(State(state): State<Arc<AppState>>) -> Json<BTreeMap<String, usize>> {
     let mut counts = BTreeMap::new();
     for (_, meta, _) in collect_notes(&state.root) {
-        for t in meta.tags {
+        for t in meta.all_tags() {
             *counts.entry(t).or_insert(0) += 1;
         }
     }
@@ -177,7 +195,7 @@ async fn api_graph(State(state): State<Arc<AppState>>) -> Json<Graph> {
     let mut edges = Vec::new();
     for (p, m, _) in &notes {
         for l in &m.links {
-            if let Some(target) = by_name.get(l)
+            if let Some(target) = by_name.get(&l.raw_target)
                 && target != p
             {
                 edges.push(GraphEdge {
@@ -192,7 +210,7 @@ async fn api_graph(State(state): State<Arc<AppState>>) -> Json<Graph> {
         .map(|(p, m, _)| GraphNode {
             id: p.clone(),
             title: m.title.clone(),
-            tags: m.tags.iter().cloned().collect(),
+            tags: m.all_tags().into_iter().collect(),
         })
         .collect();
     Json(Graph { nodes, edges })
@@ -219,13 +237,36 @@ async fn static_handler(uri: axum::http::Uri) -> Response {
     serve_asset(uri.path()).await
 }
 
+fn note_id_for_path(path: &str) -> Option<mica_core::NoteId> {
+    mica_core::NoteId::new(path.to_string()).ok().or_else(|| {
+        path.rsplit('/')
+            .next()
+            .and_then(|name| mica_core::NoteId::new(name.to_string()).ok())
+    })
+}
+
 fn print_meta(path: &str, src: &str) {
-    let meta = mica_core::parse_note(src);
+    let Some(id) = note_id_for_path(path) else {
+        eprintln!("mica: invalid note path: {path}");
+        return;
+    };
+    let meta = mica_core::parse_note(id, src, None);
+    let links: BTreeSet<String> = meta
+        .links
+        .iter()
+        .map(|link| link.raw_target.clone())
+        .collect();
+    let mut dates = BTreeSet::new();
+    if let Some(created) = &meta.timestamps.created {
+        dates.insert(created.clone());
+    }
+    if let Some(updated) = &meta.timestamps.updated {
+        dates.insert(updated.clone());
+    }
     println!("title: {}", meta.title);
-    println!("tags: {:?}", meta.tags);
-    println!("dates: {:?}", meta.dates);
-    println!("links: {:?}", meta.links);
-    let _ = path;
+    println!("tags: {:?}", meta.all_tags());
+    println!("dates: {:?}", dates);
+    println!("links: {:?}", links);
 }
 
 #[tokio::main]
@@ -252,7 +293,7 @@ async fn main() -> ExitCode {
             let root = PathBuf::from(args.get(1).map(String::as_str).unwrap_or("."));
             let mut all = BTreeSet::new();
             for (_, meta, _) in collect_notes(&root) {
-                all.extend(meta.tags);
+                all.extend(meta.all_tags());
             }
             for t in all {
                 println!("{t}");

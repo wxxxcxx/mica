@@ -3,6 +3,8 @@
 pub mod elements;
 pub mod frontmatter;
 
+use std::collections::BTreeSet;
+
 use serde::{Deserialize, Serialize};
 
 use crate::error::{Diagnostic, MicaError};
@@ -95,4 +97,14 @@ pub struct ParsedNote {
     pub tasks: Vec<TaskItem>,
     pub code_blocks: Vec<CodeBlock>,
     pub diagnostics: Vec<Diagnostic>,
+}
+
+impl ParsedNote {
+    /// All tags from frontmatter and body, deduplicated and sorted.
+    pub fn all_tags(&self) -> BTreeSet<String> {
+        let mut tags = BTreeSet::new();
+        tags.extend(self.frontmatter.tags.iter().cloned());
+        tags.extend(self.tags.iter().map(|occurrence| occurrence.tag.clone()));
+        tags
+    }
 }
