@@ -7,6 +7,7 @@ pub mod error;
 pub mod index;
 pub mod model;
 pub mod parse;
+pub mod query;
 pub mod resolve;
 pub mod store;
 
@@ -21,5 +22,9 @@ pub use model::{
     LinkOccurrence, NoteId, NoteTimestamps, ParsedNote, Span, TagOccurrence, TaskItem,
 };
 pub use parse::{FrontmatterExtraction, extract_frontmatter, parse_note};
+pub use query::{
+    FrontmatterPredicate, FuzzyMatch, NoteFilter, NoteSort, NoteSummary, SearchHit, fuzzy_find,
+    get_note, list_notes, search_notes,
+};
 pub use resolve::{LinkResolution, LinkResolver, NoteRef};
 pub use store::{ScannedFile, VaultStore, VaultWatchEvent, VaultWatcher};
