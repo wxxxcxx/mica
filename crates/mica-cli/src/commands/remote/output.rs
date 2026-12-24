@@ -31,6 +31,7 @@ pub(super) fn print_rename(value: &Value, dry_run: bool) {
             u64_field(value, "rewritten_links"),
             array_len(value, "updated_notes"),
         );
+        print_index_warning(value);
     }
 }
 
@@ -57,6 +58,7 @@ pub(super) fn print_move(value: &Value, dry_run: bool) {
             u64_field(value, "rewritten_links"),
             array_len(value, "updated_notes"),
         );
+        print_index_warning(value);
     }
 }
 
@@ -150,6 +152,13 @@ fn print_tag_op(value: &Value) {
         u64_field(value, "frontmatter_updates"),
         u64_field(value, "inline_updates"),
     );
+    print_index_warning(value);
+}
+
+fn print_index_warning(value: &Value) {
+    if let Some(warning) = value.get("index_warning").and_then(Value::as_str) {
+        eprintln!("mica: warning: {warning}");
+    }
 }
 
 fn join_str_array(value: Option<&Value>) -> String {

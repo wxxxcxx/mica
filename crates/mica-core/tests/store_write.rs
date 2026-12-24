@@ -251,3 +251,27 @@ fn write_rejects_dangling_symlink_pointing_outside() {
             .is_symlink()
     );
 }
+
+#[cfg(unix)]
+#[test]
+fn write_preserves_existing_permissions_and_new_files_default_to_0644() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let dir = TempDir::new().unwrap();
+    let store = vault_store(&dir);
+    let id = note_id("perm.md");
+    let path = store.write_note_atomic(&id, "first").unwrap();
+    assert_eq!(
+        fs::metadata(&path).unwrap().permissions().mode() & 0o777,
+        0o644
+    );
+
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o640)).unwrap();
+    store.write_note_atomic(&id, "second").unwrap();
+    assert_eq!(
+        fs::metadata(&path).unwrap().permissions().mode() & 0o777,
+        0o640
+    );
+    assert_eq!(fs::read_to_string(&path).unwrap(), "second");
+    assert_eq!(entry_names(dir.path()), vec!["perm.md"]);
+}

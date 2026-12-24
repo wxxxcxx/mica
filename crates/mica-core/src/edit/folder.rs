@@ -11,11 +11,13 @@ use crate::index::VaultIndex;
 use crate::model::{LinkKind, NoteId};
 use crate::query::{NoteFilter, list_notes, outgoing_links};
 use crate::resolve::LinkResolution;
-use crate::store::VaultStore;
+use crate::store::{MoveOp, NoteWrite, VaultStore};
 
 use super::body::rewrite_link_span;
+use super::index_warning;
 use super::rename::{
-    PlannedLinkEdit, plan_rename, relative_link, rename_note, validate_non_overlapping, wiki_target,
+    PlannedLinkEdit, plan_rename, relative_link, rename_note, validate_non_overlapping,
+    validate_planned_edits, wiki_target,
 };
 
 /// Result of creating a folder.
@@ -51,6 +53,8 @@ pub struct MoveReport {
     pub moved_notes: Vec<NoteMovePair>,
     pub rewritten_links: usize,
     pub updated_notes: Vec<NoteId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub index_warning: Option<String>,
 }
 
 struct PendingWrite {
@@ -149,9 +153,26 @@ pub fn move_folder(
         .collect();
     let rewritten_links = plan.link_edits.len();
     let pending = prepare_writes(store, plan.link_edits, &moved_map)?;
-    store.move_folder_raw(&plan.from, &plan.to)?;
-    let updated_notes = commit_writes(store, &pending)?;
-    index.sync(store)?;
+    let updated_notes: Vec<NoteId> = pending
+        .iter()
+        .map(|write| write.id.clone())
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect();
+    let writes: Vec<NoteWrite> = pending
+        .into_iter()
+        .map(|write| NoteWrite {
+            id: write.id,
+            content: write.content,
+            create_only: false,
+        })
+        .collect();
+    let move_op = MoveOp::Folder {
+        from: plan.from.clone(),
+        to: plan.to.clone(),
+    };
+    store.commit_transaction(Some(&move_op), writes)?;
+    let index_warning = index.sync(store).err().map(|err| index_warning(&err));
     Ok(MoveReport {
         from: plan.from,
         to: plan.to,
@@ -159,6 +180,7 @@ pub fn move_folder(
         moved_notes: plan.moved_notes,
         rewritten_links,
         updated_notes,
+        index_warning,
     })
 }
 
@@ -209,6 +231,7 @@ pub fn move_entry(
         }],
         rewritten_links: report.rewritten_links,
         updated_notes: report.updated_notes,
+        index_warning: report.index_warning,
     })
 }
 
@@ -291,6 +314,7 @@ fn prepare_writes(
         let content = store.read_existing_note(&source_id)?;
         edits.sort_by_key(|edit| Reverse(edit.span.start));
         validate_non_overlapping(&edits)?;
+        validate_planned_edits(&content, &edits)?;
         let mut updated = content;
         for edit in edits {
             updated = rewrite_link_span(&updated, edit.span, edit.kind, &edit.new_target)?;
@@ -302,15 +326,6 @@ fn prepare_writes(
         });
     }
     Ok(pending)
-}
-
-fn commit_writes(store: &VaultStore, pending: &[PendingWrite]) -> Result<Vec<NoteId>, MicaError> {
-    let mut updated_notes = BTreeSet::new();
-    for write in pending {
-        store.write_note_atomic(&write.id, &write.content)?;
-        updated_notes.insert(write.id.clone());
-    }
-    Ok(updated_notes.into_iter().collect())
 }
 
 fn resolve_note_endpoints(

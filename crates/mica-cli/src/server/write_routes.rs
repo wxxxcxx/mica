@@ -9,9 +9,9 @@ use axum::http::StatusCode;
 use mica_core::{
     CreateNoteOptions, FolderReport, FrontmatterFormat, MicaError, NoteId, ResolvedVaultConfig,
     TrashDeleteReport, TrashEmptyReport, TrashEntry, TrashRestoreReport, VaultConfigPatch,
-    append_note_body, create_note_with_cursor, empty_trash, get_note_detail, move_entry,
-    move_folder, patch_frontmatter, plan_move_entry, plan_move_folder, plan_rename,
-    purge_trash_entry, rename_note, restore_trash_entry, toggle_note_task, trash_note,
+    apply_note_edits, create_note_with_cursor_outcome, empty_trash, get_note_detail, move_entry,
+    move_folder, note_detail_from_disk, plan_move_entry, plan_move_folder, plan_rename,
+    purge_trash_entry, rename_note, restore_trash_entry, trash_note,
 };
 
 use super::dto::{
@@ -67,10 +67,12 @@ pub(super) async fn api_create_note(
         tz_offset_minutes: request.tz_offset_minutes,
     };
     let response = run_write(&state, move |store, index, config| {
-        let (summary, cursor_offset) = create_note_with_cursor(store, index, config, &options)?;
+        let outcome = create_note_with_cursor_outcome(store, index, config, &options)?;
+        let (summary, cursor_offset) = outcome.value;
         Ok(CreateNoteResponse {
             summary: NoteSummaryDto::from_summary(index, &summary),
             cursor_offset,
+            index_warning: outcome.index_warning,
         })
     })
     .await?;
@@ -94,22 +96,29 @@ pub(super) async fn api_patch_note(
             "no edits requested; provide frontmatter, toggle_task or append",
         ));
     }
+    let task_spec = task.as_ref().map(|task| (task.index, task.checked));
     let detail = run_write(&state, move |store, index, config| {
         if let Some(task) = &task {
             crate::commands::edit::validate_task_index(store, &id, task.index)?;
         }
-        if patch_active {
-            patch_frontmatter(store, index, config, &id, &patch)?;
-        }
-        if let Some(task) = &task {
-            toggle_note_task(store, index, &id, task.index, task.checked)?;
-        }
-        if let Some(text) = &append {
-            append_note_body(store, index, &id, text)?;
-        }
-        let detail = get_note_detail(index, store, &id)?
-            .ok_or_else(|| MicaError::NoteNotFound(id.clone()))?;
-        Ok(detail_dto(detail))
+        let outcome = apply_note_edits(
+            store,
+            index,
+            config,
+            &id,
+            patch_active.then_some(&patch),
+            task_spec,
+            append.as_deref(),
+        )?;
+        let detail = if outcome.index_warning.is_some() {
+            note_detail_from_disk(store, &id)?
+        } else {
+            get_note_detail(index, store, &id)?
+                .ok_or_else(|| MicaError::NoteNotFound(id.clone()))?
+        };
+        let mut dto = detail_dto(detail);
+        dto.index_warning = outcome.index_warning;
+        Ok(dto)
     })
     .await?;
     Ok(Json(detail))

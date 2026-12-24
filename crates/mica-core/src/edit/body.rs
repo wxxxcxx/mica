@@ -91,6 +91,26 @@ pub fn rewrite_link_span(
     Ok(out)
 }
 
+/// Verify that `span` still points at a link with shape `kind` and target `old_target`.
+pub(super) fn link_span_matches(
+    content: &str,
+    span: Span,
+    kind: LinkKind,
+    old_target: &str,
+) -> bool {
+    let Some(slice) = content.get(span.start..span.end) else {
+        return false;
+    };
+    let range = match kind {
+        LinkKind::Wiki => wiki_target_range(slice),
+        LinkKind::Markdown => markdown_target_range(slice),
+    };
+    match range {
+        Ok((start, end)) => slice.get(start..end) == Some(old_target),
+        Err(_) => false,
+    }
+}
+
 fn validate_span(content: &str, span: Span) -> Result<(), MicaError> {
     if span.start > span.end || span.end > content.len() {
         return Err(MicaError::InvalidOperation(format!(

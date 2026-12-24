@@ -11,6 +11,7 @@ use crate::resolve::strip_md_suffix;
 use crate::store::VaultStore;
 
 use super::body::apply_span_edits;
+use super::index_warning;
 
 /// Replace the mention at `span` in `source_id` with a wiki link to `target_id`.
 pub fn link_mention(
@@ -68,12 +69,16 @@ pub fn link_mention(
     };
     let updated = apply_span_edits(&content, &[(span, replacement.clone())])?;
     store.write_note_atomic(source_id, &updated)?;
-    index.upsert_note(store, source_id)?;
+    let index_warning = index
+        .upsert_note(store, source_id)
+        .err()
+        .map(|err| index_warning(&err));
     Ok(LinkMentionReport {
         source_id: source_id.clone(),
         target_id: target_id.clone(),
         replacement,
         span,
+        index_warning,
     })
 }
 

@@ -5,7 +5,7 @@ use std::fs;
 use std::path::Path;
 
 use mica_core::{
-    NoteFilter, VaultConfig, VaultIndex, VaultStore, delete_tag, list_tags, merge_tags,
+    MicaError, NoteFilter, VaultConfig, VaultIndex, VaultStore, delete_tag, list_tags, merge_tags,
     normalize_tag_name, plan_delete_tag, plan_merge_tags, plan_rename_tag, rename_tag,
     search_by_tag,
 };
@@ -318,4 +318,30 @@ fn search_by_tag_matches_exact_child_prefix_and_respects_filter_and_limit() {
     let raw_without_hash = search_by_tag(&index, "rust", &NoteFilter::default(), 20).unwrap();
     assert_eq!(raw_without_hash.len(), exact.len());
     assert!(raw_without_hash.iter().any(|hit| hit.score == 2.0));
+}
+
+#[cfg(unix)]
+#[test]
+fn tag_op_failure_leaves_all_notes_untouched_and_no_temp_files() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let dir = TempDir::new().unwrap();
+    let root = dir.path();
+    write_file(root, "one/a.md", "---\ntags: [old]\n---\n# A\n\n#old\n");
+    write_file(root, "two/b.md", "---\ntags: [old]\n---\n# B\n\n#old\n");
+    let config = VaultConfig::default();
+    let store = VaultStore::new(root, &config).unwrap();
+    let (mut index, _) = VaultIndex::build(&store, config.search.tokenizer).unwrap();
+    let locked = root.join("two");
+    fs::set_permissions(&locked, fs::Permissions::from_mode(0o555)).unwrap();
+    let a_before = fs::read_to_string(root.join("one/a.md")).unwrap();
+    let b_before = fs::read_to_string(root.join("two/b.md")).unwrap();
+
+    let err = rename_tag(&store, &mut index, &config, "old", "new").unwrap_err();
+    fs::set_permissions(&locked, fs::Permissions::from_mode(0o755)).unwrap();
+    assert!(matches!(err, MicaError::Io { .. }), "{err}");
+    assert_eq!(fs::read_to_string(root.join("one/a.md")).unwrap(), a_before);
+    assert_eq!(fs::read_to_string(root.join("two/b.md")).unwrap(), b_before);
+    assert_eq!(fs::read_dir(root.join("one")).unwrap().count(), 1);
+    assert_eq!(fs::read_dir(root.join("two")).unwrap().count(), 1);
 }

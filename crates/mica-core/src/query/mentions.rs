@@ -27,6 +27,8 @@ pub struct LinkMentionReport {
     pub target_id: NoteId,
     pub replacement: String,
     pub span: Span,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub index_warning: Option<String>,
 }
 
 /// Find plain-text mentions of `target_id` across every other indexed note.

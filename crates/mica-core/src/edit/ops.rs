@@ -8,13 +8,29 @@ use crate::error::MicaError;
 use crate::index::VaultIndex;
 use crate::model::NoteId;
 use crate::parse::parse_note;
-use crate::query::{NoteSummary, get_note};
+use crate::query::{NoteSummary, get_note, note_detail_from_disk};
 use crate::store::{VaultStore, system_time_to_iso8601};
 use crate::templates::{TemplateContext, TemplateDateTime, render_template_with_created};
 
 use super::body::{append_body, toggle_task};
 use super::create::{CreateNoteOptions, render_new_note};
 use super::frontmatter::{FrontmatterPatch, update_frontmatter};
+use super::index_warning;
+
+/// Result of a disk write plus optional in-memory index warning.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WriteOutcome<T> {
+    pub value: T,
+    pub index_warning: Option<String>,
+}
+
+/// Result of applying a combined note edit to one note.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NoteEditResult {
+    pub summary: NoteSummary,
+    pub content: String,
+    pub task_checked: Option<bool>,
+}
 
 /// Create a new note from options, sync the index and return its summary.
 pub fn create_note(
@@ -23,8 +39,8 @@ pub fn create_note(
     config: &VaultConfig,
     options: &CreateNoteOptions,
 ) -> Result<NoteSummary, MicaError> {
-    let (summary, _) = create_note_with_cursor(store, index, config, options)?;
-    Ok(summary)
+    let outcome = create_note_with_cursor_outcome(store, index, config, options)?;
+    Ok(outcome.value.0)
 }
 
 /// Create a new note, returning its summary plus any template cursor char offset.
@@ -34,6 +50,17 @@ pub fn create_note_with_cursor(
     config: &VaultConfig,
     options: &CreateNoteOptions,
 ) -> Result<(NoteSummary, Option<usize>), MicaError> {
+    let outcome = create_note_with_cursor_outcome(store, index, config, options)?;
+    Ok(outcome.value)
+}
+
+/// Create a new note and report an index warning when the disk write succeeded.
+pub fn create_note_with_cursor_outcome(
+    store: &VaultStore,
+    index: &mut VaultIndex,
+    config: &VaultConfig,
+    options: &CreateNoteOptions,
+) -> Result<WriteOutcome<(NoteSummary, Option<usize>)>, MicaError> {
     let (id, content, cursor_offset) = if let Some(template) = options.template.as_deref() {
         let title = options.title.trim();
         let now = SystemTime::now();
@@ -61,9 +88,19 @@ pub fn create_note_with_cursor(
         (id, content, None)
     };
     store.create_note_atomic(&id, &content)?;
-    index.upsert_note(store, &id)?;
-    let summary = get_note(index, &id)?.ok_or(MicaError::NoteNotFound(id))?;
-    Ok((summary, cursor_offset))
+    let index_warning = index
+        .upsert_note(store, &id)
+        .err()
+        .map(|err| index_warning(&err));
+    let summary = if index_warning.is_some() {
+        note_detail_from_disk(store, &id)?.summary
+    } else {
+        get_note(index, &id)?.ok_or(MicaError::NoteNotFound(id))?
+    };
+    Ok(WriteOutcome {
+        value: (summary, cursor_offset),
+        index_warning,
+    })
 }
 
 /// Patch a note's frontmatter, preserving its format and body, then sync the index.
@@ -74,11 +111,19 @@ pub fn patch_frontmatter(
     id: &NoteId,
     patch: &FrontmatterPatch,
 ) -> Result<NoteSummary, MicaError> {
-    let content = store.read_existing_note(id)?;
-    let updated = update_frontmatter(id, &content, patch, config.frontmatter_format)?;
-    store.write_note_atomic(id, &updated)?;
-    index.upsert_note(store, id)?;
-    get_note(index, id)?.ok_or_else(|| MicaError::NoteNotFound(id.clone()))
+    let outcome = patch_frontmatter_outcome(store, index, config, id, patch)?;
+    Ok(outcome.value.summary)
+}
+
+/// Patch frontmatter and report an index warning when the disk write succeeded.
+pub fn patch_frontmatter_outcome(
+    store: &VaultStore,
+    index: &mut VaultIndex,
+    config: &VaultConfig,
+    id: &NoteId,
+    patch: &FrontmatterPatch,
+) -> Result<WriteOutcome<NoteEditResult>, MicaError> {
+    apply_note_edits(store, index, config, id, Some(patch), None, None)
 }
 
 /// Toggle a note task by index and return its new checked state.
@@ -89,15 +134,28 @@ pub fn toggle_note_task(
     task_index: usize,
     checked: Option<bool>,
 ) -> Result<bool, MicaError> {
-    let content = store.read_existing_note(id)?;
-    let updated = toggle_task(&content, task_index, checked)?;
-    store.write_note_atomic(id, &updated)?;
-    index.upsert_note(store, id)?;
-    let parsed = parse_note(id.clone(), &updated, None);
-    let task = parsed.tasks.get(task_index).ok_or_else(|| {
-        MicaError::InvalidOperation(format!("task index {task_index} is out of range"))
-    })?;
-    Ok(task.checked)
+    let outcome = toggle_note_task_outcome(store, index, id, task_index, checked)?;
+    Ok(outcome.value.task_checked.unwrap_or(false))
+}
+
+/// Toggle a task and report an index warning when the disk write succeeded.
+pub fn toggle_note_task_outcome(
+    store: &VaultStore,
+    index: &mut VaultIndex,
+    id: &NoteId,
+    task_index: usize,
+    checked: Option<bool>,
+) -> Result<WriteOutcome<NoteEditResult>, MicaError> {
+    let config = VaultConfig::default();
+    apply_note_edits(
+        store,
+        index,
+        &config,
+        id,
+        None,
+        Some((task_index, checked)),
+        None,
+    )
 }
 
 /// Append text to a note body and sync the index.
@@ -107,9 +165,60 @@ pub fn append_note_body(
     id: &NoteId,
     text: &str,
 ) -> Result<(), MicaError> {
-    let content = store.read_existing_note(id)?;
-    let updated = append_body(&content, text);
+    append_note_body_outcome(store, index, id, text).map(|_| ())
+}
+
+/// Append body text and report an index warning when the disk write succeeded.
+pub fn append_note_body_outcome(
+    store: &VaultStore,
+    index: &mut VaultIndex,
+    id: &NoteId,
+    text: &str,
+) -> Result<WriteOutcome<NoteEditResult>, MicaError> {
+    let config = VaultConfig::default();
+    apply_note_edits(store, index, &config, id, None, None, Some(text))
+}
+
+/// Apply frontmatter, task and append edits in memory, then write and index once.
+pub fn apply_note_edits(
+    store: &VaultStore,
+    index: &mut VaultIndex,
+    config: &VaultConfig,
+    id: &NoteId,
+    patch: Option<&FrontmatterPatch>,
+    task: Option<(usize, Option<bool>)>,
+    append: Option<&str>,
+) -> Result<WriteOutcome<NoteEditResult>, MicaError> {
+    let original = store.read_existing_note(id)?;
+    let mut updated = original;
+    if let Some(patch) = patch {
+        updated = update_frontmatter(id, &updated, patch, config.frontmatter_format)?;
+    }
+    let mut task_checked = None;
+    if let Some((task_index, checked)) = task {
+        updated = toggle_task(&updated, task_index, checked)?;
+        let parsed = parse_note(id.clone(), &updated, None);
+        task_checked = parsed.tasks.get(task_index).map(|task| task.checked);
+    }
+    if let Some(text) = append {
+        updated = append_body(&updated, text);
+    }
     store.write_note_atomic(id, &updated)?;
-    index.upsert_note(store, id)?;
-    Ok(())
+    let index_warning = index
+        .upsert_note(store, id)
+        .err()
+        .map(|err| index_warning(&err));
+    let summary = if index_warning.is_some() {
+        note_detail_from_disk(store, id)?.summary
+    } else {
+        get_note(index, id)?.ok_or_else(|| MicaError::NoteNotFound(id.clone()))?
+    };
+    Ok(WriteOutcome {
+        value: NoteEditResult {
+            summary,
+            content: updated,
+            task_checked,
+        },
+        index_warning,
+    })
 }

@@ -16,6 +16,7 @@ use serde::{Deserialize, Serialize};
 use crate::error::{Diagnostic, MicaError};
 use crate::index::VaultIndex;
 use crate::model::{AssetRef, FrontmatterFormat, Heading, NoteId, TaskItem};
+use crate::parse::parse_note;
 use crate::store::VaultStore;
 
 pub use filter::{FrontmatterPredicate, NoteFilter, NoteSort};
@@ -100,6 +101,36 @@ pub fn get_note_detail(
         assets: note.assets.clone(),
         diagnostics: note.diagnostics.clone(),
     }))
+}
+
+/// Build a note detail directly from disk content when the in-memory index is stale.
+pub fn note_detail_from_disk(store: &VaultStore, id: &NoteId) -> Result<NoteDetail, MicaError> {
+    let content = store.read_existing_note(id)?;
+    let stat = store.stat_note(id)?;
+    let parsed = parse_note(id.clone(), &content, Some(stat.timestamps));
+    let tags = parsed.all_tags().into_iter().collect();
+    let summary = NoteSummary {
+        id: parsed.id.clone(),
+        title: parsed.title,
+        frontmatter_format: parsed.frontmatter.format,
+        tags,
+        aliases: parsed.frontmatter.aliases.clone(),
+        created: parsed.timestamps.created.clone(),
+        updated: parsed.timestamps.updated.clone(),
+        cover: parsed.frontmatter.cover.clone(),
+        icon: parsed.frontmatter.icon.clone(),
+        extra: parsed.frontmatter.extra.clone(),
+    };
+    Ok(NoteDetail {
+        summary,
+        content,
+        headings: parsed.headings,
+        outgoing_links: Vec::new(),
+        backlinks: Vec::new(),
+        tasks: parsed.tasks,
+        assets: parsed.assets,
+        diagnostics: parsed.diagnostics,
+    })
 }
 
 /// Load every indexed note with tags and task counts attached.

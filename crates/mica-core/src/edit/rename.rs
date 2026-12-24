@@ -6,14 +6,17 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 
 use crate::audit::{AmbiguousLink, audit_vault};
+use crate::config::VaultConfig;
 use crate::error::MicaError;
 use crate::index::VaultIndex;
 use crate::model::{LinkKind, NoteId, Span};
 use crate::query::{NoteFilter, OutgoingLink, list_notes, outgoing_links};
 use crate::resolve::{LinkResolution, strip_md_suffix};
-use crate::store::VaultStore;
+use crate::store::{MoveOp, NoteWrite, VaultStore};
 
-use super::body::rewrite_link_span;
+use super::body::{link_span_matches, rewrite_link_span};
+use super::frontmatter::{FrontmatterPatch, update_frontmatter};
+use super::index_warning;
 
 /// One link occurrence scheduled for target rewriting.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -41,6 +44,8 @@ pub struct RenameReport {
     pub to: NoteId,
     pub rewritten_links: usize,
     pub updated_notes: Vec<NoteId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub index_warning: Option<String>,
 }
 
 struct PendingWrite {
@@ -107,6 +112,17 @@ pub fn rename_note(
     from: &NoteId,
     to: &NoteId,
 ) -> Result<RenameReport, MicaError> {
+    rename_note_with_patch(store, index, from, to, None)
+}
+
+/// Rename a note and optionally patch the moved note's frontmatter in the same transaction.
+pub(crate) fn rename_note_with_patch(
+    store: &VaultStore,
+    index: &mut VaultIndex,
+    from: &NoteId,
+    to: &NoteId,
+    target_patch: Option<(&VaultConfig, &FrontmatterPatch)>,
+) -> Result<RenameReport, MicaError> {
     index.sync(store)?;
     let plan = plan_rename(index, store, from, to)?;
     if !plan.ambiguous_blockers.is_empty() {
@@ -123,11 +139,15 @@ pub fn rename_note(
             .or_default()
             .push(edit);
     }
+    if target_patch.is_some() {
+        grouped.entry(from.clone()).or_default();
+    }
     let mut pending: Vec<PendingWrite> = Vec::new();
     for (source_id, mut edits) in grouped {
         let content = store.read_existing_note(&source_id)?;
         edits.sort_by_key(|edit| Reverse(edit.span.start));
         validate_non_overlapping(&edits)?;
+        validate_planned_edits(&content, &edits)?;
         let mut updated = content;
         for edit in edits {
             updated = rewrite_link_span(&updated, edit.span, edit.kind, &edit.new_target)?;
@@ -137,25 +157,62 @@ pub fn rename_note(
         } else {
             source_id
         };
+        if &target_id == to
+            && let Some((config, patch)) = target_patch
+        {
+            updated = update_frontmatter(&target_id, &updated, patch, config.frontmatter_format)?;
+        }
         pending.push(PendingWrite {
             id: target_id,
             content: updated,
         });
     }
-
-    store.move_note(from, to)?;
-    let mut updated_notes = BTreeSet::new();
-    for write in &pending {
-        store.write_note_atomic(&write.id, &write.content)?;
-        updated_notes.insert(write.id.clone());
-    }
-    index.sync(store)?;
+    let updated_notes: Vec<NoteId> = pending
+        .iter()
+        .map(|write| write.id.clone())
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect();
+    let writes: Vec<NoteWrite> = pending
+        .into_iter()
+        .map(|write| NoteWrite {
+            id: write.id,
+            content: write.content,
+            create_only: false,
+        })
+        .collect();
+    let move_op = MoveOp::Note {
+        from: from.clone(),
+        to: to.clone(),
+    };
+    store.commit_transaction(Some(&move_op), writes)?;
+    let index_warning = index.sync(store).err().map(|err| index_warning(&err));
     Ok(RenameReport {
         from: from.clone(),
         to: to.clone(),
         rewritten_links,
-        updated_notes: updated_notes.into_iter().collect(),
+        updated_notes,
+        index_warning,
     })
+}
+
+/// Abort when a stale index span no longer matches the current file content.
+pub(super) fn validate_planned_edits(
+    content: &str,
+    edits: &[PlannedLinkEdit],
+) -> Result<(), MicaError> {
+    for edit in edits {
+        if !link_span_matches(content, edit.span, edit.kind, &edit.old_target) {
+            return Err(MicaError::InvalidOperation(format!(
+                "stale link span {}..{} in {}: expected target '{}'",
+                edit.span.start,
+                edit.span.end,
+                edit.source_id.as_str(),
+                edit.old_target
+            )));
+        }
+    }
+    Ok(())
 }
 
 fn validate_endpoints(store: &VaultStore, from: &NoteId, to: &NoteId) -> Result<(), MicaError> {

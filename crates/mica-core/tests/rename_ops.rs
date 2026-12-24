@@ -523,3 +523,55 @@ fn rename_rejects_missing_source_existing_target_and_same_id() {
     assert_eq!(read_file(root, "existing.md"), "# Existing\n");
     assert_eq!(read_file(root, "taken.md"), "# Taken\n");
 }
+
+#[test]
+fn rename_aborts_when_stale_span_points_to_another_link() {
+    let dir = TempDir::new().unwrap();
+    let root = dir.path();
+    write_file(root, "old.md", "# Old\n");
+    write_file(root, "ref.md", "[[old]]\n");
+    let (store, mut index) = default_vault(root);
+    let meta = fs::metadata(root.join("ref.md")).unwrap();
+    let original_mtime = meta.modified().unwrap();
+    fs::write(root.join("ref.md"), "[[xxx]]\n").unwrap();
+    let file = fs::OpenOptions::new()
+        .write(true)
+        .open(root.join("ref.md"))
+        .unwrap();
+    file.set_modified(original_mtime).unwrap();
+    let sync = index.sync(&store).unwrap();
+    assert_eq!(
+        sync.updated, 0,
+        "mtime+size fast path should keep stale index"
+    );
+
+    let err = rename_note(&store, &mut index, &note_id("old.md"), &note_id("new.md")).unwrap_err();
+    assert!(matches!(err, MicaError::InvalidOperation(_)), "{err}");
+    assert!(err.to_string().contains("stale link span"), "{err}");
+    assert_eq!(read_file(root, "ref.md"), "[[xxx]]\n");
+    assert!(root.join("old.md").is_file());
+    assert!(!root.join("new.md").exists());
+}
+
+#[cfg(unix)]
+#[test]
+fn rename_rolls_back_move_when_reference_write_fails() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let dir = TempDir::new().unwrap();
+    let root = dir.path();
+    write_file(root, "old.md", "# Old\n");
+    write_file(root, "refs/ref.md", "[[old]]\n");
+    let refs = root.join("refs");
+    fs::set_permissions(&refs, fs::Permissions::from_mode(0o555)).unwrap();
+    let (store, mut index) = default_vault(root);
+
+    let err = rename_note(&store, &mut index, &note_id("old.md"), &note_id("new.md")).unwrap_err();
+    fs::set_permissions(&refs, fs::Permissions::from_mode(0o755)).unwrap();
+    assert!(matches!(err, MicaError::Io { .. }), "{err}");
+    assert_eq!(read_file(root, "old.md"), "# Old\n");
+    assert!(!root.join("new.md").exists());
+    assert_eq!(read_file(root, "refs/ref.md"), "[[old]]\n");
+    assert_eq!(fs::read_dir(root.join("refs")).unwrap().count(), 1);
+    assert!(!root.join("new.md").exists());
+}

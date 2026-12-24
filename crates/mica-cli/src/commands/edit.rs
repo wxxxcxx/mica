@@ -4,10 +4,7 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use clap::Args;
-use mica_core::{
-    FrontmatterPatch, MicaError, NoteId, VaultStore, append_note_body, get_note, parse_note,
-    patch_frontmatter, toggle_note_task,
-};
+use mica_core::{FrontmatterPatch, MicaError, NoteId, VaultStore, apply_note_edits, parse_note};
 
 use crate::commands::{
     CommandError, dir_or_current, fail_core, open_vault_with_config, parse_note_id, print_json,
@@ -76,26 +73,35 @@ pub fn run(args: EditArgs) -> Result<(), CommandError> {
     if let Some(task_index) = args.toggle_task {
         fail_core(validate_task_index(&store, &id, task_index))?;
     }
-
-    if patch_is_active(&patch) {
-        fail_core(patch_frontmatter(&store, &mut index, &config, &id, &patch))?;
-    }
-    let mut task_state = None;
-    if let Some(task_index) = args.toggle_task {
-        let checked = fail_core(toggle_note_task(&store, &mut index, &id, task_index, None))?;
-        task_state = Some((task_index, checked));
-    }
-    if let Some(text) = &args.append {
-        fail_core(append_note_body(&store, &mut index, &id, text))?;
-    }
-
-    let summary = fail_core(
-        get_note(&index, &id).and_then(|note| note.ok_or(MicaError::NoteNotFound(id.clone()))),
-    )?;
+    let task_spec = args.toggle_task.map(|index| (index, None));
+    let outcome = fail_core(apply_note_edits(
+        &store,
+        &mut index,
+        &config,
+        &id,
+        patch_is_active(&patch).then_some(&patch),
+        task_spec,
+        args.append.as_deref(),
+    ))?;
+    let summary = outcome.value.summary;
+    let task_state =
+        task_spec.map(|(index, _)| (index, outcome.value.task_checked.unwrap_or(false)));
     if args.json {
-        let rendered = to_json(&summary)?;
-        print_json(&rendered);
+        let mut value = serde_json::to_value(&summary)
+            .map_err(|err| CommandError::failure(format!("cannot serialize output: {err}")))?;
+        if let Some(warning) = &outcome.index_warning
+            && let Some(object) = value.as_object_mut()
+        {
+            object.insert(
+                "index_warning".to_owned(),
+                serde_json::Value::String(warning.clone()),
+            );
+        }
+        print_json(&to_json(&value)?);
     } else {
+        if let Some(warning) = &outcome.index_warning {
+            eprintln!("mica: warning: {warning}");
+        }
         match task_state {
             Some((task_index, checked)) => {
                 let state = if checked { "checked" } else { "unchecked" };

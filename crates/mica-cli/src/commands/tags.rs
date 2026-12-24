@@ -184,6 +184,9 @@ fn print_plan(plan: &TagOpPlan) {
 }
 
 fn print_report(report: &TagOpReport) {
+    if let Some(warning) = &report.index_warning {
+        eprintln!("mica: warning: {warning}");
+    }
     let target = report.to.as_deref().unwrap_or("(deleted)");
     println!(
         "{}: {} -> {} ({} notes, {} frontmatter, {} inline)",

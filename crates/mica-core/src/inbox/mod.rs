@@ -6,9 +6,7 @@ use std::time::SystemTime;
 use serde::{Deserialize, Serialize};
 
 use crate::config::VaultConfig;
-use crate::edit::{
-    CreateNoteOptions, FrontmatterPatch, create_note, patch_frontmatter, rename_note,
-};
+use crate::edit::{CreateNoteOptions, FrontmatterPatch, create_note, rename_note_with_patch};
 use crate::error::MicaError;
 use crate::index::VaultIndex;
 use crate::model::NoteId;
@@ -66,6 +64,8 @@ pub struct InboxPromoteReport {
     pub to: NoteId,
     pub registered_alias: String,
     pub rewritten_links: usize,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub index_warning: Option<String>,
 }
 
 /// Capture a new inbox note stamped with the current time.
@@ -237,18 +237,18 @@ pub fn promote_inbox_note(
         }
         None => NoteId::new(format!("{stem}.md"))?,
     };
-    let report = rename_note(store, index, &from, &to)?;
     let patch = FrontmatterPatch {
         title: req.title.clone(),
         add_aliases: vec![stem.clone()],
         ..Default::default()
     };
-    patch_frontmatter(store, index, config, &to, &patch)?;
+    let report = rename_note_with_patch(store, index, &from, &to, Some((config, &patch)))?;
     Ok(InboxPromoteReport {
         from,
         to,
         registered_alias: stem,
         rewritten_links: report.rewritten_links,
+        index_warning: report.index_warning,
     })
 }
 

@@ -12,9 +12,10 @@ use crate::index::VaultIndex;
 use crate::model::{NoteId, ParsedNote, TagOccurrence};
 use crate::parse::parse_note;
 use crate::query::strip_tag_prefix;
-use crate::store::VaultStore;
+use crate::store::{NoteWrite, VaultStore};
 
 use super::frontmatter::{FrontmatterPatch, update_frontmatter};
+use super::index_warning;
 
 /// Per-note summary of planned or applied tag edits.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -42,6 +43,8 @@ pub struct TagOpReport {
     pub updated_notes: Vec<NoteId>,
     pub frontmatter_updates: usize,
     pub inline_updates: usize,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub index_warning: Option<String>,
 }
 
 /// Validate and normalize a tag name, stripping whitespace and an optional
@@ -282,15 +285,23 @@ fn execute_op(
     let mut updated_notes = Vec::with_capacity(pending.len());
     let mut frontmatter_updates = 0usize;
     let mut inline_updates = 0usize;
-    for write in pending {
-        store.write_note_atomic(&write.id, &write.content)?;
-        index.upsert_note(store, &write.id)?;
+    for write in &pending {
         if write.summary.frontmatter_changed {
             frontmatter_updates += 1;
         }
         inline_updates += write.summary.inline_edits;
-        updated_notes.push(write.id);
+        updated_notes.push(write.id.clone());
     }
+    let writes: Vec<NoteWrite> = pending
+        .into_iter()
+        .map(|write| NoteWrite {
+            id: write.id,
+            content: write.content,
+            create_only: false,
+        })
+        .collect();
+    store.commit_transaction(None, writes)?;
+    let index_warning = index.sync(store).err().map(|err| index_warning(&err));
     Ok(TagOpReport {
         op: spec.op.to_string(),
         from: spec.sources.clone(),
@@ -298,6 +309,7 @@ fn execute_op(
         updated_notes,
         frontmatter_updates,
         inline_updates,
+        index_warning,
     })
 }
 

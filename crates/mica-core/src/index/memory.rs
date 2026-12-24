@@ -41,6 +41,8 @@ pub struct VaultIndex {
     backlinks: BTreeMap<NoteId, Vec<Backlink>>,
     tags: BTreeMap<String, BTreeSet<NoteId>>,
     search: SearchIndex,
+    #[cfg(test)]
+    pub(crate) fail_next_upsert: Option<String>,
 }
 
 struct ParsedFile {
@@ -59,6 +61,8 @@ impl VaultIndex {
             backlinks: BTreeMap::new(),
             tags: BTreeMap::new(),
             search: SearchIndex::new(tokenizer)?,
+            #[cfg(test)]
+            fail_next_upsert: None,
         })
     }
 
@@ -93,6 +97,8 @@ impl VaultIndex {
             backlinks: BTreeMap::new(),
             tags,
             search,
+            #[cfg(test)]
+            fail_next_upsert: None,
         };
         index.rebuild_graph();
         let report = SyncReport {
@@ -196,6 +202,10 @@ impl VaultIndex {
     ///
     /// Returns `false` when the file content is unchanged.
     pub fn upsert_note(&mut self, store: &VaultStore, id: &NoteId) -> Result<bool, MicaError> {
+        #[cfg(test)]
+        if let Some(message) = self.fail_next_upsert.take() {
+            return Err(MicaError::Index(message));
+        }
         let (content, hash) = store.read_note(id)?;
         let stat = store.stat_note(id)?;
         if let Some(prev) = self.notes.get_mut(id)

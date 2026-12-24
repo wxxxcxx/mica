@@ -93,6 +93,9 @@ fn print_plan(plan: &RenamePlan) {
 }
 
 fn print_report(report: &RenameReport) {
+    if let Some(warning) = &report.index_warning {
+        eprintln!("mica: warning: {warning}");
+    }
     println!(
         "renamed {} -> {} ({} links rewritten across {} notes)",
         report.from.as_str(),

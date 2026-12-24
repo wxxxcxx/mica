@@ -39,13 +39,14 @@ fn normalize_lexical(path: &Path) -> PathBuf {
     out
 }
 
-fn write_temp(
+pub(super) fn write_temp(
     parent: &Path,
-    content: &str,
+    content: &[u8],
     previous_mtime: Option<SystemTime>,
+    permissions_from: Option<&Path>,
 ) -> Result<NamedTempFile, MicaError> {
     let mut temp = NamedTempFile::new_in(parent).map_err(|source| io_error(parent, source))?;
-    temp.write_all(content.as_bytes())
+    temp.write_all(content)
         .map_err(|source| io_error(temp.path(), source))?;
     // Stamp the write time explicitly so rapid same-size rewrites still carry a
     // distinct mtime for the incremental index sync fast path, even on
@@ -60,13 +61,53 @@ fn write_temp(
     temp.as_file()
         .set_modified(modified)
         .map_err(|source| io_error(temp.path(), source))?;
+    apply_permissions(temp.path(), permissions_from)?;
+    temp.as_file()
+        .sync_all()
+        .map_err(|source| io_error(temp.path(), source))?;
     Ok(temp)
 }
 
-fn existing_mtime(path: &Path) -> Option<SystemTime> {
+/// Preserve the replaced file's permissions; new files default to 0644 on Unix.
+fn apply_permissions(temp_path: &Path, permissions_from: Option<&Path>) -> Result<(), MicaError> {
+    if let Some(dest) = permissions_from
+        && let Ok(meta) = fs::metadata(dest)
+    {
+        return fs::set_permissions(temp_path, meta.permissions())
+            .map_err(|source| io_error(temp_path, source));
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(temp_path, fs::Permissions::from_mode(0o644))
+            .map_err(|source| io_error(temp_path, source))?;
+    }
+    Ok(())
+}
+
+pub(super) fn existing_mtime(path: &Path) -> Option<SystemTime> {
     fs::metadata(path)
         .ok()
         .and_then(|meta| meta.modified().ok())
+}
+
+/// Flush a directory entry after a rename so the new name is durable.
+pub(super) fn sync_dir(dir: &Path) -> Result<(), MicaError> {
+    #[cfg(unix)]
+    {
+        let file = fs::File::open(dir).map_err(|source| io_error(dir, source))?;
+        file.sync_all().map_err(|source| io_error(dir, source))?;
+    }
+    #[cfg(not(unix))]
+    let _ = dir;
+    Ok(())
+}
+
+fn sync_parent(path: &Path) -> Result<(), MicaError> {
+    if let Some(parent) = path.parent() {
+        sync_dir(parent)?;
+    }
+    Ok(())
 }
 
 fn normalize_folder_rel(raw: &str) -> Result<String, MicaError> {
@@ -255,11 +296,15 @@ impl VaultStore {
         let (from_norm, to_norm, from_abs, to_abs) = self.validate_folder_move(from, to)?;
         Self::prepare_parent_dir(&to_abs)?;
         fs::rename(&from_abs, &to_abs).map_err(|source| io_error(&to_abs, source))?;
+        sync_parent(&to_abs)?;
+        if let Some(parent) = from_abs.parent() {
+            sync_dir(parent)?;
+        }
         Ok((from_norm, to_norm))
     }
 
     /// Create the parent directory of `dest`, returning that directory.
-    fn prepare_parent_dir(dest: &Path) -> Result<PathBuf, MicaError> {
+    pub(super) fn prepare_parent_dir(dest: &Path) -> Result<PathBuf, MicaError> {
         let Some(parent) = dest.parent() else {
             return Err(MicaError::InvalidOperation(format!(
                 "path `{}` has no parent directory",
@@ -274,9 +319,15 @@ impl VaultStore {
     pub fn write_note_atomic(&self, id: &NoteId, content: &str) -> Result<PathBuf, MicaError> {
         let dest = self.resolve_write_path(id)?;
         let parent = Self::prepare_parent_dir(&dest)?;
-        let temp = write_temp(&parent, content, existing_mtime(&dest))?;
+        let temp = write_temp(
+            &parent,
+            content.as_bytes(),
+            existing_mtime(&dest),
+            Some(&dest),
+        )?;
         temp.persist(&dest)
             .map_err(|err| io_error(&dest, err.error))?;
+        sync_dir(&parent)?;
         Ok(dest)
     }
 
@@ -287,7 +338,7 @@ impl VaultStore {
             return Err(MicaError::NoteAlreadyExists(id.clone()));
         }
         let parent = Self::prepare_parent_dir(&dest)?;
-        let temp = write_temp(&parent, content, None)?;
+        let temp = write_temp(&parent, content.as_bytes(), None, None)?;
         temp.persist_noclobber(&dest).map_err(|err| {
             if err.error.kind() == std::io::ErrorKind::AlreadyExists {
                 MicaError::NoteAlreadyExists(id.clone())
@@ -295,6 +346,7 @@ impl VaultStore {
                 io_error(&dest, err.error)
             }
         })?;
+        sync_dir(&parent)?;
         Ok(dest)
     }
 
@@ -310,6 +362,10 @@ impl VaultStore {
         }
         Self::prepare_parent_dir(&dst)?;
         fs::rename(&src, &dst).map_err(|source| io_error(&dst, source))?;
+        sync_parent(&dst)?;
+        if let Some(parent) = src.parent() {
+            sync_dir(parent)?;
+        }
         Ok(dst)
     }
 

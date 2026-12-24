@@ -158,7 +158,8 @@ fn patch_note_updates_toml_preserving_comments_and_guards_partial_writes() {
         "/api/note/guard.md",
         json!({
             "frontmatter": {"title": "Changed"},
-            "toggle_task": {"index": 9}
+            "toggle_task": {"index": 9},
+            "append": "should not land"
         }),
     );
     assert_eq!(status, 400, "out of range: {body}");

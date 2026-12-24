@@ -308,3 +308,51 @@ fn move_entry_rejects_invalid_note_ids_and_missing_folders() {
     let err = move_folder(&store, &mut index, "missing-dir", "to-dir").unwrap_err();
     assert!(matches!(err, MicaError::FolderNotFound(_)));
 }
+
+#[test]
+fn folder_move_aborts_when_stale_span_points_to_another_link() {
+    let dir = TempDir::new().unwrap();
+    let root = dir.path();
+    write_file(root, "old/a.md", "# A\n");
+    write_file(root, "ref.md", "[a](old/a.md)\n");
+    let (store, mut index) = default_vault(root);
+    let meta = fs::metadata(root.join("ref.md")).unwrap();
+    let original_mtime = meta.modified().unwrap();
+    fs::write(root.join("ref.md"), "[a](old/x.md)\n").unwrap();
+    let file = fs::OpenOptions::new()
+        .write(true)
+        .open(root.join("ref.md"))
+        .unwrap();
+    file.set_modified(original_mtime).unwrap();
+    let sync = index.sync(&store).unwrap();
+    assert_eq!(sync.updated, 0);
+
+    let err = move_folder(&store, &mut index, "old", "new").unwrap_err();
+    assert!(matches!(err, MicaError::InvalidOperation(_)), "{err}");
+    assert!(err.to_string().contains("stale link span"), "{err}");
+    assert_eq!(read_file(root, "ref.md"), "[a](old/x.md)\n");
+    assert!(root.join("old/a.md").is_file());
+    assert!(!root.join("new").exists());
+}
+
+#[cfg(unix)]
+#[test]
+fn folder_move_rolls_back_when_reference_write_fails() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let dir = TempDir::new().unwrap();
+    let root = dir.path();
+    write_file(root, "old/a.md", "# A\n");
+    write_file(root, "refs/ref.md", "[a](../old/a.md)\n");
+    let refs = root.join("refs");
+    fs::set_permissions(&refs, fs::Permissions::from_mode(0o555)).unwrap();
+    let (store, mut index) = default_vault(root);
+
+    let err = move_folder(&store, &mut index, "old", "new").unwrap_err();
+    fs::set_permissions(&refs, fs::Permissions::from_mode(0o755)).unwrap();
+    assert!(matches!(err, MicaError::Io { .. }), "{err}");
+    assert_eq!(read_file(root, "old/a.md"), "# A\n");
+    assert!(!root.join("new").exists());
+    assert_eq!(read_file(root, "refs/ref.md"), "[a](../old/a.md)\n");
+    assert_eq!(fs::read_dir(root.join("refs")).unwrap().count(), 1);
+}

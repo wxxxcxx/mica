@@ -75,6 +75,8 @@ pub struct CreateNoteResponse {
     pub summary: NoteSummaryDto,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cursor_offset: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub index_warning: Option<String>,
 }
 
 /// Task toggle instruction inside `PATCH /api/note/{*path}`.
@@ -198,6 +200,8 @@ pub struct NoteDetailDto {
     pub outgoing_links: Vec<OutgoingLink>,
     pub headings: Vec<Heading>,
     pub tasks: Vec<TaskItem>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub index_warning: Option<String>,
 }
 
 /// A single search result row.
@@ -269,6 +273,7 @@ pub(crate) fn detail_dto(detail: NoteDetail) -> NoteDetailDto {
         outgoing_links: detail.outgoing_links,
         headings: detail.headings,
         tasks: detail.tasks,
+        index_warning: None,
     }
 }
 

@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 
 use clap::Args;
-use mica_core::{CreateNoteOptions, FrontmatterFormat, create_note_with_cursor};
+use mica_core::{CreateNoteOptions, FrontmatterFormat, create_note_with_cursor_outcome};
 
 use crate::commands::{
     CommandError, dir_or_current, fail_core, open_vault_with_config, parse_note_id, print_json,
@@ -83,9 +83,10 @@ pub fn run(args: NewArgs) -> Result<(), CommandError> {
         locale: None,
         tz_offset_minutes: None,
     };
-    let (summary, cursor_offset) = fail_core(create_note_with_cursor(
+    let outcome = fail_core(create_note_with_cursor_outcome(
         &store, &mut index, &config, &options,
     ))?;
+    let (summary, cursor_offset) = outcome.value;
     if args.json {
         let mut value = serde_json::to_value(&summary)
             .map_err(|err| CommandError::failure(format!("cannot serialize output: {err}")))?;
@@ -94,8 +95,19 @@ pub fn run(args: NewArgs) -> Result<(), CommandError> {
         {
             object.insert("cursor_offset".to_owned(), serde_json::json!(offset));
         }
+        if let Some(warning) = &outcome.index_warning
+            && let Some(object) = value.as_object_mut()
+        {
+            object.insert(
+                "index_warning".to_owned(),
+                serde_json::Value::String(warning.clone()),
+            );
+        }
         print_json(&to_json(&value)?);
     } else {
+        if let Some(warning) = &outcome.index_warning {
+            eprintln!("mica: warning: {warning}");
+        }
         println!("created {}", summary.id.as_str());
     }
     Ok(())
