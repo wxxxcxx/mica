@@ -74,18 +74,23 @@ pub fn open_vault(dir: &Path) -> Result<(VaultStore, VaultIndex), CommandError> 
 pub fn open_vault_with_config(
     dir: &Path,
 ) -> Result<(VaultConfig, VaultStore, VaultIndex), CommandError> {
-    let config = fail_core(VaultConfig::load(dir))?;
-    let store = fail_core(VaultStore::new(dir, &config))?;
+    let (config, store) = load_config_and_store(dir)?;
     let index = fail_core(VaultIndex::new(config.search.tokenizer))?;
     Ok((config, store, index))
 }
 
-/// Open the vault at `dir`, sync the index, and hand both to `f`.
+fn load_config_and_store(dir: &Path) -> Result<(VaultConfig, VaultStore), CommandError> {
+    let config = fail_core(VaultConfig::load(dir))?;
+    let store = fail_core(VaultStore::new(dir, &config))?;
+    Ok((config, store))
+}
+
+/// Open the vault at `dir`, build the index, and hand both to `f`.
 pub fn with_synced_vault<T>(
     dir: &Path,
     f: impl FnOnce(&VaultStore, &VaultIndex) -> Result<T, CommandError>,
 ) -> Result<T, CommandError> {
-    let (config, store, _) = open_vault_with_config(dir)?;
+    let (config, store) = load_config_and_store(dir)?;
     let (index, _) = fail_core(VaultIndex::build(&store, config.search.tokenizer))?;
     f(&store, &index)
 }

@@ -7,7 +7,9 @@ use rayon::prelude::*;
 
 use crate::config::TokenizerKind;
 use crate::error::{Diagnostic, MicaError};
-use crate::model::{AssetRef, Heading, LinkOccurrence, NoteId, ParsedNote, TaskItem};
+use crate::model::{
+    AssetRef, Heading, LinkOccurrence, NoteId, NoteTimestamps, ParsedNote, TaskItem,
+};
 use crate::parse::{extract_frontmatter, parse_note};
 use crate::query::{Backlink, NoteSummary, OutgoingLink};
 use crate::resolve::{LinkResolution, LinkResolver, NoteRef};
@@ -142,18 +144,15 @@ impl VaultIndex {
                 report.unchanged += 1;
                 continue;
             }
-            let parsed = parse_content(file, &content, hash);
-            let id = parsed.note.summary.id.clone();
-            let title = parsed.note.summary.title.clone();
-            let aliases = parsed.note.summary.aliases.clone();
-            self.search
-                .upsert(&id, &parsed.search_title, &parsed.plain_body)?;
-            let previous = self.replace_note(parsed.note);
-            let is_new = previous.is_none();
-            let identity_changed = match &previous {
-                Some(prev) => prev.summary.title != title || prev.summary.aliases != aliases,
-                None => true,
-            };
+            let parsed = parse_parts(
+                file.id.clone(),
+                &content,
+                hash,
+                file.timestamps.clone(),
+                file.mtime_ns,
+                file.size,
+            );
+            let (id, is_new, identity_changed) = self.apply_parsed(parsed)?;
             changed_sources.push(id);
             if is_new {
                 report.added += 1;
@@ -206,23 +205,20 @@ impl VaultIndex {
             prev.size = stat.size;
             return Ok(false);
         }
-        let parsed = parse_note(id.clone(), &content, Some(stat.timestamps));
-        let plain_body = extract_plain_text(extract_frontmatter(&content).body);
-        let search_title = search_title_for(&parsed);
-        let note = indexed_note_from_parsed(parsed, hash, stat.mtime_ns, stat.size);
-        let title = note.summary.title.clone();
-        let aliases = note.summary.aliases.clone();
-        self.search.upsert(id, &search_title, &plain_body)?;
-        let previous = self.replace_note(note);
-        let identity_changed = match &previous {
-            Some(prev) => prev.summary.title != title || prev.summary.aliases != aliases,
-            None => true,
-        };
+        let parsed = parse_parts(
+            id.clone(),
+            &content,
+            hash,
+            stat.timestamps.clone(),
+            stat.mtime_ns,
+            stat.size,
+        );
+        let (parsed_id, _is_new, identity_changed) = self.apply_parsed(parsed)?;
         if identity_changed {
             self.rebuild_graph();
         } else {
             let resolver = self.build_resolver();
-            self.update_source_links(id, &resolver);
+            self.update_source_links(&parsed_id, &resolver);
         }
         Ok(true)
     }
@@ -269,6 +265,21 @@ impl VaultIndex {
     /// Tag-to-notes map across the vault.
     pub fn tags(&self) -> &BTreeMap<String, BTreeSet<NoteId>> {
         &self.tags
+    }
+
+    fn apply_parsed(&mut self, parsed: ParsedFile) -> Result<(NoteId, bool, bool), MicaError> {
+        let id = parsed.note.summary.id.clone();
+        let title = parsed.note.summary.title.clone();
+        let aliases = parsed.note.summary.aliases.clone();
+        self.search
+            .upsert(&id, &parsed.search_title, &parsed.plain_body)?;
+        let previous = self.replace_note(parsed.note);
+        let is_new = previous.is_none();
+        let identity_changed = match &previous {
+            Some(prev) => prev.summary.title != title || prev.summary.aliases != aliases,
+            None => true,
+        };
+        Ok((id, is_new, identity_changed))
     }
 
     fn replace_note(&mut self, note: IndexedNote) -> Option<IndexedNote> {
@@ -351,15 +362,29 @@ impl VaultIndex {
 
 fn parse_scanned(store: &VaultStore, file: &ScannedFile) -> Result<ParsedFile, MicaError> {
     let (content, hash) = store.read_note(&file.id)?;
-    Ok(parse_content(file, &content, hash))
+    Ok(parse_parts(
+        file.id.clone(),
+        &content,
+        hash,
+        file.timestamps.clone(),
+        file.mtime_ns,
+        file.size,
+    ))
 }
 
-fn parse_content(file: &ScannedFile, content: &str, hash: String) -> ParsedFile {
-    let parsed = parse_note(file.id.clone(), content, Some(file.timestamps.clone()));
+fn parse_parts(
+    id: NoteId,
+    content: &str,
+    hash: String,
+    timestamps: NoteTimestamps,
+    mtime_ns: i64,
+    size: u64,
+) -> ParsedFile {
+    let parsed = parse_note(id, content, Some(timestamps));
     let plain_body = extract_plain_text(extract_frontmatter(content).body);
     let search_title = search_title_for(&parsed);
     ParsedFile {
-        note: indexed_note_from_parsed(parsed, hash, file.mtime_ns, file.size),
+        note: indexed_note_from_parsed(parsed, hash, mtime_ns, size),
         plain_body,
         search_title,
     }

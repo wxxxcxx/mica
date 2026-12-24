@@ -226,7 +226,7 @@ fn watcher_ignores_index_files_non_markdown_and_ignored_paths() {
     let store = VaultStore::new(root, &config).unwrap();
     let (_watcher, rx) = VaultWatcher::start(store, Duration::from_millis(80)).unwrap();
 
-    write_file(root, ".mica/index.db", "sqlite");
+    write_file(root, ".mica/cache.db", "derived");
     write_file(root, "notes.txt", "plain text");
     write_file(root, "drafts/secret.md", "# Draft\n");
     write_file(root, "target/generated.md", "# Generated\n");

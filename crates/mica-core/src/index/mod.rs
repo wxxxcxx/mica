@@ -1,4 +1,4 @@
-//! Pure in-memory vault index with Rayon parallel builds and Tantivy BM25.
+//! In-memory index module exports and sync report types.
 
 mod memory;
 pub mod plaintext;

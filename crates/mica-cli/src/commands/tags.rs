@@ -1,4 +1,4 @@
-//! `mica tags`: list tags with usage counts from the derived index.
+//! `mica tags`: list tags with usage counts from the in-memory index.
 
 use std::path::PathBuf;
 

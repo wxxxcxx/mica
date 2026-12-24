@@ -11,7 +11,7 @@ use crate::model::FrontmatterFormat;
 /// Name of the vault configuration file at the vault root.
 pub const CONFIG_FILE_NAME: &str = ".mica.toml";
 
-/// FTS5 tokenizer strategy for note search.
+/// Search tokenizer strategy for note search.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum TokenizerKind {

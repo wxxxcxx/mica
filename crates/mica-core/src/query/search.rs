@@ -45,7 +45,7 @@ pub fn search_notes(
     }
     let fetch_limit = index.notes().len().max(1);
     let ranked = index.search_bm25(query, fetch_limit)?;
-    let records: BTreeMap<String, NoteRecord> = load_records(index)?
+    let records: BTreeMap<String, NoteRecord> = load_records(index)
         .into_iter()
         .map(|record| (record.summary.id.as_str().to_owned(), record))
         .collect();
@@ -89,7 +89,7 @@ pub fn fuzzy_find(
     let mut matcher = Matcher::new(Config::DEFAULT);
     let mut buffer = Vec::new();
     let mut matches = Vec::new();
-    for record in load_records(index)? {
+    for record in load_records(index) {
         let summary = record.summary;
         let candidates = std::iter::once(summary.title.as_str())
             .chain(std::iter::once(summary.id.as_str()))

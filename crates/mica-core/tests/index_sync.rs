@@ -220,10 +220,15 @@ fn content_update_and_delete_clean_metadata_and_search() {
         "a.md",
         "# A\n\nlinks to [[b]] and #tag-one\n\n- [ ] task\n",
     );
-    let b_path = write_file(dir.path(), "b.md", "# B\n\noriginal token\n");
+    let b_path = write_file(
+        dir.path(),
+        "b.md",
+        "---\ntags: [gone]\n---\n# B\n\noriginal token\n",
+    );
     let store = open_store(dir.path());
     let mut index = new_index(TokenizerKind::CjkBigram);
     index.sync(&store).unwrap();
+    assert!(index.tags().get("gone").unwrap().contains(&note_id("b.md")));
 
     write_file(dir.path(), "b.md", "# B\n\nreplacement keyword\n");
     let updated = index.sync(&store).unwrap();
@@ -235,6 +240,7 @@ fn content_update_and_delete_clean_metadata_and_search() {
 
     assert_eq!(search_ids(&index, "keyword", 10), vec!["b.md"]);
     assert!(search_ids(&index, "original", 10).is_empty());
+    assert!(!index.tags().contains_key("gone"));
 
     fs::remove_file(&b_path).unwrap();
     let removed = index.sync(&store).unwrap();

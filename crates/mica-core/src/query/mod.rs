@@ -1,6 +1,5 @@
 //! Read-only query layer over the in-memory vault index.
 
-mod detail;
 pub mod filter;
 pub mod graph;
 pub mod links;
@@ -60,7 +59,7 @@ pub(crate) struct NoteRecord {
 
 /// List notes matching `filter`, sorted and paginated.
 pub fn list_notes(index: &VaultIndex, filter: &NoteFilter) -> Result<Vec<NoteSummary>, MicaError> {
-    let mut records = load_records(index)?;
+    let mut records = load_records(index);
     records.retain(|record| filter.matches(record));
     filter.sort_records(&mut records);
     Ok(filter
@@ -90,17 +89,17 @@ pub fn get_note_detail(
     Ok(Some(NoteDetail {
         summary: note.summary.clone(),
         content,
-        headings: detail::load_headings(index, id)?,
+        headings: note.headings.clone(),
         outgoing_links: outgoing_links(index, id)?,
         backlinks: backlinks(index, id)?,
-        tasks: detail::load_tasks(index, id)?,
-        assets: detail::load_assets(index, id)?,
-        diagnostics: detail::load_diagnostics(index, id)?,
+        tasks: note.tasks.clone(),
+        assets: note.assets.clone(),
+        diagnostics: note.diagnostics.clone(),
     }))
 }
 
 /// Load every indexed note with tags and task counts attached.
-pub(crate) fn load_records(index: &VaultIndex) -> Result<Vec<NoteRecord>, MicaError> {
+pub(crate) fn load_records(index: &VaultIndex) -> Vec<NoteRecord> {
     let mut records = Vec::with_capacity(index.notes().len());
     for note in index.notes().values() {
         let task_total = i64::try_from(note.tasks.len()).unwrap_or(i64::MAX);
@@ -112,5 +111,5 @@ pub(crate) fn load_records(index: &VaultIndex) -> Result<Vec<NoteRecord>, MicaEr
             task_unchecked,
         });
     }
-    Ok(records)
+    records
 }
