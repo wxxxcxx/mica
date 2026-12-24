@@ -1,0 +1,4 @@
+# Temporary exemptions for oversized Rust files.
+# Format: <relative-path> <line-count>
+# This baseline may only shrink: lower counts when files shrink and remove
+# entries when files are deleted or drop below the hard limit.

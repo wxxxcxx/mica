@@ -1,0 +1,123 @@
+#!/bin/sh
+# Self-tests for scripts/check-file-policy using an isolated temporary repository.
+set -eu
+
+repo_root=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
+checker="$repo_root/scripts/check-file-policy"
+
+tmp=$(mktemp -d "${TMPDIR:-/tmp}/test-file-policy.XXXXXX")
+trap 'rm -rf "$tmp"' 0 1 2 15
+
+failures=0
+
+pass() {
+    printf 'ok - %s\n' "$1"
+}
+
+fail() {
+    printf 'not ok - %s\n' "$1"
+    failures=$((failures + 1))
+}
+
+reset_repo() {
+    rm -rf "$tmp/repo" "$tmp/out"
+    mkdir -p "$tmp/repo/crates/demo/src" "$tmp/repo/crates/demo/tests" "$tmp/repo/scripts"
+    : >"$tmp/repo/scripts/file-length-baseline.txt"
+    : >"$tmp/repo/scripts/line-width-baseline.txt"
+    : >"$tmp/repo/scripts/numbered-module-baseline.txt"
+}
+
+write_lines() {
+    path=$1
+    count=$2
+    awk -v n="$count" 'BEGIN { for (i = 0; i < n; i++) print "x" }' >"$path"
+}
+
+expect_rc() {
+    want=$1
+    name=$2
+    set +e
+    "$checker" "$tmp/repo" >"$tmp/out" 2>&1
+    rc=$?
+    set -e
+    if [ "$rc" -eq "$want" ]; then
+        pass "$name"
+    else
+        fail "$name (expected exit $want, got $rc)"
+        sed 's/^/    /' "$tmp/out"
+    fi
+}
+
+expect_output() {
+    needle=$1
+    name=$2
+    if grep -Fq "$needle" "$tmp/out"; then
+        pass "$name"
+    else
+        fail "$name (missing output: $needle)"
+        sed 's/^/    /' "$tmp/out"
+    fi
+}
+
+# Production file length limit (500 pass, 501 fail).
+reset_repo
+write_lines "$tmp/repo/crates/demo/src/lib.rs" 500
+expect_rc 0 "500-line production file passes"
+write_lines "$tmp/repo/crates/demo/src/lib.rs" 501
+expect_rc 1 "501-line production file fails"
+
+# Pure test file length limit (1000 pass, 1001 fail).
+reset_repo
+write_lines "$tmp/repo/crates/demo/tests/integration.rs" 1000
+expect_rc 0 "1000-line test file passes"
+write_lines "$tmp/repo/crates/demo/tests/integration.rs" 1001
+expect_rc 1 "1001-line test file fails"
+
+# Numbered modules require a baseline entry; removed entries emit NOTE.
+reset_repo
+write_lines "$tmp/repo/crates/demo/src/alpha_2.rs" 1
+expect_rc 1 "numbered module without baseline fails"
+printf 'crates/demo/src/alpha_2.rs\n' >"$tmp/repo/scripts/numbered-module-baseline.txt"
+expect_rc 0 "numbered module with baseline passes"
+rm "$tmp/repo/crates/demo/src/alpha_2.rs"
+expect_rc 0 "deleted numbered module passes"
+expect_output "NOTE:" "deleted numbered module emits NOTE"
+
+# Baselines may only shrink (800 pass, 801 fail, 700 NOTE and pass).
+reset_repo
+printf 'crates/demo/src/lib.rs 800\n' >"$tmp/repo/scripts/file-length-baseline.txt"
+write_lines "$tmp/repo/crates/demo/src/lib.rs" 800
+expect_rc 0 "file at baseline passes"
+write_lines "$tmp/repo/crates/demo/src/lib.rs" 801
+expect_rc 1 "file over baseline fails"
+write_lines "$tmp/repo/crates/demo/src/lib.rs" 700
+expect_rc 0 "file under baseline passes"
+expect_output "NOTE:" "file under baseline emits NOTE"
+
+# Line width hard limit (120 chars pass, 121 chars fail with message).
+reset_repo
+awk 'BEGIN { line = ""; for (i = 0; i < 120; i++) line = line "x"; print line }' \
+    >"$tmp/repo/crates/demo/src/lib.rs"
+expect_rc 0 "line at 120 chars passes"
+awk 'BEGIN { line = ""; for (i = 0; i < 121; i++) line = line "x"; print line }' \
+    >"$tmp/repo/crates/demo/src/lib.rs"
+expect_rc 1 "line over 120 chars fails"
+expect_output "over 120 chars" "width failure mentions over 120 chars"
+
+# Stale baseline entries and width-baseline shrink emit NOTE and pass.
+reset_repo
+printf 'crates/demo/src/gone.rs 10\n' >"$tmp/repo/scripts/file-length-baseline.txt"
+expect_rc 0 "stale file-length baseline entry passes"
+expect_output "NOTE:" "stale file-length baseline entry emits NOTE"
+
+reset_repo
+printf 'crates/demo/src/lib.rs 1\n' >"$tmp/repo/scripts/line-width-baseline.txt"
+write_lines "$tmp/repo/crates/demo/src/lib.rs" 1
+expect_rc 0 "file under width baseline passes"
+expect_output "NOTE:" "file under width baseline emits NOTE"
+
+if [ "$failures" -ne 0 ]; then
+    printf '%s test(s) failed\n' "$failures"
+    exit 1
+fi
+printf 'all file-policy tests passed\n'

@@ -7,3 +7,6 @@ description = "Markdown knowledge-base core: frontmatter, tags, dates, links and
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }
+
+[lints]
+workspace = true

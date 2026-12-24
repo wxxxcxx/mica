@@ -1,0 +1,3 @@
+# Existing Rust modules with numeric filename suffixes (for example foo_2.rs).
+# One relative path per line. This baseline may only shrink: remove entries
+# when the file is deleted or renamed.

@@ -1,0 +1,4 @@
+# Temporary exemptions for Rust lines over 120 characters.
+# Format: <relative-path> <over-width-line-count>
+# This baseline may only shrink: lower counts when lines are wrapped and remove
+# entries when files have no over-width lines left.

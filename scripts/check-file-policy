@@ -1,0 +1,131 @@
+#!/bin/sh
+# Enforce repository file-shape policies: file length, line width, numbered modules.
+set -eu
+
+repo_root=${1:-}
+if [ -z "$repo_root" ]; then
+    repo_root=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
+fi
+if [ ! -d "$repo_root" ]; then
+    echo "check-file-policy: not a directory: $repo_root" >&2
+    exit 1
+fi
+cd "$repo_root"
+
+production_limit=500
+test_limit=1000
+max_width=120
+status=0
+tab=$(printf '\t')
+
+tmp=$(mktemp -d "${TMPDIR:-/tmp}/check-file-policy.XXXXXX")
+trap 'rm -rf "$tmp"' 0 1 2 15
+
+note() {
+    echo "NOTE: $*"
+}
+
+fail() {
+    echo "FAIL: $*"
+    status=1
+}
+
+# Load a baseline file, dropping comments and blank lines. The normalized output
+# has one entry per line: "<path>\t<value>" (value defaults to 0).
+load_baseline() {
+    src=$1
+    dst=$2
+    : >"$dst"
+    if [ ! -f "$src" ]; then
+        fail "$src is missing"
+        return 0
+    fi
+    awk '
+        /^[[:space:]]*#/ { next }
+        /^[[:space:]]*$/ { next }
+        {
+            p = $1
+            sub(/^\.\//, "", p)
+            v = (NF >= 2 ? $2 : 0)
+            print p "\t" v
+        }
+    ' "$src" >"$dst"
+}
+
+# Emit a NOTE for each baseline entry whose file no longer exists.
+check_stale_baseline() {
+    baseline=$1
+    label=$2
+    while IFS="$tab" read -r path rest; do
+        [ -n "$path" ] || continue
+        if ! awk -v p="$path" '$0 == p { found = 1 } END { exit !found }' "$tmp/files.txt"; then
+            note "$path is listed in $label but no longer exists; remove the entry"
+        fi
+    done <"$baseline"
+}
+
+: >"$tmp/files.txt"
+if [ -d crates ]; then
+    find crates -name '*.rs' -type f | sort >"$tmp/files.txt"
+fi
+
+load_baseline scripts/file-length-baseline.txt "$tmp/length-baseline.txt"
+load_baseline scripts/line-width-baseline.txt "$tmp/width-baseline.txt"
+load_baseline scripts/numbered-module-baseline.txt "$tmp/numbered-baseline.txt"
+
+# --- File length -----------------------------------------------------------
+while IFS= read -r file; do
+    [ -n "$file" ] || continue
+    case "$file" in
+        */tests/* | */tests.rs | *_tests.rs) limit=$test_limit ;;
+        *) limit=$production_limit ;;
+    esac
+    baseline=$(awk -F "$tab" -v p="$file" '$1 == p { print $2; exit }' "$tmp/length-baseline.txt")
+    if [ -n "$baseline" ]; then
+        limit=$baseline
+    fi
+    lines=$(awk 'END { print NR }' "$file")
+    if [ "$lines" -gt "$limit" ]; then
+        if [ -n "$baseline" ]; then
+            fail "$file has $lines lines (baseline $baseline); shrink the file or tighten the baseline"
+        else
+            fail "$file has $lines lines (limit $limit); split the file into smaller modules"
+        fi
+    elif [ -n "$baseline" ] && [ "$lines" -lt "$baseline" ]; then
+        note "$file is down to $lines lines (baseline $baseline); lower the entry in scripts/file-length-baseline.txt"
+    fi
+done <"$tmp/files.txt"
+check_stale_baseline "$tmp/length-baseline.txt" scripts/file-length-baseline.txt
+
+# --- Line width ------------------------------------------------------------
+while IFS= read -r file; do
+    [ -n "$file" ] || continue
+    over=$(awk -v width="$max_width" 'length($0) > width { n++ } END { print n + 0 }' "$file")
+    baseline=$(awk -F "$tab" -v p="$file" '$1 == p { print $2; exit }' "$tmp/width-baseline.txt")
+    allowed=${baseline:-0}
+    if [ "$over" -gt "$allowed" ]; then
+        if [ -n "$baseline" ]; then
+            fail "$file has $over lines over $max_width chars (baseline $baseline); wrap lines or split long strings and tighten the baseline"
+        else
+            fail "$file has $over lines over $max_width chars; wrap lines or split long strings"
+        fi
+    elif [ -n "$baseline" ] && [ "$over" -lt "$baseline" ]; then
+        note "$file is down to $over lines over $max_width chars (baseline $baseline); lower the entry in scripts/line-width-baseline.txt"
+    fi
+done <"$tmp/files.txt"
+check_stale_baseline "$tmp/width-baseline.txt" scripts/line-width-baseline.txt
+
+# --- Numbered modules ------------------------------------------------------
+while IFS= read -r file; do
+    [ -n "$file" ] || continue
+    base=${file##*/}
+    if awk -v b="$base" 'BEGIN { exit !(b ~ /_[0-9]+\.rs$/) }'; then
+        if ! awk -F "$tab" -v p="$file" '$1 == p { found = 1 } END { exit !found }' \
+            "$tmp/numbered-baseline.txt"; then
+            fail "$file is a numbered module; rename it without a numeric suffix or record it in scripts/numbered-module-baseline.txt"
+        fi
+    fi
+done <"$tmp/files.txt"
+check_stale_baseline "$tmp/numbered-baseline.txt" scripts/numbered-module-baseline.txt
+
+exit "$status"

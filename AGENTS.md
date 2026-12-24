@@ -55,3 +55,15 @@ crates/
 - 项目名 **Mica**（云母，层叠薄片；替代 Obsidian 的“轻量版黑曜石”意象），license MIT
 - 代码注释/文档英文，和用户沟通用中文
 - 用户不喜欢绕：命令用 terminal 直接跑；改动系统/安装新工具前先问；不要手改用户配置文件
+
+## Lint 与文件长度
+
+- **两档 Clippy 策略**：根 `Cargo.toml` 的 `[workspace.lints.clippy]` 定义规则，各 crate 在 `Cargo.toml` 末尾继承 `[lints] workspace = true`，复杂度/长度等阈值在 `clippy.toml`。
+  - **deny 档（10 条，合并门禁）**：`unwrap_used`、`expect_used`、`panic`、`todo`、`unimplemented`、`dbg_macro`、`print_stdout`、`print_stderr`、`lossy_float_literal`、`rest_pat_in_fully_bound_structs`。生产代码不允许放宽；纯库不允许放宽。CLI 入口因需向终端输出可在 crate 顶部带英文原因注释 `#![allow(clippy::print_stdout, clippy::print_stderr)]`；测试代码统一用 `#![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]`；确有不可达不变式时仅允许带英文原因注释的定点 `#[allow(...)]`。
+  - **warn 档（7 条，提示性质）**：`cognitive_complexity`、`too_many_lines`、`too_many_arguments`、`type_complexity`、`struct_excessive_bools`、`similar_names`、`shadow_unrelated`。`./scripts/check` 用 `-A` 抑制它们以保持门禁确定性；裸跑 `cargo clippy --workspace --all-targets` 仍可见。
+- **文件形态硬限**（`scripts/check-file-policy` 强制）：
+  - `crates/` 下生产 `.rs`：最多 500 行（软目标约 300 行，仅约定、不强制）；纯测试 `.rs`（`*/tests/*`、`*/tests.rs`、`*_tests.rs`）：最多 1000 行。
+  - 单行宽度硬限 120 字符（`rustfmt.toml` 推荐宽度 100）。
+  - 禁止 `_[0-9]+.rs` 数字后缀模块（如 `foo_2.rs`），按语义命名。
+  - 三份只许收缩的基线文件：`scripts/file-length-baseline.txt`、`scripts/line-width-baseline.txt`、`scripts/numbered-module-baseline.txt`；超出基线或新超限失败，低于基线或条目对应文件已删时输出 `NOTE:`，应及时收紧基线。
+- **门禁入口**：`./scripts/check`（文件形态检查 + 自测 + `cargo fmt --check` + clippy）；文件形态自测 `./scripts/test-file-policy`；可选安装 pre-commit 钩子 `./scripts/install-pre-commit.sh`（安装 `.githooks/pre-commit` 到 git hooks 目录）。

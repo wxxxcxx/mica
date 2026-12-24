@@ -1,0 +1,7 @@
+# Clippy thresholds for the two-tier lint policy in Cargo.toml [workspace.lints.clippy].
+# deny tier = merge blockers; warn tier = advisory hints (see AGENTS.md "Lint 与文件长度").
+cognitive-complexity-threshold = 30
+too-many-lines-threshold = 100
+too-many-arguments-threshold = 8
+type-complexity-threshold = 250
+max-struct-bools = 6

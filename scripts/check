@@ -1,0 +1,21 @@
+#!/bin/sh
+# Fast, deterministic repository guardrails.
+set -eu
+repo_root=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
+cd "$repo_root"
+
+./scripts/check-file-policy "$repo_root"
+./scripts/test-file-policy
+
+cargo fmt --all -- --check
+# Advisory (warn-tier) clippy lints are suppressed here so the gate stays
+# deterministic; they still surface in plain `cargo clippy --workspace --all-targets`.
+# See AGENTS.md "Lint 与文件长度".
+cargo clippy --workspace --all-targets -- -D warnings \
+  -A clippy::cognitive_complexity \
+  -A clippy::too_many_lines \
+  -A clippy::too_many_arguments \
+  -A clippy::type_complexity \
+  -A clippy::struct_excessive_bools \
+  -A clippy::similar_names \
+  -A clippy::shadow_unrelated

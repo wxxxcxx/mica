@@ -1,4 +1,7 @@
 //! mica: command-line manager and local web panel for a Mica Markdown knowledge base.
+#![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
+// This crate is a CLI: writing to stdout/stderr is its user-facing output.
+#![allow(clippy::print_stdout, clippy::print_stderr)]
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::net::SocketAddr;
@@ -7,7 +10,7 @@ use std::process::ExitCode;
 use std::sync::Arc;
 
 use axum::extract::{Path as AxumPath, State};
-use axum::http::{header, StatusCode};
+use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use axum::{Json, Router};
@@ -44,7 +47,9 @@ fn collect_notes(root: &Path) -> Vec<(String, mica_core::NoteMeta, String)> {
     let mut out = Vec::new();
     let mut stack = vec![root.to_path_buf()];
     while let Some(dir) = stack.pop() {
-        let Ok(entries) = std::fs::read_dir(&dir) else { continue };
+        let Ok(entries) = std::fs::read_dir(&dir) else {
+            continue;
+        };
         for entry in entries.flatten() {
             let p = entry.path();
             if p.is_dir() {
@@ -53,17 +58,17 @@ fn collect_notes(root: &Path) -> Vec<(String, mica_core::NoteMeta, String)> {
                     continue;
                 }
                 stack.push(p);
-            } else if p.extension().is_some_and(|e| e == "md") {
-                if let Ok(src) = std::fs::read_to_string(&p) {
-                    let meta = mica_core::parse_note(&src);
-                    let rel = p
-                        .strip_prefix(root)
-                        .unwrap_or(&p)
-                        .to_string_lossy()
-                        .trim_start_matches('/')
-                        .to_string();
-                    out.push((rel, meta, src));
-                }
+            } else if p.extension().is_some_and(|e| e == "md")
+                && let Ok(src) = std::fs::read_to_string(&p)
+            {
+                let meta = mica_core::parse_note(&src);
+                let rel = p
+                    .strip_prefix(root)
+                    .unwrap_or(&p)
+                    .to_string_lossy()
+                    .trim_start_matches('/')
+                    .to_string();
+                out.push((rel, meta, src));
             }
         }
     }
@@ -172,13 +177,13 @@ async fn api_graph(State(state): State<Arc<AppState>>) -> Json<Graph> {
     let mut edges = Vec::new();
     for (p, m, _) in &notes {
         for l in &m.links {
-            if let Some(target) = by_name.get(l) {
-                if target != p {
-                    edges.push(GraphEdge {
-                        source: p.clone(),
-                        target: target.clone(),
-                    });
-                }
+            if let Some(target) = by_name.get(l)
+                && target != p
+            {
+                edges.push(GraphEdge {
+                    source: p.clone(),
+                    target: target.clone(),
+                });
             }
         }
     }

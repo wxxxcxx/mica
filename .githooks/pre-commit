@@ -1,0 +1,9 @@
+#!/bin/sh
+# Fast repository guardrails. Full tests run outside the hook.
+set -eu
+repo_root=$(git rev-parse --show-toplevel)
+cd "$repo_root"
+
+if [ -x ./scripts/check ]; then
+    ./scripts/check
+fi
