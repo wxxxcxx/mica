@@ -7,9 +7,10 @@ use axum::extract::rejection::JsonRejection;
 use axum::extract::{Path as AxumPath, State};
 use axum::http::StatusCode;
 use mica_core::{
-    CreateNoteOptions, FrontmatterFormat, MicaError, NoteId, ResolvedVaultConfig, VaultConfigPatch,
-    append_note_body, create_note, get_note_detail, patch_frontmatter, plan_rename, rename_note,
-    toggle_note_task,
+    CreateNoteOptions, FrontmatterFormat, MicaError, NoteId, ResolvedVaultConfig,
+    TrashDeleteReport, TrashEmptyReport, TrashEntry, TrashRestoreReport, VaultConfigPatch,
+    append_note_body, create_note, empty_trash, get_note_detail, patch_frontmatter, plan_rename,
+    purge_trash_entry, rename_note, restore_trash_entry, toggle_note_task, trash_note,
 };
 
 use super::dto::{
@@ -102,6 +103,51 @@ pub(super) async fn api_patch_note(
     })
     .await?;
     Ok(Json(detail))
+}
+
+/// `DELETE /api/note/{*path}`: move a note into the trash without rewriting backlinks.
+pub(super) async fn api_delete_note(
+    State(state): State<Arc<AppState>>,
+    AxumPath(raw_path): AxumPath<String>,
+) -> Result<Json<TrashDeleteReport>, ApiError> {
+    let id = parse_md_note_id(raw_path.trim_start_matches('/'), "path")?;
+    let report = run_write(&state, move |store, index, _config| {
+        trash_note(store, index, &id)
+    })
+    .await?;
+    Ok(Json(report))
+}
+
+/// `POST /api/trash/{id}/restore`: restore one trashed note or folder.
+pub(super) async fn api_restore_trash(
+    State(state): State<Arc<AppState>>,
+    AxumPath(id): AxumPath<String>,
+) -> Result<Json<TrashRestoreReport>, ApiError> {
+    let report = run_write(&state, move |store, index, _config| {
+        restore_trash_entry(store, index, &id)
+    })
+    .await?;
+    Ok(Json(report))
+}
+
+/// `DELETE /api/trash/{id}`: permanently delete one trash entry.
+pub(super) async fn api_purge_trash(
+    State(state): State<Arc<AppState>>,
+    AxumPath(id): AxumPath<String>,
+) -> Result<Json<TrashEntry>, ApiError> {
+    let entry = run_write(&state, move |store, _index, _config| {
+        purge_trash_entry(store, &id)
+    })
+    .await?;
+    Ok(Json(entry))
+}
+
+/// `POST /api/trash/empty`: permanently delete every trash entry.
+pub(super) async fn api_empty_trash(
+    State(state): State<Arc<AppState>>,
+) -> Result<Json<TrashEmptyReport>, ApiError> {
+    let report = run_write(&state, |store, _index, _config| empty_trash(store)).await?;
+    Ok(Json(report))
 }
 
 /// `POST /api/rename`: plan a rename (`dry_run: true`) or execute it.

@@ -11,6 +11,7 @@ pub mod parse;
 pub mod query;
 pub mod resolve;
 pub mod store;
+pub mod trash;
 
 pub use audit::{
     AmbiguousLink, AuditReport, AuditSummary, BrokenLink, MissingAsset, NoteDiagnostic, audit_vault,
@@ -42,3 +43,7 @@ pub use query::{
 };
 pub use resolve::{LinkResolution, LinkResolver, NoteRef};
 pub use store::{ScannedFile, VaultStore, VaultWatchEvent, VaultWatcher};
+pub use trash::{
+    TrashDeleteReport, TrashEmptyReport, TrashEntry, TrashItemKind, TrashRestoreReport,
+    empty_trash, list_trash, purge_trash_entry, restore_trash_entry, trash_note, validate_trash_id,
+};

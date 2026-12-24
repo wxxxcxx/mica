@@ -9,7 +9,9 @@ use clap::{Parser, Subcommand};
 mod commands;
 mod server;
 
-use commands::{audit, backlinks, edit, graph, index, new, parse, reindex, rename, search, tags};
+use commands::{
+    audit, backlinks, edit, graph, index, new, parse, reindex, rename, search, tags, trash,
+};
 
 /// Mica: command-line manager and local web panel for a Markdown knowledge base.
 #[derive(Debug, Parser)]
@@ -45,6 +47,8 @@ enum Command {
     Backlinks(backlinks::BacklinksArgs),
     /// Export the vault graph or a local neighborhood.
     Graph(graph::GraphArgs),
+    /// List, restore or empty soft-deleted vault entries.
+    Trash(trash::TrashArgs),
     /// Serve the local web panel.
     Serve(server::ServeArgs),
 }
@@ -63,6 +67,7 @@ async fn main() -> ExitCode {
         Command::Search(args) => commands::finish(search::run(args)),
         Command::Backlinks(args) => commands::finish(backlinks::run(args)),
         Command::Graph(args) => commands::finish(graph::run(args)),
+        Command::Trash(args) => commands::finish(trash::run(args)),
         Command::Serve(args) => commands::finish(server::run(args).await),
     }
 }

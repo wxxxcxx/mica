@@ -71,10 +71,11 @@ impl ApiError {
 impl From<MicaError> for ApiError {
     fn from(err: MicaError) -> Self {
         let status = match &err {
-            MicaError::NoteNotFound(_) => StatusCode::NOT_FOUND,
+            MicaError::NoteNotFound(_) | MicaError::TrashEntryNotFound(_) => StatusCode::NOT_FOUND,
             MicaError::NoteAlreadyExists(_)
             | MicaError::AmbiguousRename { .. }
-            | MicaError::ConfigConflict(_) => StatusCode::CONFLICT,
+            | MicaError::ConfigConflict(_)
+            | MicaError::TrashRestoreConflict { .. } => StatusCode::CONFLICT,
             MicaError::InvalidNoteId(_)
             | MicaError::MalformedFrontmatter { .. }
             | MicaError::InvalidOperation(_)

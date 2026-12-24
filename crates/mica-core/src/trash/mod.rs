@@ -1,0 +1,364 @@
+//! Soft-delete trash: move notes or folders under `.mica/trash/<id>/` and restore or purge them.
+
+use std::fs;
+use std::io::Write;
+use std::path::{Component, Path, PathBuf};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use serde::{Deserialize, Serialize};
+use tempfile::NamedTempFile;
+
+use crate::error::MicaError;
+use crate::index::VaultIndex;
+use crate::model::NoteId;
+use crate::store::{VaultStore, system_time_to_iso8601};
+
+const META_FILE: &str = "meta.json";
+const CONTENT_NAME: &str = "content";
+const MAX_ID_ATTEMPTS: u32 = 1_000_000;
+
+/// Kind of item stored in the trash.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TrashItemKind {
+    Note,
+    Folder,
+}
+
+/// Metadata describing one soft-deleted trash entry.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TrashEntry {
+    pub id: String,
+    pub original_path: String,
+    pub kind: TrashItemKind,
+    pub deleted_at: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+}
+
+/// Result of moving a note into the trash.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TrashDeleteReport {
+    pub entry: TrashEntry,
+    pub backlink_count: usize,
+}
+
+/// Result of restoring one trash entry.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TrashRestoreReport {
+    pub id: String,
+    pub restored_path: String,
+    pub kind: TrashItemKind,
+}
+
+/// Result of permanently removing all trash entries.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TrashEmptyReport {
+    pub removed_count: usize,
+}
+
+/// Validate a trash entry id against path traversal and separators.
+pub fn validate_trash_id(id: &str) -> Result<(), MicaError> {
+    let valid = !id.is_empty()
+        && id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
+    if !valid {
+        return Err(MicaError::InvalidOperation(format!(
+            "invalid trash id: {id}"
+        )));
+    }
+    Ok(())
+}
+
+/// Move note `id` into `.mica/trash/<entry>/` without rewriting any other note.
+pub fn trash_note(
+    store: &VaultStore,
+    index: &mut VaultIndex,
+    id: &NoteId,
+) -> Result<TrashDeleteReport, MicaError> {
+    let src = store.resolve_write_path(id)?;
+    if !src.exists() {
+        return Err(MicaError::NoteNotFound(id.clone()));
+    }
+    let backlink_count = index.backlinks(id).len();
+    let title = index.get_note(id).map(|note| note.summary.title.clone());
+    let original_path = id.as_str().to_owned();
+    let now = SystemTime::now();
+    let root = trash_root(store);
+    fs::create_dir_all(&root).map_err(|source| io_error(&root, source))?;
+    let entry_id = next_entry_id(&root, &original_path, now)?;
+    let entry_dir = root.join(&entry_id);
+    fs::create_dir(&entry_dir).map_err(|source| io_error(&entry_dir, source))?;
+    let entry = TrashEntry {
+        id: entry_id,
+        original_path,
+        kind: TrashItemKind::Note,
+        deleted_at: system_time_to_iso8601(now),
+        title,
+    };
+    if let Err(err) = write_meta(&entry_dir, &entry) {
+        cleanup_entry_dir(&entry_dir);
+        return Err(err);
+    }
+    let content = entry_dir.join(CONTENT_NAME);
+    if let Err(source) = fs::rename(&src, &content) {
+        cleanup_entry_dir(&entry_dir);
+        return Err(io_error(&content, source));
+    }
+    index.remove_note(id)?;
+    Ok(TrashDeleteReport {
+        entry,
+        backlink_count,
+    })
+}
+
+/// List all trash entries, newest first.
+pub fn list_trash(store: &VaultStore) -> Result<Vec<TrashEntry>, MicaError> {
+    let root = trash_root(store);
+    let dir = match fs::read_dir(&root) {
+        Ok(dir) => dir,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(source) => return Err(io_error(&root, source)),
+    };
+    let mut entries = Vec::new();
+    for item in dir {
+        let item = item.map_err(|source| io_error(&root, source))?;
+        let path = item.path();
+        if !item
+            .file_type()
+            .map_err(|source| io_error(&path, source))?
+            .is_dir()
+        {
+            continue;
+        }
+        if let Some(entry) = read_meta(&path)? {
+            entries.push(entry);
+        }
+    }
+    entries.sort_by(|left, right| {
+        right
+            .deleted_at
+            .cmp(&left.deleted_at)
+            .then_with(|| right.id.cmp(&left.id))
+    });
+    Ok(entries)
+}
+
+/// Restore a trashed note or folder to its original path and refresh the index.
+pub fn restore_trash_entry(
+    store: &VaultStore,
+    index: &mut VaultIndex,
+    trash_id: &str,
+) -> Result<TrashRestoreReport, MicaError> {
+    validate_trash_id(trash_id)?;
+    let entry_dir = trash_root(store).join(trash_id);
+    let entry = load_meta(&entry_dir, trash_id)?;
+    let content = entry_dir.join(CONTENT_NAME);
+    if !content.exists() {
+        return Err(MicaError::TrashEntryNotFound(trash_id.to_owned()));
+    }
+    let dest = destination_path(store, &entry)?;
+    if dest.exists() {
+        return Err(MicaError::TrashRestoreConflict {
+            id: trash_id.to_owned(),
+            path: entry.original_path.clone(),
+        });
+    }
+    if let Some(parent) = dest.parent() {
+        fs::create_dir_all(parent).map_err(|source| io_error(parent, source))?;
+    }
+    fs::rename(&content, &dest).map_err(|source| io_error(&dest, source))?;
+    remove_entry_dir(&entry_dir)?;
+    match entry.kind {
+        TrashItemKind::Note => {
+            let note_id = NoteId::new(&entry.original_path)?;
+            index.upsert_note(store, &note_id)?;
+        }
+        TrashItemKind::Folder => {
+            index.sync(store)?;
+        }
+    }
+    Ok(TrashRestoreReport {
+        id: trash_id.to_owned(),
+        restored_path: entry.original_path,
+        kind: entry.kind,
+    })
+}
+
+/// Permanently delete one trash entry and return its metadata.
+pub fn purge_trash_entry(store: &VaultStore, trash_id: &str) -> Result<TrashEntry, MicaError> {
+    validate_trash_id(trash_id)?;
+    let entry_dir = trash_root(store).join(trash_id);
+    let entry = load_meta(&entry_dir, trash_id)?;
+    fs::remove_dir_all(&entry_dir).map_err(|source| io_error(&entry_dir, source))?;
+    Ok(entry)
+}
+
+/// Permanently delete every trash entry.
+pub fn empty_trash(store: &VaultStore) -> Result<TrashEmptyReport, MicaError> {
+    let root = trash_root(store);
+    let dir = match fs::read_dir(&root) {
+        Ok(dir) => dir,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+            return Ok(TrashEmptyReport { removed_count: 0 });
+        }
+        Err(source) => return Err(io_error(&root, source)),
+    };
+    let mut removed_count = 0;
+    for item in dir {
+        let item = item.map_err(|source| io_error(&root, source))?;
+        let path = item.path();
+        if item
+            .file_type()
+            .map_err(|source| io_error(&path, source))?
+            .is_dir()
+        {
+            fs::remove_dir_all(&path).map_err(|source| io_error(&path, source))?;
+            removed_count += 1;
+        }
+    }
+    Ok(TrashEmptyReport { removed_count })
+}
+
+fn trash_root(store: &VaultStore) -> PathBuf {
+    store.root().join(".mica").join("trash")
+}
+
+fn io_error(path: impl Into<PathBuf>, source: std::io::Error) -> MicaError {
+    MicaError::Io {
+        path: path.into(),
+        source,
+    }
+}
+
+fn cleanup_entry_dir(entry_dir: &Path) {
+    let _ = fs::remove_dir_all(entry_dir);
+}
+
+fn remove_entry_dir(entry_dir: &Path) -> Result<(), MicaError> {
+    match fs::remove_dir_all(entry_dir) {
+        Ok(()) => Ok(()),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(source) => Err(io_error(entry_dir, source)),
+    }
+}
+
+fn compact_timestamp(now: SystemTime) -> String {
+    system_time_to_iso8601(now)
+        .chars()
+        .filter(|c| *c != '-' && *c != ':')
+        .collect()
+}
+
+fn nanos_since_epoch(now: SystemTime) -> u128 {
+    match now.duration_since(UNIX_EPOCH) {
+        Ok(duration) => duration.as_nanos(),
+        Err(err) => err.duration().as_nanos(),
+    }
+}
+
+fn next_entry_id(
+    trash_root: &Path,
+    original_path: &str,
+    now: SystemTime,
+) -> Result<String, MicaError> {
+    let timestamp = compact_timestamp(now);
+    let nanos = nanos_since_epoch(now);
+    for attempt in 0..MAX_ID_ATTEMPTS {
+        let input = format!("{nanos}{original_path}{attempt}");
+        let digest = blake3::hash(input.as_bytes()).to_hex().to_string();
+        let short = digest.get(..8).unwrap_or(digest.as_str());
+        let candidate = format!("{timestamp}-{short}");
+        if !trash_root.join(&candidate).exists() {
+            return Ok(candidate);
+        }
+    }
+    Err(MicaError::InvalidOperation(
+        "cannot allocate a unique trash entry id".to_owned(),
+    ))
+}
+
+fn write_meta(entry_dir: &Path, entry: &TrashEntry) -> Result<(), MicaError> {
+    let path = entry_dir.join(META_FILE);
+    let json = serde_json::to_string_pretty(entry).map_err(|err| {
+        MicaError::InvalidOperation(format!("cannot serialize trash meta: {err}"))
+    })?;
+    let mut temp =
+        NamedTempFile::new_in(entry_dir).map_err(|source| io_error(entry_dir, source))?;
+    temp.write_all(json.as_bytes())
+        .map_err(|source| io_error(temp.path(), source))?;
+    temp.persist(&path)
+        .map_err(|err| io_error(&path, err.error))?;
+    Ok(())
+}
+
+fn read_meta(entry_dir: &Path) -> Result<Option<TrashEntry>, MicaError> {
+    let path = entry_dir.join(META_FILE);
+    match fs::read_to_string(&path) {
+        Ok(text) => serde_json::from_str(&text).map(Some).map_err(|err| {
+            MicaError::Index(format!(
+                "invalid trash metadata at {}: {err}",
+                path.display()
+            ))
+        }),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(source) => Err(io_error(&path, source)),
+    }
+}
+
+fn load_meta(entry_dir: &Path, trash_id: &str) -> Result<TrashEntry, MicaError> {
+    read_meta(entry_dir)?.ok_or_else(|| MicaError::TrashEntryNotFound(trash_id.to_owned()))
+}
+
+fn destination_path(store: &VaultStore, entry: &TrashEntry) -> Result<PathBuf, MicaError> {
+    match entry.kind {
+        TrashItemKind::Note => {
+            let note_id = NoteId::new(&entry.original_path)?;
+            store.resolve_write_path(&note_id)
+        }
+        TrashItemKind::Folder => Ok(store
+            .root()
+            .join(validate_folder_rel(&entry.original_path)?)),
+    }
+}
+
+fn validate_folder_rel(raw: &str) -> Result<PathBuf, MicaError> {
+    let invalid = || MicaError::InvalidOperation(format!("invalid trash folder path: {raw}"));
+    if raw.trim().is_empty() {
+        return Err(invalid());
+    }
+    let mut out = PathBuf::new();
+    for component in Path::new(raw).components() {
+        let Component::Normal(name) = component else {
+            return Err(invalid());
+        };
+        let Some(text) = name.to_str() else {
+            return Err(invalid());
+        };
+        if text == ".mica" || text == ".git" {
+            return Err(invalid());
+        }
+        out.push(name);
+    }
+    if out.as_os_str().is_empty() {
+        return Err(invalid());
+    }
+    Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::validate_trash_id;
+
+    #[test]
+    fn trash_id_validation_accepts_safe_ids_and_rejects_traversal() {
+        assert!(validate_trash_id("20261225T010500Z-abcd1234").is_ok());
+        assert!(validate_trash_id("a_b-9").is_ok());
+        assert!(validate_trash_id("").is_err());
+        assert!(validate_trash_id("../x").is_err());
+        assert!(validate_trash_id("a/b").is_err());
+        assert!(validate_trash_id("a\\b").is_err());
+        assert!(validate_trash_id("a b").is_err());
+    }
+}

@@ -11,6 +11,7 @@ pub mod reindex;
 pub mod rename;
 pub mod search;
 pub mod tags;
+pub mod trash;
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;

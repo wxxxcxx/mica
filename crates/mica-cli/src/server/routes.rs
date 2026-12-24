@@ -6,11 +6,12 @@ use std::sync::Arc;
 use axum::extract::{Path as AxumPath, Query, State};
 use axum::http::{StatusCode, Uri, header};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post};
+use axum::routing::{delete, get, post};
 use axum::{Json, Router};
 use mica_core::{
     GraphOptions, IndexStatus, NoteFilter, NoteId, NoteSort, ResolvedVaultConfig, SyncReport,
-    audit_vault, export_graph, fuzzy_find, get_note_detail, list_notes, list_tags, search_notes,
+    TrashEntry, audit_vault, export_graph, fuzzy_find, get_note_detail, list_notes, list_tags,
+    list_trash, search_notes,
 };
 use rust_embed::RustEmbed;
 
@@ -30,9 +31,20 @@ pub(crate) fn router(state: Arc<AppState>) -> Router {
     let create_note = write_routes::api_create_note;
     let note = get(api_note);
     let patch_note = write_routes::api_patch_note;
+    let delete_note = write_routes::api_delete_note;
     Router::new()
         .route("/api/notes", notes.post(create_note))
-        .route("/api/note/{*path}", note.patch(patch_note))
+        .route(
+            "/api/note/{*path}",
+            note.patch(patch_note).delete(delete_note),
+        )
+        .route("/api/trash", get(api_list_trash))
+        .route("/api/trash/empty", post(write_routes::api_empty_trash))
+        .route("/api/trash/{id}", delete(write_routes::api_purge_trash))
+        .route(
+            "/api/trash/{id}/restore",
+            post(write_routes::api_restore_trash),
+        )
         .route("/api/rename", post(write_routes::api_rename))
         .route("/api/search", get(api_search))
         .route("/api/tags", get(api_tags))
@@ -197,6 +209,14 @@ async fn api_audit(
 ) -> Result<Json<mica_core::AuditReport>, ApiError> {
     let report = run_read(&state, |store, index, _config| audit_vault(index, store)).await?;
     Ok(Json(report))
+}
+
+/// `GET /api/trash`: list trash entries, newest first.
+async fn api_list_trash(
+    State(state): State<Arc<AppState>>,
+) -> Result<Json<Vec<TrashEntry>>, ApiError> {
+    let entries = run_read(&state, |store, _index, _config| list_trash(store)).await?;
+    Ok(Json(entries))
 }
 
 /// `POST /api/reindex`: rebuild the index atomically from disk and return the report.

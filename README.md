@@ -35,6 +35,9 @@ cargo run -p mica-cli -- new "My Note" ./notes             # create (--path, --f
 cargo run -p mica-cli -- edit note.md ./notes --add-tag rust --toggle-task 0 --append "More"
 cargo run -p mica-cli -- rename old.md new.md ./notes --dry-run  # preview link rewrites (--json)
 cargo run -p mica-cli -- rename old.md new.md ./notes    # rewrite links and move atomically (--json)
+cargo run -p mica-cli -- trash list ./notes                # list soft-deleted entries (--json)
+cargo run -p mica-cli -- trash restore <id> ./notes        # restore entry to original path (--json)
+cargo run -p mica-cli -- trash empty ./notes               # permanently delete all entries (--json)
 
 # Web panel (serves the embedded UI + JSON API on 127.0.0.1:7717)
 cargo run -p mica-cli -- serve --root ./notes
@@ -65,6 +68,11 @@ discards the index and the next start rebuilds from Markdown.
 | `GET /api/index` | — | Live index status (`note_count`, `last_rebuilt_at`, `last_rebuild_duration_ms`, `rebuilding`, `needs_rebuild`) |
 | `POST /api/notes` | — | Create a note from JSON (`title`, optional `path`, `folder`, `tags`, `aliases`, `format`, `body`, `date`); `201 Created`, `409` if it already exists, `400` for invalid `.md` path or format |
 | `PATCH /api/note/<path>` | — | Patch frontmatter, toggle a task (`toggle_task: {index, checked?}`) and/or `append` body text; returns the updated detail; `400` on empty/malformed/out-of-range requests, `404` if missing |
+| `DELETE /api/note/<path>` | — | Soft-delete a note into `.mica/trash/<id>/` without rewriting backlinks; returns `TrashDeleteReport` (`entry`, `backlink_count`); `404` if missing |
+| `GET /api/trash` | — | List trash entries (`id`, `original_path`, `kind`, `deleted_at`, optional `title`), newest first |
+| `POST /api/trash/<id>/restore` | — | Restore a trashed note or folder to its original path; returns `TrashRestoreReport`; `404` if missing, `409 Conflict` if the destination exists |
+| `DELETE /api/trash/<id>` | — | Permanently delete one trash entry and return its metadata; `404` if missing |
+| `POST /api/trash/empty` | — | Permanently delete all trash entries and return `TrashEmptyReport` (`removed_count`) |
 | `POST /api/rename` | — | JSON `{from, to, dry_run?}`; returns a `RenamePlan` when `dry_run: true` (no disk changes) or a `RenameReport`; `409 Conflict` on ambiguous links or existing target |
 | `POST /api/reindex` | — | Rebuild the in-memory index atomically from Markdown and return a `SyncReport` (`added`, `updated`, `unchanged`, `removed`, `rebuilt`, `links_recomputed`, `duration_ms`) |
 | `GET /api/config` | — | Effective vault config (`frontmatter_format`, `ignore`, `search.tokenizer`, `naming.template`, `attachments.dir`) with per-field `value`, `source` (`cli`\|`env`\|`file`\|`default`) and optional `env_var` |

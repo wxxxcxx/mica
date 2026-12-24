@@ -58,4 +58,8 @@ pub enum MicaError {
     InvalidOperation(String),
     #[error("config conflict: {0}")]
     ConfigConflict(String),
+    #[error("trash entry not found: {0}")]
+    TrashEntryNotFound(String),
+    #[error("cannot restore trash entry {id}: destination already exists at {path}")]
+    TrashRestoreConflict { id: String, path: String },
 }

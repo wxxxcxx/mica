@@ -1,0 +1,120 @@
+//! `mica trash`: list, restore or empty soft-deleted vault entries.
+
+use std::path::PathBuf;
+
+use clap::{Args, Subcommand};
+use mica_core::{TrashEntry, TrashItemKind, empty_trash, list_trash, restore_trash_entry};
+
+use crate::commands::{
+    CommandError, dir_or_current, fail_core, open_vault, print_json, to_json, with_synced_vault,
+};
+
+/// Arguments for `mica trash`.
+#[derive(Debug, Args)]
+pub struct TrashArgs {
+    #[command(subcommand)]
+    pub command: TrashCommand,
+}
+
+/// Trash subcommands.
+#[derive(Debug, Subcommand)]
+pub enum TrashCommand {
+    /// List trashed entries.
+    List(TrashListArgs),
+    /// Restore one trashed note or folder.
+    Restore(TrashRestoreArgs),
+    /// Permanently delete all trashed entries.
+    Empty(TrashEmptyArgs),
+}
+
+/// Arguments for `mica trash list`.
+#[derive(Debug, Args)]
+pub struct TrashListArgs {
+    /// Vault directory (defaults to the current directory).
+    pub dir: Option<PathBuf>,
+    /// Emit the entries as JSON.
+    #[arg(long)]
+    pub json: bool,
+}
+
+/// Arguments for `mica trash restore`.
+#[derive(Debug, Args)]
+pub struct TrashRestoreArgs {
+    /// Trash entry id to restore.
+    pub id: String,
+    /// Vault directory (defaults to the current directory).
+    pub dir: Option<PathBuf>,
+    /// Emit the restore report as JSON.
+    #[arg(long)]
+    pub json: bool,
+}
+
+/// Arguments for `mica trash empty`.
+#[derive(Debug, Args)]
+pub struct TrashEmptyArgs {
+    /// Vault directory (defaults to the current directory).
+    pub dir: Option<PathBuf>,
+    /// Emit the empty report as JSON.
+    #[arg(long)]
+    pub json: bool,
+}
+
+/// Entry point for `mica trash`.
+pub fn run(args: TrashArgs) -> Result<(), CommandError> {
+    match args.command {
+        TrashCommand::List(args) => run_list(args),
+        TrashCommand::Restore(args) => run_restore(args),
+        TrashCommand::Empty(args) => run_empty(args),
+    }
+}
+
+fn run_list(args: TrashListArgs) -> Result<(), CommandError> {
+    let dir = dir_or_current(args.dir);
+    let entries = with_synced_vault(&dir, |store, _index| fail_core(list_trash(store)))?;
+    if args.json {
+        print_json(&to_json(&entries)?);
+    } else if entries.is_empty() {
+        println!("trash is empty");
+    } else {
+        for entry in &entries {
+            print_entry(entry);
+        }
+    }
+    Ok(())
+}
+
+fn run_restore(args: TrashRestoreArgs) -> Result<(), CommandError> {
+    let dir = dir_or_current(args.dir);
+    let (store, mut index) = open_vault(&dir)?;
+    let report = fail_core(restore_trash_entry(&store, &mut index, &args.id))?;
+    if args.json {
+        print_json(&to_json(&report)?);
+    } else {
+        println!("restored {}", report.restored_path);
+    }
+    Ok(())
+}
+
+fn run_empty(args: TrashEmptyArgs) -> Result<(), CommandError> {
+    let dir = dir_or_current(args.dir);
+    let (store, _index) = open_vault(&dir)?;
+    let report = fail_core(empty_trash(&store))?;
+    if args.json {
+        print_json(&to_json(&report)?);
+    } else {
+        println!("emptied {} item(s)", report.removed_count);
+    }
+    Ok(())
+}
+
+fn print_entry(entry: &TrashEntry) {
+    let kind = match entry.kind {
+        TrashItemKind::Note => "note",
+        TrashItemKind::Folder => "folder",
+    };
+    let title = entry.title.as_deref().unwrap_or("-");
+    println!(
+        "{} {} {} deleted_at={} title={}",
+        entry.id, kind, entry.original_path, entry.deleted_at, title
+    );
+}
