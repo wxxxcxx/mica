@@ -13,10 +13,21 @@ import { TableKit } from "@tiptap/extension-table";
 import { TaskList } from "@tiptap/extension-task-list";
 import { TaskItem } from "@tiptap/extension-task-item";
 import { Highlight } from "@tiptap/extension-highlight";
-import { Image } from "@tiptap/extension-image";
-import { Link } from "@tiptap/extension-link";
 import { Placeholder } from "@tiptap/extension-placeholder";
-import { InlineMath, BlockMath } from "@tiptap/extension-mathematics";
+import {
+  MicaHardBreak,
+  MicaImage,
+  MicaLink,
+  makeBlockMath,
+  makeCallout,
+  makeCompletion,
+  makeInlineMath,
+  makeTagDecoration,
+  makeWikiEmbed,
+  makeWikiLink,
+  type CtxRef,
+  type EditorCtx,
+} from "./extensions";
 import { FileHandler } from "@tiptap/extension-file-handler";
 import { CodeBlockLowlight } from "@tiptap/extension-code-block-lowlight";
 import { common, createLowlight } from "lowlight";
@@ -44,7 +55,7 @@ export type TiptapEditorProps = {
 
 const lowlight = createLowlight(common);
 
-export function buildExtensions(props: TiptapEditorProps) {
+export function buildExtensions(props: TiptapEditorProps, ctxRef: CtxRef) {
   return [
     StarterKit.configure({
       // Underline dropped (replication doc §5.2); Link configured below;
@@ -52,19 +63,26 @@ export function buildExtensions(props: TiptapEditorProps) {
       underline: false,
       link: false,
       codeBlock: false,
+      hardBreak: false,
     }),
     Markdown.configure({ indentation: { style: "space", size: 2 } }),
-    Link.configure({ openOnClick: false, autolink: true }),
+    MicaHardBreak,
+    MicaLink.configure({ openOnClick: false, autolink: true }),
     TableKit.configure({ table: { resizable: false } }),
     TaskList,
     TaskItem.configure({ nested: true }),
     Highlight,
-    Image,
+    MicaImage,
     Placeholder.configure({
       placeholder: tr(props.lang, "输入 / 插入块，或直接开始写…", "Type / for blocks, or just start writing…"),
     }),
-    InlineMath,
-    BlockMath,
+    makeInlineMath(ctxRef),
+    makeBlockMath(ctxRef),
+    makeWikiEmbed(ctxRef),
+    makeWikiLink(ctxRef),
+    makeCallout(ctxRef),
+    makeTagDecoration(ctxRef),
+    makeCompletion(ctxRef),
     CodeBlockLowlight.configure({ lowlight }),
     FileHandler.configure({
       allowedMimeTypes: ["image/png", "image/jpeg", "image/gif", "image/webp", "image/svg+xml"],
@@ -97,13 +115,31 @@ async function insertUploaded(
 export function TiptapEditor(props: TiptapEditorProps) {
   const propsRef = useRef(props);
   propsRef.current = props;
+  const ctxRef = useRef<EditorCtx>({
+    lang: props.lang,
+    allNotes: props.allNotes,
+    attachments: props.attachments,
+    onWiki: props.onWiki,
+    onOpenTag: props.onOpenTag,
+    isWikiResolved: props.isWikiResolved,
+    wikiComplete: props.prefs.wikiComplete,
+  });
+  ctxRef.current = {
+    lang: props.lang,
+    allNotes: props.allNotes,
+    attachments: props.attachments,
+    onWiki: props.onWiki,
+    onOpenTag: props.onOpenTag,
+    isWikiResolved: props.isWikiResolved,
+    wikiComplete: props.prefs.wikiComplete,
+  };
   // Last Markdown we emitted; external value changes that differ from it
   // (source-mode edits, reload) reset the document, our own edits don't.
   const emittedRef = useRef<string | null>(null);
 
   const editor = useEditor(
     {
-      extensions: buildExtensions(props),
+      extensions: buildExtensions(props, ctxRef),
       content: props.value,
       contentType: "markdown",
       editorProps: {

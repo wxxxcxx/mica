@@ -1,0 +1,881 @@
+// Mica's custom Tiptap extensions, ported from experiments/tiptap-prototype
+// (ADR 0019): WikiLink, WikiEmbed, Callout, MicaHardBreak, strict inline
+// math, angle-bracket link/image destinations, #tag decorations, and
+// [[ / ![[ / # completion via @tiptap/suggestion. Markdown tokenizer /
+// parse / render hooks are the prototype's, unchanged in behaviour; the
+// round-trip suite in tests/tiptap-roundtrip.test.ts pins them.
+import {
+  Extension,
+  InputRule,
+  Node,
+  mergeAttributes,
+  type Editor,
+} from "@tiptap/core";
+import { NodeViewContent, NodeViewWrapper, ReactNodeViewRenderer, ReactRenderer, type ReactNodeViewProps } from "@tiptap/react";
+import { HardBreak } from "@tiptap/extension-hard-break";
+import { InlineMath, BlockMath } from "@tiptap/extension-mathematics";
+import { Link } from "@tiptap/extension-link";
+import { Image } from "@tiptap/extension-image";
+import { Suggestion, type SuggestionProps } from "@tiptap/suggestion";
+import { Plugin, PluginKey } from "@tiptap/pm/state";
+import { Decoration, DecorationSet } from "@tiptap/pm/view";
+import katex from "katex";
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState, type MutableRefObject } from "react";
+import { encodePath } from "@/lib/api";
+import { tr, type Lang } from "@/lib/i18n";
+import { CALLOUT_TYPES, isRemoteUrl } from "@/lib/blockTools";
+import { CALLOUT_STYLES } from "../ExtensionBlocks";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "../ui/dropdown-menu";
+import type { AttachmentInfo, NoteSummary } from "@/lib/types";
+
+export type EditorCtx = {
+  lang: Lang;
+  allNotes: NoteSummary[];
+  attachments: AttachmentInfo[];
+  onWiki: (target: string, embed: boolean) => void;
+  onOpenTag: (tag: string) => void;
+  isWikiResolved: (target: string) => boolean;
+  wikiComplete: boolean;
+};
+
+export type CtxRef = MutableRefObject<EditorCtx>;
+
+const IMAGE_EXT = /\.(png|jpe?g|gif|webp|svg|bmp|ico|avif)$/i;
+
+export function assetUrl(target: string): string {
+  return isRemoteUrl(target) ? target : `/api/asset/${encodePath(target)}`;
+}
+
+function splitWikiInner(inner: string) {
+  const parts = inner.split(/\\?\|/).map((part) => part.trim());
+  const [targetPart, ...aliasParts] = parts;
+  const hash = targetPart.indexOf("#");
+  return {
+    target: (hash === -1 ? targetPart : targetPart.slice(0, hash)).trim(),
+    heading: hash === -1 ? null : targetPart.slice(hash + 1).trim() || null,
+    aliasParts,
+  };
+}
+
+function joinWiki(target: string, heading: string | null, aliasParts: string[]) {
+  const head = heading ? `${target}#${heading}` : target;
+  return aliasParts.length ? `${head}|${aliasParts.join("|")}` : head;
+}
+
+// ---------------------------------------------------------------- WikiLink
+function WikiLinkView({ node, ctxRef }: ReactNodeViewProps & { ctxRef: CtxRef }) {
+  const ctx = ctxRef.current;
+  const target = String(node.attrs.target ?? "");
+  const label = String(node.attrs.alias || target);
+  const unresolved = !ctx.isWikiResolved(target);
+  return (
+    <NodeViewWrapper as="span" className="mica-wikilink-wrap">
+      <button
+        type="button"
+        className={unresolved ? "wikilink unresolved" : "wikilink"}
+        title={unresolved ? target : undefined}
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={() => ctx.onWiki(target, false)}
+      >
+        {label}
+      </button>
+    </NodeViewWrapper>
+  );
+}
+
+export function makeWikiLink(ctxRef: CtxRef) {
+  return Node.create({
+    name: "wikiLink",
+    group: "inline",
+    inline: true,
+    atom: true,
+    priority: 1050,
+    addAttributes() {
+      return { target: { default: "" }, heading: { default: null }, alias: { default: null } };
+    },
+    parseHTML() {
+      return [{ tag: 'a[data-type="wiki-link"]' }];
+    },
+    renderHTML({ node, HTMLAttributes }) {
+      return [
+        "a",
+        mergeAttributes(HTMLAttributes, {
+          "data-type": "wiki-link",
+          "data-target": node.attrs.target,
+          href: "#",
+        }),
+        String(node.attrs.alias || node.attrs.target),
+      ];
+    },
+    addNodeView() {
+      return ReactNodeViewRenderer((props) => <WikiLinkView {...props} ctxRef={ctxRef} />);
+    },
+    markdownTokenizer: {
+      name: "wikiLink",
+      level: "inline",
+      start: (src: string) => src.indexOf("[["),
+      tokenize(src: string) {
+        const match = /^\[\[([^\]\n]+)\]\]/.exec(src);
+        if (!match) return undefined;
+        const { target, heading, aliasParts } = splitWikiInner(match[1]);
+        if (!target) return undefined;
+        return {
+          type: "wikiLink",
+          raw: match[0],
+          target,
+          heading,
+          alias: aliasParts.length ? aliasParts.join("|") : null,
+        };
+      },
+    },
+    parseMarkdown(token: Record<string, unknown>) {
+      return {
+        type: "wikiLink",
+        attrs: { target: token.target as string, heading: token.heading as string | null, alias: token.alias as string | null },
+      };
+    },
+    renderMarkdown(node) {
+      const { target, heading, alias } = node.attrs ?? {};
+      return `[[${joinWiki(String(target ?? ""), (heading as string) ?? null, alias ? [String(alias)] : [])}]]`;
+    },
+  });
+}
+
+// --------------------------------------------------------------- WikiEmbed
+function WikiEmbedView({ node, ctxRef, updateAttributes, selected }: ReactNodeViewProps & { ctxRef: CtxRef }) {
+  const ctx = ctxRef.current;
+  const target = String(node.attrs.target ?? "");
+  const caption = String(node.attrs.caption ?? "");
+  const width = node.attrs.width as number | null;
+  if (IMAGE_EXT.test(target)) {
+    return (
+      <NodeViewWrapper as="span" className="mica-embed-image" data-selected={selected || undefined}>
+        <span className="mica-embed-frame" style={width ? { width: `${width}px` } : undefined}>
+          <img src={assetUrl(target)} alt={caption || target} draggable={false} />
+          <EmbedResizeHandles width={width} onResize={(next) => updateAttributes({ width: next })} />
+        </span>
+        {caption && <span className="mica-embed-caption">{caption}</span>}
+      </NodeViewWrapper>
+    );
+  }
+  return (
+    <NodeViewWrapper as="span" className="mica-embed-wrap">
+      <button
+        type="button"
+        className="wikilink embed"
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={() => ctx.onWiki(target, true)}
+      >
+        {String(node.attrs.alias || target)}
+      </button>
+    </NodeViewWrapper>
+  );
+}
+
+/** Side handles that write the Obsidian `|width` convention. Overlay only:
+ *  they never affect layout (size-stability constraint). */
+export function EmbedResizeHandles({
+  width,
+  onResize,
+}: {
+  width: number | null;
+  onResize: (width: number | null) => void;
+}) {
+  const startRef = useRef<{ x: number; width: number } | null>(null);
+  const begin = (side: 1 | -1) => (event: React.PointerEvent) => {
+    event.preventDefault();
+    event.stopPropagation();
+    const frame = (event.currentTarget as HTMLElement).closest(".mica-embed-frame");
+    const startWidth = frame?.getBoundingClientRect().width ?? width ?? 320;
+    startRef.current = { x: event.clientX, width: startWidth };
+    const move = (moveEvent: PointerEvent) => {
+      if (!startRef.current) return;
+      const delta = (moveEvent.clientX - startRef.current.x) * side;
+      onResize(Math.min(2000, Math.max(48, Math.round(startRef.current.width + delta))));
+    };
+    const up = () => {
+      startRef.current = null;
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+  };
+  return (
+    <>
+      <span className="mica-resize-handle left" onPointerDown={begin(-1)} aria-hidden="true" />
+      <span className="mica-resize-handle right" onPointerDown={begin(1)} aria-hidden="true" />
+    </>
+  );
+}
+
+export function makeWikiEmbed(ctxRef: CtxRef) {
+  return Node.create({
+    name: "wikiEmbed",
+    group: "inline",
+    inline: true,
+    atom: true,
+    priority: 1100,
+    addAttributes() {
+      return {
+        target: { default: "" },
+        heading: { default: null },
+        alias: { default: null },
+        caption: { default: "" },
+        width: { default: null },
+      };
+    },
+    parseHTML() {
+      return [{ tag: '[data-type="wiki-embed"]' }];
+    },
+    renderHTML({ node, HTMLAttributes }) {
+      const { target, caption, width } = node.attrs;
+      if (IMAGE_EXT.test(String(target))) {
+        return [
+          "img",
+          mergeAttributes(HTMLAttributes, {
+            "data-type": "wiki-embed",
+            src: target,
+            alt: caption || target,
+            ...(width ? { width } : {}),
+          }),
+        ];
+      }
+      return [
+        "span",
+        mergeAttributes(HTMLAttributes, { "data-type": "wiki-embed", "data-target": target }),
+        String(node.attrs.alias || target),
+      ];
+    },
+    addNodeView() {
+      return ReactNodeViewRenderer((props) => <WikiEmbedView {...props} ctxRef={ctxRef} />);
+    },
+    markdownTokenizer: {
+      name: "wikiEmbed",
+      level: "inline",
+      start: (src: string) => src.indexOf("![["),
+      tokenize(src: string) {
+        const match = /^!\[\[([^\]\n]+)\]\]/.exec(src);
+        if (!match) return undefined;
+        const { target, heading, aliasParts } = splitWikiInner(match[1]);
+        if (!target) return undefined;
+        let alias: string | null = null;
+        let caption = "";
+        let width: number | null = null;
+        if (IMAGE_EXT.test(target)) {
+          const last = aliasParts[aliasParts.length - 1] ?? "";
+          if (/^\d{2,4}$/.test(last)) {
+            width = Number(last);
+            caption = aliasParts.slice(0, -1).join("|");
+          } else {
+            caption = aliasParts.join("|");
+          }
+        } else {
+          alias = aliasParts.length ? aliasParts.join("|") : null;
+        }
+        return { type: "wikiEmbed", raw: match[0], target, heading, alias, caption, width };
+      },
+    },
+    parseMarkdown(token: Record<string, unknown>) {
+      return {
+        type: "wikiEmbed",
+        attrs: {
+          target: token.target,
+          heading: token.heading,
+          alias: token.alias,
+          caption: token.caption,
+          width: token.width,
+        },
+      };
+    },
+    renderMarkdown(node) {
+      const { target, heading, alias, caption, width } = node.attrs ?? {};
+      if (IMAGE_EXT.test(String(target ?? ""))) {
+        const parts: string[] = [];
+        if (caption) parts.push(String(caption));
+        if (width) parts.push(String(width));
+        return `![[${joinWiki(String(target), (heading as string) ?? null, parts)}]]`;
+      }
+      return `![[${joinWiki(String(target ?? ""), (heading as string) ?? null, alias ? [String(alias)] : [])}]]`;
+    },
+  });
+}
+
+// ----------------------------------------------------------------- Callout
+function CalloutView({ node, updateAttributes, ctxRef }: ReactNodeViewProps & { ctxRef: CtxRef }) {
+  const ctx = ctxRef.current;
+  const kind = String(node.attrs.kind ?? "NOTE").toLowerCase();
+  const style = CALLOUT_STYLES[kind] ?? { icon: "💡", tone: "note", zh: kind, en: kind };
+  return (
+    <NodeViewWrapper className={`callout callout-${style.tone} mica-callout`}>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <button
+            type="button"
+            className="ci callout-icon-btn"
+            contentEditable={false}
+            title={tr(ctx.lang, "切换 Callout 类型", "Change callout type")}
+            aria-label={tr(ctx.lang, "切换 Callout 类型", "Change callout type")}
+          >
+            {style.icon}
+          </button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="start">
+          {CALLOUT_TYPES.map((type) => (
+            <DropdownMenuItem
+              key={type}
+              disabled={type === kind}
+              onSelect={() => updateAttributes({ kind: type })}
+            >
+              <span aria-hidden="true">{CALLOUT_STYLES[type].icon}</span>
+              <span>{tr(ctx.lang, CALLOUT_STYLES[type].zh, CALLOUT_STYLES[type].en)}</span>
+              <span className="callout-type-id">{type}</span>
+            </DropdownMenuItem>
+          ))}
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <div className="callout-content">
+        <input
+          className="mica-callout-title"
+          contentEditable={false}
+          value={String(node.attrs.title ?? "")}
+          placeholder={tr(ctx.lang, style.zh, style.en)}
+          aria-label={tr(ctx.lang, "Callout 标题", "Callout title")}
+          onChange={(event) => updateAttributes({ title: event.target.value, inlineBody: false })}
+          onMouseDown={(event) => event.stopPropagation()}
+        />
+        <NodeViewContent className="mica-callout-body" />
+      </div>
+    </NodeViewWrapper>
+  );
+}
+
+export function makeCallout(ctxRef: CtxRef) {
+  return Node.create({
+    name: "callout",
+    group: "block",
+    content: "block+",
+    defining: true,
+    priority: 1000,
+    addAttributes() {
+      return { kind: { default: "NOTE" }, title: { default: "" }, inlineBody: { default: false } };
+    },
+    parseHTML() {
+      return [{ tag: 'div[data-type="callout"]' }];
+    },
+    renderHTML({ node, HTMLAttributes }) {
+      return [
+        "div",
+        mergeAttributes(HTMLAttributes, {
+          "data-type": "callout",
+          "data-kind": String(node.attrs.kind).toLowerCase(),
+        }),
+        0,
+      ];
+    },
+    addNodeView() {
+      return ReactNodeViewRenderer((props) => <CalloutView {...props} ctxRef={ctxRef} />);
+    },
+    markdownTokenizer: {
+      name: "callout",
+      level: "block",
+      start: (src: string) => src.search(/^>[ \t]?\[![A-Za-z][\w-]*\]/m),
+      tokenize(src, _tokens, lexer) {
+        const match = /^>[ \t]?\[!([A-Za-z][\w-]*)\][ \t]*([^\n]*)(?:\n((?:>[^\n]*(?:\n|$))*))?/.exec(src);
+        if (!match) return undefined;
+        const kind = match[1];
+        const rest = match[2].trim();
+        const bodyRaw = (match[3] ?? "")
+          .split("\n")
+          .map((line) => line.replace(/^>[ \t]?/, ""))
+          .join("\n")
+          .replace(/\n+$/, "");
+        const hasBody = bodyRaw.trim().length > 0;
+        const title = hasBody ? rest : "";
+        const body = hasBody ? bodyRaw : rest;
+        const inlineBody = !hasBody && rest.length > 0;
+        return {
+          type: "callout",
+          raw: match[0].replace(/\n$/, ""),
+          kind,
+          title,
+          inlineBody,
+          tokens: body ? lexer.blockTokens(`${body}\n`) : [],
+        };
+      },
+    },
+    parseMarkdown(token, helpers) {
+      const content = helpers.parseChildren(token.tokens ?? []);
+      return {
+        type: "callout",
+        attrs: { kind: token.kind, title: token.title, inlineBody: token.inlineBody },
+        content: content.length ? content : [{ type: "paragraph" }],
+      };
+    },
+    renderMarkdown(node, helpers) {
+      const { kind, title, inlineBody } = node.attrs ?? {};
+      const body = helpers.renderChildren(node.content ?? [], "\n\n").replace(/\n+$/, "");
+      const singleLine =
+        inlineBody &&
+        !title &&
+        (node.content ?? []).length === 1 &&
+        node.content?.[0].type === "paragraph" &&
+        !body.includes("\n");
+      if (singleLine) return `> [!${kind}]${body ? ` ${body}` : ""}`;
+      const header = `> [!${kind}]${title ? ` ${title}` : ""}`;
+      if (!body) return header;
+      const quoted = body
+        .split("\n")
+        .map((line) => (line ? `> ${line}` : ">"))
+        .join("\n");
+      return `${header}\n${quoted}`;
+    },
+  });
+}
+
+// ------------------------------------------------------------- hard break
+export const MicaHardBreak = HardBreak.extend({
+  markdownTokenizer: {
+    name: "br",
+    level: "inline",
+    start: (src: string) => src.search(/<br\s*\/?>/i),
+    tokenize(src: string) {
+      const match = /^<br\s*\/?>/i.exec(src);
+      if (!match) return undefined;
+      return { type: "br", raw: match[0] };
+    },
+  },
+});
+
+// -------------------------------------------------------------------- math
+function MathEditor({
+  latex,
+  block,
+  ctxRef,
+  onSave,
+  onCancel,
+}: {
+  latex: string;
+  block: boolean;
+  ctxRef: CtxRef;
+  onSave: (latex: string) => void;
+  onCancel: () => void;
+}) {
+  const [draft, setDraft] = useState(latex);
+  const previewRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!previewRef.current) return;
+    try {
+      katex.render(draft || "\\ ", previewRef.current, { displayMode: block, throwOnError: false });
+    } catch {
+      previewRef.current.textContent = draft;
+    }
+  }, [draft, block]);
+  return (
+    <span className="mica-math-editor" contentEditable={false}>
+      <textarea
+        autoFocus
+        value={draft}
+        rows={block ? 3 : 1}
+        aria-label={tr(ctxRef.current.lang, "TeX 公式", "TeX formula")}
+        onChange={(event) => setDraft(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === "Enter" && (event.metaKey || event.ctrlKey || !block)) {
+            event.preventDefault();
+            onSave(draft.trim());
+          } else if (event.key === "Escape") {
+            event.preventDefault();
+            onCancel();
+          }
+          event.stopPropagation();
+        }}
+        onMouseDown={(event) => event.stopPropagation()}
+      />
+      <span ref={previewRef} className="mica-math-preview" />
+      <span className="mica-math-actions">
+        <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => onSave(draft.trim())}>
+          {tr(ctxRef.current.lang, "确定", "Done")}
+        </button>
+        <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={onCancel}>
+          {tr(ctxRef.current.lang, "取消", "Cancel")}
+        </button>
+      </span>
+    </span>
+  );
+}
+
+function makeMathView(block: boolean, ctxRef: CtxRef) {
+  return function MathView({ node, updateAttributes }: ReactNodeViewProps) {
+    const [editing, setEditing] = useState(false);
+    const ref = useRef<HTMLElement>(null);
+    const latex = String(node.attrs.latex ?? "");
+    useEffect(() => {
+      if (editing || !ref.current) return;
+      try {
+        katex.render(latex, ref.current, { displayMode: block, throwOnError: false });
+      } catch {
+        ref.current.textContent = latex;
+      }
+    }, [latex, editing]);
+    const Wrapper = block ? NodeViewWrapper : NodeViewWrapper;
+    return (
+      <Wrapper
+        as={block ? "div" : "span"}
+        className={block ? "mica-block-math" : "mica-inline-math"}
+        data-type={block ? "block-math" : "inline-math"}
+      >
+        {editing ? (
+          <MathEditor
+            latex={latex}
+            block={block}
+            ctxRef={ctxRef}
+            onSave={(next) => {
+              updateAttributes({ latex: next });
+              setEditing(false);
+            }}
+            onCancel={() => setEditing(false)}
+          />
+        ) : (
+          <span
+            ref={ref as React.RefObject<HTMLSpanElement>}
+            role="math"
+            aria-label={latex}
+            title={latex}
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => setEditing(true)}
+          />
+        )}
+      </Wrapper>
+    );
+  };
+}
+
+export function makeInlineMath(ctxRef: CtxRef) {
+  return InlineMath.extend({
+    markdownTokenizer: {
+      name: "inlineMath",
+      level: "inline",
+      start: (src: string) => src.indexOf("$"),
+      tokenize(src: string) {
+        const match = /^\$([^\s$](?:[^$\n]*[^\s$])?)\$(?!\$)/.exec(src);
+        if (!match) return undefined;
+        return { type: "inlineMath", raw: match[0], latex: match[1].trim() };
+      },
+    },
+    // Mica convention: $…$ inline (stock input rule is $$…$$, Notion-style).
+    addInputRules() {
+      return [
+        new InputRule({
+          find: /(?:^|\s)\$([^\s$](?:[^$\n]*[^\s$])?)\$$/,
+          handler: ({ state, range, match }) => {
+            const latex = match[1];
+            const from = range.to - latex.length - 2;
+            state.tr.replaceWith(from, range.to, this.type.create({ latex }));
+          },
+        }),
+      ];
+    },
+    addNodeView() {
+      return ReactNodeViewRenderer(makeMathView(false, ctxRef));
+    },
+  });
+}
+
+export function makeBlockMath(ctxRef: CtxRef) {
+  return BlockMath.extend({
+    // Mica convention: $$…$$ block (stock input rule is $$$…$$$).
+    addInputRules() {
+      return [
+        new InputRule({
+          find: /^\$\$([^$]+)\$\$$/,
+          handler: ({ state, range, match }) => {
+            const latex = match[1].trim();
+            const $from = state.doc.resolve(range.from);
+            const node = this.type.create({ latex });
+            const replacement =
+              $from.depth > 0 &&
+              $from.parent.isTextblock &&
+              range.from === $from.start() &&
+              range.to === $from.end() &&
+              $from.node(-1).canReplaceWith($from.index(-1), $from.indexAfter(-1), this.type)
+                ? { from: $from.before(), to: $from.after() }
+                : range;
+            state.tr.replaceWith(replacement.from, replacement.to, node);
+          },
+        }),
+      ];
+    },
+    addNodeView() {
+      return ReactNodeViewRenderer(makeMathView(true, ctxRef));
+    },
+  });
+}
+
+// ------------------------------------------------------- link / image fixes
+function angleDest(dest: string): string {
+  return /[\s()]/.test(dest) ? `<${dest.replace(/>/g, "%3E")}>` : dest;
+}
+
+export const MicaLink = Link.extend({
+  renderMarkdown(node, helpers) {
+    const href = angleDest(String(node.attrs?.href ?? ""));
+    const title = String(node.attrs?.title ?? "").replace(/["\\]/g, "\\$&");
+    const text = helpers.renderChildren(node);
+    return title ? `[${text}](${href} "${title}")` : `[${text}](${href})`;
+  },
+});
+
+function MdImageView({ node, selected }: ReactNodeViewProps) {
+  const src = String(node.attrs.src ?? "");
+  const alt = String(node.attrs.alt ?? "");
+  return (
+    <NodeViewWrapper as="span" className="mica-embed-image" data-selected={selected || undefined}>
+      <span className="mica-embed-frame">
+        <img src={assetUrl(src)} alt={alt} draggable={false} />
+      </span>
+      {alt && <span className="mica-embed-caption">{alt}</span>}
+    </NodeViewWrapper>
+  );
+}
+
+export const MicaImage = Image.extend({
+  addNodeView() {
+    return ReactNodeViewRenderer(MdImageView);
+  },
+  renderMarkdown(node) {
+    const src = angleDest(String(node.attrs?.src ?? ""));
+    const alt = String(node.attrs?.alt ?? "");
+    const title = String(node.attrs?.title ?? "").replace(/["\\]/g, "\\$&");
+    return title ? `![${alt}](${src} "${title}")` : `![${alt}](${src})`;
+  },
+});
+
+// ------------------------------------------------------------ #tag styling
+const TAG_PATTERN = /(^|[\s(])#([\p{L}\p{N}_][\p{L}\p{N}_/-]*)/gu;
+
+export function makeTagDecoration(ctxRef: CtxRef) {
+  return Extension.create({
+    name: "micaTagDecoration",
+    addProseMirrorPlugins() {
+      return [
+        new Plugin({
+          key: new PluginKey("micaTagDecoration"),
+          props: {
+            decorations(state) {
+              const decorations: Decoration[] = [];
+              state.doc.descendants((node, pos, parent) => {
+                if (!node.isText || !node.text) return;
+                if (parent?.type.name === "codeBlock" || parent?.type.name === "heading") return;
+                if (node.marks.some((mark) => mark.type.name === "code" || mark.type.name === "link")) return;
+                for (const match of node.text.matchAll(TAG_PATTERN)) {
+                  const start = pos + (match.index ?? 0) + match[1].length;
+                  decorations.push(
+                    Decoration.inline(start, start + match[2].length + 1, {
+                      class: "inline-tag mica-tag",
+                      "data-tag": match[2],
+                    }),
+                  );
+                }
+              });
+              return DecorationSet.create(state.doc, decorations);
+            },
+            handleClick: (_view, _pos, event) => {
+              const el = (event.target as HTMLElement).closest?.("[data-tag]");
+              if (!el) return false;
+              ctxRef.current.onOpenTag(el.getAttribute("data-tag") ?? "");
+              return true;
+            },
+          },
+        }),
+      ];
+    },
+  });
+}
+
+// -------------------------------------------------------------- completion
+export type CompletionItem = { id: string; label: string; detail?: string };
+
+type SuggestionListHandle = { onKeyDown: (event: KeyboardEvent) => boolean };
+
+const SuggestionList = forwardRef<
+  SuggestionListHandle,
+  { items: CompletionItem[]; command: (item: CompletionItem) => void }
+>(function SuggestionList({ items, command }, ref) {
+  const [selected, setSelected] = useState(0);
+  useEffect(() => setSelected(0), [items]);
+  useImperativeHandle(ref, () => ({
+    onKeyDown(event) {
+      if (event.key === "ArrowDown") {
+        setSelected((value) => (items.length ? (value + 1) % items.length : 0));
+        return true;
+      }
+      if (event.key === "ArrowUp") {
+        setSelected((value) => (items.length ? (value - 1 + items.length) % items.length : 0));
+        return true;
+      }
+      if (event.key === "Enter" || event.key === "Tab") {
+        if (items[selected]) command(items[selected]);
+        return true;
+      }
+      return false;
+    },
+  }));
+  if (!items.length) return null;
+  return (
+    <div className="mica-suggestion" role="listbox">
+      {items.map((item, index) => (
+        <button
+          key={item.id}
+          type="button"
+          role="option"
+          aria-selected={index === selected}
+          className={index === selected ? "mica-suggestion-item active" : "mica-suggestion-item"}
+          onMouseEnter={() => setSelected(index)}
+          onMouseDown={(event) => {
+            event.preventDefault();
+            command(item);
+          }}
+        >
+          <span>{item.label}</span>
+          {item.detail && <span className="mica-suggestion-detail">{item.detail}</span>}
+        </button>
+      ))}
+    </div>
+  );
+});
+
+function suggestionRender() {
+  let renderer: ReactRenderer<SuggestionListHandle> | null = null;
+  let unmount: (() => void) | null = null;
+  return {
+    onStart(props: SuggestionProps<CompletionItem, CompletionItem>) {
+      renderer = new ReactRenderer(SuggestionList, {
+        props: { items: props.items, command: props.command },
+        editor: props.editor,
+      });
+      unmount = props.mount?.(renderer.element as HTMLElement) ?? null;
+    },
+    onUpdate(props: SuggestionProps<CompletionItem, CompletionItem>) {
+      renderer?.updateProps({ items: props.items, command: props.command });
+    },
+    onKeyDown({ event }: { event: KeyboardEvent }) {
+      if (event.key === "Escape") return true;
+      return renderer?.ref?.onKeyDown(event) ?? false;
+    },
+    onExit() {
+      unmount?.();
+      renderer?.destroy();
+      renderer = null;
+      unmount = null;
+    },
+  };
+}
+
+function noteStem(path: string): string {
+  return (path.split("/").pop() ?? path).replace(/\.md$/i, "");
+}
+
+function wikiItems(ctx: EditorCtx, query: string, embed: boolean): CompletionItem[] {
+  const q = query.trim().toLowerCase();
+  const notes = ctx.allNotes
+    .map((note) => ({ note, stem: noteStem(note.path) }))
+    .filter(
+      ({ note, stem }) =>
+        !q ||
+        stem.toLowerCase().includes(q) ||
+        note.title.toLowerCase().includes(q) ||
+        (note.aliases ?? []).some((alias) => alias.toLowerCase().includes(q)),
+    )
+    .slice(0, 8)
+    .map(({ note, stem }) => ({
+      id: `note:${note.path}`,
+      label: stem,
+      detail: note.title !== stem ? note.title : note.path,
+    }));
+  if (!embed) return notes;
+  const files = ctx.attachments
+    .filter((file) => !q || file.path.toLowerCase().includes(q))
+    .slice(0, 8)
+    .map((file) => ({ id: `file:${file.path}`, label: file.path.split("/").pop() ?? file.path, detail: file.path }));
+  return [...files, ...notes].slice(0, 10);
+}
+
+export function makeCompletion(ctxRef: CtxRef) {
+  return Extension.create({
+    name: "micaCompletion",
+    addProseMirrorPlugins() {
+      const editor = this.editor as Editor;
+      const enabled = () => ctxRef.current.wikiComplete;
+      return [
+        Suggestion<CompletionItem, CompletionItem>({
+          editor,
+          char: "[[",
+          pluginKey: new PluginKey("micaWikiCompletion"),
+          allowSpaces: true,
+          shouldShow: () => enabled(),
+          items: ({ query }) => wikiItems(ctxRef.current, query, false),
+          command: ({ editor: ed, range, props }) => {
+            const target = props.label;
+            ed.chain()
+              .focus()
+              .deleteRange(range)
+              .insertContent([
+                { type: "wikiLink", attrs: { target, heading: null, alias: null } },
+                { type: "text", text: " " },
+              ])
+              .run();
+          },
+          render: suggestionRender,
+        }),
+        Suggestion<CompletionItem, CompletionItem>({
+          editor,
+          char: "![[",
+          pluginKey: new PluginKey("micaEmbedCompletion"),
+          allowSpaces: true,
+          shouldShow: () => enabled(),
+          items: ({ query }) => wikiItems(ctxRef.current, query, true),
+          command: ({ editor: ed, range, props }) => {
+            const target = props.detail && props.id.startsWith("file:") ? props.detail : props.label;
+            ed.chain()
+              .focus()
+              .deleteRange(range)
+              .insertContent([
+                {
+                  type: "wikiEmbed",
+                  attrs: { target, heading: null, alias: null, caption: "", width: null },
+                },
+                { type: "text", text: " " },
+              ])
+              .run();
+          },
+          render: suggestionRender,
+        }),
+        Suggestion<CompletionItem, CompletionItem>({
+          editor,
+          char: "#",
+          pluginKey: new PluginKey("micaTagCompletion"),
+          allowSpaces: false,
+          shouldShow: () => enabled(),
+          items: ({ query }) => {
+            const q = query.trim().toLowerCase();
+            const tags = new Set<string>();
+            for (const note of ctxRef.current.allNotes) for (const tag of note.tags) tags.add(tag);
+            return [...tags]
+              .filter((tag) => !q || tag.toLowerCase().includes(q))
+              .slice(0, 8)
+              .map((tag) => ({ id: `tag:${tag}`, label: `#${tag}` }));
+          },
+          command: ({ editor: ed, range, props }) => {
+            ed.chain().focus().deleteRange(range).insertContent(`${props.label} `).run();
+          },
+          render: suggestionRender,
+        }),
+      ];
+    },
+  });
+}
