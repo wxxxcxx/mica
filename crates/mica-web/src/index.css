@@ -2017,6 +2017,16 @@ html[data-theme="dark"] .theme-toggler .tt-moon { transform: rotate(-90deg) scal
   max-width: calc(100vw - 16px); max-height: calc(100dvh - 16px);
   overflow-y: auto; overscroll-behavior: contain;
 }
+/* Legacy menu classes (.context-menu.right, .files-menu, .user-menu,
+   .avatar-menu-pop) still carry in-flow offsets like right:0; combined
+   with the portal inline left/top they would stretch the fixed panel
+   across the viewport. Neutralize them at higher specificity and size
+   menus to their content with a cap. */
+.floating-portal.dropdown {
+  right: auto; bottom: auto;
+  width: max-content; max-width: min(340px, calc(100vw - 16px));
+}
+.avatar-menu-pop.floating-portal { width: min(276px, calc(100vw - 16px)); }
 .floating-portal[data-placement="above"] { transform-origin: bottom center; }
 .block-menu-anchor.floating-portal { display: flex; flex-wrap: wrap; }
 .cover-edit.floating-portal { width: min(360px, calc(100vw - 32px)); }
