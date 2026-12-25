@@ -294,7 +294,7 @@ fn attachment_kind(path: &Path) -> String {
 /// List all managed attachments with their reverse references and orphan flags.
 pub fn list_attachments(
     store: &VaultStore,
-    index: &VaultIndex,
+    _index: &VaultIndex,
     config: &VaultConfig,
 ) -> Result<Vec<AttachmentInfo>, MicaError> {
     let dir = normalized_attachments_dir(config)?;
@@ -307,7 +307,7 @@ pub fn list_attachments(
     if canonical_base != base || !canonical_base.starts_with(root) {
         return Err(MicaError::PathOutsideVault(canonical_base));
     }
-    let ref_map = build_ref_map(store, index)?;
+    let ref_map = build_ref_map(store)?;
     let mut files = Vec::new();
     collect_files(root, &canonical_base, &mut files)?;
     let mut items = Vec::with_capacity(files.len());
@@ -378,7 +378,7 @@ pub fn delete_attachment(
 
 fn delete_attachment_with_index(
     store: &VaultStore,
-    index: &VaultIndex,
+    _index: &VaultIndex,
     config: &VaultConfig,
     rel_path: &str,
     force: bool,
@@ -399,7 +399,7 @@ fn delete_attachment_with_index(
     let root = store.root();
     let canonical_rel =
         relative_slash_path(root, &canonical).unwrap_or_else(|| rel_path.to_owned());
-    let ref_map: BTreeMap<String, BTreeSet<NoteId>> = build_ref_map(store, index)?;
+    let ref_map: BTreeMap<String, BTreeSet<NoteId>> = build_ref_map(store)?;
     let referenced_by: Vec<NoteId> = ref_map
         .get(&canonical_rel)
         .map(|set| set.iter().cloned().collect())
