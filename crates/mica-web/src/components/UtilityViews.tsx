@@ -44,7 +44,6 @@ import { Confetti, type ConfettiRef } from "./ui/confetti";
 import { Input } from "./ui/input";
 import { NumberTicker } from "./ui/number-ticker";
 import { RippleButton } from "./ui/ripple-button";
-import { Slider } from "./ui/slider";
 import { Textarea } from "./ui/textarea";
 
 export function InboxView({
@@ -1308,7 +1307,6 @@ export function GraphView({
 }) {
   const center = selected && notes.some((note) => note.path === selected) ? selected : notes[0]?.path ?? null;
   const [scope, setScope] = useState<"local" | "global">("local");
-  const [depth, setDepth] = useState(2);
   const [graph, setGraph] = useState<VaultGraph | null>(null);
   const [loading, setLoading] = useState(false);
   const [layoutTick, setLayoutTick] = useState(0);
@@ -1335,13 +1333,13 @@ export function GraphView({
       .graph({
         scope,
         center: scope === "local" ? (center ?? undefined) : undefined,
-        depth: scope === "local" ? depth : undefined,
+        depth: scope === "local" ? 1 : undefined,
       })
       .then(setGraph)
       .catch((err) => onToast(err instanceof Error ? err.message : "Graph unavailable", "error"))
       .finally(() => setLoading(false));
   };
-  useEffect(load, [center, depth, scope]);
+  useEffect(load, [center, scope]);
 
   // Initialize layout whenever graph/layout changes.
   useEffect(() => {
@@ -1549,13 +1547,7 @@ export function GraphView({
           ]}
         />
         <div className="graph-tools">
-          {scope === "local" ? (
-            <>
-              <span>{tr(lang, "深度", "Depth")}</span>
-              <Slider min={1} max={3} step={1} value={[depth]} onValueChange={([next]) => setDepth(next)} aria-label={tr(lang, "图谱深度", "Graph depth")} className="w-[90px]" />
-              <span>{depth}</span>
-            </>
-          ) : (
+          {scope === "global" && (
             <span className="muted-text">{tr(lang, "全部笔记与标签 · 全部深度", "All notes and tags · full depth")}</span>
           )}
           <button type="button" className="btn btn-outline btn-xs" onClick={() => setLayoutTick((v) => v + 1)}>

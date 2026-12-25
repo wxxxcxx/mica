@@ -346,8 +346,6 @@ kbd {
 .backlink-item { display: flex; align-items: center; gap: 6px; width: 100%; text-align: left; font-size: 12px; padding: 5px 6px; border-radius: 5px; color: var(--foreground); }
 .backlink-item:hover { background: var(--sidebar-hover); color: var(--link); }
 .backlink-icon { color: var(--muted-foreground); }
-.rp-depth { display: flex; align-items: center; gap: 8px; font-size: 11.5px; color: var(--muted-foreground); margin-bottom: 8px; }
-.rp-depth [data-slot="slider"] { flex: 1; }
 .mini-graph { border: 1px solid var(--border); border-radius: 12px; background: var(--muted); overflow: hidden; min-height: 190px; }
 .mini-graph svg { width: 100%; height: 200px; display: block; }
 .graph-node { cursor: pointer; }

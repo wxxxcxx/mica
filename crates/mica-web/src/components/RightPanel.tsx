@@ -5,7 +5,6 @@ import type { AttachmentInfo, NoteDetail, UnlinkedMention, VaultGraph } from "@/
 import type { Lang } from "@/lib/i18n";
 import { tr } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
-import { Slider } from "./ui/slider";
 import { Tabs, TabsList, TabsTrigger } from "./ui/tabs";
 
 type Tab = "outline" | "backlinks" | "attachments" | "graph";
@@ -32,7 +31,6 @@ export function RightPanel({
   onClose: () => void;
 }) {
   const [tab, setTab] = useState<Tab>("outline");
-  const [depth, setDepth] = useState(2);
   const [graph, setGraph] = useState<VaultGraph | null>(null);
   const [graphError, setGraphError] = useState<string | null>(null);
   const [mentions, setMentions] = useState<UnlinkedMention[]>([]);
@@ -83,7 +81,7 @@ export function RightPanel({
     let cancelled = false;
     setGraphError(null);
     void apiClient
-      .graph({ scope: "local", center: note.path, depth })
+      .graph({ scope: "local", center: note.path, depth: 1 })
       .then((result) => {
         if (!cancelled) setGraph(result);
       })
@@ -93,7 +91,7 @@ export function RightPanel({
     return () => {
       cancelled = true;
     };
-  }, [note?.path, note?.content_hash, depth]);
+  }, [note?.path, note?.content_hash]);
 
   const positions = useMemo(() => {
     if (!graph) return new Map<string, { x: number; y: number }>();
@@ -264,19 +262,6 @@ export function RightPanel({
               <button type="button" className="link-btn" onClick={onOpenGraphPage}>
                 <Maximize2 className="size-3" /> {tr(lang, "打开", "Open")}
               </button>
-            </div>
-            <div className="rp-depth">
-              <span>{tr(lang, "深度", "Depth")}</span>
-              <Slider
-                min={1}
-                max={3}
-                step={1}
-                value={[depth]}
-                onValueChange={([next]) => setDepth(next)}
-                aria-label={tr(lang, "图谱深度", "Graph depth")}
-                className="flex-1"
-              />
-              <span>{depth}</span>
             </div>
             {graphError && <p className="rp-empty">{graphError}</p>}
             <div className="mini-graph">
