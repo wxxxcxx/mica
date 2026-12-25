@@ -1,0 +1,162 @@
+// Code block NodeView (replication doc §9): language picker, copy, wrap
+// toggle (localStorage view preference), Mermaid preview/source switch.
+// The header is an overlay; code text keeps the exact padding of the
+// rendered block so entering/leaving never shifts surrounding blocks.
+import { useEffect, useRef, useState } from "react";
+import { CodeBlockLowlight } from "@tiptap/extension-code-block-lowlight";
+import { NodeViewContent, NodeViewWrapper, ReactNodeViewRenderer, type ReactNodeViewProps } from "@tiptap/react";
+
+// This Tiptap version types NodeViewContent's `as` as "div" only; the
+// codeBlock contentDOM must be the <code> element inside <pre>.
+const CodeContent = NodeViewContent as React.ElementType;
+import { Check, Copy, Eye, WrapText } from "lucide-react";
+import { tr } from "@/lib/i18n";
+import { CODE_LANGUAGES, loadCodeWrap, saveCodeWrap } from "@/lib/blockTools";
+import { MermaidBlock } from "../ExtensionBlocks";
+import type { CtxRef } from "./extensions";
+
+function CodeBlockView({ node, updateAttributes, ctxRef }: ReactNodeViewProps & { ctxRef: CtxRef }) {
+  const ctx = ctxRef.current;
+  const rawLanguage = String(node.attrs.language ?? "");
+  const [language, ...restParts] = rawLanguage.split(/\s+/);
+  const infoRest = restParts.join(" ");
+  const isMermaid = language.toLowerCase() === "mermaid";
+  const [preview, setPreview] = useState(isMermaid);
+  const [wrap, setWrap] = useState(loadCodeWrap);
+  const [copied, setCopied] = useState(false);
+  const [langQuery, setLangQuery] = useState("");
+  const [langOpen, setLangOpen] = useState(false);
+  const code = node.textContent;
+
+  useEffect(() => {
+    if (isMermaid) setPreview(true);
+  }, [isMermaid]);
+
+  const languages = CODE_LANGUAGES.filter((entry) =>
+    entry.toLowerCase().includes(langQuery.trim().toLowerCase()),
+  );
+
+  return (
+    <NodeViewWrapper className="mica-code-block">
+      <div className="mica-code-head" contentEditable={false}>
+        <div className="mica-code-lang">
+          <button
+            type="button"
+            className="mica-code-lang-btn mono"
+            aria-expanded={langOpen}
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => setLangOpen((value) => !value)}
+          >
+            {language || "text"}
+          </button>
+          {langOpen && (
+            <div className="mica-code-lang-menu">
+              <input
+                autoFocus
+                value={langQuery}
+                placeholder={tr(ctx.lang, "搜索语言", "Search language")}
+                aria-label={tr(ctx.lang, "搜索语言", "Search language")}
+                onChange={(event) => setLangQuery(event.target.value)}
+                onKeyDown={(event) => event.stopPropagation()}
+              />
+              <div className="mica-code-lang-list">
+                {languages.map((entry) => (
+                  <button
+                    key={entry}
+                    type="button"
+                    className={entry === language ? "active" : undefined}
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => {
+                      updateAttributes({
+                        language: entry === "text" ? infoRest : [entry, infoRest].filter(Boolean).join(" "),
+                      });
+                      setLangOpen(false);
+                      setLangQuery("");
+                    }}
+                  >
+                    {entry}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+        <span className="mica-code-actions">
+          {isMermaid && (
+            <button
+              type="button"
+              title={preview ? tr(ctx.lang, "编辑源码", "Edit source") : tr(ctx.lang, "预览", "Preview")}
+              aria-label={preview ? tr(ctx.lang, "编辑源码", "Edit source") : tr(ctx.lang, "预览", "Preview")}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => setPreview((value) => !value)}
+            >
+              <Eye className="size-3.5" />
+            </button>
+          )}
+          <button
+            type="button"
+            title={tr(ctx.lang, "自动换行", "Wrap code")}
+            aria-label={tr(ctx.lang, "自动换行", "Wrap code")}
+            aria-pressed={wrap}
+            className={wrap ? "active" : undefined}
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => {
+              setWrap((value) => {
+                saveCodeWrap(!value);
+                return !value;
+              });
+            }}
+          >
+            <WrapText className="size-3.5" />
+          </button>
+          <button
+            type="button"
+            title={tr(ctx.lang, "复制代码", "Copy code")}
+            aria-label={tr(ctx.lang, "复制代码", "Copy code")}
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => {
+              void navigator.clipboard?.writeText(code).then(() => {
+                setCopied(true);
+                window.setTimeout(() => setCopied(false), 1400);
+              });
+            }}
+          >
+            {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
+          </button>
+        </span>
+      </div>
+      {isMermaid && preview ? (
+        <div contentEditable={false} onDoubleClick={() => setPreview(false)}>
+          <MermaidBlock
+            block={`\`\`\`mermaid\n${code}\n\`\`\``}
+            code={code}
+            lang={ctx.lang}
+            onDoubleClick={() => setPreview(false)}
+          />
+          {/* Keep the editable content mounted (hidden) so the node stays
+              a real codeBlock for selection/serialization. */}
+          <pre className="mica-code-hidden" aria-hidden="true">
+            <CodeContent as="code" />
+          </pre>
+        </div>
+      ) : (
+        <pre className={wrap ? "wrap" : undefined}>
+          <CodeContent as="code" />
+        </pre>
+      )}
+    </NodeViewWrapper>
+  );
+}
+
+export function makeCodeBlock(ctxRef: CtxRef, lowlight: unknown) {
+  return CodeBlockLowlight.extend({
+    addNodeView() {
+      return ReactNodeViewRenderer((props) => <CodeBlockView {...props} ctxRef={ctxRef} />);
+    },
+  }).configure({ lowlight: lowlight as never });
+}
+
+export function useCodeWrap() {
+  const ref = useRef(loadCodeWrap());
+  return ref.current;
+}

@@ -1,0 +1,259 @@
+// Table row/column handles + add-row/add-column bars (replication doc §8).
+// Everything is absolutely positioned over the table; nothing here takes
+// layout space, so the table never shifts when handles appear.
+import { useEffect, useState } from "react";
+import type { Editor } from "@tiptap/core";
+import { GripHorizontal, GripVertical, Plus } from "lucide-react";
+import { tr } from "@/lib/i18n";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "../ui/dropdown-menu";
+import {
+  alignTableColumn,
+  clearTableColumn,
+  clearTableRow,
+  duplicateTableColumn,
+  duplicateTableRow,
+  moveTableColumn,
+  moveTableRow,
+  tableAt,
+  type TableRef,
+} from "./blockops";
+import type { EditorCtx } from "./extensions";
+
+type Geometry = {
+  table: TableRef;
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+  rows: { top: number; height: number }[];
+  cols: { left: number; width: number }[];
+};
+
+function measure(editor: Editor, wrap: HTMLElement): Geometry | null {
+  const table = tableAt(editor);
+  if (!table) return null;
+  const dom = editor.view.nodeDOM(table.pos) as HTMLElement | null;
+  const tableEl = dom?.tagName === "TABLE" ? dom : dom?.querySelector("table");
+  if (!tableEl) return null;
+  const wrapRect = wrap.getBoundingClientRect();
+  const rect = tableEl.getBoundingClientRect();
+  const rows = [...tableEl.querySelectorAll("tr")].map((row) => {
+    const r = row.getBoundingClientRect();
+    return { top: r.top - wrapRect.top, height: r.height };
+  });
+  const firstRow = tableEl.querySelector("tr");
+  const cols = firstRow
+    ? [...firstRow.children].map((cell) => {
+        const r = cell.getBoundingClientRect();
+        return { left: r.left - wrapRect.left, width: r.width };
+      })
+    : [];
+  return {
+    table,
+    left: rect.left - wrapRect.left,
+    top: rect.top - wrapRect.top,
+    width: rect.width,
+    height: rect.height,
+    rows,
+    cols,
+  };
+}
+
+export function TableOverlay({
+  editor,
+  ctx,
+  wrapRef,
+}: {
+  editor: Editor;
+  ctx: EditorCtx;
+  wrapRef: React.RefObject<HTMLDivElement | null>;
+}) {
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    const update = () => setTick((value) => value + 1);
+    editor.on("selectionUpdate", update);
+    editor.on("transaction", update);
+    window.addEventListener("resize", update);
+    return () => {
+      editor.off("selectionUpdate", update);
+      editor.off("transaction", update);
+      window.removeEventListener("resize", update);
+    };
+  }, [editor]);
+
+  const wrap = wrapRef.current;
+  if (!wrap) return null;
+  const geo = measure(editor, wrap);
+  if (!geo) return null;
+  const { table } = geo;
+
+  const dragReorder = (kind: "row" | "col", from: number) => (event: React.PointerEvent) => {
+    if (event.button !== 0) return;
+    const startX = event.clientX;
+    const startY = event.clientY;
+    let moved = false;
+    const move = (moveEvent: PointerEvent) => {
+      if (Math.abs(moveEvent.clientX - startX) + Math.abs(moveEvent.clientY - startY) > 6) {
+        moved = true;
+      }
+    };
+    const up = (upEvent: PointerEvent) => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      if (!moved) return;
+      const wrapRect = wrap.getBoundingClientRect();
+      if (kind === "row") {
+        const y = upEvent.clientY - wrapRect.top;
+        const to = geo.rows.findIndex((row) => y >= row.top && y <= row.top + row.height);
+        if (to >= 0) moveTableRow(editor, table, from, to);
+      } else {
+        const x = upEvent.clientX - wrapRect.left;
+        const to = geo.cols.findIndex((col) => x >= col.left && x <= col.left + col.width);
+        if (to >= 0) moveTableColumn(editor, table, from, to);
+      }
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+  };
+
+  const selectCell = (row: number, col: number) => {
+    // Position the cursor in the target cell so stock table commands apply.
+    let pos = table.pos + 1;
+    table.node.forEach((rowNode, rowOffset, rowIndex) => {
+      if (rowIndex !== row) return;
+      rowNode.forEach((cell, cellOffset, colIndex) => {
+        if (colIndex === col) pos = table.pos + 1 + rowOffset + 1 + cellOffset + 2;
+        void cell;
+      });
+    });
+    editor.chain().focus().setTextSelection(pos).run();
+  };
+
+  return (
+    <div className="mica-table-overlay" aria-hidden={false}>
+      {/* add column (right) / add row (bottom) bars */}
+      <button
+        type="button"
+        className="mica-table-add col"
+        style={{ left: geo.left + geo.width + 4, top: geo.top, height: geo.height }}
+        title={tr(ctx.lang, "添加列", "Add column")}
+        aria-label={tr(ctx.lang, "添加列", "Add column")}
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={() => {
+          selectCell(0, geo.cols.length - 1);
+          editor.chain().focus().addColumnAfter().run();
+        }}
+      >
+        <Plus className="size-3.5" />
+      </button>
+      <button
+        type="button"
+        className="mica-table-add row"
+        style={{ left: geo.left, top: geo.top + geo.height + 4, width: geo.width }}
+        title={tr(ctx.lang, "添加行", "Add row")}
+        aria-label={tr(ctx.lang, "添加行", "Add row")}
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={() => {
+          selectCell(geo.rows.length - 1, 0);
+          editor.chain().focus().addRowAfter().run();
+        }}
+      >
+        <Plus className="size-3.5" />
+      </button>
+
+      {geo.rows.map((row, rowIndex) => (
+        <DropdownMenu key={`row-${rowIndex}`}>
+          <DropdownMenuTrigger asChild>
+            <button
+              type="button"
+              className="mica-table-handle row"
+              style={{ left: geo.left - 22, top: row.top + row.height / 2 - 11 }}
+              title={tr(ctx.lang, "行操作（拖拽重排）", "Row actions (drag to reorder)")}
+              aria-label={tr(ctx.lang, `第 ${rowIndex + 1} 行操作`, `Row ${rowIndex + 1} actions`)}
+              onPointerDown={dragReorder("row", rowIndex)}
+              onMouseDown={() => selectCell(rowIndex, table.col)}
+            >
+              <GripVertical className="size-3.5" />
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start">
+            <DropdownMenuItem onSelect={() => { selectCell(rowIndex, 0); editor.chain().focus().addRowBefore().run(); }}>
+              {tr(ctx.lang, "在上方插入行", "Insert row above")}
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => { selectCell(rowIndex, 0); editor.chain().focus().addRowAfter().run(); }}>
+              {tr(ctx.lang, "在下方插入行", "Insert row below")}
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => duplicateTableRow(editor, table, rowIndex)}>
+              {tr(ctx.lang, "复制行", "Duplicate row")}
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => clearTableRow(editor, table, rowIndex)}>
+              {tr(ctx.lang, "清空行", "Clear row")}
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              className="text-destructive"
+              onSelect={() => { selectCell(rowIndex, 0); editor.chain().focus().deleteRow().run(); }}
+            >
+              {tr(ctx.lang, "删除行", "Delete row")}
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      ))}
+
+      {geo.cols.map((col, colIndex) => (
+        <DropdownMenu key={`col-${colIndex}`}>
+          <DropdownMenuTrigger asChild>
+            <button
+              type="button"
+              className="mica-table-handle col"
+              style={{ left: col.left + col.width / 2 - 11, top: geo.top - 22 }}
+              title={tr(ctx.lang, "列操作（拖拽重排）", "Column actions (drag to reorder)")}
+              aria-label={tr(ctx.lang, `第 ${colIndex + 1} 列操作`, `Column ${colIndex + 1} actions`)}
+              onPointerDown={dragReorder("col", colIndex)}
+              onMouseDown={() => selectCell(table.row, colIndex)}
+            >
+              <GripHorizontal className="size-3.5" />
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start">
+            <DropdownMenuItem onSelect={() => { selectCell(0, colIndex); editor.chain().focus().addColumnBefore().run(); }}>
+              {tr(ctx.lang, "在左侧插入列", "Insert column left")}
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => { selectCell(0, colIndex); editor.chain().focus().addColumnAfter().run(); }}>
+              {tr(ctx.lang, "在右侧插入列", "Insert column right")}
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => duplicateTableColumn(editor, table, colIndex)}>
+              {tr(ctx.lang, "复制列", "Duplicate column")}
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => clearTableColumn(editor, table, colIndex)}>
+              {tr(ctx.lang, "清空列", "Clear column")}
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onSelect={() => alignTableColumn(editor, table, colIndex, "left")}>
+              {tr(ctx.lang, "左对齐", "Align left")}
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => alignTableColumn(editor, table, colIndex, "center")}>
+              {tr(ctx.lang, "居中", "Align center")}
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => alignTableColumn(editor, table, colIndex, "right")}>
+              {tr(ctx.lang, "右对齐", "Align right")}
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              className="text-destructive"
+              onSelect={() => { selectCell(0, colIndex); editor.chain().focus().deleteColumn().run(); }}
+            >
+              {tr(ctx.lang, "删除列", "Delete column")}
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      ))}
+    </div>
+  );
+}

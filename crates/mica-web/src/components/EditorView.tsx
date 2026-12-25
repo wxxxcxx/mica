@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowDown,
   AtSign,
@@ -58,7 +58,9 @@ import {
   saveFolded,
 } from "@/lib/blockOps";
 import { TableBlockEditor } from "./TableBlockEditor";
-import { TiptapEditor } from "./tiptap/TiptapEditor";
+const TiptapEditor = lazy(() =>
+  import("./tiptap/TiptapEditor").then((mod) => ({ default: mod.TiptapEditor })),
+);
 import { scanGuard } from "./tiptap/guard";
 import {
   SLASH_ITEMS,
@@ -3816,6 +3818,7 @@ export function EditorView({
               aria-label={tr(lang, "Markdown 源码", "Markdown source")}
             />
           ) : !legacyEditor ? (
+            <Suspense fallback={<div className="tiptap-wrap" style={{ minHeight: 240 }} />}>
             <TiptapEditor
               lang={lang}
               prefs={prefs}
@@ -3833,6 +3836,7 @@ export function EditorView({
               }}
               onToast={onToast}
             />
+            </Suspense>
           ) : (
             <div className="blocks">
               {newBlockAt === -1 && newBlockEditor}

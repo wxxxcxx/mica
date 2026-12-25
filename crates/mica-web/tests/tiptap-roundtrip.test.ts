@@ -16,6 +16,9 @@ const ctxRef = {
     onOpenTag: () => undefined,
     isWikiResolved: () => true,
     wikiComplete: true,
+    uploadFiles: async () => [],
+    onToast: () => undefined,
+    loadNotePreview: async () => null,
   },
 } as unknown as CtxRef;
 
