@@ -39,17 +39,25 @@
 .tiptap-doc ul[data-type="taskList"] li { display: flex; gap: 8px; align-items: flex-start; }
 .tiptap-doc ul[data-type="taskList"] li > label { flex: none; padding-top: 3px; }
 .tiptap-doc ul[data-type="taskList"] li > div { flex: 1; min-width: 0; }
+/* Task item NodeView: official Checkbox centred on the first line;
+   checked text strikes through (colour/decoration transition only). */
+.mica-task-check {
+  flex: none; display: flex; align-items: center;
+  height: calc(var(--editor-font, 16px) * var(--editor-line-height, 1.72) + 6px);
+}
+.mica-task-content { flex: 1; min-width: 0; }
+.mica-task-content[data-checked] > p {
+  text-decoration: line-through;
+  color: var(--muted-foreground);
+}
+.mica-task-content > p { transition: color 0.18s ease; }
 .tiptap-doc .is-empty::before {
   content: attr(data-placeholder); float: left; height: 0;
   color: var(--muted-foreground); pointer-events: none;
 }
 .tiptap-doc .ProseMirror-selectednode { outline: 2px solid var(--primary, var(--border-strong)); outline-offset: 2px; }
-.guard-banner {
-  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
-  border: 1px solid var(--border); border-radius: 10px;
-  padding: 10px 14px; margin: 14px 0 4px; font-size: 13.5px;
-  background: var(--muted);
-}
+/* Guard banner is the official Alert; local skin only. */
+.guard-banner { background: var(--muted); font-size: 13.5px; }
 
 /* Batch 2: custom extension NodeViews + completion (all overlays). */
 .mica-wikilink-wrap, .mica-embed-wrap { display: inline; }
@@ -69,6 +77,7 @@
   position: absolute; top: 50%; width: 8px; height: 44px; margin-top: -22px;
   border-radius: 4px; background: var(--background); border: 1px solid var(--border-strong, var(--border));
   opacity: 0; cursor: ew-resize; z-index: 2; touch-action: none;
+  transition: opacity 0.15s ease, background-color 0.15s ease;
 }
 .mica-resize-handle.left { left: 4px; }
 .mica-resize-handle.right { right: 4px; }
@@ -85,98 +94,59 @@
 .mica-inline-math:hover { background: var(--muted); }
 .mica-block-math { text-align: center; padding: 10px 2px; cursor: pointer; border-radius: 8px; }
 .mica-block-math:hover { background: var(--muted); }
-.mica-math-editor { display: inline-flex; flex-direction: column; gap: 6px; min-width: 240px; text-align: left; }
-.mica-math-editor textarea {
-  font-family: var(--mono-font-family); font-size: 13.5px; width: 100%;
-  border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px;
-  background: var(--background); color: inherit; resize: vertical;
-}
-.mica-math-actions { display: flex; gap: 8px; }
-.mica-math-actions button {
-  border: 1px solid var(--border); background: var(--background); color: inherit;
-  border-radius: 6px; padding: 3px 10px; font-size: 12.5px; cursor: pointer;
-}
+.mica-math-popover { animation: none; }
+.mica-math-editor { display: flex; flex-direction: column; gap: 8px; text-align: left; }
+.mica-math-preview { display: block; min-height: 24px; overflow-x: auto; text-align: center; }
+.mica-math-actions { display: flex; gap: 8px; justify-content: flex-end; }
 .tiptap-doc .mica-tag {
   color: var(--primary, inherit); background: var(--muted);
   border-radius: 4px; padding: 0 4px; cursor: pointer; font-size: 0.92em;
 }
-.mica-suggestion {
-  display: flex; flex-direction: column; min-width: 220px; max-width: 340px;
-  background: var(--popover, var(--background)); color: var(--popover-foreground, inherit);
-  border: 1px solid var(--border); border-radius: 10px; padding: 4px;
-  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.16); z-index: 60;
-}
-.mica-suggestion-item {
-  display: flex; justify-content: space-between; gap: 12px; align-items: baseline;
-  border: 0; background: none; color: inherit; font: inherit; font-size: 13.5px;
-  text-align: left; padding: 6px 9px; border-radius: 6px; cursor: pointer;
-}
-.mica-suggestion-item.active { background: var(--muted); }
-.mica-suggestion-detail { color: var(--muted-foreground); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Slash/completion/code-language menus: official Command inside an
+   official Popover; MotionIn supplies the entrance, so the popover's
+   own keyframe animation is off. Fixed widths keep size stable. */
+.mica-suggestion-anchor { display: block; width: 0; height: 0; }
+.mica-command-popover { animation: none; padding: 0; overflow: hidden; }
+.mica-slash-popover { width: 300px; max-width: calc(100vw - 24px); }
+.mica-completion-popover { width: 280px; max-width: calc(100vw - 24px); }
+.mica-command [cmdk-item] { cursor: pointer; }
 
 /* Batch 3: handles, menus, table overlay, code/image tools, mobile bar.
    All overlays; no layout space is ever taken (size stability). */
 .mica-drag-handle { z-index: 20; }
-.mica-handle-tools { display: flex; align-items: center; gap: 1px; margin-left: -52px; padding-right: 6px; }
-.mica-handle-btn {
-  display: inline-flex; align-items: center; justify-content: center;
-  width: 22px; height: 24px; border: 0; border-radius: 5px; background: none;
-  color: var(--muted-foreground); cursor: pointer; padding: 0;
+.mica-handle-tools {
+  display: flex; align-items: center; gap: 1px; margin-left: -52px; padding-right: 6px;
+  /* translateY (set inline) centres the handle on the first line's
+     baseline; sliding between blocks is transform-only. */
+  transition: transform 0.14s ease;
 }
-.mica-handle-btn:hover { background: var(--muted); color: var(--foreground); }
 .mica-grip { cursor: grab; }
 .mica-grip:active { cursor: grabbing; }
-.mica-floating-plus button {
-  display: inline-flex; width: 22px; height: 24px; align-items: center; justify-content: center;
-  border: 0; border-radius: 5px; background: none; color: var(--muted-foreground); cursor: pointer;
+.mica-floating-plus-btn {
   margin-left: -30px;
+  /* Same baseline alignment as the drag handle, for the empty
+     paragraph the floating menu anchors to. */
+  transform: translateY(calc(3px + var(--editor-font, 16px) * var(--editor-line-height, 1.72) / 2 + var(--editor-font, 16px) * 0.35 - 12px));
 }
-.mica-floating-plus button:hover { background: var(--muted); color: var(--foreground); }
 .mica-sel-toolbar {
   display: flex; align-items: center; gap: 2px; padding: 4px;
   background: var(--popover, var(--background)); color: var(--popover-foreground, inherit);
   border: 1px solid var(--border); border-radius: 10px;
   box-shadow: 0 8px 28px rgba(0, 0, 0, 0.16);
 }
-.mica-sel-btn {
-  display: inline-flex; width: 30px; height: 30px; align-items: center; justify-content: center;
-  border: 0; border-radius: 6px; background: none; color: inherit; cursor: pointer;
-}
-.mica-sel-btn:hover { background: var(--muted); }
-.mica-sel-btn.active { background: var(--muted); color: var(--primary, inherit); }
-.mica-sel-toolbar input {
-  border: 1px solid var(--border); border-radius: 6px; padding: 5px 9px;
-  background: var(--background); color: inherit; font: inherit; font-size: 13px; min-width: 200px;
-}
-.mica-sel-wiki {
-  border: 0; background: none; color: var(--primary, inherit); cursor: pointer;
-  font: inherit; font-size: 12.5px; padding: 4px 6px; border-radius: 5px; white-space: nowrap;
-}
-.mica-sel-wiki:hover { background: var(--muted); }
-.mica-slash { max-height: 340px; overflow-y: auto; min-width: 280px; }
-.mica-slash-group {
-  font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase;
-  color: var(--muted-foreground); padding: 7px 9px 3px;
-}
 .mica-slash-main { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 .mica-slash-desc { font-size: 12px; color: var(--muted-foreground); }
 .mica-table-overlay { position: absolute; inset: 0; pointer-events: none; z-index: 15; }
 .mica-table-overlay > * { pointer-events: auto; }
 .mica-table-add {
-  position: absolute; display: flex; align-items: center; justify-content: center;
-  border: 1px dashed var(--border-strong, var(--border)); border-radius: 6px;
-  background: transparent; color: var(--muted-foreground); cursor: pointer; padding: 0;
-  opacity: 0.55;
+  position: absolute; border: 1px dashed var(--border-strong, var(--border));
+  border-radius: 6px; color: var(--muted-foreground); padding: 0; opacity: 0.55;
 }
 .mica-table-add.col { width: 18px; }
 .mica-table-add.row { height: 18px; }
-.mica-table-add:hover { opacity: 1; background: var(--muted); color: var(--foreground); }
-.mica-table-handle {
-  position: absolute; display: flex; align-items: center; justify-content: center;
-  width: 22px; height: 22px; border: 1px solid var(--border); border-radius: 5px;
-  background: var(--background); color: var(--muted-foreground); cursor: grab; padding: 0;
-}
-.mica-table-handle:hover { color: var(--foreground); background: var(--muted); }
+.mica-table-add:hover { opacity: 1; }
+.mica-table-handle { position: absolute; cursor: grab; padding: 0; color: var(--muted-foreground); }
+.mica-table-handle:active { cursor: grabbing; }
 .mica-code-block { position: relative; }
 .mica-code-head {
   position: absolute; top: 6px; left: 10px; right: 10px; z-index: 3;
@@ -184,51 +154,18 @@
   pointer-events: none;
 }
 .mica-code-head > * { pointer-events: auto; }
-.mica-code-lang { position: relative; }
-.mica-code-lang-btn {
-  border: 0; background: none; color: var(--muted-foreground); cursor: pointer;
-  font-size: 12px; padding: 3px 6px; border-radius: 5px;
-}
-.mica-code-lang-btn:hover { background: var(--muted); color: var(--foreground); }
-.mica-code-lang-menu {
-  position: absolute; top: 28px; left: 0; z-index: 40; width: 180px;
-  background: var(--popover, var(--background)); border: 1px solid var(--border);
-  border-radius: 10px; padding: 6px; box-shadow: 0 8px 28px rgba(0, 0, 0, 0.16);
-}
-.mica-code-lang-menu input {
-  width: 100%; box-sizing: border-box; border: 1px solid var(--border); border-radius: 6px;
-  padding: 5px 8px; background: var(--background); color: inherit; font: inherit; font-size: 13px;
-}
-.mica-code-lang-list { max-height: 220px; overflow-y: auto; margin-top: 4px; display: flex; flex-direction: column; }
-.mica-code-lang-list button {
-  border: 0; background: none; color: inherit; font: inherit; font-size: 13px;
-  text-align: left; padding: 5px 8px; border-radius: 5px; cursor: pointer;
-}
-.mica-code-lang-list button:hover, .mica-code-lang-list button.active { background: var(--muted); }
-.mica-code-actions { display: flex; gap: 2px; opacity: 0; transition: opacity 0.12s; }
+.mica-code-actions { display: flex; gap: 2px; opacity: 0; transition: opacity 0.15s ease; }
 .mica-code-block:hover .mica-code-actions, .mica-code-block:focus-within .mica-code-actions { opacity: 1; }
-.mica-code-actions button {
-  display: inline-flex; width: 26px; height: 26px; align-items: center; justify-content: center;
-  border: 0; border-radius: 5px; background: none; color: var(--muted-foreground); cursor: pointer;
-}
-.mica-code-actions button:hover, .mica-code-actions button.active { background: var(--muted); color: var(--foreground); }
 .tiptap-doc .mica-code-block pre { padding-top: 34px; }
 .tiptap-doc .mica-code-block pre.wrap { white-space: pre-wrap; word-break: break-word; }
 .mica-code-hidden { display: none; }
 .mica-image-tools {
   position: absolute; top: 8px; right: 8px; z-index: 3; display: flex; gap: 4px;
-  opacity: 0; transition: opacity 0.12s;
+  opacity: 0; transform: translateY(-2px);
+  transition: opacity 0.15s ease, transform 0.15s ease;
 }
-.mica-embed-frame:hover .mica-image-tools, .mica-embed-image[data-selected] .mica-image-tools { opacity: 1; }
-.mica-image-tools button, .mica-image-tools a {
-  border: 1px solid var(--border); background: var(--background); color: inherit;
-  border-radius: 6px; padding: 3px 9px; font-size: 12px; cursor: pointer; text-decoration: none;
-}
-.mica-caption-input {
-  display: block; width: 100%; box-sizing: border-box; text-align: center;
-  border: 1px solid var(--border); border-radius: 6px; padding: 4px 8px;
-  background: var(--background); color: inherit; font: inherit; font-size: 0.875em;
-}
+.mica-embed-frame:hover .mica-image-tools, .mica-embed-image[data-selected] .mica-image-tools { opacity: 1; transform: none; }
+.mica-caption-input { margin-top: 4px; }
 .mica-embed-media { display: inline-block; max-width: 100%; }
 .mica-embed-pdf { width: min(720px, 100%); height: 480px; border: 1px solid var(--border); border-radius: 8px; }
 .mica-embed-video { max-width: 100%; border-radius: 8px; }
@@ -244,21 +181,7 @@
   display: block; white-space: pre-wrap; font-size: 0.92em;
   color: var(--muted-foreground); max-height: 180px; overflow: hidden;
 }
-.mica-source-textarea {
-  width: 100%; box-sizing: border-box; border: 1px solid var(--border); border-radius: 8px;
-  padding: 10px 12px; background: var(--background); color: inherit;
-  font-size: 13.5px; line-height: 1.6; resize: vertical;
-}
-.mica-move-input {
-  width: 100%; box-sizing: border-box; border: 1px solid var(--border); border-radius: 8px;
-  padding: 8px 11px; background: var(--background); color: inherit; font: inherit;
-}
 .mica-move-list { display: flex; flex-direction: column; max-height: 320px; overflow-y: auto; }
-.mica-move-list button {
-  display: flex; justify-content: space-between; gap: 12px; border: 0; background: none;
-  color: inherit; font: inherit; text-align: left; padding: 8px 10px; border-radius: 6px; cursor: pointer;
-}
-.mica-move-list button:hover { background: var(--muted); }
 .mica-move-list .mono { color: var(--muted-foreground); font-size: 12px; }
 .mica-mobile-toolbar { display: none; }
 @media (max-width: 767px) {
@@ -266,14 +189,11 @@
     position: fixed; left: 0; right: 0; z-index: 70;
     display: flex; gap: 2px; overflow-x: auto; padding: 6px 8px;
     padding-bottom: calc(6px + env(safe-area-inset-bottom, 0px));
-    background: var(--background); border-top: 1px solid var(--border);
+    background: color-mix(in srgb, var(--background) 88%, transparent);
+    backdrop-filter: blur(14px) saturate(1.4);
+    -webkit-backdrop-filter: blur(14px) saturate(1.4);
+    border-top: 1px solid var(--border);
   }
-  .mica-mobile-toolbar button {
-    flex: none; display: inline-flex; align-items: center; justify-content: center;
-    min-width: 38px; height: 38px; border: 0; border-radius: 8px;
-    background: none; color: inherit; font: inherit; font-size: 14px; cursor: pointer;
-  }
-  .mica-mobile-toolbar button:active { background: var(--muted); }
   .mica-handle-tools { margin-left: -46px; }
 }
 
@@ -346,3 +266,11 @@
 }
 .mica-callout-menu { max-height: min(70vh, 560px); overflow-y: auto; }
 .mica-callout-emoji { border-top: 1px solid var(--border); margin-top: 4px; padding-top: 4px; }
+/* Reduced motion: entrances/transitions collapse (MotionIn also
+   checks useReducedMotion; the global guard in index.css zeroes
+   durations, this removes the transform offsets themselves). */
+@media (prefers-reduced-motion: reduce) {
+  .mica-handle-tools, .mica-image-tools, .mica-code-actions,
+  .mica-resize-handle, .mica-task-content > p { transition: none; }
+  .mica-image-tools { transform: none; }
+}

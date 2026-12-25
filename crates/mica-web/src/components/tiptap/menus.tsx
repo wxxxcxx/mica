@@ -1,8 +1,9 @@
 // UI layer for the Tiptap editor (batch 3): block menu (shared by drag
 // handle, right-click and mobile long-press), selection bubble menu, slash
 // menu, table row/column handles, mobile keyboard toolbar. Menus are the
-// official shadcn DropdownMenu/ContextMenu/Dialog already vendored in
-// components/ui; every floating tool is an overlay and never changes
+// official shadcn DropdownMenu/ContextMenu/Dialog/Command/Popover/
+// ToggleGroup/Tooltip/Button vendored in components/ui (no hand-rolled
+// imitations); every floating tool is an overlay and never changes
 // block layout (size-stability hard constraint).
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
 import type { Editor } from "@tiptap/core";
@@ -73,6 +74,13 @@ import {
   type TurnIntoId,
 } from "./blockops";
 import { completionAllowed, type EditorCtx } from "./extensions";
+import { Button } from "../ui/button";
+import { CommandEmpty, CommandGroup, CommandItem, CommandList, CommandShortcut } from "../ui/command";
+import { Input } from "../ui/input";
+import { Separator } from "../ui/separator";
+import { ToggleGroup, ToggleGroupItem } from "../ui/toggle-group";
+import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip";
+import { MotionIn, SuggestionShell, TipButton } from "./official";
 
 export type BlockMenuActions = {
   onSourceEdit: (block: BlockRef) => void;
@@ -454,24 +462,36 @@ export function SelectionToolbar({ editor, ctx }: { editor: Editor; ctx: EditorC
     }
   }, [linkMode, selectionKey, state]);
   const inCode = state?.code ?? false;
-  const btn = (
+  const toggle = (
+    value: string,
     label: string,
-    active: boolean,
     onClick: () => void,
     icon: React.ReactNode,
   ) => (
-    <button
-      type="button"
-      className={active ? "mica-sel-btn active" : "mica-sel-btn"}
-      title={label}
-      aria-label={label}
-      aria-pressed={active}
-      onMouseDown={(event) => event.preventDefault()}
-      onClick={onClick}
-    >
-      {icon}
-    </button>
+    <Tooltip key={value}>
+      <TooltipTrigger asChild>
+        <ToggleGroupItem
+          value={value}
+          aria-label={label}
+          className="size-8 min-w-8 px-0 transition-transform motion-safe:active:scale-90"
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={onClick}
+        >
+          {icon}
+        </ToggleGroupItem>
+      </TooltipTrigger>
+      <TooltipContent side="top" sideOffset={6}>{label}</TooltipContent>
+    </Tooltip>
   );
+  const active = [
+    state?.bold && "bold",
+    state?.italic && "italic",
+    state?.strike && "strike",
+    state?.highlight && "highlight",
+    inCode && "code",
+    state?.link && "link",
+  ].filter(Boolean) as string[];
+
   if (linkMode) {
     const stemCounts = new Map<string, number>();
     for (const note of ctx.allNotes) {
@@ -491,97 +511,132 @@ export function SelectionToolbar({ editor, ctx }: { editor: Editor; ctx: EditorC
         return { note, stem, target: ambiguous ? note.path.replace(/\.md$/i, "") : stem };
       });
     return (
-      <div className="mica-sel-toolbar" role="toolbar">
-        <input
-          autoFocus
-          value={linkUrl}
-          placeholder={tr(ctx.lang, "链接 URL 或笔记名", "URL or note name")}
-          aria-label={tr(ctx.lang, "链接", "Link")}
-          onChange={(event) => setLinkUrl(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === "Enter") {
-              const url = linkUrl.trim();
-              if (url) editor.chain().focus().extendMarkRange("link").setLink({ href: url }).run();
-              setLinkMode(false);
-            } else if (event.key === "Escape") {
-              setLinkMode(false);
-            }
-            event.stopPropagation();
-          }}
-        />
-        {editor.isActive("link") && (
-          <button
-            type="button"
-            className="mica-sel-wiki"
-            onMouseDown={(event) => event.preventDefault()}
-            onClick={() => {
-              editor.chain().focus().extendMarkRange("link").unsetLink().run();
-              setLinkMode(false);
+      <MotionIn>
+        <div className="mica-sel-toolbar" role="toolbar">
+          <Input
+            autoFocus
+            value={linkUrl}
+            className="h-8 w-52"
+            placeholder={tr(ctx.lang, "链接 URL 或笔记名", "URL or note name")}
+            aria-label={tr(ctx.lang, "链接", "Link")}
+            onChange={(event) => setLinkUrl(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                const url = linkUrl.trim();
+                if (url) editor.chain().focus().extendMarkRange("link").setLink({ href: url }).run();
+                setLinkMode(false);
+              } else if (event.key === "Escape") {
+                setLinkMode(false);
+              }
+              event.stopPropagation();
             }}
-          >
-            {tr(ctx.lang, "移除链接", "Remove link")}
-          </button>
-        )}
-        {wikiMatches.map(({ note, stem, target }) => (
-          <button
-            key={note.path}
-            type="button"
-            className="mica-sel-wiki"
-            title={note.path}
-            onMouseDown={(event) => event.preventDefault()}
-            onClick={() => {
-              const { from, to } = editor.state.selection;
-              const label = editor.state.doc.textBetween(from, to);
-              editor
-                .chain()
-                .focus()
-                .deleteRange({ from, to })
-                .insertContent({
-                  type: "wikiLink",
-                  attrs: { target, heading: null, alias: label && label !== stem ? label : null },
-                })
-                .run();
-              setLinkMode(false);
-            }}
-          >
-            [[{target}]]
-          </button>
-        ))}
-      </div>
+          />
+          {state?.link && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="xs"
+              className="transition-transform motion-safe:active:scale-95"
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => {
+                editor.chain().focus().extendMarkRange("link").unsetLink().run();
+                setLinkMode(false);
+              }}
+            >
+              {tr(ctx.lang, "移除链接", "Remove link")}
+            </Button>
+          )}
+          {wikiMatches.length > 0 && <Separator orientation="vertical" className="h-5" />}
+          {wikiMatches.map(({ note, stem, target }) => (
+            <Button
+              key={note.path}
+              type="button"
+              variant="ghost"
+              size="xs"
+              className="text-primary transition-transform motion-safe:active:scale-95"
+              title={note.path}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => {
+                const { from, to } = editor.state.selection;
+                const label = editor.state.doc.textBetween(from, to);
+                editor
+                  .chain()
+                  .focus()
+                  .deleteRange({ from, to })
+                  .insertContent({
+                    type: "wikiLink",
+                    attrs: { target, heading: null, alias: label && label !== stem ? label : null },
+                  })
+                  .run();
+                setLinkMode(false);
+              }}
+            >
+              [[{target}]]
+            </Button>
+          ))}
+        </div>
+      </MotionIn>
     );
   }
   return (
-    <div className="mica-sel-toolbar" role="toolbar" aria-label={tr(ctx.lang, "行内格式", "Inline format")}>
-      {!inCode && (
-        <>
-          {btn(tr(ctx.lang, "加粗", "Bold"), state?.bold ?? false, () => editor.chain().focus().toggleBold().run(), <Bold className="size-4" />)}
-          {btn(tr(ctx.lang, "斜体", "Italic"), state?.italic ?? false, () => editor.chain().focus().toggleItalic().run(), <Italic className="size-4" />)}
-          {btn(tr(ctx.lang, "删除线", "Strikethrough"), state?.strike ?? false, () => editor.chain().focus().toggleStrike().run(), <Strikethrough className="size-4" />)}
-          {btn(tr(ctx.lang, "高亮", "Highlight"), state?.highlight ?? false, () => editor.chain().focus().toggleHighlight().run(), <Highlighter className="size-4" />)}
-        </>
-      )}
-      {btn(tr(ctx.lang, "行内代码", "Inline code"), inCode, () => editor.chain().focus().toggleCode().run(), <Code className="size-4" />)}
-      {!inCode && (
-        <>
-          {btn(tr(ctx.lang, "链接 (Cmd/Ctrl+K)", "Link (Cmd/Ctrl+K)"), state?.link ?? false, () => {
+    <MotionIn>
+      <div className="mica-sel-toolbar" role="toolbar" aria-label={tr(ctx.lang, "行内格式", "Inline format")}>
+        <ToggleGroup
+          type="multiple"
+          value={active}
+          onValueChange={() => undefined}
+          spacing={2}
+          aria-label={tr(ctx.lang, "行内格式", "Inline format")}
+        >
+          {!inCode && toggle("bold", tr(ctx.lang, "加粗", "Bold"), () => editor.chain().focus().toggleBold().run(), <Bold className="size-4" />)}
+          {!inCode && toggle("italic", tr(ctx.lang, "斜体", "Italic"), () => editor.chain().focus().toggleItalic().run(), <Italic className="size-4" />)}
+          {!inCode && toggle("strike", tr(ctx.lang, "删除线", "Strikethrough"), () => editor.chain().focus().toggleStrike().run(), <Strikethrough className="size-4" />)}
+          {!inCode && toggle("highlight", tr(ctx.lang, "高亮", "Highlight"), () => editor.chain().focus().toggleHighlight().run(), <Highlighter className="size-4" />)}
+          {toggle("code", tr(ctx.lang, "行内代码", "Inline code"), () => editor.chain().focus().toggleCode().run(), <Code className="size-4" />)}
+          {!inCode && toggle("link", tr(ctx.lang, "链接 (Cmd/Ctrl+K)", "Link (Cmd/Ctrl+K)"), () => {
             linkSelectionRef.current = selectionKey;
             setLinkUrl(state?.linkHref ?? "");
             setLinkMode(true);
           }, <LinkIcon className="size-4" />)}
-          {editor.isActive("link") &&
-            btn(tr(ctx.lang, "移除链接", "Remove link"), false, () =>
-              editor.chain().focus().extendMarkRange("link").unsetLink().run(),
-            <Unlink className="size-4" />)}
-          {btn(tr(ctx.lang, "行内公式", "Inline math"), false, () => {
-            const { from, to } = editor.state.selection;
-            const latex = editor.state.doc.textBetween(from, to) || "x^2";
-            editor.chain().focus().deleteRange({ from, to })
-              .insertContent({ type: "inlineMath", attrs: { latex } }).run();
-          }, <Sigma className="size-4" />)}
-          {btn(tr(ctx.lang, "清除格式", "Clear format"), false, () => editor.chain().focus().unsetAllMarks().run(), <Eraser className="size-4" />)}
-        </>
-      )}
-    </div>
+        </ToggleGroup>
+        {!inCode && (
+          <>
+            <Separator orientation="vertical" className="h-5" />
+            {state?.link && (
+              <TipButton
+                label={tr(ctx.lang, "移除链接", "Remove link")}
+                className="size-8 transition-transform motion-safe:active:scale-90"
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => editor.chain().focus().extendMarkRange("link").unsetLink().run()}
+              >
+                <Unlink className="size-4" />
+              </TipButton>
+            )}
+            <TipButton
+              label={tr(ctx.lang, "行内公式", "Inline math")}
+              className="size-8 transition-transform motion-safe:active:scale-90"
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => {
+                const { from, to } = editor.state.selection;
+                const latex = editor.state.doc.textBetween(from, to) || "x^2";
+                editor.chain().focus().deleteRange({ from, to })
+                  .insertContent({ type: "inlineMath", attrs: { latex } }).run();
+              }}
+            >
+              <Sigma className="size-4" />
+            </TipButton>
+            <TipButton
+              label={tr(ctx.lang, "清除格式", "Clear format")}
+              className="size-8 transition-transform motion-safe:active:scale-90"
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => editor.chain().focus().unsetAllMarks().run()}
+            >
+              <Eraser className="size-4" />
+            </TipButton>
+          </>
+        )}
+      </div>
+    </MotionIn>
   );
 }
 
@@ -662,12 +717,7 @@ const SlashList = forwardRef<
   { items: SlashEntry[]; command: (entry: SlashEntry) => void; lang: Lang }
 >(function SlashList({ items, command, lang }, ref) {
   const [selected, setSelected] = useState(0);
-  const listRef = useRef<HTMLDivElement>(null);
   useEffect(() => setSelected(0), [items]);
-  useEffect(() => {
-    const el = listRef.current?.querySelector<HTMLElement>("[data-active='true']");
-    el?.scrollIntoView({ block: "nearest" });
-  }, [selected]);
   useImperativeHandle(ref, () => ({
     onKeyDown(event) {
       if (!items.length) return false;
@@ -677,43 +727,82 @@ const SlashList = forwardRef<
       return false;
     },
   }));
-  if (!items.length) return null;
-  let lastGroup = "";
+  const keyOf = (entry: SlashEntry) =>
+    "item" in entry
+      ? entry.item.id
+      : "turn" in entry
+        ? `turn-${entry.turn}`
+        : "template" in entry
+          ? `tpl-${entry.template}`
+          : "insert" in entry
+            ? `ins-${entry.insert}`
+            : `action-${entry.action}`;
+  const groups: { id: string; heading: string; entries: { entry: SlashEntry; index: number }[] }[] = [];
+  items.forEach((entry, index) => {
+    const group = "item" in entry ? entry.item.group : "turn" in entry ? "turn" : "template" in entry ? "template" : "action";
+    let bucket = groups.find((g) => g.id === group);
+    if (!bucket) {
+      bucket = {
+        id: group,
+        heading:
+          group === "action"
+            ? tr(lang, "动作", "Actions")
+            : group === "turn"
+              ? tr(lang, "转换为", "Turn into")
+              : group === "template"
+                ? tr(lang, "插入模板", "Insert template")
+                : slashGroupLabel(group as SlashItemDef["group"], lang),
+        entries: [],
+      };
+      groups.push(bucket);
+    }
+    bucket.entries.push({ entry, index });
+  });
   return (
-    <div className="mica-suggestion mica-slash" role="listbox" ref={listRef}>
-      {items.map((entry, index) => {
-        const group = "item" in entry ? entry.item.group : "turn" in entry ? "turn" : "template" in entry ? "template" : "action";
-        const header = group !== lastGroup ? (
-          <div className="mica-slash-group" key={`g-${group}`}>
-            {group === "action" ? tr(lang, "动作", "Actions") : group === "turn" ? tr(lang, "转换为", "Turn into") : group === "template" ? tr(lang, "插入模板", "Insert template") : slashGroupLabel(group as SlashItemDef["group"], lang)}
-          </div>
-        ) : null;
-        lastGroup = group;
-        const label = "item" in entry ? slashItemTitle(entry.item, lang) : tr(lang, entry.zh, entry.en);
-        const desc = "item" in entry ? slashItemDesc(entry.item, lang) : "";
-        const md = "item" in entry ? entry.item.md : "turn" in entry ? "/turn" : "insert" in entry && entry.insert === "toc" ? "[[toc]]" : "";
-        return (
-          <div key={"item" in entry ? entry.item.id : "turn" in entry ? `turn-${entry.turn}` : "template" in entry ? `tpl-${entry.template}` : "insert" in entry ? `ins-${entry.insert}` : entry.action}>
-            {header}
-            <button
-              type="button"
-              role="option"
-              aria-selected={index === selected}
-              data-active={index === selected || undefined}
-              className={index === selected ? "mica-suggestion-item active" : "mica-suggestion-item"}
-              onMouseEnter={() => setSelected(index)}
-              onMouseDown={(event) => { event.preventDefault(); command(entry); }}
-            >
-              <span className="mica-slash-main">
-                <span>{label}</span>
-                {desc && <span className="mica-slash-desc">{desc}</span>}
-              </span>
-              {md && <span className="mica-suggestion-detail mono">{md}</span>}
-            </button>
-          </div>
-        );
-      })}
-    </div>
+    <SuggestionShell
+      label={tr(lang, "插入块", "Insert block")}
+      value={items[selected] ? keyOf(items[selected]) : ""}
+      onValueChange={(value) => {
+        const index = items.findIndex((entry) => keyOf(entry) === value);
+        if (index >= 0) setSelected(index);
+      }}
+      className="mica-slash-popover"
+    >
+      <CommandList className="max-h-[340px]">
+        <CommandEmpty>{tr(lang, "没有匹配的块", "No matching blocks")}</CommandEmpty>
+        {groups.map((group) => (
+          <CommandGroup key={group.id} heading={group.heading}>
+            {group.entries.map(({ entry, index }) => {
+              const label = "item" in entry ? slashItemTitle(entry.item, lang) : tr(lang, entry.zh, entry.en);
+              const desc = "item" in entry ? slashItemDesc(entry.item, lang) : "";
+              const md =
+                "item" in entry
+                  ? entry.item.md
+                  : "turn" in entry
+                    ? "/turn"
+                    : "insert" in entry && entry.insert === "toc"
+                      ? "[[toc]]"
+                      : "";
+              return (
+                <CommandItem
+                  key={keyOf(entry)}
+                  value={keyOf(entry)}
+                  onMouseEnter={() => setSelected(index)}
+                  onSelect={() => command(entry)}
+                  className="transition-colors"
+                >
+                  <span className="mica-slash-main">
+                    <span>{label}</span>
+                    {desc && <span className="mica-slash-desc">{desc}</span>}
+                  </span>
+                  {md && <CommandShortcut className="mono">{md}</CommandShortcut>}
+                </CommandItem>
+              );
+            })}
+          </CommandGroup>
+        ))}
+      </CommandList>
+    </SuggestionShell>
   );
 });
 
@@ -788,6 +877,7 @@ export function makeSlash(ctxRef: { current: EditorCtx }) {
 export function MobileToolbar({ editor, ctx }: { editor: Editor; ctx: EditorCtx }) {
   const [bottom, setBottom] = useState(0);
   const [focused, setFocused] = useState(false);
+  const [, setTick] = useState(0);
   useEffect(() => {
     const vv = window.visualViewport;
     const update = () => {
@@ -799,45 +889,50 @@ export function MobileToolbar({ editor, ctx }: { editor: Editor; ctx: EditorCtx 
     vv?.addEventListener("scroll", update);
     const onFocus = () => setFocused(editor.isFocused);
     const onBlur = () => setFocused(false);
+    const onTransaction = () => setTick((v) => v + 1);
     editor.on("focus", onFocus);
     editor.on("blur", onBlur);
+    editor.on("transaction", onTransaction);
     return () => {
       vv?.removeEventListener("resize", update);
       vv?.removeEventListener("scroll", update);
       editor.off("focus", onFocus);
       editor.off("blur", onBlur);
+      editor.off("transaction", onTransaction);
     };
   }, [editor]);
   if (!focused) return null;
-  const btn = (label: string, onClick: () => void, icon: React.ReactNode) => (
-    <button
-      type="button"
-      aria-label={label}
-      title={label}
+  const btn = (label: string, onClick: () => void, icon: React.ReactNode, active = false) => (
+    <TipButton
+      label={label}
+      side="top"
+      aria-pressed={active || undefined}
+      className={`size-[38px] shrink-0 transition-transform motion-safe:active:scale-90 ${active ? "bg-accent text-accent-foreground" : ""}`}
       onMouseDown={(event) => event.preventDefault()}
       onTouchStart={(event) => event.preventDefault()}
       onClick={onClick}
     >
       {icon}
-    </button>
+    </TipButton>
   );
   const insert = (text: string) => editor.chain().focus().insertContent(text).run();
   return (
     <div className="mica-mobile-toolbar" style={{ bottom }} role="toolbar" aria-label={tr(ctx.lang, "编辑工具栏", "Editor toolbar")}>
       {btn(tr(ctx.lang, "插入块", "Insert block"), () => insert("/"), <Plus className="size-4" />)}
-      {btn(tr(ctx.lang, "加粗", "Bold"), () => editor.chain().focus().toggleBold().run(), <Bold className="size-4" />)}
-      {btn(tr(ctx.lang, "斜体", "Italic"), () => editor.chain().focus().toggleItalic().run(), <Italic className="size-4" />)}
-      {btn(tr(ctx.lang, "行内代码", "Code"), () => editor.chain().focus().toggleCode().run(), <Code className="size-4" />)}
-      {btn(tr(ctx.lang, "删除线", "Strikethrough"), () => editor.chain().focus().toggleStrike().run(), <Strikethrough className="size-4" />)}
-      {btn(tr(ctx.lang, "高亮", "Highlight"), () => editor.chain().focus().toggleHighlight().run(), <Highlighter className="size-4" />)}
-      {btn(tr(ctx.lang, "链接", "Link"), () => window.dispatchEvent(new CustomEvent("mica:link-editor")), <LinkIcon className="size-4" />)}
+      {btn(tr(ctx.lang, "加粗", "Bold"), () => editor.chain().focus().toggleBold().run(), <Bold className="size-4" />, editor.isActive("bold"))}
+      {btn(tr(ctx.lang, "斜体", "Italic"), () => editor.chain().focus().toggleItalic().run(), <Italic className="size-4" />, editor.isActive("italic"))}
+      {btn(tr(ctx.lang, "行内代码", "Code"), () => editor.chain().focus().toggleCode().run(), <Code className="size-4" />, editor.isActive("code"))}
+      {btn(tr(ctx.lang, "删除线", "Strikethrough"), () => editor.chain().focus().toggleStrike().run(), <Strikethrough className="size-4" />, editor.isActive("strike"))}
+      {btn(tr(ctx.lang, "高亮", "Highlight"), () => editor.chain().focus().toggleHighlight().run(), <Highlighter className="size-4" />, editor.isActive("highlight"))}
+      {btn(tr(ctx.lang, "链接", "Link"), () => window.dispatchEvent(new CustomEvent("mica:link-editor")), <LinkIcon className="size-4" />, editor.isActive("link"))}
       {editor.isActive("link") && btn(tr(ctx.lang, "移除链接", "Remove link"), () => editor.chain().focus().extendMarkRange("link").unsetLink().run(), <Unlink className="size-4" />)}
       {btn(tr(ctx.lang, "清除格式", "Clear format"), () => editor.chain().focus().unsetAllMarks().run(), <Eraser className="size-4" />)}
-      {btn(tr(ctx.lang, "标题", "Heading"), () => editor.chain().focus().toggleHeading({ level: 2 }).run(), <Type className="size-4" />)}
-      {btn(tr(ctx.lang, "引用", "Quote"), () => editor.chain().focus().toggleBlockquote().run(), <Quote className="size-4" />)}
-      {btn(tr(ctx.lang, "无序列表", "Bulleted list"), () => editor.chain().focus().toggleBulletList().run(), <List className="size-4" />)}
-      {btn(tr(ctx.lang, "有序列表", "Numbered list"), () => editor.chain().focus().toggleOrderedList().run(), <ListOrdered className="size-4" />)}
-      {btn(tr(ctx.lang, "待办", "To-do"), () => editor.chain().focus().toggleTaskList().run(), <ListTodo className="size-4" />)}
+      <Separator orientation="vertical" className="mx-0.5 h-6 shrink-0 self-center" />
+      {btn(tr(ctx.lang, "标题", "Heading"), () => editor.chain().focus().toggleHeading({ level: 2 }).run(), <Type className="size-4" />, editor.isActive("heading", { level: 2 }))}
+      {btn(tr(ctx.lang, "引用", "Quote"), () => editor.chain().focus().toggleBlockquote().run(), <Quote className="size-4" />, editor.isActive("blockquote"))}
+      {btn(tr(ctx.lang, "无序列表", "Bulleted list"), () => editor.chain().focus().toggleBulletList().run(), <List className="size-4" />, editor.isActive("bulletList"))}
+      {btn(tr(ctx.lang, "有序列表", "Numbered list"), () => editor.chain().focus().toggleOrderedList().run(), <ListOrdered className="size-4" />, editor.isActive("orderedList"))}
+      {btn(tr(ctx.lang, "待办", "To-do"), () => editor.chain().focus().toggleTaskList().run(), <ListTodo className="size-4" />, editor.isActive("taskList"))}
       {btn(tr(ctx.lang, "缩进", "Indent"), () => {
         const item = editor.isActive("taskItem") ? "taskItem" : "listItem";
         editor.chain().focus().sinkListItem(item).run();
@@ -850,19 +945,23 @@ export function MobileToolbar({ editor, ctx }: { editor: Editor; ctx: EditorCtx 
       {btn(tr(ctx.lang, "重做", "Redo"), () => editor.chain().focus().redo().run(), <Redo2 className="size-4" />)}
       {btn(tr(ctx.lang, "双链", "Wiki link"), () => insert("[[ "), <LinkIcon className="size-4" />)}
       {btn(tr(ctx.lang, "标签", "Tag"), () => insert("#"), <Type className="size-4" />)}
+      <Separator orientation="vertical" className="mx-0.5 h-6 shrink-0 self-center" />
       {["|", "`", "$", ">", "-", "[[", "]]"].map((symbol) => (
-        <button
+        <Button
           key={symbol}
           type="button"
-          className="mono"
+          variant="ghost"
+          size="icon"
+          className="mono size-[38px] shrink-0 text-sm transition-transform motion-safe:active:scale-90"
           aria-label={`${tr(ctx.lang, "插入", "Insert")} ${symbol}`}
           onMouseDown={(event) => event.preventDefault()}
           onTouchStart={(event) => event.preventDefault()}
           onClick={() => insert(symbol)}
         >
           {symbol}
-        </button>
+        </Button>
       ))}
+      <Separator orientation="vertical" className="mx-0.5 h-6 shrink-0 self-center" />
       {btn(tr(ctx.lang, "复制块", "Duplicate block"), () => {
         const block = currentBlock(editor);
         if (block) duplicateBlock(editor, block);

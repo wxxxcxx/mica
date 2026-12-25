@@ -11,6 +11,7 @@ import {
   PanelRight,
   SlidersHorizontal,
   Tag,
+  TriangleAlert,
   X,
 } from "lucide-react";
 import { apiClient, ApiError, encodePath } from "@/lib/api";
@@ -22,6 +23,8 @@ import { matchesShortcut } from "@/lib/prefs";
 import { formatDate, formatDateTime, formatDisplay } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { AnchoredPortal, BodyPortal, Modal } from "./ui";
+import { Alert, AlertDescription } from "./ui/alert";
+import { Button } from "./ui/button";
 import { EmojiPicker } from "./EmojiPicker";
 import { COVER_PRESETS, coverPresetOf, randomCoverPreset } from "@/lib/presets";
 const TiptapEditor = lazy(() =>
@@ -1139,18 +1142,25 @@ export function EditorView({
           )}
           <div className="props-sep" aria-hidden="true" />
           {guarded && (
-            <div className="guard-banner" role="note">
-              <span>
+            <Alert className="guard-banner my-3.5 mb-1 [display:flex] flex-wrap items-center gap-x-3 gap-y-2">
+              <TriangleAlert aria-hidden="true" />
+              <AlertDescription className="min-w-0 flex-1">
                 {tr(
                   lang,
                   `此笔记含块编辑会损坏的构造（${guardHits.map((hit) => hit.zh).join("、")}），已在源码模式打开。`,
                   `This note contains constructs block editing would corrupt (${guardHits.map((hit) => hit.en).join(", ")}); opened in source mode.`,
                 )}
-              </span>
-              <button type="button" className="btn btn-outline btn-xs" onClick={() => { clearSourceUndo(); setCompletion(null); setGuardOverride(true); setSourceMode(false); }}>
+              </AlertDescription>
+              <Button
+                type="button"
+                variant="outline"
+                size="xs"
+                className="shrink-0 transition-transform motion-safe:active:scale-95"
+                onClick={() => { clearSourceUndo(); setCompletion(null); setGuardOverride(true); setSourceMode(false); }}
+              >
                 {tr(lang, "仍用块编辑", "Use block editor anyway")}
-              </button>
-            </div>
+              </Button>
+            </Alert>
           )}
           {effectiveSource ? (
             <textarea
