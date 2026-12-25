@@ -192,13 +192,10 @@ impl VaultIndex {
         self.needs_rebuild
     }
 
-    /// Refuse destructive operations while the index is stale or has diagnostics.
-    pub(crate) fn ensure_destructive_ready(&self) -> Result<(), MicaError> {
+    /// Sync a stale index before destructive work; refuse if sync or diagnostics fail.
+    pub(crate) fn ensure_destructive_ready(&mut self, store: &VaultStore) -> Result<(), MicaError> {
         if self.needs_rebuild {
-            return Err(MicaError::InvalidOperation(
-                "index needs rebuild before destructive operations; run `mica index rebuild`"
-                    .to_owned(),
-            ));
+            self.sync(store)?;
         }
         if !self.file_diagnostics.is_empty() {
             return Err(MicaError::InvalidOperation(format!(

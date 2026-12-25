@@ -20,12 +20,10 @@ impl LiveVault {
         match event {
             VaultWatchEvent::NoteChanged(id) => self.apply_note_changed(id),
             VaultWatchEvent::NoteRemoved(id) => self.apply_note_removed(&id),
-            VaultWatchEvent::PathRemoved(_) => self.revalidate_known_notes(),
-            VaultWatchEvent::AttachmentChanged(_) => self.apply_attachment_changed(),
-            VaultWatchEvent::RescanRequired => {
-                self.flag_needs_rebuild()?;
-                Ok(false)
+            VaultWatchEvent::PathRemoved(_) | VaultWatchEvent::RescanRequired => {
+                self.sync_incremental()
             }
+            VaultWatchEvent::AttachmentChanged(_) => self.apply_attachment_changed(),
             VaultWatchEvent::ConfigChanged => {
                 self.try_reload_config_atomic()?;
                 Ok(true)
@@ -80,25 +78,6 @@ impl LiveVault {
         let mut index = current.write().map_err(|_| lock_poisoned())?;
         let store = self.store.read().map_err(|_| lock_poisoned())?;
         index.sync_attachments(&store)
-    }
-
-    fn revalidate_known_notes(&self) -> Result<bool, MicaError> {
-        let _write = self.begin_write(PendingEvent::FullSync)?;
-        let current = self.current.load_full();
-        let mut index = current.write().map_err(|_| lock_poisoned())?;
-        let store = self.store.read().map_err(|_| lock_poisoned())?;
-        let missing: Vec<NoteId> = index
-            .notes()
-            .keys()
-            .filter(|id| !is_vault_note_file(&store, id))
-            .cloned()
-            .collect();
-        let mut changed = false;
-        for id in missing {
-            changed |= index.remove_note(&id)?;
-        }
-        changed |= index.sync_attachments(&store)?;
-        Ok(changed)
     }
 
     fn try_reload_config_atomic(&self) -> Result<SyncReport, MicaError> {

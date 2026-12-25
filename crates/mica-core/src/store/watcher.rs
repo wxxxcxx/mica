@@ -22,7 +22,7 @@ const RESCAN_BATCH_THRESHOLD: usize = 50;
 pub enum VaultWatchEvent {
     NoteChanged(NoteId),
     NoteRemoved(NoteId),
-    /// A non-markdown path disappeared (for example a deleted folder); recheck known notes.
+    /// A non-markdown path disappeared (for example a deleted folder); resync incrementally.
     PathRemoved(String),
     /// A file under `attachments.dir` was created, modified, renamed or removed.
     AttachmentChanged(String),
@@ -106,17 +106,35 @@ impl BatchTracker {
                 | VaultWatchEvent::RescanRequired => {}
             }
         }
-        if self.recent.len() < RESCAN_BATCH_THRESHOLD {
-            return events;
+        if self.recent.len() >= RESCAN_BATCH_THRESHOLD {
+            self.recent.clear();
+            return rescan_only(events);
         }
-        self.recent.clear();
-        let mut collapsed: Vec<VaultWatchEvent> = events
-            .into_iter()
-            .filter(|event| matches!(event, VaultWatchEvent::ConfigChanged))
-            .collect();
-        collapsed.push(VaultWatchEvent::RescanRequired);
-        collapsed
+        let needs_rescan = events.iter().any(|event| {
+            matches!(
+                event,
+                VaultWatchEvent::RescanRequired | VaultWatchEvent::PathRemoved(_)
+            )
+        });
+        if needs_rescan {
+            return rescan_only(events);
+        }
+        events
     }
+}
+
+/// Collapse any number of directory/path rescan triggers and overlapping note
+/// events in one debounce batch into at most one incremental rescan plus config.
+fn rescan_only(events: Vec<VaultWatchEvent>) -> Vec<VaultWatchEvent> {
+    let mut collapsed = Vec::with_capacity(2);
+    if events
+        .iter()
+        .any(|event| matches!(event, VaultWatchEvent::ConfigChanged))
+    {
+        collapsed.push(VaultWatchEvent::ConfigChanged);
+    }
+    collapsed.push(VaultWatchEvent::RescanRequired);
+    collapsed
 }
 
 fn collect_events(store: &VaultStore, raw_events: Vec<DebouncedEvent>) -> Vec<VaultWatchEvent> {
@@ -135,6 +153,9 @@ fn classify_all(store: &VaultStore, abs_path: &Path) -> Vec<VaultWatchEvent> {
     let Ok(rel) = abs_path.strip_prefix(store.root()) else {
         return Vec::new();
     };
+    if rel.as_os_str().is_empty() {
+        return Vec::new();
+    }
     if rel == Path::new(CONFIG_FILE_NAME) {
         return vec![VaultWatchEvent::ConfigChanged];
     }
@@ -148,13 +169,18 @@ fn classify_all(store: &VaultStore, abs_path: &Path) -> Vec<VaultWatchEvent> {
     let mut events = Vec::new();
     if in_attachments {
         if abs_path.is_dir() {
-            return Vec::new();
+            events.push(VaultWatchEvent::RescanRequired);
+        } else {
+            events.push(VaultWatchEvent::AttachmentChanged(rel_text.clone()));
         }
-        events.push(VaultWatchEvent::AttachmentChanged(rel_text.clone()));
+        return events;
     }
     if !super::is_markdown_path(rel) {
-        if !in_attachments && !abs_path.exists() {
-            events.push(VaultWatchEvent::PathRemoved(rel_text));
+        // Directory creation, move-in, rename target or disappearance all
+        // require a full incremental sync so moved notes appear at their new
+        // path and old entries are pruned.
+        if abs_path.is_dir() || !abs_path.exists() {
+            events.push(VaultWatchEvent::RescanRequired);
         }
         return events;
     }

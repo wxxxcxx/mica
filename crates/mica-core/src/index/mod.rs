@@ -30,7 +30,7 @@ pub struct IndexStatus {
     pub last_rebuild_duration_ms: u64,
     /// Whether a full rebuild is currently in progress.
     pub rebuilding: bool,
-    /// Whether watcher overflow/large batch flagged that a manual full rebuild is recommended.
+    /// Whether an automatic incremental resync is still needed to recover a stale index.
     pub needs_rebuild: bool,
     /// Non-fatal file read/parse diagnostics skipped while building or syncing the index.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
