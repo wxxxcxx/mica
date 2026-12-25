@@ -11,6 +11,7 @@
     "test": "bun test tests"
   },
   "dependencies": {
+    "@tanstack/react-router": "^1.172.1",
     "@tiptap/core": "3.35.3",
     "@tiptap/extension-bubble-menu": "3.35.3",
     "@tiptap/extension-code-block-lowlight": "3.35.3",
@@ -53,6 +54,7 @@
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.0.0",
+    "@tanstack/router-plugin": "^1.170.3",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "@vitejs/plugin-react": "^4.3.4",

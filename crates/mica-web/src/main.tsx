@@ -1,11 +1,28 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import { createRouter, RouterProvider } from "@tanstack/react-router";
 import "./index.css";
-import App from "./App";
+import { routeTree } from "./routeTree.gen";
+
+const router = createRouter({
+  routeTree,
+  scrollRestoration: true,
+  // The application scrolls inside the main content container rather than
+  // the window, so scroll restoration and scroll-to-top target it.
+  scrollToTopSelectors: [".main-scroll"],
+});
+
+// Register the router instance type so route paths, parameters, and search
+// parameters are type-checked across the application.
+declare module "@tanstack/react-router" {
+  interface Register {
+    router: typeof router;
+  }
+}
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <App />
+    <RouterProvider router={router} />
   </StrictMode>,
 );
 
