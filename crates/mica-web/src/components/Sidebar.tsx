@@ -284,7 +284,7 @@ export function Sidebar({
         <div className="sb-user-wrap">
           <button
             type="button"
-            className="sb-user"
+            className="sb-user" data-dropdown-trigger
             aria-haspopup="menu"
             aria-expanded={userMenu}
             onClick={() => setUserMenu((v) => !v)}

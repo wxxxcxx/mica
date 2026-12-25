@@ -2025,3 +2025,33 @@ html[data-theme="dark"] .theme-toggler .tt-moon { transform: rotate(-90deg) scal
   .tag-badge:hover, .tag-chip:hover { transform: none; }
   .pblur { transition: none; }
 }
+
+/* --- Floating layers: portalled to <body>, one z-index scale ---
+   chrome 10-20 < tabbar 55-60 < sidebar 80 < right-panel 90
+   < editor floating (slash/completion/selection/bars) 95-98
+   < modal 100 < command palette 120 < menus/popovers 130
+   < toasts/tooltip 150 < drag ghosts 175-220.
+   Menus must never live inside scroll/overflow/transform ancestors. */
+.floating-anchor { display: none; }
+.floating-portal {
+  position: fixed; z-index: 130; right: auto; bottom: auto; margin: 0;
+  max-width: calc(100vw - 16px); max-height: calc(100dvh - 16px);
+  overflow-y: auto; overscroll-behavior: contain;
+}
+.floating-portal[data-placement="above"] { transform-origin: bottom center; }
+.block-menu-anchor.floating-portal { display: flex; flex-wrap: wrap; }
+.cover-edit.floating-portal { width: min(360px, calc(100vw - 32px)); }
+/* Keep the trigger row revealed while its portalled menu is open
+   (hover no longer reaches the row through the portal). */
+.tree-row:has(.floating-anchor-open) .tree-row-actions { display: flex; }
+.cover:has(.floating-anchor-open) .cover-actions { opacity: 1; }
+/* Editor floating layers stay under modal/command palette. */
+.slash-pop, .completion-menu, .sel-toolbar, .source-symbolbar { z-index: 98; }
+.completion-menu { width: min(280px, calc(100vw - 16px)); }
+.sel-toolbar { max-width: min(380px, calc(100vw - 16px)); }
+/* Template completion lives inside its pane by design; keep it inside. */
+.tpl-completion {
+  z-index: 5; width: min(230px, calc(100% - 20px));
+  max-height: min(200px, calc(100% - 20px));
+}
+.page-actions { max-width: calc(100vw - 16px); overflow-x: auto; scrollbar-width: none; }

@@ -27,6 +27,7 @@ import {
   type SlashItemDef,
 } from "@/lib/slash";
 import { cn } from "@/lib/utils";
+import { BodyPortal } from "./ui";
 
 export type SlashMenuPosition = {
   left: number;
@@ -79,6 +80,7 @@ export function SlashMenu({
 
   let lastGroup: string | null = null;
   return (
+    <BodyPortal>
     <div
       className={cn("slash-pop", `placement-${position.placement}`)}
       role="listbox"
@@ -136,5 +138,6 @@ export function SlashMenu({
         </div>
       )}
     </div>
+    </BodyPortal>
   );
 }

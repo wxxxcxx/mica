@@ -666,7 +666,7 @@ export function FilesView({
               {!(isRenaming && renaming) && (
                 <button
                   type="button"
-                  className="icon-btn fr-more"
+                  className="icon-btn fr-more" data-dropdown-trigger aria-haspopup="menu"
                   title={tr(lang, "更多操作", "More actions")}
                   aria-label={tr(lang, "更多操作", "More actions")}
                   onClick={(event) => {
@@ -753,7 +753,7 @@ export function FilesView({
               {!(isRenaming && renaming) && (
                 <button
                   type="button"
-                  className="icon-btn fr-more"
+                  className="icon-btn fr-more" data-dropdown-trigger aria-haspopup="menu"
                   title={tr(lang, "更多操作", "More actions")}
                   aria-label={tr(lang, "更多操作", "More actions")}
                   onClick={(event) => {
