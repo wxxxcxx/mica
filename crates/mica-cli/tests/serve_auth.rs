@@ -611,7 +611,7 @@ fn non_loopback_allowed_host_requires_auth_or_trust_proxy() {
         &["serve", "--root", dir_str(&dir)],
         &[("MICA_ALLOWED_HOSTS", "notes.example")],
     );
-    assert_eq!(refused.status.code(), Some(1));
+    assert_eq!(refused.status.code(), Some(5));
     let err = stderr(&refused);
     assert!(
         err.contains("non-loopback allowed host")
@@ -631,7 +631,7 @@ fn non_loopback_allowed_host_requires_auth_or_trust_proxy() {
         ],
         &[],
     );
-    assert_eq!(refused_cli.status.code(), Some(1));
+    assert_eq!(refused_cli.status.code(), Some(5));
     assert!(
         stderr(&refused_cli).contains("non-loopback allowed host"),
         "stderr: {}",
