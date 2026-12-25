@@ -3,7 +3,8 @@
 // layout space, so the table never shifts when handles appear.
 import { useEffect, useRef, useState } from "react";
 import type { Editor } from "@tiptap/core";
-import { GripHorizontal, GripVertical, Plus } from "lucide-react";
+import { GripHorizontal, GripVertical, Maximize2, Plus } from "lucide-react";
+import { tableResizeTarget } from "./missing";
 import { tr } from "@/lib/i18n";
 import {
   DropdownMenu,
@@ -20,6 +21,7 @@ import {
   duplicateTableRow,
   moveTableColumn,
   moveTableRow,
+  resizeTable,
   tableAt,
   type TableRef,
 } from "./blockops";
@@ -77,6 +79,7 @@ export function TableOverlay({
   const [, setTick] = useState(0);
   const dragCleanupRef = useRef<(() => void) | null>(null);
   useEffect(() => () => dragCleanupRef.current?.(), []);
+  const [cornerPreview, setCornerPreview] = useState<{ rows: number; cols: number } | null>(null);
   useEffect(() => {
     const update = () => setTick((value) => value + 1);
     editor.on("selectionUpdate", update);
@@ -146,8 +149,59 @@ export function TableOverlay({
     editor.chain().focus().setTextSelection(pos).run();
   };
 
+  const cornerDrag = (event: React.PointerEvent) => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    const startX = event.clientX;
+    const startY = event.clientY;
+    const colWidth = geo.cols[geo.cols.length - 1]?.width ?? 80;
+    const rowHeight = geo.rows[geo.rows.length - 1]?.height ?? 36;
+    const target = (moveEvent: PointerEvent) =>
+      tableResizeTarget(
+        geo.rows.length,
+        geo.cols.length,
+        moveEvent.clientX - startX,
+        moveEvent.clientY - startY,
+        colWidth,
+        rowHeight,
+      );
+    const move = (moveEvent: PointerEvent) => setCornerPreview(target(moveEvent));
+    const up = (upEvent: PointerEvent) => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      const next = target(upEvent);
+      setCornerPreview(null);
+      if (next.rows !== geo.rows.length || next.cols !== geo.cols.length) {
+        resizeTable(editor, table, next.rows, next.cols);
+      }
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+  };
+
   return (
     <div className="mica-table-overlay" aria-hidden={false}>
+      {/* bottom-right corner: drag to add/remove rows+columns (doc §8) */}
+      <button
+        type="button"
+        className="mica-table-corner"
+        style={{ left: geo.left + geo.width + 2, top: geo.top + geo.height + 2 }}
+        title={tr(ctx.lang, "拖拽增删行列", "Drag to add/remove rows and columns")}
+        aria-label={tr(ctx.lang, "拖拽增删行列", "Drag to add/remove rows and columns")}
+        onPointerDown={cornerDrag}
+        onMouseDown={(event) => event.preventDefault()}
+      >
+        <Maximize2 className="size-3.5" />
+      </button>
+      {cornerPreview && (
+        <span
+          className="mica-table-corner-preview mono"
+          style={{ left: geo.left + geo.width + 24, top: geo.top + geo.height + 2 }}
+          aria-live="polite"
+        >
+          {cornerPreview.rows} × {cornerPreview.cols}
+        </span>
+      )}
       {/* add column (right) / add row (bottom) bars */}
       <button
         type="button"

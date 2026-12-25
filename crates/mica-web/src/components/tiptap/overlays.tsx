@@ -1,0 +1,157 @@
+// Overlay tools that must never take layout space: fold triangles for
+// headings / nested list items (localStorage view state, doc §6-7) and
+// add/delete buttons for the current list item (doc §7).
+import { useEffect, useRef, useState } from "react";
+import type { Editor } from "@tiptap/core";
+import { ChevronDown, ChevronRight, Plus, Trash2 } from "lucide-react";
+import { tr } from "@/lib/i18n";
+import {
+  foldPluginKey,
+  foldablesIn,
+  loadFolded,
+  saveFolded,
+} from "./missing";
+import { addListItemAfter, currentListItem, deleteListItem } from "./blockops";
+import type { EditorCtx } from "./extensions";
+
+function useEditorTick(editor: Editor) {
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    const update = () => setTick((value) => value + 1);
+    editor.on("selectionUpdate", update);
+    editor.on("transaction", update);
+    window.addEventListener("resize", update);
+    return () => {
+      editor.off("selectionUpdate", update);
+      editor.off("transaction", update);
+      window.removeEventListener("resize", update);
+    };
+  }, [editor]);
+}
+
+export function FoldOverlay({
+  editor,
+  ctx,
+  wrapRef,
+}: {
+  editor: Editor;
+  ctx: EditorCtx;
+  wrapRef: React.RefObject<HTMLDivElement | null>;
+}) {
+  useEditorTick(editor);
+  const [folded, setFolded] = useState<Set<string>>(() => loadFolded(ctx.notePath));
+  const foldedRef = useRef(folded);
+  foldedRef.current = folded;
+
+  // Push view state into the decoration plugin (meta-only transaction:
+  // no doc change, so opening a note never rewrites it).
+  useEffect(() => {
+    editor.view.dispatch(editor.state.tr.setMeta(foldPluginKey, folded));
+  }, [editor, folded]);
+
+  const wrap = wrapRef.current;
+  if (!wrap) return null;
+  const wrapRect = wrap.getBoundingClientRect();
+  const items = foldablesIn(editor.state.doc)
+    .map((item) => {
+      const dom = editor.view.nodeDOM(item.pos) as HTMLElement | null;
+      if (!dom) return null;
+      const rect = dom.getBoundingClientRect();
+      return {
+        item,
+        left: rect.left - wrapRect.left - 20,
+        top: rect.top - wrapRect.top + 2,
+      };
+    })
+    .filter((entry): entry is NonNullable<typeof entry> => entry !== null);
+
+  return (
+    <div className="mica-fold-overlay">
+      {items.map(({ item, left, top }) => {
+        const isFolded = folded.has(item.key);
+        return (
+          <button
+            key={item.key}
+            type="button"
+            className="mica-fold-btn"
+            style={{ left, top }}
+            aria-expanded={!isFolded}
+            title={
+              isFolded
+                ? tr(ctx.lang, "展开", "Expand")
+                : tr(ctx.lang, "折叠", "Collapse")
+            }
+            aria-label={
+              isFolded
+                ? tr(ctx.lang, "展开", "Expand")
+                : tr(ctx.lang, "折叠", "Collapse")
+            }
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => {
+              const next = new Set(foldedRef.current);
+              if (next.has(item.key)) next.delete(item.key);
+              else next.add(item.key);
+              saveFolded(ctx.notePath, next);
+              setFolded(next);
+            }}
+          >
+            {isFolded ? (
+              <ChevronRight className="size-3.5" />
+            ) : (
+              <ChevronDown className="size-3.5" />
+            )}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+export function ListItemOverlay({
+  editor,
+  ctx,
+  wrapRef,
+}: {
+  editor: Editor;
+  ctx: EditorCtx;
+  wrapRef: React.RefObject<HTMLDivElement | null>;
+}) {
+  useEditorTick(editor);
+  const wrap = wrapRef.current;
+  if (!wrap) return null;
+  const item = currentListItem(editor);
+  if (!item) return null;
+  const dom = editor.view.nodeDOM(item.pos) as HTMLElement | null;
+  if (!dom) return null;
+  const wrapRect = wrap.getBoundingClientRect();
+  const rect = dom.getBoundingClientRect();
+  const firstLine = dom.querySelector("p")?.getBoundingClientRect() ?? rect;
+  return (
+    <div
+      className="mica-list-item-tools"
+      style={{
+        left: rect.right - wrapRect.left + 4,
+        top: firstLine.top - wrapRect.top,
+      }}
+    >
+      <button
+        type="button"
+        title={tr(ctx.lang, "在下方添加列表项", "Add item below")}
+        aria-label={tr(ctx.lang, "添加列表项", "Add list item")}
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={() => addListItemAfter(editor, item)}
+      >
+        <Plus className="size-3.5" />
+      </button>
+      <button
+        type="button"
+        title={tr(ctx.lang, "删除此列表项（含子项，可撤销）", "Delete item (with children, undoable)")}
+        aria-label={tr(ctx.lang, "删除列表项", "Delete list item")}
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={() => deleteListItem(editor, item)}
+      >
+        <Trash2 className="size-3.5" />
+      </button>
+    </div>
+  );
+}

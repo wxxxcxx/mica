@@ -3,8 +3,9 @@
 // ADR 0019 / docs/design/tiptap-migration.md §4.2-4.3: frontmatter must never
 // enter the editor (it would be destroyed), and bodies containing constructs
 // that @tiptap/markdown corrupts (footnotes, raw HTML, <details>, <u>,
-// emphasis-wrapped wikilinks, single-tilde subscripts, `=400x` image
-// sizing, foldable callouts, reference links, entities, …)
+// emphasis-wrapped wikilinks, single-tilde subscripts, unsupported
+// image sizing (`=400x300`, `=x300`; plain `=400x` width round-trips),
+// foldable callouts, reference links, entities, ...)
 // are guarded into full-source mode until the user explicitly opts in.
 // The save path itself is unchanged: EditorView PATCHes only the body and
 // the core write transaction reattaches frontmatter verbatim (CAS via
@@ -98,10 +99,12 @@ const GUARD_RULES: { id: string; zh: string; en: string; pattern: RegExp }[] = [
     pattern: /(\*\*\*|\*\*|\*|___|__|_)(!?\[\[[^\]]+\]\])\1/,
   },
   {
+    // Plain `=400x` width (2-4 digits) round-trips via the image
+    // tokenizer; every other size form would be dropped/corrupted.
     id: "image-size-suffix",
-    zh: "图片 =400x 尺寸后缀",
-    en: "=400x image sizing",
-    pattern: /!\[[^\]]*\]\([^)]*=(?:\d+x\d*|x\d+)\s*\)/,
+    zh: "图片尺寸后缀（=400x300 / =x300 等）",
+    en: "unsupported image sizing (=400x300, =x300)",
+    pattern: /!\[[^\]]*\]\([^)]*=(?:\d+x\d+|x\d+|\d{1}x|\d{5,}x)(?:\s+"[^"]*")?\s*\)/,
   },
   {
     id: "single-tilde",

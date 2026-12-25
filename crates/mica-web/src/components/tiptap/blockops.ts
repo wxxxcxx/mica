@@ -329,3 +329,109 @@ export function insertParagraphAfter(editor: Editor, captured: BlockRef, before 
   editor.view.focus();
   return true;
 }
+
+/** Corner-drag resize: grow with empty cells / shrink by truncation. */
+export function resizeTable(editor: Editor, table: TableRef, rows: number, cols: number) {
+  const grid = tableGrid(table.node);
+  const emptyCell = (header: boolean) =>
+    (header ? editor.schema.nodes.tableHeader : editor.schema.nodes.tableCell).create(
+      null,
+      editor.schema.nodes.paragraph.create(),
+    );
+  const next: PMNode[][] = [];
+  for (let r = 0; r < rows; r += 1) {
+    const row: PMNode[] = [];
+    for (let c = 0; c < cols; c += 1) {
+      row.push(grid[r]?.[c] ?? emptyCell(r === 0));
+    }
+    next.push(row);
+  }
+  replaceTable(editor, table, next);
+}
+
+export type ListItemRef = {
+  pos: number;
+  node: PMNode;
+  listPos: number;
+  listNode: PMNode;
+  index: number;
+};
+
+/** Innermost list item containing the selection, if any. */
+export function currentListItem(editor: Editor): ListItemRef | null {
+  const { selection, doc } = editor.state;
+  const $pos = doc.resolve(selection.from);
+  for (let depth = $pos.depth; depth > 0; depth -= 1) {
+    const node = $pos.node(depth);
+    if (node.type.name === "listItem" || node.type.name === "taskItem") {
+      return {
+        pos: $pos.before(depth),
+        node,
+        listPos: $pos.before(depth - 1),
+        listNode: $pos.node(depth - 1),
+        index: $pos.index(depth - 1),
+      };
+    }
+  }
+  return null;
+}
+
+export function addListItemAfter(editor: Editor, item: ListItemRef) {
+  const empty =
+    item.node.type.name === "taskItem"
+      ? editor.schema.nodes.taskItem.create({ checked: false }, [
+          editor.schema.nodes.paragraph.create(),
+        ])
+      : editor.schema.nodes.listItem.create(null, [editor.schema.nodes.paragraph.create()]);
+  const at = item.pos + item.node.nodeSize;
+  const tr = editor.state.tr.insert(at, empty);
+  tr.setSelection(TextSelection.create(tr.doc, at + 2));
+  editor.view.dispatch(tr);
+  editor.view.focus();
+}
+
+export function deleteListItem(editor: Editor, item: ListItemRef) {
+  if (item.listNode.childCount <= 1) {
+    // Last item: remove the whole list, leave an empty paragraph.
+    const tr = editor.state.tr.replaceWith(
+      item.listPos,
+      item.listPos + item.listNode.nodeSize,
+      editor.schema.nodes.paragraph.create(),
+    );
+    tr.setSelection(TextSelection.create(tr.doc, item.listPos + 1));
+    editor.view.dispatch(tr);
+  } else {
+    editor.view.dispatch(editor.state.tr.delete(item.pos, item.pos + item.node.nodeSize));
+  }
+  editor.view.focus();
+}
+
+export function setOrderedStart(editor: Editor, block: BlockRef, start: number) {
+  if (block.node.type.name !== "orderedList") return false;
+  const clamped = Math.min(9999, Math.max(0, Math.round(start) || 1));
+  editor.view.dispatch(
+    editor.state.tr.setNodeMarkup(block.pos, undefined, { ...block.node.attrs, start: clamped }),
+  );
+  editor.view.focus();
+  return true;
+}
+
+/** First image / wiki-embed node inside a block (for its context menu). */
+export function imageInBlock(
+  block: BlockRef,
+): { pos: number; node: PMNode; kind: "image" | "wikiEmbed" } | null {
+  let found: { pos: number; node: PMNode; kind: "image" | "wikiEmbed" } | null = null;
+  block.node.descendants((node, offset) => {
+    if (found) return false;
+    if (node.type.name === "image" || node.type.name === "wikiEmbed") {
+      found = {
+        pos: block.pos + 1 + offset,
+        node,
+        kind: node.type.name as "image" | "wikiEmbed",
+      };
+      return false;
+    }
+    return true;
+  });
+  return found;
+}

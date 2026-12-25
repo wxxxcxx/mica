@@ -72,7 +72,9 @@ import {
   makeCallout,
   makeCompletion,
   makeInlineMath,
+  makeLinkCard,
   makeMicaImage,
+  makeToc,
   makeTagDecoration,
   makeWikiEmbed,
   makeWikiLink,
@@ -89,6 +91,15 @@ import {
   type BlockMenuActions,
 } from "./menus";
 import { TableOverlay } from "./tableui";
+import { FoldOverlay, ListItemOverlay } from "./overlays";
+import {
+  makeFoldExtension,
+  makeMultiExtension,
+  multiPluginKey,
+  multiSpan,
+  topLevelBlocks,
+  topLevelBoundary,
+} from "./missing";
 import {
   blockAt,
   blockMarkdown,
@@ -100,6 +111,7 @@ import {
   replaceBlockWithMarkdown,
   revalidateBlock,
   selectBlock,
+  setOrderedStart,
   type BlockRef,
 } from "./blockops";
 import {
@@ -152,9 +164,19 @@ const BlockKeys = Extension.create({
     const editor = this.editor as Editor;
     return {
       Escape: () => {
+        if (multiPluginKey.getState(editor.state)) {
+          editor.view.dispatch(editor.state.tr.setMeta(multiPluginKey, null));
+          return true;
+        }
         const block = currentBlock(editor);
         if (!block) return false;
         return selectBlock(editor, block.pos);
+      },
+      "Shift-ArrowDown": () => expandMulti(editor, 1),
+      "Shift-ArrowUp": () => expandMulti(editor, -1),
+      "Mod-k": () => {
+        window.dispatchEvent(new CustomEvent("mica:link-editor"));
+        return true;
       },
       ArrowDown: () => {
         const { selection } = editor.state;
@@ -178,6 +200,12 @@ const BlockKeys = Extension.create({
         return true;
       },
       "Mod-d": () => {
+        const span = multiSpan(editor.state.doc, multiPluginKey.getState(editor.state) ?? null);
+        if (span && span.blocks.length > 1) {
+          const slice = editor.state.doc.slice(span.from, span.to);
+          editor.view.dispatch(editor.state.tr.insert(span.to, slice.content));
+          return true;
+        }
         const block = currentBlock(editor);
         if (!block) return false;
         duplicateBlock(editor, block);
@@ -219,21 +247,70 @@ const BlockKeys = Extension.create({
         }
         return selectBlock(editor, block.pos);
       },
-      Delete: () => {
-        const { selection } = editor.state;
-        if (!(selection instanceof NodeSelection)) return false;
-        deleteBlock(editor, { pos: selection.from, node: selection.node });
-        return true;
-      },
-      Backspace: () => {
-        const { selection } = editor.state;
-        if (!(selection instanceof NodeSelection)) return false;
-        deleteBlock(editor, { pos: selection.from, node: selection.node });
-        return true;
-      },
+      Delete: () => deleteSelected(editor),
+      Backspace: () => deleteSelected(editor),
     };
   },
 });
+
+function expandMulti(editor: Editor, direction: -1 | 1): boolean {
+  // Only from block-selection mode; plain Shift+Arrow text selection
+  // must keep working while editing text.
+  const active = multiPluginKey.getState(editor.state);
+  if (!active && !(editor.state.selection instanceof NodeSelection)) return false;
+  const blocks = topLevelBlocks(editor.state.doc);
+  if (!blocks.length) return false;
+  const current = multiPluginKey.getState(editor.state) ?? null;
+  const anchorBlock = currentBlock(editor);
+  if (!anchorBlock) return false;
+  const anchor = current?.anchor ?? anchorBlock.pos;
+  const focus = current?.focus ?? anchorBlock.pos;
+  const index = blocks.findIndex((b) => b.pos === focus);
+  const next = blocks[index + direction];
+  if (!next) return true; // clamp at document edge, still consume
+  const range = { anchor, focus: next.pos };
+  const tr = editor.state.tr.setMeta(multiPluginKey, range);
+  const span = multiSpan(editor.state.doc, range);
+  if (span) {
+    try {
+      tr.setSelection(
+        TextSelection.create(tr.doc, span.from + 1, Math.max(span.from + 1, span.to - 1)),
+      );
+    } catch {
+      // Atom blocks at the edges: decoration alone shows the range.
+    }
+  }
+  editor.view.dispatch(tr);
+  return true;
+}
+
+function deleteSelected(editor: Editor): boolean {
+  const span = multiSpan(editor.state.doc, multiPluginKey.getState(editor.state) ?? null);
+  if (span && span.blocks.length > 1) {
+    const tr = editor.state.tr.delete(span.from, span.to);
+    tr.setMeta(multiPluginKey, null);
+    if (tr.doc.childCount === 0) tr.insert(0, editor.schema.nodes.paragraph.create());
+    editor.view.dispatch(tr);
+    editor.view.focus();
+    return true;
+  }
+  const { selection } = editor.state;
+  if (!(selection instanceof NodeSelection)) return false;
+  deleteBlock(editor, { pos: selection.from, node: selection.node });
+  return true;
+}
+
+function applyLink(editor: Editor, href: string) {
+  if (editor.state.selection.empty && !editor.isActive("link")) {
+    editor.chain().focus().insertContent({
+      type: "text",
+      text: href,
+      marks: [{ type: "link", attrs: { href } }],
+    }).run();
+  } else {
+    editor.chain().focus().extendMarkRange("link").setLink({ href }).run();
+  }
+}
 
 export function buildExtensions(props: TiptapEditorProps, ctxRef: CtxRef) {
   return [
@@ -258,7 +335,11 @@ export function buildExtensions(props: TiptapEditorProps, ctxRef: CtxRef) {
     makeBlockMath(ctxRef),
     makeWikiEmbed(ctxRef),
     makeWikiLink(ctxRef),
+    makeLinkCard(ctxRef),
+    makeToc(ctxRef),
     makeCallout(ctxRef),
+    makeFoldExtension(),
+    makeMultiExtension(),
     makeTagDecoration(ctxRef),
     makeCompletion(ctxRef),
     makeSlash(ctxRef),
@@ -302,6 +383,13 @@ export function TiptapEditor(props: TiptapEditorProps) {
   const [sourceEdit, setSourceEdit] = useState<{ block: BlockRef; draft: string } | null>(null);
   const [moveTo, setMoveTo] = useState<BlockRef | null>(null);
   const [moveQuery, setMoveQuery] = useState("");
+  const [templates, setTemplates] = useState<{ name: string; description?: string }[]>([]);
+  const [orderedStart, setOrderedStartState] = useState<{ block: BlockRef; value: string } | null>(null);
+  const [captionEdit, setCaptionEdit] = useState<{ pos: number; kind: "image" | "wikiEmbed"; value: string } | null>(null);
+  const [linkEdit, setLinkEdit] = useState<string | null>(null);
+  const replaceImageRef = useRef<{ pos: number; kind: "image" | "wikiEmbed" } | null>(null);
+  const replaceFileRef = useRef<HTMLInputElement>(null);
+  const altDragRef = useRef<{ pos: number; node: BlockRef["node"]; before: string } | null>(null);
   const longPressRef = useRef<{ timer: number; x: number; y: number } | null>(null);
   const contextTriggerRef = useRef<HTMLDivElement>(null);
   useEffect(
@@ -312,9 +400,27 @@ export function TiptapEditor(props: TiptapEditorProps) {
     [],
   );
 
+  useEffect(() => {
+    let cancelled = false;
+    void apiClient.templates()
+      .then((items) => { if (!cancelled) setTemplates(items.map((t) => ({ name: t.name, description: t.description }))); })
+      .catch(() => undefined);
+    return () => { cancelled = true; };
+  }, []);
+
   const ctxRef = useRef<EditorCtx>(null as unknown as EditorCtx);
   ctxRef.current = {
     lang: props.lang,
+    notePath: props.notePath,
+    templates,
+    loadTemplateContent: async (name) => {
+      try {
+        const detail = await apiClient.template(name);
+        return detail.content;
+      } catch {
+        return null;
+      }
+    },
     allNotes: props.allNotes,
     attachments: props.attachments,
     onWiki: props.onWiki,
@@ -416,6 +522,19 @@ export function TiptapEditor(props: TiptapEditorProps) {
     editor.commands.setContent(props.value, { contentType: "markdown", emitUpdate: false });
   }, [editor, props.value]);
 
+  useEffect(() => {
+    if (!editor) return;
+    const open = () => {
+      if (editor.isActive("codeBlock")) return;
+      if (editor.state.selection.empty && editor.isActive("link")) {
+        editor.chain().focus().extendMarkRange("link").run();
+      }
+      setLinkEdit(String(editor.getAttributes("link").href ?? ""));
+    };
+    window.addEventListener("mica:link-editor", open);
+    return () => window.removeEventListener("mica:link-editor", open);
+  }, [editor]);
+
   if (!editor) return <div className="tiptap-wrap" style={{ minHeight: 240 }} />;
 
   const actions: BlockMenuActions = {
@@ -486,6 +605,13 @@ export function TiptapEditor(props: TiptapEditorProps) {
       setMoveQuery("");
       setMoveTo(block);
     },
+    onOrderedStart: (block) =>
+      setOrderedStartState({ block, value: String(block.node.attrs.start ?? 1) }),
+    onImageCaption: (pos, kind, current) => setCaptionEdit({ pos, kind, value: current }),
+    onReplaceImage: (pos, kind) => {
+      replaceImageRef.current = { pos, kind };
+      replaceFileRef.current?.click();
+    },
   };
 
   const blockFromCoords = (x: number, y: number): BlockRef | null => {
@@ -549,6 +675,26 @@ export function TiptapEditor(props: TiptapEditorProps) {
         if (longPressRef.current) window.clearTimeout(longPressRef.current.timer);
         longPressRef.current = null;
       }}
+      onDragStart={(event) => {
+        // Alt+drag copies instead of moving (doc §3): snapshot the block;
+        // after PM's move-drop lands, restore the original in place.
+        if (!event.altKey) return;
+        const block = hoverBlock ?? currentBlock(editor);
+        if (block) {
+          altDragRef.current = { pos: block.pos, node: block.node, before: editor.getMarkdown() };
+        }
+      }}
+      onDrop={() => {
+        const drag = altDragRef.current;
+        altDragRef.current = null;
+        if (!drag) return;
+        window.setTimeout(() => {
+          if (editor.getMarkdown() === drag.before) return; // cancelled / no move
+          const at = topLevelBoundary(editor.state.doc, drag.pos);
+          editor.view.dispatch(editor.state.tr.insert(at, drag.node));
+        }, 0);
+      }}
+      onDragEnd={() => { altDragRef.current = null; }}
     >
       <DragHandle
         editor={editor}
@@ -643,7 +789,33 @@ export function TiptapEditor(props: TiptapEditorProps) {
       </ContextMenu>
 
       <TableOverlay editor={editor} ctx={ctx} wrapRef={wrapRef} />
+      <FoldOverlay key={props.notePath} editor={editor} ctx={ctx} wrapRef={wrapRef} />
+      <ListItemOverlay editor={editor} ctx={ctx} wrapRef={wrapRef} />
       <MobileToolbar editor={editor} ctx={ctx} />
+      <input
+        ref={replaceFileRef}
+        type="file"
+        accept="image/*"
+        hidden
+        aria-label={tr(props.lang, "替换图片", "Replace image")}
+        onChange={(event) => {
+          const file = event.target.files?.[0];
+          const target = replaceImageRef.current;
+          event.target.value = "";
+          if (!file || !target) return;
+          void props.uploadFiles([file]).then((paths) => {
+            if (!paths[0]) return;
+            const node = editor.state.doc.nodeAt(target.pos);
+            if (!node) return;
+            editor.view.dispatch(
+              editor.state.tr.setNodeMarkup(target.pos, undefined, {
+                ...node.attrs,
+                ...(target.kind === "image" ? { src: paths[0] } : { target: paths[0] }),
+              }),
+            );
+          });
+        }}
+      />
 
       <Dialog open={sourceEdit !== null} onOpenChange={(open) => !open && setSourceEdit(null)}>
         <DialogContent>
@@ -790,6 +962,161 @@ export function TiptapEditor(props: TiptapEditorProps) {
                 </button>
               ))}
           </div>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={orderedStart !== null} onOpenChange={(open) => !open && setOrderedStartState(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{tr(props.lang, "有序列表起始编号", "Ordered list start number")}</DialogTitle>
+            <DialogDescription>{tr(props.lang, "首项编号写入 Markdown（如 3.）。", "Written as the first item number in Markdown (e.g. 3.).")}</DialogDescription>
+          </DialogHeader>
+          <input
+            autoFocus
+            type="number"
+            min={0}
+            max={9999}
+            className="mica-move-input"
+            value={orderedStart?.value ?? "1"}
+            aria-label={tr(props.lang, "起始编号", "Start number")}
+            onChange={(event) => setOrderedStartState((cur) => (cur ? { ...cur, value: event.target.value } : cur))}
+            onKeyDown={(event) => event.stopPropagation()}
+          />
+          <DialogFooter>
+            <button type="button" className="btn btn-ghost" onClick={() => setOrderedStartState(null)}>{tr(props.lang, "取消", "Cancel")}</button>
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => {
+                if (orderedStart) setOrderedStart(editor, orderedStart.block, Number(orderedStart.value));
+                setOrderedStartState(null);
+              }}
+            >
+              {tr(props.lang, "确定", "Done")}
+            </button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={captionEdit !== null} onOpenChange={(open) => !open && setCaptionEdit(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{tr(props.lang, "图片图注", "Image caption")}</DialogTitle>
+            <DialogDescription>{tr(props.lang, "借 alt / 嵌入别名保存。", "Stored in alt / embed alias.")}</DialogDescription>
+          </DialogHeader>
+          <input
+            autoFocus
+            className="mica-move-input"
+            value={captionEdit?.value ?? ""}
+            aria-label={tr(props.lang, "图注", "Caption")}
+            onChange={(event) => setCaptionEdit((cur) => (cur ? { ...cur, value: event.target.value } : cur))}
+            onKeyDown={(event) => event.stopPropagation()}
+          />
+          <DialogFooter>
+            <button type="button" className="btn btn-ghost" onClick={() => setCaptionEdit(null)}>{tr(props.lang, "取消", "Cancel")}</button>
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => {
+                if (captionEdit) {
+                  const node = editor.state.doc.nodeAt(captionEdit.pos);
+                  if (node) {
+                    editor.view.dispatch(
+                      editor.state.tr.setNodeMarkup(captionEdit.pos, undefined, {
+                        ...node.attrs,
+                        ...(captionEdit.kind === "image"
+                          ? { alt: captionEdit.value.trim() }
+                          : { caption: captionEdit.value.trim() }),
+                      }),
+                    );
+                  }
+                }
+                setCaptionEdit(null);
+              }}
+            >
+              {tr(props.lang, "确定", "Done")}
+            </button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={linkEdit !== null} onOpenChange={(open) => !open && setLinkEdit(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{tr(props.lang, "链接", "Link")}</DialogTitle>
+            <DialogDescription>{tr(props.lang, "输入 URL，或选择笔记插入双链。", "Enter a URL, or pick a note for a wiki link.")}</DialogDescription>
+          </DialogHeader>
+          <input
+            autoFocus
+            className="mica-move-input"
+            value={linkEdit ?? ""}
+            placeholder="https://…"
+            aria-label={tr(props.lang, "链接 URL", "Link URL")}
+            onChange={(event) => setLinkEdit(event.target.value)}
+            onKeyDown={(event) => {
+              event.stopPropagation();
+              if (event.key === "Enter" && linkEdit?.trim()) {
+                applyLink(editor, linkEdit.trim());
+                setLinkEdit(null);
+              }
+            }}
+          />
+          <div className="mica-move-list">
+            {props.allNotes
+              .filter((note) => {
+                const stem = (note.path.split("/").pop() ?? "").replace(/\.md$/i, "");
+                return !linkEdit || stem.toLowerCase().includes(linkEdit.toLowerCase()) || note.title.toLowerCase().includes(linkEdit.toLowerCase());
+              })
+              .slice(0, 6)
+              .map((note) => {
+                const stem = (note.path.split("/").pop() ?? "").replace(/\.md$/i, "");
+                return (
+                  <button
+                    key={note.path}
+                    type="button"
+                    onClick={() => {
+                      const { from, to } = editor.state.selection;
+                      const label = editor.state.doc.textBetween(from, to);
+                      const chain = editor.chain().focus();
+                      if (from !== to) chain.deleteRange({ from, to });
+                      chain.insertContent({
+                        type: "wikiLink",
+                        attrs: { target: stem, heading: null, alias: label && label !== stem ? label : null },
+                      }).run();
+                      setLinkEdit(null);
+                    }}
+                  >
+                    <span>[[{stem}]]</span>
+                    <span className="mono">{note.path}</span>
+                  </button>
+                );
+              })}
+          </div>
+          <DialogFooter>
+            {editor.isActive("link") && (
+              <button
+                type="button"
+                className="btn btn-ghost"
+                onClick={() => {
+                  editor.chain().focus().extendMarkRange("link").unsetLink().run();
+                  setLinkEdit(null);
+                }}
+              >
+                {tr(props.lang, "移除链接", "Remove link")}
+              </button>
+            )}
+            <button type="button" className="btn btn-ghost" onClick={() => setLinkEdit(null)}>{tr(props.lang, "取消", "Cancel")}</button>
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => {
+                if (linkEdit?.trim()) applyLink(editor, linkEdit.trim());
+                setLinkEdit(null);
+              }}
+            >
+              {tr(props.lang, "确定", "Done")}
+            </button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </div>
