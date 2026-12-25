@@ -50,6 +50,7 @@ type WikiCompletion = {
   end: number;
   query: string;
   embed: boolean;
+  tagMode: boolean;
   x: number;
   y: number;
   target: "source" | "block" | "new";
@@ -292,7 +293,7 @@ export function EditorView({
         setSaveState("error");
       } else {
         setSaveState("error");
-        onToast(err instanceof Error ? err.message : "Save failed", "error");
+        onToast(err instanceof Error ? err.message : tr(lang, "保存失败", "Save failed"), "error");
       }
     }
   }
@@ -320,7 +321,7 @@ export function EditorView({
       );
     } catch (err) {
       if (err instanceof ApiError && err.status === 409) setConflict(true);
-      else onToast(err instanceof Error ? err.message : "Task update failed", "error");
+      else onToast(err instanceof Error ? err.message : tr(lang, "待办更新失败", "Task update failed"), "error");
     }
   }
 
@@ -410,22 +411,54 @@ export function EditorView({
     };
   }, [slashMenu, editingBlock, newBlockAt, updateSlashPosition]);
 
-  function openCompletionForTextarea(target: "block" | "new", textarea: HTMLTextAreaElement) {
-    if (!prefs.wikiComplete) return;
+  function completionFromTextarea(
+    target: "block" | "new",
+    textarea: HTMLTextAreaElement,
+    x: number,
+    y: number,
+  ): WikiCompletion | null {
+    if (!prefs.wikiComplete) return null;
     const cursor = textarea.selectionStart;
     const before = textarea.value.slice(0, cursor);
-    const match = before.match(/(!?)\[\[([^\]\n]*)$/);
-    if (!match) return;
+    const wiki = before.match(/(!?)\[\[([^\]\n]*)$/);
+    if (wiki) {
+      return {
+        start: cursor - wiki[0].length,
+        end: cursor,
+        query: wiki[2],
+        embed: wiki[1] === "!",
+        tagMode: false,
+        x,
+        y,
+        target,
+      };
+    }
+    const tag = before.match(/(?:^|\s)#([^\s#]*)$/);
+    if (tag) {
+      const query = tag[1];
+      return {
+        start: cursor - query.length - 1,
+        end: cursor,
+        query,
+        embed: false,
+        tagMode: true,
+        x,
+        y,
+        target,
+      };
+    }
+    return null;
+  }
+
+  function openCompletionForTextarea(target: "block" | "new", textarea: HTMLTextAreaElement) {
     const rect = textarea.getBoundingClientRect();
-    setCompletion({
-      start: cursor - match[0].length,
-      end: cursor,
-      query: match[2],
-      embed: match[1] === "!",
-      x: Math.max(8, Math.min(rect.left + 24, window.innerWidth - 288)),
-      y: Math.min(window.innerHeight - 250, rect.bottom + 6),
+    const completion = completionFromTextarea(
       target,
-    });
+      textarea,
+      Math.max(8, Math.min(rect.left + 24, window.innerWidth - 288)),
+      Math.min(window.innerHeight - 250, rect.bottom + 6),
+    );
+    if (completion) setCompletion(completion);
   }
 
   useEffect(() => {
@@ -795,10 +828,24 @@ export function EditorView({
     setBlockConvertOpen(false);
   }
 
+  function isSlashableTextBlock(block: string): boolean {
+    const lines = block.split("\n");
+    const first = lines[0] ?? "";
+    if (first.trimStart().startsWith("```") || first.trimStart().startsWith("~~~")) return false;
+    if (first.trimStart().startsWith("$$")) return false;
+    if (/^\s*(?:---|\*\*\*|___)\s*$/.test(block)) return false;
+    if (lines.length >= 2 && first.includes("|") && /^\|?\s*:?-{3,}/.test((lines[1] ?? "").trim())) {
+      return false;
+    }
+    return true;
+  }
+
   function handleBlockInput(value: string) {
     setDraftBlock(value);
     const blockIndex = editingBlock ?? -1;
-    if (/^\/[^\s/]*$/.test(value)) {
+    const textBlock =
+      blockIndex >= 0 && isSlashableTextBlock(blocks[blockIndex] ?? "");
+    if (textBlock && /^\/[^\s/]*$/.test(value)) {
       if (slashMenu?.anchor === "block" && slashMenu.blockIndex === blockIndex) {
         setSlashMenu({ ...slashMenu, query: value.slice(1), selected: 0 });
       } else {
@@ -810,10 +857,12 @@ export function EditorView({
   }
 
   function handleNewBlockInput(value: string) {
+    const previous = newBlock;
     setNewBlock(value);
     if (value === "") {
       if (slashMenu?.anchor === "new") {
-        setSlashMenu({ ...slashMenu, query: "", selected: 0 });
+        if (previous !== "") closeSlash();
+        else setSlashMenu({ ...slashMenu, query: "", selected: 0 });
       }
       return;
     }
@@ -973,6 +1022,13 @@ export function EditorView({
     setBlockMenu(null);
     setBlockConvertOpen(false);
     onToast(tr(lang, "块已删除", "Block deleted"), "success");
+  }
+
+  function replaceBlock(index: number, updated: string) {
+    const next = [...blocks];
+    next[index] = updated;
+    setBody(joinBlocks(next));
+    if (editingBlock === index) setDraftBlock(updated);
   }
 
   function blockPlainText(block: string): string {
@@ -1242,27 +1298,53 @@ export function EditorView({
     });
   }
 
-  function detectCompletion(target: "source" | "block", event: React.KeyboardEvent | React.MouseEvent) {
+  function detectCompletion(target: "source" | "block" | "new", event: React.KeyboardEvent | React.MouseEvent) {
     if (!prefs.wikiComplete) {
       setCompletion(null);
       return;
     }
-    const textarea = target === "source" ? sourceRef.current : blockRef.current;
+    const textarea =
+      target === "source"
+        ? sourceRef.current
+        : target === "new"
+          ? newBlockRef.current
+          : blockRef.current;
     if (!textarea) return;
-    const cursor = textarea.selectionStart;
-    const before = textarea.value.slice(0, cursor);
-    const match = before.match(/(!?)\[\[([^\]\n]*)$/);
-    if (!match) {
-      setCompletion(null);
-      return;
-    }
-    const embed = match[1] === "!";
-    const query = match[2];
-    const start = cursor - match[0].length;
     const rect = textarea.getBoundingClientRect();
     const x = "clientX" in event ? event.clientX : rect.left + 24;
     const y = "clientY" in event ? event.clientY : rect.top + 24;
-    setCompletion({ start, end: cursor, query, embed, x, y: y + 18, target });
+    const cursor = textarea.selectionStart;
+    const before = textarea.value.slice(0, cursor);
+    const wiki = before.match(/(!?)\[\[([^\]\n]*)$/);
+    if (wiki) {
+      setCompletion({
+        start: cursor - wiki[0].length,
+        end: cursor,
+        query: wiki[2],
+        embed: wiki[1] === "!",
+        tagMode: false,
+        x,
+        y: y + 18,
+        target,
+      });
+      return;
+    }
+    const tag = before.match(/(?:^|\s)#([^\s#]*)$/);
+    if (tag) {
+      const query = tag[1];
+      setCompletion({
+        start: cursor - query.length - 1,
+        end: cursor,
+        query,
+        embed: false,
+        tagMode: true,
+        x,
+        y: y + 18,
+        target,
+      });
+      return;
+    }
+    setCompletion(null);
   }
 
   function insertCompletion(value: string) {
@@ -1287,15 +1369,30 @@ export function EditorView({
     });
   }
 
+  const allTags = useMemo(
+    () => Array.from(new Set(allNotes.flatMap((item) => item.tags))).sort((a, b) => a.localeCompare(b)),
+    [allNotes],
+  );
+
   const completionCandidates = useMemo(() => {
-    if (!completion) return { notes: [] as NoteSummary[], attachments: [] as AttachmentInfo[] };
+    if (!completion) {
+      return { notes: [] as NoteSummary[], attachments: [] as AttachmentInfo[], tags: [] as string[] };
+    }
     const q = completion.query.toLowerCase();
+    if (completion.tagMode) {
+      return {
+        notes: [] as NoteSummary[],
+        attachments: [] as AttachmentInfo[],
+        tags: allTags.filter((tag) => tag.toLowerCase().includes(q)).slice(0, 8),
+      };
+    }
     if (completion.embed) {
       return {
-        notes: [],
+        notes: [] as NoteSummary[],
         attachments: attachments
           .filter((item) => item.path.toLowerCase().includes(q) || item.path.split("/").pop()?.toLowerCase().includes(q))
           .slice(0, 8),
+        tags: [] as string[],
       };
     }
     const notes = allNotes
@@ -1308,8 +1405,8 @@ export function EditorView({
         );
       })
       .slice(0, 8);
-    return { notes, attachments: [] as AttachmentInfo[] };
-  }, [completion, allNotes, attachments, note.path]);
+    return { notes, attachments: [] as AttachmentInfo[], tags: [] as string[] };
+  }, [completion, allNotes, attachments, note.path, allTags]);
 
   const coverSrc = cover.startsWith("http://") || cover.startsWith("https://")
     ? cover
@@ -1323,6 +1420,8 @@ export function EditorView({
         value={newBlock}
         autoFocus
         onChange={(e) => handleNewBlockInput(e.target.value)}
+        onMouseUp={(e) => detectCompletion("new", e)}
+        onKeyUp={(e) => detectCompletion("new", e)}
         onKeyDown={(e) => {
           if (handleSlashKey(e, "new")) return;
           if (e.key === "Escape") {
@@ -1436,7 +1535,7 @@ export function EditorView({
                   {tags.map((tag) => (
                     <span key={tag} className="tag-chip">
                       #{tag}
-                      <button type="button" onClick={() => setTags((list) => list.filter((item) => item !== tag))} aria-label="Remove tag">
+                      <button type="button" onClick={() => setTags((list) => list.filter((item) => item !== tag))} aria-label={tr(lang, "移除标签", "Remove tag")}>
                         <X className="size-3" />
                       </button>
                     </span>
@@ -1463,7 +1562,7 @@ export function EditorView({
                   {aliases.map((alias) => (
                     <span key={alias} className="tag-chip alias-chip">
                       {alias}
-                      <button type="button" onClick={() => setAliases((list) => list.filter((item) => item !== alias))} aria-label="Remove alias">
+                      <button type="button" onClick={() => setAliases((list) => list.filter((item) => item !== alias))} aria-label={tr(lang, "移除别名", "Remove alias")}>
                         <X className="size-3" />
                       </button>
                     </span>
@@ -1655,7 +1754,7 @@ export function EditorView({
                         }}
                         onKeyDown={(e) => {
                           if (handleSlashKey(e, "block")) return;
-                          if (e.key === "Tab" && isTableBlock(e.currentTarget.value)) {
+                          if ((e.key === "Tab" || e.key === "Enter") && isTableBlock(e.currentTarget.value)) {
                             if (handleTableTab(e, e.shiftKey)) return;
                           }
                           if (e.key === "Escape") {
@@ -1685,12 +1784,15 @@ export function EditorView({
                         onDoubleClick={() => {
                           setDraftBlock(block);
                           setEditingBlock(index);
-                          if (/^\/[^\s/]*$/.test(block)) openSlash("block", block.slice(1), index);
-                          else closeSlash();
+                          if (/^\/[^\s/]*$/.test(block) && isSlashableTextBlock(block)) {
+                            openSlash("block", block.slice(1), index);
+                          } else closeSlash();
                         }}
                         onWiki={onWiki}
                         onTag={onOpenTag}
                         onToggleTask={toggleTask}
+                        onToast={onToast}
+                        onChangeBlock={(updated) => replaceBlock(index, updated)}
                       />
                     )}
                   </div>
@@ -1879,11 +1981,11 @@ export function EditorView({
 
       {selectionMenu && (
         <div className="sel-toolbar" style={{ left: selectionMenu.x, top: selectionMenu.y }}>
-          <button type="button" title="Bold" onClick={() => wrapSelection("**", "**")}><Bold className="size-3.5" /></button>
-          <button type="button" title="Italic" onClick={() => wrapSelection("*", "*")}><Italic className="size-3.5" /></button>
-          <button type="button" title="Inline code" onClick={() => wrapSelection("`", "`")}><Code className="size-3.5" /></button>
-          <button type="button" title="Link" onClick={() => wrapSelection("[", "](https://)")}><Link className="size-3.5" /></button>
-          <button type="button" title="Wiki link" onClick={() => wrapSelection("[[", "]]")}>[[ ]]</button>
+          <button type="button" title={tr(lang, "加粗", "Bold")} onClick={() => wrapSelection("**", "**")}><Bold className="size-3.5" /></button>
+          <button type="button" title={tr(lang, "斜体", "Italic")} onClick={() => wrapSelection("*", "*")}><Italic className="size-3.5" /></button>
+          <button type="button" title={tr(lang, "行内代码", "Inline code")} onClick={() => wrapSelection("`", "`")}><Code className="size-3.5" /></button>
+          <button type="button" title={tr(lang, "链接", "Link")} onClick={() => wrapSelection("[", "](https://)")}><Link className="size-3.5" /></button>
+          <button type="button" title={tr(lang, "双链", "Wiki link")} onClick={() => wrapSelection("[[", "]]")}>[[ ]]</button>
         </div>
       )}
 
@@ -1893,7 +1995,36 @@ export function EditorView({
           style={{ left: completion.x, top: completion.y }}
           onMouseDown={(event) => event.preventDefault()}
         >
-          {completionCandidates.notes.map((candidate) => (
+          {completion.tagMode && (
+            <>
+              {completionCandidates.tags.map((tag) => (
+                <button
+                  key={tag}
+                  type="button"
+                  className="menu-item"
+                  onClick={() => insertCompletion(`#${tag} `)}
+                >
+                  <span className="truncate">#{tag}</span>
+                </button>
+              ))}
+              {completion.query &&
+                !completionCandidates.tags.some(
+                  (tag) => tag.toLowerCase() === completion.query.toLowerCase(),
+                ) && (
+                  <button
+                    type="button"
+                    className="menu-item"
+                    onClick={() => insertCompletion(`#${completion.query} `)}
+                  >
+                    {tr(lang, `创建标签 #${completion.query}`, `Create tag #${completion.query}`)}
+                  </button>
+                )}
+              {completionCandidates.tags.length === 0 && !completion.query && (
+                <div className="muted-text p-2">{tr(lang, "还没有标签", "No tags yet")}</div>
+              )}
+            </>
+          )}
+          {!completion.tagMode && completionCandidates.notes.map((candidate) => (
             <button
               key={candidate.path}
               type="button"
@@ -1904,26 +2035,29 @@ export function EditorView({
               <span className="ml-auto mono text-xs opacity-60">{candidate.path}</span>
             </button>
           ))}
-          {completionCandidates.attachments.map((item) => (
-            <button
-              key={item.path}
-              type="button"
-              className="menu-item"
-              onClick={() => insertCompletion(`![[${item.path}]]`)}
-            >
-              <span className="truncate">{item.path.split("/").pop()}</span>
-              <span className="ml-auto mono text-xs opacity-60">{item.path}</span>
-            </button>
-          ))}
-          {completionCandidates.notes.length === 0 && completionCandidates.attachments.length === 0 && (
-            <button
-              type="button"
-              className="menu-item"
-              onClick={() => insertCompletion(`${completion.embed ? "![[" : "[["}${completion.query}]]`)}
-            >
-              {tr(lang, `创建链接：${completion.query || "新笔记"}`, `Link: ${completion.query || "new note"}`)}
-            </button>
-          )}
+          {!completion.tagMode &&
+            completionCandidates.attachments.map((item) => (
+              <button
+                key={item.path}
+                type="button"
+                className="menu-item"
+                onClick={() => insertCompletion(`![[${item.path}]]`)}
+              >
+                <span className="truncate">{item.path.split("/").pop()}</span>
+                <span className="ml-auto mono text-xs opacity-60">{item.path}</span>
+              </button>
+            ))}
+          {!completion.tagMode &&
+            completionCandidates.notes.length === 0 &&
+            completionCandidates.attachments.length === 0 && (
+              <button
+                type="button"
+                className="menu-item"
+                onClick={() => insertCompletion(`${completion.embed ? "![[" : "[["}${completion.query}]]`)}
+              >
+                {tr(lang, `创建链接：${completion.query || "新笔记"}`, `Link: ${completion.query || "new note"}`)}
+              </button>
+            )}
         </div>
       )}
 
@@ -1979,6 +2113,8 @@ function BlockContent({
   onWiki,
   onTag,
   onToggleTask,
+  onToast,
+  onChangeBlock,
 }: {
   block: string;
   blockIndex: number;
@@ -1988,6 +2124,8 @@ function BlockContent({
   onWiki: (target: string, embed: boolean) => void;
   onTag: (tag: string) => void;
   onToggleTask: (index: number, checked: boolean) => void;
+  onToast: (text: string, tone?: "info" | "error" | "success") => void;
+  onChangeBlock: (updated: string) => void;
 }) {
   const lines = block.split("\n");
   const first = lines[0] ?? "";
@@ -2007,7 +2145,7 @@ function BlockContent({
     );
   }
   if (first.trimStart().startsWith("$$")) {
-    return <MathBlock block={block} onDoubleClick={onDoubleClick} />;
+    return <MathBlock block={block} lang={lang} onDoubleClick={onDoubleClick} />;
   }
   if (
     lines.length >= 2 &&
@@ -2057,11 +2195,70 @@ function BlockContent({
     const langName = first.trim().slice(3).trim();
     const code = lines.slice(1, lines[lines.length - 1]?.trim().startsWith("```") ? -1 : undefined).join("\n");
     if (langName.toLowerCase() === "mermaid") {
-      return <MermaidBlock block={block} code={code} onDoubleClick={onDoubleClick} />;
+      return <MermaidBlock block={block} code={code} lang={lang} onDoubleClick={onDoubleClick} />;
     }
+    const languageOptions = Array.from(
+      new Set([
+        "text",
+        "rust",
+        "python",
+        "javascript",
+        "typescript",
+        "json",
+        "bash",
+        "sql",
+        "html",
+        "css",
+        "markdown",
+        "yaml",
+        "toml",
+        ...(langName ? [langName] : []),
+      ]),
+    );
     return (
       <div className="code-block" onDoubleClick={onDoubleClick}>
-        {langName && <span className="code-lang mono">{langName}</span>}
+        <div className="code-block-head">
+          <select
+            className="code-lang-select mono"
+            value={langName}
+            aria-label={tr(lang, "代码语言", "Code language")}
+            onClick={(event) => event.stopPropagation()}
+            onDoubleClick={(event) => event.stopPropagation()}
+            onChange={(event) => {
+              const nextLang = event.target.value;
+              const fence = first.trimStart().startsWith("~~~") ? "~~~" : "```";
+              onChangeBlock(`${fence}${nextLang}\n${code}\n${fence}`);
+            }}
+          >
+            <option value="">{tr(lang, "纯文本", "Plain text")}</option>
+            {languageOptions
+              .filter((option) => option !== "")
+              .map((option) => (
+                <option key={option} value={option}>
+                  {option}
+                </option>
+              ))}
+          </select>
+          <button
+            type="button"
+            className="code-copy-btn"
+            onClick={(event) => {
+              event.stopPropagation();
+              const pending = navigator.clipboard?.writeText(code);
+              if (!pending) {
+                onToast(tr(lang, "无法访问剪贴板", "Clipboard unavailable"), "error");
+                return;
+              }
+              void pending.then(
+                () => onToast(tr(lang, "代码已复制", "Code copied"), "success"),
+                () => onToast(tr(lang, "无法访问剪贴板", "Clipboard unavailable"), "error"),
+              );
+            }}
+            onDoubleClick={(event) => event.stopPropagation()}
+          >
+            {tr(lang, "复制", "Copy")}
+          </button>
+        </div>
         <pre><code>{code}</code></pre>
       </div>
     );

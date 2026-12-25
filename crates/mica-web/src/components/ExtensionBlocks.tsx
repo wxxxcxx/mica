@@ -138,7 +138,15 @@ function formatMath(source: string): string {
   return out.trim();
 }
 
-export function MathBlock({ block, onDoubleClick }: { block: string; onDoubleClick: () => void }) {
+export function MathBlock({
+  block,
+  lang,
+  onDoubleClick,
+}: {
+  block: string;
+  lang: Lang;
+  onDoubleClick: () => void;
+}) {
   let source = block.trim();
   if (source.startsWith("$$")) source = source.slice(2);
   if (source.endsWith("$$")) source = source.slice(0, -2);
@@ -149,11 +157,14 @@ export function MathBlock({ block, onDoubleClick }: { block: string; onDoubleCli
     try {
       rendered = formatMath(source);
       if (!rendered) {
-        error = "formula could not be formatted";
+        error = tr(lang, "公式无法格式化，已显示源码", "Formula could not be formatted; showing source");
         rendered = source;
       }
     } catch (err) {
-      error = err instanceof Error ? err.message : "formula could not be formatted";
+      error =
+        err instanceof Error
+          ? err.message
+          : tr(lang, "公式无法格式化，已显示源码", "Formula could not be formatted; showing source");
       rendered = source;
     }
   }
@@ -173,7 +184,17 @@ export function MathBlock({ block, onDoubleClick }: { block: string; onDoubleCli
 
 let mermaidCounter = 0;
 
-export function MermaidBlock({ block, code, onDoubleClick }: { block: string; code: string; onDoubleClick: () => void }) {
+export function MermaidBlock({
+  block,
+  code,
+  lang,
+  onDoubleClick,
+}: {
+  block: string;
+  code: string;
+  lang: Lang;
+  onDoubleClick: () => void;
+}) {
   const [svg, setSvg] = useState<string>("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -185,7 +206,7 @@ export function MermaidBlock({ block, code, onDoubleClick }: { block: string; co
     setError(null);
     if (!code.trim()) {
       setSvg("");
-      setError("Mermaid source is empty");
+      setError(tr(lang, "Mermaid 源码为空", "Mermaid source is empty"));
       setLoading(false);
       return;
     }
@@ -215,7 +236,7 @@ export function MermaidBlock({ block, code, onDoubleClick }: { block: string; co
     return () => {
       cancelled = true;
     };
-  }, [code]);
+  }, [code, lang]);
 
   if (error) {
     return (
@@ -236,7 +257,7 @@ export function MermaidBlock({ block, code, onDoubleClick }: { block: string; co
     <div className="mermaid-block" onDoubleClick={onDoubleClick}>
       <div className="mermaid-svg" dangerouslySetInnerHTML={{ __html: svg }} />
       <details className="mermaid-details">
-        <summary>Markdown</summary>
+        <summary>{tr(lang, "Markdown 源码", "Markdown source")}</summary>
         <pre className="mermaid-source">{code}</pre>
       </details>
     </div>

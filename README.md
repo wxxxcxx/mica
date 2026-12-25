@@ -9,6 +9,7 @@ A local-first Markdown knowledge base: plain `.md` files as the single source of
 - **Format-preserving atomic writes** — YAML, TOML (`toml_edit` keeps comments & key order), and JSON frontmatter; safe rename/move with link rewriting and ambiguity refusal.
 - **Complete vault primitives** — soft-delete trash, managed attachments, inbox capture & promotion, vault-wide tag ops & `#tag` search, unlinked mentions, first-class `cover`/`icon`, file-based templates, and opt-in Git version history with silent debounced auto-commit.
 - **Zero-config local start, ready for remote & agents** — works with no config file on localhost; single-user auth + `Authorization: Bearer` token + CLI `--server` remote forwarding + companion [Agent CLI Skill](./docs/skills/mica-cli/SKILL.md) (no MCP required).
+- **Block editor with slash menu & mobile blocks** — grouped `/` menu (basic, lists, insert, extensions including Markdown tables, code, wiki links, attachments, tags, Mermaid, math and callouts) with bilingual fuzzy filtering, keyboard navigation and first-field cursor placement; desktop block handles/menu/drag reorder; mobile tap-to-select block action bar, long-press drag reorder, bottom editor toolbar and keyboard-aware slash popover.
 
 ## Quick Start
 
