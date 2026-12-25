@@ -1,24 +1,15 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Bold,
+  ChevronRight,
   Code,
   Copy,
-  CornerDownLeft,
   FileCode2,
-  GripVertical,
-  Heading2,
   Italic,
   Link,
-  List,
-  MoreHorizontal,
-  Pencil,
-  Plus,
-  Quote,
   Save,
   Trash2,
-  Type,
   X,
-  CheckSquare,
 } from "lucide-react";
 import { apiClient, ApiError, encodePath } from "@/lib/api";
 import type { AttachmentInfo, NoteDetail, NoteSummary } from "@/lib/types";
@@ -29,6 +20,13 @@ import { matchesShortcut } from "@/lib/prefs";
 import { formatDateTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { IconButton, Modal } from "./ui";
+import { SlashMenu, type SlashMenuPosition } from "./SlashMenu";
+import { CalloutBlock, MathBlock, MermaidBlock } from "./ExtensionBlocks";
+import {
+  filterSlashItems,
+  slashSkeleton,
+  type SlashItemDef,
+} from "@/lib/slash";
 import {
   isTaskLine,
   joinBlocks,
@@ -47,8 +45,36 @@ type WikiCompletion = {
   embed: boolean;
   x: number;
   y: number;
-  target: "source" | "block";
+  target: "source" | "block" | "new";
 };
+
+type SlashState = {
+  anchor: "new" | "block";
+  blockIndex: number;
+  query: string;
+  selected: number;
+};
+
+type FocusRequest = {
+  target: "block" | "new";
+  start: number;
+  end: number;
+  completion?: "wiki" | "embed";
+};
+
+type DropIndicator = { index: number; position: "before" | "after" };
+
+const BLOCK_CONVERT_TYPES: { id: string; zh: string; en: string }[] = [
+  { id: "p", zh: "段落", en: "Paragraph" },
+  { id: "h1", zh: "标题 1", en: "Heading 1" },
+  { id: "h2", zh: "标题 2", en: "Heading 2" },
+  { id: "h3", zh: "标题 3", en: "Heading 3" },
+  { id: "ul", zh: "无序列表", en: "Bulleted list" },
+  { id: "ol", zh: "有序列表", en: "Numbered list" },
+  { id: "todo", zh: "任务", en: "To-do" },
+  { id: "quote", zh: "引用", en: "Quote" },
+  { id: "callout", zh: "Callout", en: "Callout" },
+];
 
 export function EditorView({
   lang,
@@ -91,9 +117,15 @@ export function EditorView({
   const [sourceMode, setSourceMode] = useState(false);
   const [editingBlock, setEditingBlock] = useState<number | null>(null);
   const [draftBlock, setDraftBlock] = useState("");
-  const [addingBlock, setAddingBlock] = useState(false);
+  const [newBlockAt, setNewBlockAt] = useState<number | null>(null);
   const [newBlock, setNewBlock] = useState("");
   const [blockMenu, setBlockMenu] = useState<number | null>(null);
+  const [blockConvertOpen, setBlockConvertOpen] = useState(false);
+  const [slashMenu, setSlashMenu] = useState<SlashState | null>(null);
+  const [slashPos, setSlashPos] = useState<SlashMenuPosition | null>(null);
+  const [focusRequest, setFocusRequest] = useState<FocusRequest | null>(null);
+  const [draggingBlock, setDraggingBlock] = useState<number | null>(null);
+  const [dropIndicator, setDropIndicator] = useState<DropIndicator | null>(null);
   const [saveState, setSaveState] = useState<SaveState>("saved");
   const [conflict, setConflict] = useState(false);
   const [selectionMenu, setSelectionMenu] = useState<SelectionMenu | null>(null);
@@ -101,9 +133,18 @@ export function EditorView({
   const [expectedHash, setExpectedHash] = useState(note.content_hash);
   const sourceRef = useRef<HTMLTextAreaElement>(null);
   const blockRef = useRef<HTMLTextAreaElement>(null);
+  const newBlockRef = useRef<HTMLTextAreaElement>(null);
+  const editorScrollRef = useRef<HTMLDivElement>(null);
+  const dragRef = useRef<{ fromIndex: number; startY: number; moved: boolean; lastX: number; lastY: number } | null>(null);
+  const dropRef = useRef<DropIndicator | null>(null);
+  const suppressBlockClick = useRef(false);
   const [propsOpen, setPropsOpen] = useState(true);
 
   const blocks = useMemo(() => splitBlocks(body), [body]);
+  const slashItems = useMemo(
+    () => filterSlashItems(slashMenu?.query ?? "", lang),
+    [slashMenu?.query, lang],
+  );
   const dirty =
     title !== note.title ||
     icon !== (note.icon ?? "") ||
@@ -121,8 +162,11 @@ export function EditorView({
     setBody(stripFrontmatter(note.content));
     setExpectedHash(note.content_hash);
     setEditingBlock(null);
-    setAddingBlock(false);
+    setNewBlockAt(null);
+    setNewBlock("");
     setBlockMenu(null);
+    setSlashMenu(null);
+    setCompletion(null);
     setConflict(false);
     setSaveState("saved");
   }, [note.path, note.content_hash]);
@@ -217,17 +261,382 @@ export function EditorView({
         event.preventDefault();
         setSourceMode((v) => !v);
         setEditingBlock(null);
+        setSlashMenu(null);
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   });
 
+  const closeSlash = useCallback(() => {
+    setSlashMenu(null);
+    setSlashPos(null);
+  }, []);
+
+  const openSlash = useCallback((anchor: "new" | "block", query: string, blockIndex = -1) => {
+    setCompletion(null);
+    setSelectionMenu(null);
+    setSlashMenu({ anchor, blockIndex, query, selected: 0 });
+  }, []);
+
+  const updateSlashPosition = useCallback(() => {
+    if (!slashMenu) {
+      setSlashPos(null);
+      return;
+    }
+    const element = slashMenu.anchor === "new" ? newBlockRef.current : blockRef.current;
+    if (!element) return;
+    const rect = element.getBoundingClientRect();
+    const margin = 8;
+    const width = Math.min(320, window.innerWidth - margin * 2);
+    const left = Math.max(margin, Math.min(rect.left, window.innerWidth - width - margin));
+    const below = window.innerHeight - rect.bottom - margin;
+    const above = rect.top - margin;
+    const placement: "above" | "below" = below < 240 && above > below ? "above" : "below";
+    const available = placement === "above" ? above : below;
+    setSlashPos({
+      left,
+      ...(placement === "above"
+        ? { bottom: window.innerHeight - rect.top + 6 }
+        : { top: rect.bottom + 6 }),
+      maxHeight: Math.max(140, Math.min(380, available - 6)),
+      placement,
+    });
+  }, [slashMenu]);
+
+  useEffect(() => {
+    if (!slashMenu) {
+      setSlashPos(null);
+      return;
+    }
+    updateSlashPosition();
+    const onReposition = () => updateSlashPosition();
+    window.addEventListener("scroll", onReposition, true);
+    window.addEventListener("resize", onReposition);
+    return () => {
+      window.removeEventListener("scroll", onReposition, true);
+      window.removeEventListener("resize", onReposition);
+    };
+  }, [slashMenu, editingBlock, newBlockAt, updateSlashPosition]);
+
+  useEffect(() => {
+    if (blockMenu === null) return;
+    const onPointer = (event: PointerEvent) => {
+      const target = event.target as Element | null;
+      if (target?.closest(".block-menu-anchor") || target?.closest(".grip-btn")) return;
+      setBlockMenu(null);
+      setBlockConvertOpen(false);
+    };
+    window.addEventListener("pointerdown", onPointer);
+    return () => window.removeEventListener("pointerdown", onPointer);
+  }, [blockMenu]);
+
+  function openCompletionForTextarea(target: "block" | "new", textarea: HTMLTextAreaElement) {
+    if (!prefs.wikiComplete) return;
+    const cursor = textarea.selectionStart;
+    const before = textarea.value.slice(0, cursor);
+    const match = before.match(/(!?)\[\[([^\]\n]*)$/);
+    if (!match) return;
+    const rect = textarea.getBoundingClientRect();
+    setCompletion({
+      start: cursor - match[0].length,
+      end: cursor,
+      query: match[2],
+      embed: match[1] === "!",
+      x: Math.max(8, Math.min(rect.left + 24, window.innerWidth - 288)),
+      y: Math.min(window.innerHeight - 250, rect.bottom + 6),
+      target,
+    });
+  }
+
+  useEffect(() => {
+    if (!focusRequest) return;
+    const textarea = focusRequest.target === "new" ? newBlockRef.current : blockRef.current;
+    if (!textarea) return;
+    textarea.focus();
+    const max = textarea.value.length;
+    const start = Math.min(focusRequest.start, max);
+    const end = Math.min(focusRequest.end, max);
+    textarea.setSelectionRange(start, end);
+    if (focusRequest.completion) {
+      openCompletionForTextarea(focusRequest.target, textarea);
+    }
+    setFocusRequest(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusRequest, editingBlock, newBlockAt]);
+
+  useEffect(() => {
+    if (draggingBlock === null) return;
+    const onMove = (event: PointerEvent) => {
+      const drag = dragRef.current;
+      if (!drag) return;
+      if (!drag.moved && Math.abs(event.clientY - drag.startY) > 4) {
+        drag.moved = true;
+      }
+      drag.lastX = event.clientX;
+      drag.lastY = event.clientY;
+      updateDropIndicator(event.clientX, event.clientY);
+    };
+    const onUp = () => {
+      const drag = dragRef.current;
+      dragRef.current = null;
+      setDraggingBlock(null);
+      const indicator = dropRef.current;
+      dropRef.current = null;
+      setDropIndicator(null);
+      if (!drag) return;
+      if (!drag.moved) return;
+      suppressBlockClick.current = true;
+      window.setTimeout(() => {
+        suppressBlockClick.current = false;
+      }, 80);
+      if (!indicator) return;
+      const from = drag.fromIndex;
+      let target = indicator.position === "before" ? indicator.index : indicator.index + 1;
+      if (from < target) target -= 1;
+      if (target === from) return;
+      const next = [...blocks];
+      const [moved] = next.splice(from, 1);
+      next.splice(target, 0, moved);
+      setBody(joinBlocks(next));
+      setEditingBlock(null);
+      onToast(tr(lang, "块顺序已更新", "Block order updated"), "success");
+    };
+    const onCancel = () => {
+      dragRef.current = null;
+      dropRef.current = null;
+      setDraggingBlock(null);
+      setDropIndicator(null);
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onCancel();
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onCancel);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onCancel);
+      window.removeEventListener("keydown", onKey);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draggingBlock, blocks, lang]);
+
+  useEffect(() => {
+    if (draggingBlock === null) return;
+    const timer = window.setInterval(() => {
+      const container = editorScrollRef.current;
+      const drag = dragRef.current;
+      if (!container || !drag) return;
+      const rect = container.getBoundingClientRect();
+      if (drag.lastY < rect.top + 54) container.scrollBy({ top: -14 });
+      else if (drag.lastY > rect.bottom - 54) container.scrollBy({ top: 14 });
+      updateDropIndicator(drag.lastX, drag.lastY);
+    }, 60);
+    return () => window.clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draggingBlock]);
+
+  function updateDropIndicator(clientX: number, clientY: number) {
+    const container = editorScrollRef.current;
+    if (!container) return;
+    const rows = Array.from(container.querySelectorAll<HTMLElement>("[data-block-row]"));
+    if (rows.length === 0) {
+      dropRef.current = null;
+      setDropIndicator(null);
+      return;
+    }
+    let chosen: DropIndicator | null = null;
+    for (const row of rows) {
+      const rect = row.getBoundingClientRect();
+      if (clientY >= rect.top && clientY <= rect.bottom) {
+        const index = Number(row.dataset.blockRow);
+        chosen = {
+          index,
+          position: clientY > rect.top + rect.height / 2 ? "after" : "before",
+        };
+        break;
+      }
+      if (clientY < rect.top) {
+        chosen = { index: Number(row.dataset.blockRow), position: "before" };
+        break;
+      }
+    }
+    if (!chosen) {
+      const last = rows[rows.length - 1];
+      chosen = { index: Number(last.dataset.blockRow), position: "after" };
+    }
+    // Keep the line near the pointer horizontally irrelevant; x kept for future use.
+    void clientX;
+    dropRef.current = chosen;
+    setDropIndicator(chosen);
+  }
+
+  function startBlockDrag(event: React.PointerEvent, index: number) {
+    if (event.pointerType === "mouse" && event.button !== 0) return;
+    event.stopPropagation();
+    dragRef.current = {
+      fromIndex: index,
+      startY: event.clientY,
+      moved: false,
+      lastX: event.clientX,
+      lastY: event.clientY,
+    };
+    setDraggingBlock(index);
+    setBlockMenu(null);
+    setBlockConvertOpen(false);
+  }
+
+  function handleBlockInput(value: string) {
+    setDraftBlock(value);
+    const blockIndex = editingBlock ?? -1;
+    if (/^\/[^\s/]*$/.test(value)) {
+      if (slashMenu?.anchor === "block" && slashMenu.blockIndex === blockIndex) {
+        setSlashMenu({ ...slashMenu, query: value.slice(1), selected: 0 });
+      } else {
+        openSlash("block", value.slice(1), blockIndex);
+      }
+    } else if (slashMenu?.anchor === "block") {
+      closeSlash();
+    }
+  }
+
+  function handleNewBlockInput(value: string) {
+    setNewBlock(value);
+    if (value === "") {
+      if (slashMenu?.anchor === "new") {
+        setSlashMenu({ ...slashMenu, query: "", selected: 0 });
+      }
+      return;
+    }
+    if (/^\/[^\s/]*$/.test(value)) {
+      if (slashMenu?.anchor === "new") {
+        setSlashMenu({ ...slashMenu, query: value.slice(1), selected: 0 });
+      } else {
+        openSlash("new", value.slice(1));
+      }
+    } else if (slashMenu?.anchor === "new") {
+      closeSlash();
+    }
+  }
+
+  function handleSlashKey(event: React.KeyboardEvent<HTMLTextAreaElement>, target: "new" | "block"): boolean {
+    if (!slashMenu) return false;
+    if (slashMenu.anchor !== target) return false;
+    if (target === "block" && slashMenu.blockIndex !== editingBlock) return false;
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      if (slashItems.length > 0) {
+        const delta = event.key === "ArrowDown" ? 1 : -1;
+        const next = (slashMenu.selected + delta + slashItems.length) % slashItems.length;
+        setSlashMenu({ ...slashMenu, selected: next });
+      }
+      return true;
+    }
+    if (event.key === "Enter") {
+      event.preventDefault();
+      if (slashItems.length > 0) {
+        insertSlash(slashItems[slashMenu.selected] ?? slashItems[0]);
+      }
+      return true;
+    }
+    if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      if (target === "new" && newBlock === "/") setNewBlock("");
+      closeSlash();
+      return true;
+    }
+    return false;
+  }
+
   function commitBlock(index: number) {
     const next = [...blocks];
     next[index] = draftBlock;
     setBody(joinBlocks(next));
-    setEditingBlock(null);
+    setEditingBlock(index === editingBlock ? null : editingBlock);
+    if (slashMenu?.anchor === "block") closeSlash();
+  }
+
+  function insertBlockAt(insertPos: number, content: string) {
+    const next = [...blocks];
+    next.splice(insertPos, 0, content);
+    setBody(joinBlocks(next));
+    return insertPos;
+  }
+
+  function insertSlash(item: SlashItemDef) {
+    const slash = slashMenu;
+    if (!slash) return;
+    const skeleton = slashSkeleton(item, lang);
+    closeSlash();
+    if (slash.anchor === "new") {
+      if (skeleton.newBlockAfter) {
+        const insertPos = newBlockAt === null ? blocks.length : newBlockAt + 1;
+        insertBlockAt(insertPos, skeleton.content);
+        setNewBlock("");
+        setNewBlockAt(insertPos);
+        setFocusRequest({ target: "new", start: 0, end: 0 });
+        return;
+      }
+      if (skeleton.emptyParagraph) {
+        setNewBlock("");
+        setFocusRequest({ target: "new", start: 0, end: 0 });
+        return;
+      }
+      const insertPos = newBlockAt === null ? blocks.length : newBlockAt + 1;
+      insertBlockAt(insertPos, skeleton.content);
+      setNewBlock("");
+      setNewBlockAt(null);
+      setEditingBlock(insertPos);
+      setDraftBlock(skeleton.content);
+      const selection = skeleton.selection ?? {
+        start: skeleton.content.length,
+        end: skeleton.content.length,
+      };
+      setFocusRequest({
+        target: "block",
+        start: selection.start,
+        end: selection.end,
+        completion: skeleton.openCompletion,
+      });
+      return;
+    }
+    const index = slash.blockIndex;
+    if (index < 0 || index >= blocks.length) return;
+    if (skeleton.newBlockAfter) {
+      const next = [...blocks];
+      next[index] = skeleton.content;
+      setBody(joinBlocks(next));
+      setEditingBlock(null);
+      setNewBlockAt(index);
+      setNewBlock("");
+      setFocusRequest({ target: "new", start: 0, end: 0 });
+      return;
+    }
+    if (skeleton.emptyParagraph) {
+      setEditingBlock(index);
+      setDraftBlock("");
+      setFocusRequest({ target: "block", start: 0, end: 0 });
+      return;
+    }
+    const next = [...blocks];
+    next[index] = skeleton.content;
+    setBody(joinBlocks(next));
+    setEditingBlock(index);
+    setDraftBlock(skeleton.content);
+    const selection = skeleton.selection ?? {
+      start: skeleton.content.length,
+      end: skeleton.content.length,
+    };
+    setFocusRequest({
+      target: "block",
+      start: selection.start,
+      end: selection.end,
+      completion: skeleton.openCompletion,
+    });
   }
 
   function moveBlock(index: number, delta: number) {
@@ -237,6 +646,9 @@ export function EditorView({
     [next[index], next[target]] = [next[target], next[index]];
     setBody(joinBlocks(next));
     setBlockMenu(null);
+    setBlockConvertOpen(false);
+    if (editingBlock === index) setEditingBlock(target);
+    onToast(delta < 0 ? tr(lang, "块已上移", "Block moved up") : tr(lang, "块已下移", "Block moved down"), "success");
   }
 
   function duplicateBlock(index: number) {
@@ -244,33 +656,218 @@ export function EditorView({
     next.splice(index + 1, 0, blocks[index]);
     setBody(joinBlocks(next));
     setBlockMenu(null);
+    setBlockConvertOpen(false);
+    onToast(tr(lang, "块已复制", "Block duplicated"), "success");
   }
 
   function deleteBlock(index: number) {
     const next = blocks.filter((_, i) => i !== index);
     setBody(joinBlocks(next));
+    if (editingBlock === index) setEditingBlock(null);
     setBlockMenu(null);
+    setBlockConvertOpen(false);
+    onToast(tr(lang, "块已删除", "Block deleted"), "success");
   }
 
-  function convertBlock(index: number, prefix: string) {
-    const raw = blocks[index].split("\n");
-    const first = raw[0].replace(/^(#{1,6}\s+|[-*+]\s+\[[ xX]\]\s+|[-*+]\s+|>\s+|```\w*\s*)/, "");
-    raw[0] = `${prefix}${first}`;
-    const next = [...blocks];
-    next[index] = raw.join("\n");
-    setBody(joinBlocks(next));
+  function blockPlainText(block: string): string {
+    const lines = block.split("\n");
+    const first = lines[0];
+    if (/^>\s*\[![A-Za-z0-9_-]+\]/.test(first)) {
+      return [first.replace(/^>\s*\[![^\]]+\]\s*/, ""), ...lines.slice(1).map((line) => line.replace(/^>\s?/, ""))]
+        .join("\n")
+        .trim();
+    }
+    if (/^\s*>\s?/.test(first)) {
+      return lines.map((line) => line.replace(/^>\s?/, "")).join("\n").trim();
+    }
+    if (/^#{1,6}\s+/.test(first)) {
+      return [first.replace(/^#{1,6}\s+/, ""), ...lines.slice(1)].join("\n").trim();
+    }
+    if (/^\s*[-*+]\s+\[[ xX]\]\s+/.test(first)) {
+      return [first.replace(/^\s*[-*+]\s+\[[ xX]\]\s+/, ""), ...lines.slice(1)].join("\n").trim();
+    }
+    if (/^\s*(?:[-*+]|\d+\.)\s+/.test(first)) {
+      return [first.replace(/^\s*(?:[-*+]|\d+\.)\s+/, ""), ...lines.slice(1)].join("\n").trim();
+    }
+    if (first.trim() === "---" || first.trim() === "***") return "";
+    return block.trim();
+  }
+
+  function copyBlockText(index: number) {
+    const text = blockPlainText(blocks[index] ?? "");
     setBlockMenu(null);
+    setBlockConvertOpen(false);
+    const pending = navigator.clipboard?.writeText(text);
+    if (!pending) {
+      onToast(tr(lang, "无法访问剪贴板", "Clipboard unavailable"), "error");
+      return;
+    }
+    void pending.then(
+      () => onToast(tr(lang, "块文本已复制", "Block text copied"), "success"),
+      () => onToast(tr(lang, "无法访问剪贴板", "Clipboard unavailable"), "error"),
+    );
+  }
+
+  function blockTypeOf(block: string): string {
+    const first = block.split("\n")[0] ?? "";
+    if (/^#\s/.test(first)) return "h1";
+    if (/^##\s/.test(first)) return "h2";
+    if (/^###\s/.test(first)) return "h3";
+    if (/^\s*>\s*\[![A-Za-z0-9_-]+\]/.test(first)) return "callout";
+    if (/^\s*>\s?/.test(first)) return "quote";
+    if (/^\s*[-*+]\s+\[[ xX]\]\s+/.test(first)) return "todo";
+    if (/^\s*[-*+]\s+/.test(first)) return "ul";
+    if (/^\s*\d+\.\s+/.test(first)) return "ol";
+    return "p";
+  }
+
+  function stripBlockMarkers(block: string): string {
+    const lines = block.split("\n");
+    const first = lines[0] ?? "";
+    if (/^\s*>\s*\[![A-Za-z0-9_-]+\]/.test(first)) {
+      const rest = [first.replace(/^>\s*\[![^\]]+\]\s*/, ""), ...lines.slice(1).map((line) => line.replace(/^>\s?/, ""))];
+      return rest.join("\n").trim();
+    }
+    if (/^\s*>\s?/.test(first)) {
+      return lines.map((line) => line.replace(/^>\s?/, "")).join("\n");
+    }
+    if (/^#{1,6}\s+/.test(first)) {
+      return [first.replace(/^#{1,6}\s+/, ""), ...lines.slice(1)].join("\n");
+    }
+    if (/^\s*[-*+]\s+\[[ xX]\]\s+/.test(first)) {
+      return [first.replace(/^\s*[-*+]\s+\[[ xX]\]\s+/, ""), ...lines.slice(1)].join("\n");
+    }
+    if (/^\s*(?:[-*+]|\d+\.)\s+/.test(first)) {
+      return [first.replace(/^\s*(?:[-*+]|\d+\.)\s+/, ""), ...lines.slice(1)].join("\n");
+    }
+    return block;
+  }
+
+  function convertBlock(index: number, type: string) {
+    const content = stripBlockMarkers(blocks[index] ?? "");
+    const lines = content.split("\n");
+    let updated = content;
+    if (type === "h1") updated = `# ${content}`;
+    else if (type === "h2") updated = `## ${content}`;
+    else if (type === "h3") updated = `### ${content}`;
+    else if (type === "ul") updated = `- ${content}`;
+    else if (type === "ol") updated = `1. ${content}`;
+    else if (type === "todo") updated = `- [ ] ${content}`;
+    else if (type === "quote") updated = lines.map((line) => `> ${line}`).join("\n");
+    else if (type === "callout") {
+      updated = [lines[0] ? `> [!note] ${lines[0]}` : "> [!note] ", ...lines.slice(1).map((line) => `> ${line}`)].join("\n");
+    } else updated = content;
+    const next = [...blocks];
+    next[index] = updated;
+    setBody(joinBlocks(next));
+    if (editingBlock === index) setDraftBlock(updated);
+    setBlockMenu(null);
+    setBlockConvertOpen(false);
+    onToast(tr(lang, "块类型已转换", "Block type changed"), "success");
+  }
+
+  function openNewBlockAfter(index: number) {
+    setBlockMenu(null);
+    setBlockConvertOpen(false);
+    setEditingBlock(null);
+    setNewBlockAt(index);
+    setNewBlock("");
+    openSlash("new", "");
+    setFocusRequest({ target: "new", start: 0, end: 0 });
+  }
+
+  function openNewBlockAtEnd() {
+    setBlockMenu(null);
+    setBlockConvertOpen(false);
+    setEditingBlock(null);
+    setNewBlockAt(blocks.length - 1);
+    setNewBlock("");
+    openSlash("new", "");
+    setFocusRequest({ target: "new", start: 0, end: 0 });
   }
 
   function addBlock() {
     const text = newBlock.trim();
     if (!text) {
-      setAddingBlock(false);
+      setNewBlockAt(null);
+      setNewBlock("");
+      closeSlash();
       return;
     }
-    setBody(joinBlocks([...blocks, text]));
+    const insertPos = newBlockAt === null ? blocks.length : newBlockAt + 1;
+    insertBlockAt(insertPos, text);
     setNewBlock("");
-    setAddingBlock(false);
+    setNewBlockAt(null);
+    closeSlash();
+  }
+
+  function isTableBlock(value: string): boolean {
+    const lines = value.split("\n").map((line) => line.trim());
+    if (lines.length < 2) return false;
+    return lines[0].includes("|") && /^\|?\s*:?-{3,}/.test(lines[1]);
+  }
+
+  function tableCellRanges(value: string): { start: number; end: number }[] {
+    const lines = value.split("\n");
+    const ranges: { start: number; end: number }[] = [];
+    let offset = 0;
+    for (const line of lines) {
+      const trimmed = line.trim();
+      const isSeparator = /^\|?\s*:?-{3,}/.test(trimmed);
+      if (trimmed.startsWith("|") && !isSeparator) {
+        const pipes: number[] = [];
+        for (let i = 0; i < line.length; i += 1) {
+          if (line[i] === "|") pipes.push(offset + i);
+        }
+        for (let k = 0; k + 1 < pipes.length; k += 1) {
+          let start = pipes[k] + 1;
+          let end = pipes[k + 1];
+          while (start < end && /\s/.test(value[start] ?? "")) start += 1;
+          while (end > start && /\s/.test(value[end - 1] ?? "")) end -= 1;
+          ranges.push({ start, end });
+        }
+      }
+      offset += line.length + 1;
+    }
+    return ranges;
+  }
+
+  function handleTableTab(event: React.KeyboardEvent<HTMLTextAreaElement>, backwards: boolean): boolean {
+    if (editingBlock === null) return false;
+    const textarea = blockRef.current;
+    if (!textarea) return false;
+    const value = textarea.value;
+    if (!isTableBlock(value)) return false;
+    const ranges = tableCellRanges(value);
+    if (ranges.length === 0) return false;
+    event.preventDefault();
+    const cursor = textarea.selectionStart;
+    let current = ranges.findIndex((range) => cursor >= range.start && cursor <= range.end);
+    if (current === -1) current = ranges.findIndex((range) => range.start >= cursor);
+    if (current === -1) current = ranges.length - 1;
+    const next = current + (backwards ? -1 : 1);
+    if (next >= 0 && next < ranges.length) {
+      const range = ranges[next];
+      textarea.focus();
+      textarea.setSelectionRange(range.start, range.end);
+      return true;
+    }
+    if (backwards) {
+      const first = ranges[0];
+      textarea.focus();
+      textarea.setSelectionRange(first.start, first.end);
+      return true;
+    }
+    const headerLine = value.split("\n").find((line) => line.trim().startsWith("|") && !/^\|?\s*:?-{3,}/.test(line.trim())) ?? "";
+    const pipeCount = [...headerLine].filter((ch) => ch === "|").length;
+    const cols = Math.max(1, pipeCount - 1);
+    const row = `| ${Array(cols).fill("  ").join(" | ")} |`;
+    const updated = `${value.replace(/\s+$/, "")}\n${row}`;
+    setDraftBlock(updated);
+    const rowStart = updated.length - row.length;
+    const firstCellStart = rowStart + 2;
+    setFocusRequest({ target: "block", start: firstCellStart, end: firstCellStart });
+    return true;
   }
 
   function trackSelection(target: "source" | "block", event: React.MouseEvent | React.KeyboardEvent) {
@@ -329,11 +926,17 @@ export function EditorView({
 
   function insertCompletion(value: string) {
     if (!completion) return;
-    const textarea = completion.target === "source" ? sourceRef.current : blockRef.current;
+    const textarea =
+      completion.target === "source"
+        ? sourceRef.current
+        : completion.target === "new"
+          ? newBlockRef.current
+          : blockRef.current;
     if (!textarea) return;
     const current = textarea.value;
     const next = `${current.slice(0, completion.start)}${value}${current.slice(completion.end)}`;
     if (completion.target === "source") setBody(next);
+    else if (completion.target === "new") setNewBlock(next);
     else setDraftBlock(next);
     const cursor = completion.start + value.length;
     setCompletion(null);
@@ -371,6 +974,52 @@ export function EditorView({
     ? cover
     : `/api/asset/${encodePath(cover)}`;
 
+  const newBlockEditor = (newBlockAt !== null) && (
+    <div className="add-block new-block-editor">
+      <textarea
+        ref={newBlockRef}
+        className="block-editor"
+        value={newBlock}
+        autoFocus
+        onChange={(e) => handleNewBlockInput(e.target.value)}
+        onKeyDown={(e) => {
+          if (handleSlashKey(e, "new")) return;
+          if (e.key === "Escape") {
+            setNewBlockAt(null);
+            setNewBlock("");
+            closeSlash();
+          } else if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+            e.preventDefault();
+            addBlock();
+          }
+        }}
+        onBlur={() => {
+          if (newBlock.trim() === "") setNewBlockAt(null);
+          closeSlash();
+        }}
+        placeholder={tr(lang, "输入内容；输入 / 打开块类型", "Type here; type / for block types")}
+        spellCheck={prefs.spellcheck}
+        aria-label={tr(lang, "新块", "New block")}
+      />
+      <div className="add-block-actions">
+        <button type="button" className="btn btn-primary btn-xs" onClick={addBlock}>
+          {tr(lang, "添加块", "Add block")}
+        </button>
+        <button
+          type="button"
+          className="btn btn-ghost btn-xs"
+          onClick={() => {
+            setNewBlockAt(null);
+            setNewBlock("");
+            closeSlash();
+          }}
+        >
+          {tr(lang, "取消", "Cancel")}
+        </button>
+      </div>
+    </div>
+  );
+
   return (
     <div className="editor-view">
       <div className="editor-toolbar">
@@ -391,6 +1040,8 @@ export function EditorView({
             onClick={() => {
               setSourceMode((v) => !v);
               setEditingBlock(null);
+              setNewBlockAt(null);
+              closeSlash();
             }}
           >
             <FileCode2 className="size-3.5" />
@@ -402,7 +1053,7 @@ export function EditorView({
         </div>
       </div>
 
-      <div className="editor-scroll">
+      <div className="editor-scroll" ref={editorScrollRef}>
         <article className="editor-page" style={{ maxWidth: prefs.pageWidth === "narrow" ? 680 : prefs.pageWidth === "wide" ? 920 : 780 }}>
           {prefs.showCover && cover && (
             <div className="cover">
@@ -532,170 +1183,176 @@ export function EditorView({
             />
           ) : (
             <div className="blocks">
+              {newBlockAt === -1 && newBlockEditor}
               {blocks.map((block, index) => (
-                <div key={`${index}-${block.slice(0, 12)}`} className={cn("block-row", editingBlock === index && "editing")}>
-                  <div className="block-handle">
-                    <button
-                      type="button"
-                      className="handle-btn"
-                      title={tr(lang, "块菜单", "Block menu")}
-                      onClick={() => setBlockMenu(blockMenu === index ? null : index)}
-                    >
-                      <GripVertical className="size-4" />
-                    </button>
-                    {blockMenu === index && (
-                      <div className="dropdown context-menu block-menu" role="menu">
-                        <button type="button" className="menu-item" onClick={() => { setDraftBlock(block); setEditingBlock(index); setBlockMenu(null); }}>
-                          <Pencil className="size-3.5" /> {tr(lang, "编辑", "Edit")}
-                        </button>
-                        <button type="button" className="menu-item" onClick={() => moveBlock(index, -1)}>
-                          <CornerDownLeft className="size-3.5 rotate-180" /> {tr(lang, "上移", "Move up")}
-                        </button>
-                        <button type="button" className="menu-item" onClick={() => moveBlock(index, 1)}>
-                          <CornerDownLeft className="size-3.5" /> {tr(lang, "下移", "Move down")}
-                        </button>
-                        <button type="button" className="menu-item" onClick={() => duplicateBlock(index)}>
-                          <Copy className="size-3.5" /> {tr(lang, "复制块", "Duplicate")}
-                        </button>
-                        <div className="menu-sep" />
-                        <button type="button" className="menu-item" onClick={() => convertBlock(index, "## ")}>
-                          <Heading2 className="size-3.5" /> {tr(lang, "转为标题", "Turn into heading")}
-                        </button>
-                        <button type="button" className="menu-item" onClick={() => convertBlock(index, "- [ ] ")}>
-                          <CheckSquare className="size-3.5" /> {tr(lang, "转为待办", "Turn into task")}
-                        </button>
-                        <button type="button" className="menu-item" onClick={() => convertBlock(index, "- ")}>
-                          <List className="size-3.5" /> {tr(lang, "转为列表", "Turn into list")}
-                        </button>
-                        <button type="button" className="menu-item" onClick={() => convertBlock(index, "> ")}>
-                          <Quote className="size-3.5" /> {tr(lang, "转为引用", "Turn into quote")}
-                        </button>
-                        <div className="menu-sep" />
-                        <button type="button" className="menu-item danger" onClick={() => deleteBlock(index)}>
-                          <Trash2 className="size-3.5" /> {tr(lang, "删除块", "Delete block")}
-                        </button>
-                      </div>
+                <div key={`${index}-${block.slice(0, 12)}`}>
+                  <div
+                    data-block-row={index}
+                    className={cn(
+                      "block-row",
+                      editingBlock === index && "editing",
+                      blockMenu === index && "menu-open",
+                      draggingBlock === index && "dragging",
+                      dropIndicator?.index === index && dropIndicator.position === "before" && "drop-before",
+                      dropIndicator?.index === index && dropIndicator.position === "after" && "drop-after",
+                    )}
+                  >
+                    <div className="block-handle">
+                      <button
+                        type="button"
+                        className="handle-btn"
+                        title={tr(lang, "在下方添加块", "Add block below")}
+                        onClick={() => openNewBlockAfter(index)}
+                      >
+                        +
+                      </button>
+                      <button
+                        type="button"
+                        className="handle-btn grip-btn"
+                        title={tr(lang, "拖拽排序 / 点击打开块菜单", "Drag to reorder / click for block menu")}
+                        onPointerDown={(event) => startBlockDrag(event, index)}
+                        onPointerUp={() => {
+                          const drag = dragRef.current;
+                          if (drag && !drag.moved) {
+                            dragRef.current = null;
+                            dropRef.current = null;
+                            setDraggingBlock(null);
+                            setDropIndicator(null);
+                          }
+                        }}
+                        onClick={() => {
+                          if (suppressBlockClick.current) return;
+                          setBlockMenu(blockMenu === index ? null : index);
+                          setBlockConvertOpen(false);
+                        }}
+                      >
+                        ⠿
+                      </button>
+                      {blockMenu === index && (
+                        <div className="block-menu-anchor">
+                          <div className="dropdown block-menu" role="menu">
+                            <button
+                              type="button"
+                              className="menu-item"
+                              onMouseEnter={() => setBlockConvertOpen(true)}
+                              onClick={() => setBlockConvertOpen((v) => !v)}
+                            >
+                              <span>{tr(lang, "转换类型", "Turn into")}</span>
+                              <ChevronRight className="size-3.5 ml-auto" />
+                            </button>
+                            <div className="menu-sep" />
+                            <button
+                              type="button"
+                              className="menu-item"
+                              disabled={index === 0}
+                              onClick={() => moveBlock(index, -1)}
+                            >
+                              {tr(lang, "上移一块", "Move up")}
+                            </button>
+                            <button
+                              type="button"
+                              className="menu-item"
+                              disabled={index === blocks.length - 1}
+                              onClick={() => moveBlock(index, 1)}
+                            >
+                              {tr(lang, "下移一块", "Move down")}
+                            </button>
+                            <button type="button" className="menu-item" onClick={() => duplicateBlock(index)}>
+                              <Copy className="size-3.5" /> {tr(lang, "复制此块", "Duplicate block")}
+                            </button>
+                            <button type="button" className="menu-item" onClick={() => copyBlockText(index)}>
+                              <Link className="size-3.5" /> {tr(lang, "复制块文本", "Copy block text")}
+                            </button>
+                            <div className="menu-sep" />
+                            <button type="button" className="menu-item danger" onClick={() => deleteBlock(index)}>
+                              <Trash2 className="size-3.5" /> {tr(lang, "删除此块", "Delete block")}
+                            </button>
+                          </div>
+                          {blockConvertOpen && (
+                            <div className="dropdown block-submenu" role="menu">
+                              <div className="pop-label">{tr(lang, "转换为", "Turn into")}</div>
+                              {BLOCK_CONVERT_TYPES.map((type) => {
+                                const current = blockTypeOf(block) === type.id;
+                                return (
+                                  <button
+                                    key={type.id}
+                                    type="button"
+                                    className="menu-item"
+                                    disabled={current}
+                                    onClick={() => convertBlock(index, type.id)}
+                                  >
+                                    <span>{tr(lang, type.zh, type.en)}</span>
+                                    {current && <span className="badge ml-auto">{tr(lang, "当前", "Current")}</span>}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                    {editingBlock === index ? (
+                      <textarea
+                        ref={blockRef}
+                        className="block-editor"
+                        value={draftBlock}
+                        autoFocus
+                        onChange={(e) => handleBlockInput(e.target.value)}
+                        onBlur={() => commitBlock(index)}
+                        onKeyDown={(e) => {
+                          if (handleSlashKey(e, "block")) return;
+                          if (e.key === "Tab" && isTableBlock(e.currentTarget.value)) {
+                            if (handleTableTab(e, e.shiftKey)) return;
+                          }
+                          if (e.key === "Escape") {
+                            setEditingBlock(null);
+                            closeSlash();
+                          } else if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+                            e.preventDefault();
+                            commitBlock(index);
+                          }
+                        }}
+                        onMouseUp={(e) => {
+                          detectCompletion("block", e);
+                          trackSelection("block", e);
+                        }}
+                        onKeyUp={(e) => {
+                          detectCompletion("block", e);
+                          trackSelection("block", e);
+                        }}
+                        spellCheck={prefs.spellcheck}
+                      />
+                    ) : (
+                      <BlockContent
+                        block={block}
+                        blockIndex={index}
+                        blocks={blocks}
+                        lang={lang}
+                        onDoubleClick={() => {
+                          setDraftBlock(block);
+                          setEditingBlock(index);
+                          if (/^\/[^\s/]*$/.test(block)) openSlash("block", block.slice(1), index);
+                          else closeSlash();
+                        }}
+                        onWiki={onWiki}
+                        onTag={onOpenTag}
+                        onToggleTask={toggleTask}
+                      />
                     )}
                   </div>
-                  {editingBlock === index ? (
-                    <textarea
-                      ref={blockRef}
-                      className="block-editor"
-                      value={draftBlock}
-                      autoFocus
-                      onChange={(e) => setDraftBlock(e.target.value)}
-                      onBlur={() => commitBlock(index)}
-                      onKeyDown={(e) => {
-                        if (e.key === "Escape") {
-                          setEditingBlock(null);
-                        } else if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
-                          e.preventDefault();
-                          commitBlock(index);
-                        }
-                      }}
-                      onMouseUp={(e) => {
-                        detectCompletion("block", e);
-                        trackSelection("block", e);
-                      }}
-                      onKeyUp={(e) => {
-                        detectCompletion("block", e);
-                        trackSelection("block", e);
-                      }}
-                      spellCheck={prefs.spellcheck}
-                    />
-                  ) : (
-                    <BlockContent
-                      block={block}
-                      blockIndex={index}
-                      blocks={blocks}
-                      onDoubleClick={() => {
-                        setDraftBlock(block);
-                        setEditingBlock(index);
-                      }}
-                      onWiki={onWiki}
-                      onTag={onOpenTag}
-                      onToggleTask={toggleTask}
-                    />
-                  )}
+                  {newBlockAt === index && newBlockEditor}
                 </div>
               ))}
 
-              {blocks.length === 0 && (
+              {blocks.length === 0 && newBlockAt === null && (
                 <p className="editor-placeholder">
-                  {tr(lang, "开始写点什么吧。输入 [[ 链接笔记，输入 # 添加标签。", "Start writing. Type [[ to link a note or # to add a tag.")}
+                  {tr(lang, "开始写点什么吧。输入 / 插入块，输入 [[ 链接笔记，输入 # 添加标签。", "Start writing. Type / to insert a block, [[ to link a note, or # to add a tag.")}
                 </p>
               )}
 
-              {addingBlock ? (
-                <div className="add-block">
-                  <textarea
-                    className="block-editor"
-                    value={newBlock}
-                    autoFocus
-                    onChange={(e) => setNewBlock(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Escape") setAddingBlock(false);
-                      if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
-                        e.preventDefault();
-                        addBlock();
-                      }
-                    }}
-                    placeholder={tr(lang, "输入内容；以 / 打开块类型", "Type here; start with / for block types")}
-                    spellCheck={prefs.spellcheck}
-                  />
-                  {prefs.mdShortcuts && newBlock.startsWith("/") && (
-                    <div className="slash-menu">
-                      {[
-                        ["/h2 ", <Heading2 key="h" className="size-3.5" />, tr(lang, "二级标题", "Heading 2")],
-                        ["/todo ", <CheckSquare key="t" className="size-3.5" />, tr(lang, "待办", "To-do")],
-                        ["/list ", <List key="l" className="size-3.5" />, tr(lang, "列表", "List")],
-                        ["/quote ", <Quote key="q" className="size-3.5" />, tr(lang, "引用", "Quote")],
-                        ["/code ", <Code key="c" className="size-3.5" />, tr(lang, "代码块", "Code block")],
-                        ["", <Type key="p" className="size-3.5" />, tr(lang, "正文", "Text")],
-                      ].map(([prefix, icon, label]) => (
-                        <button
-                          key={String(label)}
-                          type="button"
-                          className="menu-item"
-                          onClick={() => {
-                            const rest = newBlock.replace(/^\/\S*\s?/, "");
-                            if (prefix === "/code ") setNewBlock(`\`\`\`\n${rest}\n\`\`\``);
-                            else if (prefix === "/h2 ") setNewBlock(`## ${rest}`);
-                            else if (prefix === "/todo ") setNewBlock(`- [ ] ${rest}`);
-                            else if (prefix === "/list ") setNewBlock(`- ${rest}`);
-                            else if (prefix === "/quote ") setNewBlock(`> ${rest}`);
-                            else setNewBlock(rest);
-                          }}
-                        >
-                          {icon} {label}
-                        </button>
-                      ))}
-                      <div className="menu-sep" />
-                      <button type="button" className="menu-item" disabled>
-                        <MoreHorizontal className="size-3.5" /> {tr(lang, "Mermaid 图", "Mermaid diagram")}
-                        <span className="scope-badge ml-auto">{tr(lang, "即将推出", "Coming soon")}</span>
-                      </button>
-                    </div>
-                  )}
-                  <div className="add-block-actions">
-                    <button type="button" className="btn btn-primary btn-xs" onClick={addBlock}>
-                      {tr(lang, "添加块", "Add block")}
-                    </button>
-                    <button type="button" className="btn btn-ghost btn-xs" onClick={() => { setAddingBlock(false); setNewBlock(""); }}>
-                      {tr(lang, "取消", "Cancel")}
-                    </button>
-                  </div>
-                </div>
-              ) : (
-                <button
-                  type="button"
-                  className="add-block-btn"
-                  onClick={() => {
-                    setAddingBlock(true);
-                    setNewBlock("");
-                  }}
-                >
-                  <Plus className="size-4" /> {tr(lang, "添加块", "Add a block")}
+              {newBlockAt === null && (
+                <button type="button" className="add-block-btn" onClick={openNewBlockAtEnd}>
+                  + {tr(lang, "添加块", "Add a block")}
                 </button>
               )}
             </div>
@@ -715,6 +1372,20 @@ export function EditorView({
         </article>
       </div>
 
+      {slashMenu && slashPos && (
+        <SlashMenu
+          lang={lang}
+          items={slashItems}
+          selected={slashMenu.selected}
+          position={slashPos}
+          onHover={(index) => setSlashMenu((current) => (current ? { ...current, selected: index } : current))}
+          onPick={(index) => {
+            const item = slashItems[index];
+            if (item) insertSlash(item);
+          }}
+        />
+      )}
+
       {selectionMenu && (
         <div className="sel-toolbar" style={{ left: selectionMenu.x, top: selectionMenu.y }}>
           <button type="button" title="Bold" onClick={() => wrapSelection("**", "**")}><Bold className="size-3.5" /></button>
@@ -726,7 +1397,11 @@ export function EditorView({
       )}
 
       {completion && (
-        <div className="completion-menu" style={{ left: completion.x, top: completion.y }}>
+        <div
+          className="completion-menu"
+          style={{ left: completion.x, top: completion.y }}
+          onMouseDown={(event) => event.preventDefault()}
+        >
           {completionCandidates.notes.map((candidate) => (
             <button
               key={candidate.path}
@@ -795,10 +1470,20 @@ export function EditorView({
   );
 }
 
+function splitTableRow(line: string): string[] {
+  return line
+    .trim()
+    .replace(/^\|/, "")
+    .replace(/\|$/, "")
+    .split("|")
+    .map((cell) => cell.trim());
+}
+
 function BlockContent({
   block,
   blockIndex,
   blocks,
+  lang,
   onDoubleClick,
   onWiki,
   onTag,
@@ -807,14 +1492,67 @@ function BlockContent({
   block: string;
   blockIndex: number;
   blocks: string[];
+  lang: Lang;
   onDoubleClick: () => void;
   onWiki: (target: string, embed: boolean) => void;
   onTag: (tag: string) => void;
   onToggleTask: (index: number, checked: boolean) => void;
 }) {
   const lines = block.split("\n");
-  const first = lines[0];
+  const first = lines[0] ?? "";
   const handlers = { onWiki, onTag };
+  if (/^\s*(?:---|\*\*\*|___)\s*$/.test(block)) {
+    return <hr className="blk-divider" onDoubleClick={onDoubleClick} />;
+  }
+  if (/^\s*>\s*\[![A-Za-z0-9_-]+\]/.test(first)) {
+    return (
+      <CalloutBlock
+        block={block}
+        lang={lang}
+        onDoubleClick={onDoubleClick}
+        onWiki={onWiki}
+        onTag={onTag}
+      />
+    );
+  }
+  if (first.trimStart().startsWith("$$")) {
+    return <MathBlock block={block} onDoubleClick={onDoubleClick} />;
+  }
+  if (
+    lines.length >= 2 &&
+    first.includes("|") &&
+    /^\|?\s*:?-{3,}/.test((lines[1] ?? "").trim())
+  ) {
+    const header = splitTableRow(first);
+    const bodyRows = lines
+      .slice(2)
+      .filter((line) => line.includes("|"))
+      .map(splitTableRow);
+    return (
+      <div className="tbl-wrap" onDoubleClick={onDoubleClick}>
+        <table className="md-table">
+          <thead>
+            <tr>
+              {header.map((cell, index) => (
+                <th key={index}>{renderInline(cell, handlers, `th-${blockIndex}-${index}`)}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {bodyRows.map((row, rowIndex) => (
+              <tr key={rowIndex}>
+                {header.map((_, cellIndex) => (
+                  <td key={cellIndex}>
+                    {renderInline(row[cellIndex] ?? "", handlers, `td-${blockIndex}-${rowIndex}-${cellIndex}`)}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    );
+  }
   const heading = first.match(/^(#{1,6})\s+(.*)$/);
   if (heading) {
     const level = heading[1].length;
@@ -827,6 +1565,9 @@ function BlockContent({
   if (first.trimStart().startsWith("```") || first.trimStart().startsWith("~~~")) {
     const langName = first.trim().slice(3).trim();
     const code = lines.slice(1, lines[lines.length - 1]?.trim().startsWith("```") ? -1 : undefined).join("\n");
+    if (langName.toLowerCase() === "mermaid") {
+      return <MermaidBlock block={block} code={code} onDoubleClick={onDoubleClick} />;
+    }
     return (
       <div className="code-block" onDoubleClick={onDoubleClick}>
         {langName && <span className="code-lang mono">{langName}</span>}
