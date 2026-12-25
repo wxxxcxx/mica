@@ -1513,3 +1513,56 @@ kbd {
 }
 .sb-search:hover kbd { transform: translateY(-.5px); box-shadow: 0 2px 0 var(--border-strong), inset 0 1px 0 rgba(255, 255, 255, .35); }
 .sb-search:active kbd { transform: translateY(1px); box-shadow: 0 0 0 var(--border-strong); }
+
+/* Motion kit B3: view blur-fade (WAAPI), animated list, tree height,
+   progressive blur, scroll progress, text highlighter */
+.scroll-wrap { flex: 1; min-width: 0; min-height: 0; position: relative; display: flex; --pblur-bg: var(--background); }
+.sb-scroll-wrap { flex: 1; min-height: 0; position: relative; display: flex; --pblur-bg: var(--sidebar); }
+.sb-scroll-wrap .tree-scroll { flex: 1; min-width: 0; }
+.pblur {
+  position: absolute; left: 0; right: 0; height: 42px; pointer-events: none; z-index: 20;
+  opacity: 0; transition: opacity .25s; backdrop-filter: blur(5px); -webkit-backdrop-filter: blur(5px);
+}
+.pblur.top {
+  top: 0; background: linear-gradient(to bottom, color-mix(in srgb, var(--pblur-bg) 45%, transparent), transparent);
+  -webkit-mask-image: linear-gradient(to bottom, #000 25%, transparent); mask-image: linear-gradient(to bottom, #000 25%, transparent);
+}
+.pblur.bot {
+  bottom: 0; background: linear-gradient(to top, color-mix(in srgb, var(--pblur-bg) 45%, transparent), transparent);
+  -webkit-mask-image: linear-gradient(to top, #000 25%, transparent); mask-image: linear-gradient(to top, #000 25%, transparent);
+}
+.pblur.on { opacity: 1; }
+.scroll-progress {
+  position: absolute; top: 0; left: 0; right: 0; height: 2px; z-index: 21; pointer-events: none;
+  transform-origin: left; transform: scaleX(0); opacity: 0; transition: opacity .25s;
+  background: linear-gradient(90deg, var(--brand1), var(--brand2));
+}
+.scroll-progress.on { opacity: 1; }
+body[data-view="search"] .pblur { display: none; }
+
+/* File tree: grid-rows height animation + rotating twist arrow */
+.tree-children {
+  display: grid; grid-template-rows: 0fr;
+  transition: grid-template-rows .26s var(--ease-out), opacity .2s;
+  opacity: 0; visibility: hidden;
+}
+.tree-children.open { grid-template-rows: 1fr; opacity: 1; visibility: visible; }
+.tree-children-inner { overflow: hidden; min-height: 0; }
+.tree-twist svg { transition: transform .24s var(--ease-spring-soft); }
+.tree-twist.open svg { transform: rotate(90deg); }
+
+/* Text Highlighter: gradient marker wipes in on search results;
+   command palette marks stay static (typing should not re-wipe) */
+.search-row mark, .search-group mark {
+  background: linear-gradient(100deg, rgba(245, 158, 11, .16), rgba(245, 158, 11, .42) 12%, rgba(245, 158, 11, .42) 88%, rgba(245, 158, 11, .16));
+  background-repeat: no-repeat; background-size: 0% 92%; background-position: left center;
+  color: inherit; border-radius: 3px; padding: 0 2px;
+  -webkit-box-decoration-break: clone; box-decoration-break: clone;
+  animation: hl-wipe .45s .08s var(--ease-out) forwards;
+}
+@keyframes hl-wipe { to { background-size: 100% 92%; } }
+.cmd-item mark {
+  background: linear-gradient(100deg, rgba(245, 158, 11, .16), rgba(245, 158, 11, .42) 12%, rgba(245, 158, 11, .42) 88%, rgba(245, 158, 11, .16));
+  color: inherit; border-radius: 3px; padding: 0 2px;
+  -webkit-box-decoration-break: clone; box-decoration-break: clone;
+}

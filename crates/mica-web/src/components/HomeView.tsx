@@ -233,7 +233,8 @@ export function HomeView({
               <button
                 key={`${event.note_id}-${event.kind}-${event.timestamp}-${index}`}
                 type="button"
-                className="activity-item"
+                className="activity-item al-item"
+                style={{ "--i": index } as React.CSSProperties}
                 onClick={() => onOpenNote(event.note_id)}
               >
                 <span className={cn("activity-dot", event.kind === "created" ? "created" : "updated")} />

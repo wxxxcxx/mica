@@ -16,7 +16,7 @@ import type { Lang } from "@/lib/i18n";
 import { tr } from "@/lib/i18n";
 import { loadPrefs, matchesShortcut, savePrefs, type Prefs } from "@/lib/prefs";
 import { cn } from "@/lib/utils";
-import { installMotionKit } from "@/lib/motion";
+import { installMotionKit, prefersReducedMotion } from "@/lib/motion";
 import { Login } from "@/components/Login";
 import { Sidebar, type ViewName } from "@/components/Sidebar";
 import { Topbar, type SaveState } from "@/components/Topbar";
@@ -82,6 +82,11 @@ export default function App() {
   const [historyIndex, setHistoryIndex] = useState(0);
   const [resolvedTheme, setResolvedTheme] = useState<"light" | "dark">("light");
   const toastId = useRef(0);
+  const mainRef = useRef<HTMLElement>(null);
+  const pblurTopRef = useRef<HTMLDivElement>(null);
+  const pblurBotRef = useRef<HTMLDivElement>(null);
+  const scrollProgressRef = useRef<HTMLDivElement>(null);
+  const firstViewRef = useRef(true);
   const editorFlushRef = useRef<(() => Promise<boolean>) | null>(null);
 
   const registerEditorFlush = useCallback((flush: (() => Promise<boolean>) | null) => {
@@ -112,6 +117,58 @@ export default function App() {
   }, [prefs.language]);
 
   useEffect(() => installMotionKit(), []);
+
+  // BlurFade view switch via WAAPI on the scroll container: the incoming
+  // view (editor included) is never remounted just to animate.
+  useEffect(() => {
+    if (firstViewRef.current) {
+      firstViewRef.current = false;
+      return;
+    }
+    const main = mainRef.current;
+    if (!main || prefersReducedMotion()) return;
+    const animation = main.animate(
+      [
+        { opacity: 0, filter: "blur(6px)", transform: "translateY(8px)" },
+        { opacity: 1, filter: "blur(0px)", transform: "none" },
+      ],
+      { duration: 360, easing: "cubic-bezier(.22,.61,.36,1)" },
+    );
+    return () => animation.cancel();
+  }, [view]);
+
+  // ProgressiveBlur edges + editor ScrollProgress, driven by whichever
+  // element actually scrolls (main, or the editor's inner scroller).
+  const updateScrollChrome = useCallback(
+    (scroller: HTMLElement | null) => {
+      const top = pblurTopRef.current;
+      const bot = pblurBotRef.current;
+      const bar = scrollProgressRef.current;
+      if (!scroller) {
+        top?.classList.remove("on");
+        bot?.classList.remove("on");
+        bar?.classList.remove("on");
+        return;
+      }
+      const max = scroller.scrollHeight - scroller.clientHeight;
+      top?.classList.toggle("on", scroller.scrollTop > 6);
+      bot?.classList.toggle("on", max > 6 && scroller.scrollTop < max - 6);
+      const show = view === "editor" && max > 40;
+      bar?.classList.toggle("on", show);
+      if (bar) bar.style.transform = `scaleX(${show ? Math.min(1, scroller.scrollTop / max) : 0})`;
+    },
+    [view],
+  );
+
+  useEffect(() => {
+    const raf = requestAnimationFrame(() => {
+      const main = mainRef.current;
+      const scroller =
+        view === "editor" ? main?.querySelector<HTMLElement>(".editor-scroll") ?? main : main;
+      updateScrollChrome(scroller ?? null);
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [view, updateScrollChrome]);
 
   useEffect(() => {
     const media = window.matchMedia("(prefers-color-scheme: dark)");
@@ -599,7 +656,19 @@ export default function App() {
         />
 
         <div className="main-area">
-          <main className={cn("main-scroll", isPrimaryView && "has-tabbar")}>
+          <div
+            className="scroll-wrap"
+            onScrollCapture={(event) => {
+              const target = event.target as HTMLElement;
+              if (target === mainRef.current || target.classList?.contains("editor-scroll")) {
+                updateScrollChrome(target);
+              }
+            }}
+          >
+            <div ref={scrollProgressRef} className="scroll-progress" aria-hidden="true" />
+            <div ref={pblurTopRef} className="pblur top" aria-hidden="true" />
+            <div ref={pblurBotRef} className="pblur bot" aria-hidden="true" />
+            <main ref={mainRef} className={cn("main-scroll", isPrimaryView && "has-tabbar")}>
             {view === "home" && (
               <HomeView
                 lang={lang}
@@ -768,7 +837,8 @@ export default function App() {
                 onToast={toast}
               />
             )}
-          </main>
+            </main>
+          </div>
 
           {view === "editor" && note && rightOpen && (
             <RightPanel
