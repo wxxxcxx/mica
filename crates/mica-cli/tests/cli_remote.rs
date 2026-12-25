@@ -507,3 +507,35 @@ fn remote_index_and_new_json_shape_match_local() {
     assert!(remote.get("path").is_none(), "{remote}");
     assert!(remote.get("dates").is_none(), "{remote}");
 }
+
+#[test]
+fn remote_rename_title_with_dry_run_is_rejected_without_http_request() {
+    let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let url = format!("http://127.0.0.1:{port}");
+    let output = mica_with_env(
+        &[
+            "--server",
+            &url,
+            "rename",
+            "alpha.md",
+            "--title",
+            "Changed",
+            "--dry-run",
+        ],
+        &[("MICA_API_TOKEN", "tok")],
+    );
+    assert_eq!(output.status.code(), Some(1));
+    assert_eq!(
+        stderr(&output),
+        "mica: --dry-run is not supported with --title\n"
+    );
+    listener.set_nonblocking(true).unwrap();
+    assert!(
+        matches!(
+            listener.accept(),
+            Err(err) if err.kind() == std::io::ErrorKind::WouldBlock
+        ),
+        "rename --title --dry-run must not send any HTTP request"
+    );
+}
