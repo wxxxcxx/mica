@@ -41,6 +41,8 @@ import { Home, Inbox, Folder, Plus, Search } from "lucide-react";
 
 type HistoryEntry = { view: ViewName; selected: string | null };
 
+const PRIMARY_VIEWS: readonly ViewName[] = ["home", "files", "search", "inbox"];
+
 export default function App() {
   const [prefs, setPrefsState] = useState<Prefs>(() => loadPrefs());
   const [auth, setAuth] = useState<AuthMe | null>(null);
@@ -332,6 +334,9 @@ export default function App() {
     })();
   };
 
+  const isPrimaryView = PRIMARY_VIEWS.includes(view);
+  const canGoBack = historyIndex > 0 || !isPrimaryView;
+
   const healthCount = useMemo(() => {
     if (!audit) return 0;
     const s = audit.summary;
@@ -539,9 +544,12 @@ export default function App() {
           sidebarHidden={!sidebarOpen}
           indexNeedsRebuild={!!indexStatus?.needs_rebuild}
           offline={offline}
-          canBack={historyIndex > 0}
+          canBack={canGoBack}
           canForward={historyIndex < history.length - 1}
-          onBack={goBack}
+          onBack={() => {
+            if (historyIndex > 0) goBack();
+            else navigate("home");
+          }}
           onForward={goForward}
           onOpenSearch={() => {
             setPaletteSeed("");
@@ -588,7 +596,7 @@ export default function App() {
         />
 
         <div className="main-area">
-          <main className="main-scroll">
+          <main className={cn("main-scroll", isPrimaryView && "has-tabbar")}>
             {view === "home" && (
               <HomeView
                 lang={lang}
@@ -883,60 +891,62 @@ export default function App() {
         onToast={toast}
       />
 
-      <nav className="mobile-tabbar" aria-label={tr(lang, "主导航", "Main navigation")}>
-        <button
-          type="button"
-          className={cn("tab-btn", view === "home" && "active")}
-          aria-current={view === "home" ? "page" : undefined}
-          onClick={() => navigate("home")}
-        >
-          <Home className="size-5" />
-          <span>{tr(lang, "主页", "Home")}</span>
-        </button>
-        <button
-          type="button"
-          className={cn("tab-btn", view === "files" && "active")}
-          aria-current={view === "files" ? "page" : undefined}
-          onClick={() => navigate("files")}
-        >
-          <Folder className="size-5" />
-          <span>{tr(lang, "文件", "Files")}</span>
-        </button>
-        <button
-          type="button"
-          className="tab-btn tab-new"
-          onClick={openNewNote}
-          aria-label={tr(lang, "新建笔记", "New note")}
-        >
-          <span className="tab-plus"><Plus className="size-6" /></span>
-        </button>
-        <button
-          type="button"
-          className={cn("tab-btn", view === "search" && "active")}
-          aria-current={view === "search" ? "page" : undefined}
-          onClick={() => {
-            if (view !== "search") {
-              setSearchQuery("");
-              navigate("search");
-            }
-          }}
-        >
-          <Search className="size-5" />
-          <span>{tr(lang, "搜索", "Search")}</span>
-        </button>
-        <button
-          type="button"
-          className={cn("tab-btn", view === "inbox" && "active")}
-          aria-current={view === "inbox" ? "page" : undefined}
-          onClick={() => navigate("inbox")}
-        >
-          <span className="tab-icon-wrap">
-            <Inbox className="size-5" />
-            {inboxCount > 0 && <span className="tab-badge">{inboxCount > 99 ? "99+" : inboxCount}</span>}
-          </span>
-          <span>{tr(lang, "收件箱", "Inbox")}</span>
-        </button>
-      </nav>
+      {isPrimaryView && (
+        <nav className="mobile-tabbar" aria-label={tr(lang, "主导航", "Main navigation")}>
+          <button
+            type="button"
+            className={cn("tab-btn", view === "home" && "active")}
+            aria-current={view === "home" ? "page" : undefined}
+            onClick={() => navigate("home")}
+          >
+            <Home className="size-5" />
+            <span>{tr(lang, "主页", "Home")}</span>
+          </button>
+          <button
+            type="button"
+            className={cn("tab-btn", view === "files" && "active")}
+            aria-current={view === "files" ? "page" : undefined}
+            onClick={() => navigate("files")}
+          >
+            <Folder className="size-5" />
+            <span>{tr(lang, "文件", "Files")}</span>
+          </button>
+          <button
+            type="button"
+            className="tab-btn tab-new"
+            onClick={openNewNote}
+            aria-label={tr(lang, "新建笔记", "New note")}
+          >
+            <span className="tab-plus"><Plus className="size-6" /></span>
+          </button>
+          <button
+            type="button"
+            className={cn("tab-btn", view === "search" && "active")}
+            aria-current={view === "search" ? "page" : undefined}
+            onClick={() => {
+              if (view !== "search") {
+                setSearchQuery("");
+                navigate("search");
+              }
+            }}
+          >
+            <Search className="size-5" />
+            <span>{tr(lang, "搜索", "Search")}</span>
+          </button>
+          <button
+            type="button"
+            className={cn("tab-btn", view === "inbox" && "active")}
+            aria-current={view === "inbox" ? "page" : undefined}
+            onClick={() => navigate("inbox")}
+          >
+            <span className="tab-icon-wrap">
+              <Inbox className="size-5" />
+              {inboxCount > 0 && <span className="tab-badge">{inboxCount > 99 ? "99+" : inboxCount}</span>}
+            </span>
+            <span>{tr(lang, "收件箱", "Inbox")}</span>
+          </button>
+        </nav>
+      )}
 
       <Toasts items={toasts} onDismiss={(id) => setToasts((items) => items.filter((item) => item.id !== id))} />
     </div>
