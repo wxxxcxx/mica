@@ -264,16 +264,22 @@ export function slashSkeleton(item: SlashItemDef, lang: Lang): SlashSkeleton {
       const start = content.indexOf(h1);
       return { content, selection: { start, end: start + h1.length } };
     }
-    case "code":
-      return { content: "```\n\n```", selection: { start: 3, end: 3 } };
+    case "code": {
+      const placeholder = tr(lang, "// 在这里写代码", "// write code here");
+      const content = `\`\`\`\n${placeholder}\n\`\`\``;
+      return { content, selection: { start: 4, end: 4 + placeholder.length } };
+    }
     case "wikilink":
       return { content: "[[", selection: { start: 2, end: 2 }, openCompletion: "wiki" };
     case "attachment":
       return { content: "![[", selection: { start: 3, end: 3 }, openCompletion: "embed" };
     case "tag":
       return { content: "#", selection: { start: 1, end: 1 } };
-    case "mermaid":
-      return { content: "```mermaid\n\n```", selection: { start: 11, end: 11 } };
+    case "mermaid": {
+      const placeholder = tr(lang, "graph LR\n  开始 --> 结束", "graph LR\n  Start --> End");
+      const content = `\`\`\`mermaid\n${placeholder}\n\`\`\``;
+      return { content, selection: { start: 11, end: 11 + placeholder.length } };
+    }
     case "math": {
       const formula = "E = mc^2";
       return { content: `$$\n${formula}\n$$`, selection: { start: 3, end: 3 + formula.length } };

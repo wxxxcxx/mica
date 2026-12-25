@@ -48,6 +48,7 @@ export function CommandPalette({
   onNewNote,
   onReindex,
   onToggleTheme,
+  onToggleSource,
 }: {
   open: boolean;
   seed: string;
@@ -62,6 +63,7 @@ export function CommandPalette({
   onNewNote: () => void;
   onReindex: () => void;
   onToggleTheme: () => void;
+  onToggleSource: () => void;
 }) {
   const [query, setQuery] = useState("");
   const [hits, setHits] = useState<SearchHit[]>([]);
@@ -116,6 +118,7 @@ export function CommandPalette({
       { key: "cmd-trash", group: "commands", label: tr(lang, "打开回收站", "Open trash"), icon: <Trash2 className="size-4" />, run: () => onNavigate("trash") },
       { key: "cmd-tags", group: "commands", label: tr(lang, "打开标签管理", "Open tag manager"), icon: <Hash className="size-4" />, run: () => onNavigate("tags") },
       { key: "cmd-settings", group: "commands", label: tr(lang, "打开设置", "Open settings"), icon: <Settings className="size-4" />, run: () => onNavigate("settings") },
+      { key: "cmd-source", group: "commands", label: tr(lang, "Markdown 源码", "Markdown source"), icon: <FileText className="size-4" />, run: () => { onClose(); onToggleSource(); } },
       { key: "cmd-home", group: "commands", label: tr(lang, "回到主页", "Go home"), icon: <Home className="size-4" />, run: () => onNavigate("home") },
       { key: "cmd-reindex", group: "commands", label: tr(lang, "重建索引", "Rebuild index"), icon: <RefreshCw className="size-4" />, run: onReindex },
       {
@@ -126,7 +129,7 @@ export function CommandPalette({
         run: onToggleTheme,
       },
     ],
-    [lang, prefs.themeMode, onNavigate, onNewNote, onReindex, onToggleTheme],
+    [lang, prefs.themeMode, onNavigate, onNewNote, onReindex, onToggleTheme, onToggleSource, onClose],
   );
 
   const commandQuery = query.trim().toLowerCase();

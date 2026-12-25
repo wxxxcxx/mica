@@ -28,6 +28,8 @@ import { cn } from "@/lib/utils";
 import { IconButton, Modal } from "./ui";
 import { SlashMenu, type SlashMenuPosition } from "./SlashMenu";
 import { CalloutBlock, MathBlock, MermaidBlock } from "./ExtensionBlocks";
+import { SourceEditor } from "./SourceEditor";
+import { SimpleBlockEditor } from "./SimpleBlockEditor";
 import {
   SLASH_ITEMS,
   filterSlashItems,
@@ -38,10 +40,17 @@ import {
   isTaskLine,
   joinBlocks,
   renderInline,
-  splitBlocks,
   stripFrontmatter,
   taskCountBefore,
 } from "@/lib/markdown";
+import {
+  isStructuralKind,
+  parseBlocks,
+  parsePastedText,
+  removeBlockSource,
+  replaceBlockRange,
+  type BlockKind,
+} from "@/lib/blocks";
 import type { SaveState } from "./Topbar";
 
 type SelectionMenu = { x: number; y: number; target: "source" | "block" };
@@ -53,8 +62,11 @@ type WikiCompletion = {
   tagMode: boolean;
   x: number;
   y: number;
-  target: "source" | "block" | "new";
+  target: "source" | "block" | "new" | "simple";
+  line?: number;
 };
+
+type SimpleKind = "paragraph" | "heading" | "quote" | "list" | "todo";
 
 type SlashState = {
   anchor: "new" | "block";
@@ -68,6 +80,16 @@ type FocusRequest = {
   start: number;
   end: number;
   completion?: "wiki" | "embed";
+};
+
+type SimpleInitialFocus = { line?: number; offset?: number };
+
+type SimpleInsertRequest = {
+  text: string;
+  start: number;
+  end: number;
+  line?: number;
+  seq: number;
 };
 
 type DropIndicator = { index: number; position: "before" | "after" };
@@ -138,7 +160,13 @@ export function EditorView({
   const [body, setBody] = useState(originalBody);
   const [sourceMode, setSourceMode] = useState(false);
   const [editingBlock, setEditingBlock] = useState<number | null>(null);
-  const [draftBlock, setDraftBlock] = useState("");
+  const [simpleSessionKey, setSimpleSessionKey] = useState(0);
+  const [simpleInitialFocus, setSimpleInitialFocus] = useState<SimpleInitialFocus | null>(null);
+  const [simpleInsertRequest, setSimpleInsertRequest] = useState<SimpleInsertRequest | null>(null);
+  const [sourceEditingBlock, setSourceEditingBlock] = useState<number | null>(null);
+  const [sourceDraft, setSourceDraft] = useState("");
+  const [sourceSelection, setSourceSelection] = useState<{ start: number; end: number } | null>(null);
+  const [sourceSessionKey, setSourceSessionKey] = useState(0);
   const [newBlockAt, setNewBlockAt] = useState<number | null>(null);
   const [newBlock, setNewBlock] = useState("");
   const [blockMenu, setBlockMenu] = useState<number | null>(null);
@@ -154,8 +182,16 @@ export function EditorView({
   const [completion, setCompletion] = useState<WikiCompletion | null>(null);
   const [expectedHash, setExpectedHash] = useState(note.content_hash);
   const sourceRef = useRef<HTMLTextAreaElement>(null);
-  const blockRef = useRef<HTMLTextAreaElement>(null);
   const newBlockRef = useRef<HTMLTextAreaElement>(null);
+  const slashAnchorElRef = useRef<HTMLElement | null>(null);
+  const bodyRef = useRef(body);
+  const editingBlockRef = useRef<number | null>(editingBlock);
+  const simpleSessionRef = useRef(simpleSessionKey);
+  const undoStackRef = useRef<string[]>([]);
+  const redoStackRef = useRef<string[]>([]);
+  const sessionBeforeRef = useRef<string | null>(null);
+  const sourceSessionBeforeRef = useRef<string | null>(null);
+  const simpleInsertSeqRef = useRef(0);
   const editorScrollRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<{ fromIndex: number; startY: number; moved: boolean; lastX: number; lastY: number } | null>(null);
   const dropRef = useRef<DropIndicator | null>(null);
@@ -174,7 +210,11 @@ export function EditorView({
   const touchDragRef = useRef<TouchDragState | null>(null);
   const touchTimerRef = useRef<number | null>(null);
 
-  const blocks = useMemo(() => splitBlocks(body), [body]);
+  const parsedBlocks = useMemo(() => parseBlocks(body), [body]);
+  const blocks = useMemo(() => parsedBlocks.map((block) => block.source), [parsedBlocks]);
+  bodyRef.current = body;
+  editingBlockRef.current = editingBlock;
+  simpleSessionRef.current = simpleSessionKey;
   const slashItems = useMemo(
     () => filterSlashItems(slashMenu?.query ?? "", lang),
     [slashMenu?.query, lang],
@@ -196,11 +236,18 @@ export function EditorView({
     setBody(stripFrontmatter(note.content));
     setExpectedHash(note.content_hash);
     setEditingBlock(null);
+    setSourceEditingBlock(null);
+    setSourceDraft("");
+    setSourceSelection(null);
     setNewBlockAt(null);
     setNewBlock("");
     setBlockMenu(null);
     setSlashMenu(null);
     setCompletion(null);
+    undoStackRef.current = [];
+    redoStackRef.current = [];
+    sessionBeforeRef.current = null;
+    sourceSessionBeforeRef.current = null;
     setSelectedBlock(null);
     setActionConvertOpen(false);
     setTouchDrag(null);
@@ -251,6 +298,91 @@ export function EditorView({
   useEffect(() => {
     onSaveStateChange(saveState);
   }, [saveState, onSaveStateChange]);
+
+  function pushUndo(previous: string) {
+    if (previous === bodyRef.current) return;
+    const stack = undoStackRef.current;
+    if (stack[stack.length - 1] === previous) return;
+    stack.push(previous);
+    if (stack.length > 100) stack.shift();
+    redoStackRef.current = [];
+  }
+
+  function applyDiscreteBody(next: string) {
+    const previous = bodyRef.current;
+    if (previous === next) return;
+    pushUndo(previous);
+    bodyRef.current = next;
+    setBody(next);
+  }
+
+  function applyLiveBody(next: string) {
+    if (sessionBeforeRef.current === null) sessionBeforeRef.current = bodyRef.current;
+    bodyRef.current = next;
+    setBody(next);
+  }
+
+  function finishSimpleSession() {
+    const before = sessionBeforeRef.current;
+    sessionBeforeRef.current = null;
+    if (before !== null && before !== bodyRef.current) {
+      pushUndo(before);
+    }
+  }
+
+  function undoEdit() {
+    finishSimpleSession();
+    const previous = undoStackRef.current.pop();
+    if (!previous) {
+      onToast(tr(lang, "没有可撤销的操作", "Nothing to undo"), "info");
+      return;
+    }
+    redoStackRef.current.push(bodyRef.current);
+    bodyRef.current = previous;
+    setBody(previous);
+    setEditingBlock(null);
+    setSourceEditingBlock(null);
+    setNewBlockAt(null);
+    setSlashMenu(null);
+    setCompletion(null);
+  }
+
+  function redoEdit() {
+    const next = redoStackRef.current.pop();
+    if (!next) {
+      onToast(tr(lang, "没有可重做的操作", "Nothing to redo"), "info");
+      return;
+    }
+    undoStackRef.current.push(bodyRef.current);
+    bodyRef.current = next;
+    setBody(next);
+    setEditingBlock(null);
+    setSourceEditingBlock(null);
+    setNewBlockAt(null);
+    setSlashMenu(null);
+    setCompletion(null);
+  }
+
+  useEffect(() => {
+    const onToggleSource = () => {
+      setSourceMode((value) => {
+        const next = !value;
+        if (next) {
+          finishSimpleSession();
+          setEditingBlock(null);
+          setSourceEditingBlock(null);
+          setNewBlockAt(null);
+          setSelectedBlock(null);
+          setActionConvertOpen(false);
+          closeSlash();
+        }
+        return next;
+      });
+    };
+    window.addEventListener("mica:toggle-source", onToggleSource);
+    return () => window.removeEventListener("mica:toggle-source", onToggleSource);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   async function save(overwrite = false) {
     if (saveState === "saving") return;
@@ -327,15 +459,50 @@ export function EditorView({
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      const editingText =
+        target?.tagName === "TEXTAREA" ||
+        target?.tagName === "INPUT" ||
+        Boolean(target?.closest?.(".blk-src-ta, .source-editor, .simple-editable"));
       if (matchesShortcut(event, prefs.shortcuts.save)) {
         event.preventDefault();
         void save();
-      } else if (matchesShortcut(event, prefs.shortcuts.markdownSource)) {
-        event.preventDefault();
-        setSourceMode((v) => !v);
-        setEditingBlock(null);
-        setSlashMenu(null);
+        return;
       }
+      if (matchesShortcut(event, prefs.shortcuts.markdownSource)) {
+        event.preventDefault();
+        setSourceMode((v) => {
+          const next = !v;
+          if (next) {
+            finishSimpleSession();
+            setEditingBlock(null);
+            setSourceEditingBlock(null);
+            setNewBlockAt(null);
+            closeSlash();
+          }
+          return next;
+        });
+        return;
+      }
+      const key = event.key.toLowerCase();
+      const isUndo = (event.metaKey || event.ctrlKey) && !event.altKey && key === "z" && !event.shiftKey;
+      const isRedo =
+        (event.metaKey || event.ctrlKey) &&
+        !event.altKey &&
+        ((key === "z" && event.shiftKey) || key === "y");
+      if (!isUndo && !isRedo) return;
+      if (target?.closest?.(".modal-overlay, .cmd-overlay")) return;
+      if (target?.tagName === "TEXTAREA" || target?.tagName === "INPUT") return;
+      if (target?.closest?.(".simple-editable")) {
+        event.preventDefault();
+        if (isUndo) undoEdit();
+        else redoEdit();
+        return;
+      }
+      if (editingText) return;
+      event.preventDefault();
+      if (isUndo) undoEdit();
+      else redoEdit();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -344,20 +511,26 @@ export function EditorView({
   const closeSlash = useCallback(() => {
     setSlashMenu(null);
     setSlashPos(null);
+    slashAnchorElRef.current = null;
   }, []);
 
-  const openSlash = useCallback((anchor: "new" | "block", query: string, blockIndex = -1) => {
-    setCompletion(null);
-    setSelectionMenu(null);
-    setSlashMenu({ anchor, blockIndex, query, selected: 0 });
-  }, []);
+  const openSlash = useCallback(
+    (anchor: "new" | "block", query: string, blockIndex = -1, anchorEl?: HTMLElement | null) => {
+      setCompletion(null);
+      setSelectionMenu(null);
+      if (anchorEl) slashAnchorElRef.current = anchorEl;
+      setSlashMenu({ anchor, blockIndex, query, selected: 0 });
+    },
+    [],
+  );
 
   const updateSlashPosition = useCallback(() => {
     if (!slashMenu) {
       setSlashPos(null);
       return;
     }
-    const element = slashMenu.anchor === "new" ? newBlockRef.current : blockRef.current;
+    const element =
+      slashAnchorElRef.current ?? (slashMenu.anchor === "new" ? newBlockRef.current : null);
     if (!element) return;
     const rect = element.getBoundingClientRect();
     const viewport = window.visualViewport;
@@ -463,7 +636,11 @@ export function EditorView({
 
   useEffect(() => {
     if (!focusRequest) return;
-    const textarea = focusRequest.target === "new" ? newBlockRef.current : blockRef.current;
+    if (focusRequest.target !== "new") {
+      setFocusRequest(null);
+      return;
+    }
+    const textarea = newBlockRef.current;
     if (!textarea) return;
     textarea.focus();
     const max = textarea.value.length;
@@ -471,11 +648,11 @@ export function EditorView({
     const end = Math.min(focusRequest.end, max);
     textarea.setSelectionRange(start, end);
     if (focusRequest.completion) {
-      openCompletionForTextarea(focusRequest.target, textarea);
+      openCompletionForTextarea("new", textarea);
     }
     setFocusRequest(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [focusRequest, editingBlock, newBlockAt]);
+  }, [focusRequest, newBlockAt]);
 
   useEffect(() => {
     if (draggingBlock === null) return;
@@ -510,7 +687,7 @@ export function EditorView({
       const next = [...blocks];
       const [moved] = next.splice(from, 1);
       next.splice(target, 0, moved);
-      setBody(joinBlocks(next));
+      applyDiscreteBody(joinBlocks(next));
       setEditingBlock(null);
       onToast(tr(lang, "块顺序已更新", "Block order updated"), "success");
     };
@@ -576,27 +753,237 @@ export function EditorView({
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
   }
 
-  function enterBlockEdit(index: number) {
-    const block = blocks[index];
-    if (block === undefined) return;
+  function simpleKindOf(kind: BlockKind): SimpleKind | null {
+    if (kind === "heading") return "heading";
+    if (kind === "quote") return "quote";
+    if (kind === "list") return "list";
+    if (kind === "todo") return "todo";
+    if (kind === "paragraph") return "paragraph";
+    return null;
+  }
+
+  function enterSimpleEdit(index: number, focus?: SimpleInitialFocus | null) {
+    const meta = parsedBlocks[index];
+    if (!meta || !simpleKindOf(meta.kind)) return;
     setSelectedBlock(null);
     setActionConvertOpen(false);
-    setDraftBlock(block);
+    setSourceEditingBlock(null);
     setEditingBlock(index);
+    setSimpleSessionKey((value) => value + 1);
+    setSimpleInitialFocus(focus ?? null);
+    setSimpleInsertRequest(null);
     closeSlash();
-    setFocusRequest({ target: "block", start: block.length, end: block.length });
+    setCompletion(null);
+    setSelectionMenu(null);
+  }
+
+  function enterSourceEdit(index: number, selection?: { start: number; end: number } | null) {
+    const meta = parsedBlocks[index];
+    if (!meta) return;
+    finishSimpleSession();
+    setSelectedBlock(null);
+    setActionConvertOpen(false);
+    setEditingBlock(null);
+    setSourceEditingBlock(index);
+    setSourceDraft(meta.source);
+    setSourceSelection(selection ?? null);
+    sourceSessionBeforeRef.current = bodyRef.current;
+    setSourceSessionKey((value) => value + 1);
+    closeSlash();
+    setCompletion(null);
+    setSelectionMenu(null);
+  }
+
+  function enterBlockEdit(index: number) {
+    const meta = parsedBlocks[index];
+    if (!meta) return;
+    if (isStructuralKind(meta.kind)) enterSourceEdit(index);
+    else if (simpleKindOf(meta.kind)) enterSimpleEdit(index);
   }
 
   function handleBlockClick(event: React.MouseEvent, index: number) {
-    if (!isNarrow || editingBlock !== null) return;
+    if (editingBlock !== null || sourceEditingBlock !== null) return;
     if (suppressBlockClick.current) return;
     if (isInteractiveTarget(event.target)) return;
-    if (selectedBlock === index) enterBlockEdit(index);
-    else selectBlockForMobile(index);
+    if (isNarrow) {
+      if (selectedBlock === index) enterBlockEdit(index);
+      else selectBlockForMobile(index);
+      return;
+    }
+    const meta = parsedBlocks[index];
+    if (!meta) return;
+    if (isStructuralKind(meta.kind)) enterSourceEdit(index);
+    else if (simpleKindOf(meta.kind)) enterSimpleEdit(index);
+  }
+
+  function handleSimpleChangeSource(index: number, source: string) {
+    const meta = parsedBlocks[index];
+    if (!meta) return;
+    const next = replaceBlockRange(bodyRef.current, meta, source);
+    applyLiveBody(next);
+  }
+
+  function finishSimpleEdit() {
+    finishSimpleSession();
+    setEditingBlock(null);
+    setSimpleInitialFocus(null);
+    setSimpleInsertRequest(null);
+    closeSlash();
+    setCompletion(null);
+  }
+
+  function replaceCurrentWithSources(
+    index: number,
+    sources: string[],
+    focus?: { blockOffset?: number; line?: number; offset?: number },
+  ) {
+    const meta = parsedBlocks[index];
+    if (!meta) return;
+    const nonEmpty = sources.filter((source) => source.trim().length > 0);
+    finishSimpleSession();
+    closeSlash();
+    setCompletion(null);
+    if (nonEmpty.length === 0) {
+      const next = removeBlockSource(bodyRef.current, meta);
+      applyDiscreteBody(next);
+      setEditingBlock(null);
+      setNewBlockAt(index - 1);
+      setNewBlock("");
+      setFocusRequest({ target: "new", start: 0, end: 0 });
+      return;
+    }
+    const replacement = nonEmpty.join("\n\n");
+    const next = replaceBlockRange(bodyRef.current, meta, replacement);
+    applyDiscreteBody(next);
+    sessionBeforeRef.current = null;
+    const leadingEmpty = Math.max(0, sources.findIndex((source) => source.trim().length > 0));
+    const blockOffset = focus?.blockOffset ?? leadingEmpty;
+    if (blockOffset >= nonEmpty.length) {
+      setEditingBlock(null);
+      setNewBlockAt(index + nonEmpty.length - 1);
+      setNewBlock("");
+      setFocusRequest({ target: "new", start: 0, end: 0 });
+      return;
+    }
+    const targetIndex = index + Math.max(0, blockOffset - leadingEmpty);
+    const targetSource = nonEmpty[Math.min(targetIndex - index, nonEmpty.length - 1)];
+    const targetMeta = parseBlocks(targetSource)[0];
+    if (targetMeta && isStructuralKind(targetMeta.kind)) {
+      setEditingBlock(null);
+      setSourceEditingBlock(targetIndex);
+      setSourceDraft(targetSource);
+      setSourceSelection(null);
+      sourceSessionBeforeRef.current = next;
+      setSourceSessionKey((value) => value + 1);
+      return;
+    }
+    if (targetMeta && !simpleKindOf(targetMeta.kind)) {
+      setEditingBlock(null);
+      setNewBlockAt(targetIndex);
+      setNewBlock("");
+      setFocusRequest({ target: "new", start: 0, end: 0 });
+      return;
+    }
+    setNewBlockAt(null);
+    setEditingBlock(targetIndex);
+    setSimpleSessionKey((value) => value + 1);
+    setSimpleInitialFocus({ line: focus?.line, offset: focus?.offset ?? 0 });
+  }
+
+  function mergeCurrentWithPrev(index: number, text: string) {
+    if (index <= 0) return;
+    const prevMeta = parsedBlocks[index - 1];
+    const curMeta = parsedBlocks[index];
+    if (!prevMeta || !curMeta) return;
+    const prevKind = simpleKindOf(prevMeta.kind);
+    if (!prevKind) return;
+    let merged: string;
+    if (prevKind === "list" || prevKind === "todo") {
+      const prefix = prevKind === "todo" ? "- [ ] " : "- ";
+      const appended = text
+        .split("\n")
+        .map((line) => `${prefix}${line}`)
+        .join("\n");
+      merged = `${prevMeta.source}\n${appended}`;
+    } else if (prevKind === "quote") {
+      merged = `${prevMeta.source}${text ? `\n> ${text.replace(/\n/g, "\n> ")}` : ""}`;
+    } else {
+      merged = `${prevMeta.source}${text}`;
+    }
+    const withoutCurrent = removeBlockSource(bodyRef.current, curMeta);
+    const next = replaceBlockRange(withoutCurrent, prevMeta, merged);
+    applyDiscreteBody(next);
+    sessionBeforeRef.current = null;
+    setEditingBlock(index - 1);
+    setSimpleSessionKey((value) => value + 1);
+    setSimpleInitialFocus({ offset: merged.length });
+  }
+
+  function deleteCurrentSimpleBlock(index: number) {
+    const meta = parsedBlocks[index];
+    if (!meta) return;
+    const next = removeBlockSource(bodyRef.current, meta);
+    applyDiscreteBody(next);
+    sessionBeforeRef.current = null;
+    setEditingBlock(null);
+    if (index > 0) {
+      const prev = parsedBlocks[index - 1];
+      if (prev && simpleKindOf(prev.kind)) {
+        setEditingBlock(index - 1);
+        setSimpleSessionKey((value) => value + 1);
+        setSimpleInitialFocus({ offset: prev.source.length });
+        return;
+      }
+    }
+    setNewBlockAt(index - 1);
+    setNewBlock("");
+    setFocusRequest({ target: "new", start: 0, end: 0 });
+  }
+
+  function pasteBlocksIntoCurrent(index: number, text: string) {
+    const meta = parsedBlocks[index];
+    if (!meta) return;
+    const parts = parsePastedText(text);
+    if (parts.length === 0) return;
+    const replacement = parts.join("\n\n");
+    const next = replaceBlockRange(bodyRef.current, meta, replacement);
+    finishSimpleSession();
+    applyDiscreteBody(next);
+    sessionBeforeRef.current = null;
+    closeSlash();
+    setCompletion(null);
+    setEditingBlock(null);
+    setSourceEditingBlock(null);
+    setNewBlockAt(null);
+  }
+
+  function commitSourceEdit(value?: string) {
+    if (sourceEditingBlock === null) return;
+    const index = sourceEditingBlock;
+    const meta = parsedBlocks[index];
+    const draft = (value ?? sourceDraft).replace(/\r\n/g, "\n").replace(/\n+$/, "");
+    const before = sourceSessionBeforeRef.current ?? bodyRef.current;
+    if (meta) {
+      const next =
+        draft.trim() === ""
+          ? removeBlockSource(bodyRef.current, meta)
+          : replaceBlockRange(bodyRef.current, meta, draft);
+      if (next !== bodyRef.current) {
+        if (before !== next) pushUndo(before);
+        bodyRef.current = next;
+        setBody(next);
+      }
+    }
+    sourceSessionBeforeRef.current = null;
+    setSourceEditingBlock(null);
+    setSourceDraft("");
+    setSourceSelection(null);
+    closeSlash();
+    setCompletion(null);
   }
 
   function handleBlockPointerDown(event: React.PointerEvent, index: number) {
-    if (!isNarrow || editingBlock !== null) return;
+    if (!isNarrow || editingBlock !== null || sourceEditingBlock !== null) return;
     if (event.pointerType === "mouse" && event.button !== 0) return;
     if (isInteractiveTarget(event.target)) return;
     suppressBlockClick.current = false;
@@ -638,7 +1025,7 @@ export function EditorView({
     const next = [...blocks];
     const [moved] = next.splice(from, 1);
     next.splice(target, 0, moved);
-    setBody(joinBlocks(next));
+    applyDiscreteBody(joinBlocks(next));
     setEditingBlock(null);
     onToast(tr(lang, "块顺序已更新", "Block order updated"), "success");
     return target;
@@ -828,34 +1215,6 @@ export function EditorView({
     setBlockConvertOpen(false);
   }
 
-  function isSlashableTextBlock(block: string): boolean {
-    const lines = block.split("\n");
-    const first = lines[0] ?? "";
-    if (first.trimStart().startsWith("```") || first.trimStart().startsWith("~~~")) return false;
-    if (first.trimStart().startsWith("$$")) return false;
-    if (/^\s*(?:---|\*\*\*|___)\s*$/.test(block)) return false;
-    if (lines.length >= 2 && first.includes("|") && /^\|?\s*:?-{3,}/.test((lines[1] ?? "").trim())) {
-      return false;
-    }
-    return true;
-  }
-
-  function handleBlockInput(value: string) {
-    setDraftBlock(value);
-    const blockIndex = editingBlock ?? -1;
-    const textBlock =
-      blockIndex >= 0 && isSlashableTextBlock(blocks[blockIndex] ?? "");
-    if (textBlock && /^\/[^\s/]*$/.test(value)) {
-      if (slashMenu?.anchor === "block" && slashMenu.blockIndex === blockIndex) {
-        setSlashMenu({ ...slashMenu, query: value.slice(1), selected: 0 });
-      } else {
-        openSlash("block", value.slice(1), blockIndex);
-      }
-    } else if (slashMenu?.anchor === "block") {
-      closeSlash();
-    }
-  }
-
   function handleNewBlockInput(value: string) {
     const previous = newBlock;
     setNewBlock(value);
@@ -870,14 +1229,14 @@ export function EditorView({
       if (slashMenu?.anchor === "new") {
         setSlashMenu({ ...slashMenu, query: value.slice(1), selected: 0 });
       } else {
-        openSlash("new", value.slice(1));
+        openSlash("new", value.slice(1), -1, newBlockRef.current);
       }
     } else if (slashMenu?.anchor === "new") {
       closeSlash();
     }
   }
 
-  function handleSlashKey(event: React.KeyboardEvent<HTMLTextAreaElement>, target: "new" | "block"): boolean {
+  function handleSlashKey(event: React.KeyboardEvent, target: "new" | "block"): boolean {
     if (!slashMenu) return false;
     if (slashMenu.anchor !== target) return false;
     if (target === "block" && slashMenu.blockIndex !== editingBlock) return false;
@@ -907,26 +1266,68 @@ export function EditorView({
     return false;
   }
 
-  function commitBlock(index: number) {
-    const next = [...blocks];
-    next[index] = draftBlock;
-    setBody(joinBlocks(next));
-    setEditingBlock(index === editingBlock ? null : editingBlock);
-    if (slashMenu?.anchor === "block") closeSlash();
-  }
-
   function insertBlockAt(insertPos: number, content: string) {
     const next = [...blocks];
     next.splice(insertPos, 0, content);
-    setBody(joinBlocks(next));
+    applyDiscreteBody(joinBlocks(next));
     return insertPos;
+  }
+
+  function insertStructuralBlock(insertPos: number, content: string, selection?: { start: number; end: number }) {
+    const next = [...blocks];
+    next.splice(insertPos, 0, content);
+    applyDiscreteBody(joinBlocks(next));
+    setEditingBlock(null);
+    setSourceEditingBlock(insertPos);
+    setSourceDraft(content);
+    setSourceSelection(selection ?? null);
+    sourceSessionBeforeRef.current = bodyRef.current;
+    setSourceSessionKey((value) => value + 1);
+    closeSlash();
+    setCompletion(null);
+    setNewBlockAt(null);
+    setNewBlock("");
+  }
+
+  function replaceBlockWithSource(index: number, content: string, selection?: { start: number; end: number }) {
+    const meta = parsedBlocks[index];
+    if (!meta) return;
+    const next = replaceBlockRange(bodyRef.current, meta, content);
+    applyDiscreteBody(next);
+    setEditingBlock(null);
+    setSourceEditingBlock(index);
+    setSourceDraft(content);
+    setSourceSelection(selection ?? null);
+    sourceSessionBeforeRef.current = next;
+    setSourceSessionKey((value) => value + 1);
+    closeSlash();
+    setCompletion(null);
+    setNewBlockAt(null);
+    setNewBlock("");
+  }
+
+  function openSimpleSkeletonCompletion(skeleton: { openCompletion?: "wiki" | "embed"; selection?: { start: number; end: number } }) {
+    if (!skeleton.openCompletion) return;
+    const end = skeleton.selection?.end ?? 2;
+    setCompletion({
+      start: 0,
+      end,
+      query: "",
+      embed: skeleton.openCompletion === "embed",
+      tagMode: false,
+      x: Math.max(12, window.innerWidth / 2 - 140),
+      y: Math.max(120, window.innerHeight / 3),
+      target: "simple",
+    });
   }
 
   function insertSlash(item: SlashItemDef) {
     const slash = slashMenu;
     if (!slash) return;
     const skeleton = slashSkeleton(item, lang);
+    const structural = item.id === "table" || item.id === "code" || item.id === "mermaid" || item.id === "math" || item.id === "callout";
     closeSlash();
+    finishSimpleSession();
     if (slash.anchor === "new") {
       if (skeleton.newBlockAfter) {
         const insertPos = newBlockAt === null ? blocks.length : newBlockAt + 1;
@@ -942,21 +1343,20 @@ export function EditorView({
         return;
       }
       const insertPos = newBlockAt === null ? blocks.length : newBlockAt + 1;
-      insertBlockAt(insertPos, skeleton.content);
+      if (structural) {
+        insertStructuralBlock(insertPos, skeleton.content, skeleton.selection);
+        return;
+      }
+      const next = [...blocks];
+      next.splice(insertPos, 0, skeleton.content);
+      applyDiscreteBody(joinBlocks(next));
       setNewBlock("");
       setNewBlockAt(null);
       setEditingBlock(insertPos);
-      setDraftBlock(skeleton.content);
-      const selection = skeleton.selection ?? {
-        start: skeleton.content.length,
-        end: skeleton.content.length,
-      };
-      setFocusRequest({
-        target: "block",
-        start: selection.start,
-        end: selection.end,
-        completion: skeleton.openCompletion,
-      });
+      setSimpleSessionKey((value) => value + 1);
+      const selection = skeleton.selection ?? { start: skeleton.content.length, end: skeleton.content.length };
+      setSimpleInitialFocus({ offset: selection.end });
+      openSimpleSkeletonCompletion(skeleton);
       return;
     }
     const index = slash.blockIndex;
@@ -964,7 +1364,7 @@ export function EditorView({
     if (skeleton.newBlockAfter) {
       const next = [...blocks];
       next[index] = skeleton.content;
-      setBody(joinBlocks(next));
+      applyDiscreteBody(joinBlocks(next));
       setEditingBlock(null);
       setNewBlockAt(index);
       setNewBlock("");
@@ -972,63 +1372,70 @@ export function EditorView({
       return;
     }
     if (skeleton.emptyParagraph) {
-      setEditingBlock(index);
-      setDraftBlock("");
-      setFocusRequest({ target: "block", start: 0, end: 0 });
+      const next = [...blocks];
+      next[index] = "";
+      applyDiscreteBody(joinBlocks(next));
+      setEditingBlock(null);
+      setNewBlockAt(index - 1);
+      setNewBlock("");
+      setFocusRequest({ target: "new", start: 0, end: 0 });
       return;
     }
-    const next = [...blocks];
-    next[index] = skeleton.content;
-    setBody(joinBlocks(next));
+    if (structural) {
+      replaceBlockWithSource(index, skeleton.content, skeleton.selection);
+      return;
+    }
+    const meta = parsedBlocks[index];
+    const next = meta ? replaceBlockRange(bodyRef.current, meta, skeleton.content) : joinBlocks([...blocks.slice(0, index), skeleton.content, ...blocks.slice(index + 1)]);
+    applyDiscreteBody(next);
+    sessionBeforeRef.current = null;
     setEditingBlock(index);
-    setDraftBlock(skeleton.content);
-    const selection = skeleton.selection ?? {
-      start: skeleton.content.length,
-      end: skeleton.content.length,
-    };
-    setFocusRequest({
-      target: "block",
-      start: selection.start,
-      end: selection.end,
-      completion: skeleton.openCompletion,
-    });
+    setSimpleSessionKey((value) => value + 1);
+    const selection = skeleton.selection ?? { start: skeleton.content.length, end: skeleton.content.length };
+    setSimpleInitialFocus({ offset: selection.end });
+    openSimpleSkeletonCompletion(skeleton);
   }
 
   function moveBlock(index: number, delta: number) {
     const target = index + delta;
     if (target < 0 || target >= blocks.length) return;
+    finishSimpleSession();
     const next = [...blocks];
     [next[index], next[target]] = [next[target], next[index]];
-    setBody(joinBlocks(next));
+    applyDiscreteBody(joinBlocks(next));
     setBlockMenu(null);
     setBlockConvertOpen(false);
     if (editingBlock === index) setEditingBlock(target);
+    if (sourceEditingBlock === index) setSourceEditingBlock(target);
     onToast(delta < 0 ? tr(lang, "块已上移", "Block moved up") : tr(lang, "块已下移", "Block moved down"), "success");
   }
 
   function duplicateBlock(index: number) {
     const next = [...blocks];
     next.splice(index + 1, 0, blocks[index]);
-    setBody(joinBlocks(next));
+    applyDiscreteBody(joinBlocks(next));
     setBlockMenu(null);
     setBlockConvertOpen(false);
     onToast(tr(lang, "块已复制", "Block duplicated"), "success");
   }
 
   function deleteBlock(index: number) {
-    const next = blocks.filter((_, i) => i !== index);
-    setBody(joinBlocks(next));
+    finishSimpleSession();
+    const meta = parsedBlocks[index];
+    const nextBody = meta ? removeBlockSource(bodyRef.current, meta) : joinBlocks(blocks.filter((_, i) => i !== index));
+    applyDiscreteBody(nextBody);
     if (editingBlock === index) setEditingBlock(null);
+    if (sourceEditingBlock === index) setSourceEditingBlock(null);
     setBlockMenu(null);
     setBlockConvertOpen(false);
     onToast(tr(lang, "块已删除", "Block deleted"), "success");
   }
 
   function replaceBlock(index: number, updated: string) {
-    const next = [...blocks];
-    next[index] = updated;
-    setBody(joinBlocks(next));
-    if (editingBlock === index) setDraftBlock(updated);
+    const meta = parsedBlocks[index];
+    if (!meta) return;
+    const next = replaceBlockRange(bodyRef.current, meta, updated);
+    applyDiscreteBody(next);
   }
 
   function blockPlainText(block: string): string {
@@ -1106,32 +1513,51 @@ export function EditorView({
   }
 
   function convertBlock(index: number, type: string) {
-    const content = stripBlockMarkers(blocks[index] ?? "");
+    const meta = parsedBlocks[index];
+    if (!meta) return;
+    finishSimpleSession();
+    const content = stripBlockMarkers(meta.source);
     const lines = content.split("\n");
     let updated = content;
     if (type === "h1") updated = `# ${content}`;
     else if (type === "h2") updated = `## ${content}`;
     else if (type === "h3") updated = `### ${content}`;
-    else if (type === "ul") updated = `- ${content}`;
-    else if (type === "ol") updated = `1. ${content}`;
-    else if (type === "todo") updated = `- [ ] ${content}`;
+    else if (type === "ul") updated = lines.map((line) => `- ${line}`).join("\n");
+    else if (type === "ol") updated = lines.map((line, i) => `${i + 1}. ${line}`).join("\n");
+    else if (type === "todo") updated = lines.map((line) => `- [ ] ${line}`).join("\n");
     else if (type === "quote") updated = lines.map((line) => `> ${line}`).join("\n");
     else if (type === "callout") {
       updated = [lines[0] ? `> [!note] ${lines[0]}` : "> [!note] ", ...lines.slice(1).map((line) => `> ${line}`)].join("\n");
     } else updated = content;
-    const next = [...blocks];
-    next[index] = updated;
-    setBody(joinBlocks(next));
-    if (editingBlock === index) setDraftBlock(updated);
+    const next = replaceBlockRange(bodyRef.current, meta, updated);
+    applyDiscreteBody(next);
+    sessionBeforeRef.current = null;
     setBlockMenu(null);
     setBlockConvertOpen(false);
+    if (type === "callout") {
+      setEditingBlock(null);
+      setSelectedBlock(null);
+      setSourceEditingBlock(index);
+      setSourceDraft(updated);
+      setSourceSelection(null);
+      sourceSessionBeforeRef.current = next;
+      setSourceSessionKey((value) => value + 1);
+    } else if (editingBlock === index) {
+      setEditingBlock(index);
+      setSimpleSessionKey((value) => value + 1);
+      setSimpleInitialFocus({ offset: updated.length });
+    } else if (selectedBlock === index) {
+      setSelectedBlock(null);
+    }
     onToast(tr(lang, "块类型已转换", "Block type changed"), "success");
   }
 
   function openNewBlockAfter(index: number) {
     setBlockMenu(null);
     setBlockConvertOpen(false);
+    finishSimpleSession();
     setEditingBlock(null);
+    setSourceEditingBlock(null);
     setNewBlockAt(index);
     setNewBlock("");
     openSlash("new", "");
@@ -1141,7 +1567,9 @@ export function EditorView({
   function openNewBlockAtEnd() {
     setBlockMenu(null);
     setBlockConvertOpen(false);
+    finishSimpleSession();
     setEditingBlock(null);
+    setSourceEditingBlock(null);
     setNewBlockAt(blocks.length - 1);
     setNewBlock("");
     openSlash("new", "");
@@ -1169,7 +1597,9 @@ export function EditorView({
     const skeleton = slashSkeleton(item, lang);
     closeSlash();
     clearBlockSelection();
+    finishSimpleSession();
     const insertPos = blocks.length;
+    const structural = item.id === "table" || item.id === "code" || item.id === "mermaid" || item.id === "math" || item.id === "callout";
     if (skeleton.newBlockAfter) {
       insertBlockAt(insertPos, skeleton.content);
       setNewBlockAt(insertPos);
@@ -1183,92 +1613,20 @@ export function EditorView({
       setFocusRequest({ target: "new", start: 0, end: 0 });
       return;
     }
+    if (structural) {
+      insertStructuralBlock(insertPos, skeleton.content, skeleton.selection);
+      return;
+    }
     insertBlockAt(insertPos, skeleton.content);
     setEditingBlock(insertPos);
-    setDraftBlock(skeleton.content);
-    const selection = skeleton.selection ?? {
-      start: skeleton.content.length,
-      end: skeleton.content.length,
-    };
-    setFocusRequest({
-      target: "block",
-      start: selection.start,
-      end: selection.end,
-      completion: skeleton.openCompletion,
-    });
+    setSimpleSessionKey((value) => value + 1);
+    const selection = skeleton.selection ?? { start: skeleton.content.length, end: skeleton.content.length };
+    setSimpleInitialFocus({ offset: selection.end });
+    openSimpleSkeletonCompletion(skeleton);
   }
 
-  function isTableBlock(value: string): boolean {
-    const lines = value.split("\n").map((line) => line.trim());
-    if (lines.length < 2) return false;
-    return lines[0].includes("|") && /^\|?\s*:?-{3,}/.test(lines[1]);
-  }
-
-  function tableCellRanges(value: string): { start: number; end: number }[] {
-    const lines = value.split("\n");
-    const ranges: { start: number; end: number }[] = [];
-    let offset = 0;
-    for (const line of lines) {
-      const trimmed = line.trim();
-      const isSeparator = /^\|?\s*:?-{3,}/.test(trimmed);
-      if (trimmed.startsWith("|") && !isSeparator) {
-        const pipes: number[] = [];
-        for (let i = 0; i < line.length; i += 1) {
-          if (line[i] === "|") pipes.push(offset + i);
-        }
-        for (let k = 0; k + 1 < pipes.length; k += 1) {
-          let start = pipes[k] + 1;
-          let end = pipes[k + 1];
-          while (start < end && /\s/.test(value[start] ?? "")) start += 1;
-          while (end > start && /\s/.test(value[end - 1] ?? "")) end -= 1;
-          ranges.push({ start, end });
-        }
-      }
-      offset += line.length + 1;
-    }
-    return ranges;
-  }
-
-  function handleTableTab(event: React.KeyboardEvent<HTMLTextAreaElement>, backwards: boolean): boolean {
-    if (editingBlock === null) return false;
-    const textarea = blockRef.current;
-    if (!textarea) return false;
-    const value = textarea.value;
-    if (!isTableBlock(value)) return false;
-    const ranges = tableCellRanges(value);
-    if (ranges.length === 0) return false;
-    event.preventDefault();
-    const cursor = textarea.selectionStart;
-    let current = ranges.findIndex((range) => cursor >= range.start && cursor <= range.end);
-    if (current === -1) current = ranges.findIndex((range) => range.start >= cursor);
-    if (current === -1) current = ranges.length - 1;
-    const next = current + (backwards ? -1 : 1);
-    if (next >= 0 && next < ranges.length) {
-      const range = ranges[next];
-      textarea.focus();
-      textarea.setSelectionRange(range.start, range.end);
-      return true;
-    }
-    if (backwards) {
-      const first = ranges[0];
-      textarea.focus();
-      textarea.setSelectionRange(first.start, first.end);
-      return true;
-    }
-    const headerLine = value.split("\n").find((line) => line.trim().startsWith("|") && !/^\|?\s*:?-{3,}/.test(line.trim())) ?? "";
-    const pipeCount = [...headerLine].filter((ch) => ch === "|").length;
-    const cols = Math.max(1, pipeCount - 1);
-    const row = `| ${Array(cols).fill("  ").join(" | ")} |`;
-    const updated = `${value.replace(/\s+$/, "")}\n${row}`;
-    setDraftBlock(updated);
-    const rowStart = updated.length - row.length;
-    const firstCellStart = rowStart + 2;
-    setFocusRequest({ target: "block", start: firstCellStart, end: firstCellStart });
-    return true;
-  }
-
-  function trackSelection(target: "source" | "block", event: React.MouseEvent | React.KeyboardEvent) {
-    const textarea = target === "source" ? sourceRef.current : blockRef.current;
+  function trackSelection(target: "source", event: React.MouseEvent | React.KeyboardEvent) {
+    const textarea = sourceRef.current;
     if (!textarea) return;
     const { selectionStart, selectionEnd } = textarea;
     if (selectionStart === selectionEnd) {
@@ -1283,14 +1641,13 @@ export function EditorView({
   function wrapSelection(before: string, after: string) {
     const target = selectionMenu?.target;
     if (!target) return;
-    const textarea = target === "source" ? sourceRef.current : blockRef.current;
+    const textarea = sourceRef.current;
     if (!textarea) return;
     const start = textarea.selectionStart;
     const end = textarea.selectionEnd;
     const value = textarea.value;
     const next = `${value.slice(0, start)}${before}${value.slice(start, end)}${after}${value.slice(end)}`;
-    if (target === "source") setBody(next);
-    else setDraftBlock(next);
+    applyDiscreteBody(next);
     setSelectionMenu(null);
     requestAnimationFrame(() => {
       textarea.focus();
@@ -1298,17 +1655,12 @@ export function EditorView({
     });
   }
 
-  function detectCompletion(target: "source" | "block" | "new", event: React.KeyboardEvent | React.MouseEvent) {
+  function detectCompletion(target: "source" | "new", event: React.KeyboardEvent | React.MouseEvent) {
     if (!prefs.wikiComplete) {
       setCompletion(null);
       return;
     }
-    const textarea =
-      target === "source"
-        ? sourceRef.current
-        : target === "new"
-          ? newBlockRef.current
-          : blockRef.current;
+    const textarea = target === "source" ? sourceRef.current : newBlockRef.current;
     if (!textarea) return;
     const rect = textarea.getBoundingClientRect();
     const x = "clientX" in event ? event.clientX : rect.left + 24;
@@ -1349,18 +1701,24 @@ export function EditorView({
 
   function insertCompletion(value: string) {
     if (!completion) return;
-    const textarea =
-      completion.target === "source"
-        ? sourceRef.current
-        : completion.target === "new"
-          ? newBlockRef.current
-          : blockRef.current;
+    if (completion.target === "simple") {
+      simpleInsertSeqRef.current += 1;
+      setSimpleInsertRequest({
+        text: value,
+        start: completion.start,
+        end: completion.end,
+        line: completion.line,
+        seq: simpleInsertSeqRef.current,
+      });
+      setCompletion(null);
+      return;
+    }
+    const textarea = completion.target === "source" ? sourceRef.current : newBlockRef.current;
     if (!textarea) return;
     const current = textarea.value;
     const next = `${current.slice(0, completion.start)}${value}${current.slice(completion.end)}`;
-    if (completion.target === "source") setBody(next);
-    else if (completion.target === "new") setNewBlock(next);
-    else setDraftBlock(next);
+    if (completion.target === "source") applyDiscreteBody(next);
+    else setNewBlock(next);
     const cursor = completion.start + value.length;
     setCompletion(null);
     requestAnimationFrame(() => {
@@ -1412,6 +1770,81 @@ export function EditorView({
     ? cover
     : `/api/asset/${encodePath(cover)}`;
 
+  function insertBlocksAt(insertPos: number, sources: string[]) {
+    const next = [...blocks];
+    next.splice(insertPos, 0, ...sources);
+    applyDiscreteBody(joinBlocks(next));
+    setNewBlock("");
+    setNewBlockAt(null);
+    closeSlash();
+    setCompletion(null);
+  }
+
+  function handleNewBlockPaste(event: React.ClipboardEvent<HTMLTextAreaElement>) {
+    const text = event.clipboardData.getData("text/plain");
+    if (!text || !text.includes("\n")) return;
+    event.preventDefault();
+    const parts = parsePastedText(text);
+    if (parts.length === 0) return;
+    const insertPos = newBlockAt === null ? blocks.length : newBlockAt + 1;
+    insertBlocksAt(insertPos, parts);
+  }
+
+  function handleNewBlockKeyDown(event: React.KeyboardEvent<HTMLTextAreaElement>) {
+    if (event.nativeEvent.isComposing) return;
+    if (handleSlashKey(event, "new")) return;
+    if (event.key === "Escape") {
+      setNewBlockAt(null);
+      setNewBlock("");
+      closeSlash();
+      return;
+    }
+    if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+      event.preventDefault();
+      addBlock();
+      return;
+    }
+    if (!prefs.mdShortcuts) return;
+    const trimmed = newBlock.trim();
+    if (event.key === "Enter" && trimmed === "---") {
+      event.preventDefault();
+      const insertPos = newBlockAt === null ? blocks.length : newBlockAt + 1;
+      insertBlocksAt(insertPos, ["---"]);
+      setNewBlockAt(insertPos);
+      setFocusRequest({ target: "new", start: 0, end: 0 });
+      return;
+    }
+    if (event.key === "Enter" && trimmed === "```") {
+      event.preventDefault();
+      const insertPos = newBlockAt === null ? blocks.length : newBlockAt + 1;
+      insertStructuralBlock(insertPos, "```\n\n```", { start: 3, end: 3 });
+      return;
+    }
+    if (event.key === " ") {
+      const conversions: Record<string, string> = {
+        "#": "# ",
+        "##": "## ",
+        "###": "### ",
+        "-": "- ",
+        "*": "- ",
+        "+": "- ",
+        ">": "> ",
+        "[]": "- [ ] ",
+        "[ ]": "- [ ] ",
+        "- [ ]": "- [ ] ",
+        "1.": "1. ",
+      };
+      const next = conversions[trimmed];
+      if (!next) return;
+      event.preventDefault();
+      const insertPos = newBlockAt === null ? blocks.length : newBlockAt + 1;
+      insertBlocksAt(insertPos, [next]);
+      setEditingBlock(insertPos);
+      setSimpleSessionKey((value) => value + 1);
+      setSimpleInitialFocus({ offset: next.length });
+    }
+  }
+
   const newBlockEditor = (newBlockAt !== null) && (
     <div className="add-block new-block-editor">
       <textarea
@@ -1422,17 +1855,8 @@ export function EditorView({
         onChange={(e) => handleNewBlockInput(e.target.value)}
         onMouseUp={(e) => detectCompletion("new", e)}
         onKeyUp={(e) => detectCompletion("new", e)}
-        onKeyDown={(e) => {
-          if (handleSlashKey(e, "new")) return;
-          if (e.key === "Escape") {
-            setNewBlockAt(null);
-            setNewBlock("");
-            closeSlash();
-          } else if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
-            e.preventDefault();
-            addBlock();
-          }
-        }}
+        onKeyDown={handleNewBlockKeyDown}
+        onPaste={handleNewBlockPaste}
         onBlur={(event) => {
           if ((event.relatedTarget as Element | null)?.closest?.(".slash-pop")) return;
           if (newBlock.trim() === "") setNewBlockAt(null);
@@ -1479,12 +1903,19 @@ export function EditorView({
             type="button"
             className={cn("btn btn-ghost btn-xs", sourceMode && "active")}
             onClick={() => {
-              setSourceMode((v) => !v);
-              setEditingBlock(null);
-              setNewBlockAt(null);
-              setSelectedBlock(null);
-              setActionConvertOpen(false);
-              closeSlash();
+              setSourceMode((v) => {
+                const next = !v;
+                if (next) {
+                  finishSimpleSession();
+                  setEditingBlock(null);
+                  setSourceEditingBlock(null);
+                  setNewBlockAt(null);
+                  setSelectedBlock(null);
+                  setActionConvertOpen(false);
+                  closeSlash();
+                }
+                return next;
+              });
             }}
           >
             <FileCode2 className="size-3.5" />
@@ -1628,12 +2059,14 @@ export function EditorView({
             <div className="blocks">
               {newBlockAt === -1 && newBlockEditor}
               {blocks.map((block, index) => (
-                <div key={`${index}-${block.slice(0, 12)}`}>
+                <div key={`${note.path}-${index}`}>
                   <div
                     data-block-row={index}
                     className={cn(
                       "block-row",
+                      parsedBlocks[index] && isStructuralKind(parsedBlocks[index].kind) && "struct",
                       editingBlock === index && "editing",
+                      sourceEditingBlock === index && "src-editing",
                       blockMenu === index && "menu-open",
                       draggingBlock === index && "dragging",
                       selectedBlock === index && "selected",
@@ -1690,6 +2123,19 @@ export function EditorView({
                               <span>{tr(lang, "转换类型", "Turn into")}</span>
                               <ChevronRight className="size-3.5 ml-auto" />
                             </button>
+                            {parsedBlocks[index] && isStructuralKind(parsedBlocks[index].kind) && (
+                              <button
+                                type="button"
+                                className="menu-item"
+                                onClick={() => {
+                                  setBlockMenu(null);
+                                  setBlockConvertOpen(false);
+                                  enterSourceEdit(index);
+                                }}
+                              >
+                                <FileCode2 className="size-3.5" /> {tr(lang, "编辑原文", "Edit source")}
+                              </button>
+                            )}
                             <div className="menu-sep" />
                             <button
                               type="button"
@@ -1741,39 +2187,62 @@ export function EditorView({
                         </div>
                       )}
                     </div>}
-                    {editingBlock === index ? (
-                      <textarea
-                        ref={blockRef}
-                        className="block-editor"
-                        value={draftBlock}
-                        autoFocus
-                        onChange={(e) => handleBlockInput(e.target.value)}
-                        onBlur={(event) => {
-                          if ((event.relatedTarget as Element | null)?.closest?.(".slash-pop")) return;
-                          commitBlock(index);
+                    {parsedBlocks[index] && isStructuralKind(parsedBlocks[index].kind) && sourceEditingBlock !== index && (
+                      <span className="blk-src-chip">{tr(lang, "编辑原文", "Edit source")}</span>
+                    )}
+                    {sourceEditingBlock === index ? (
+                      <SourceEditor
+                        key={`src-${note.path}-${index}-${sourceSessionKey}`}
+                        value={sourceDraft}
+                        onChange={setSourceDraft}
+                        onCommit={commitSourceEdit}
+                        lang={lang}
+                        kind={parsedBlocks[index]?.kind}
+                        initialSelection={sourceSelection}
+                        showHeader
+                        minHeight={parsedBlocks[index]?.kind === "table" ? 120 : 96}
+                      />
+                    ) : editingBlock === index && parsedBlocks[index] && simpleKindOf(parsedBlocks[index].kind) ? (
+                      <SimpleBlockEditor
+                        key={`simple-${note.path}-${index}-${simpleSessionKey}`}
+                        block={block}
+                        kind={simpleKindOf(parsedBlocks[index].kind) as SimpleKind}
+                        lang={lang}
+                        prefs={prefs}
+                        initialFocus={simpleInitialFocus}
+                        canMergePrev={index > 0 && Boolean(simpleKindOf(parsedBlocks[index - 1].kind))}
+                        onChangeSource={(source) => handleSimpleChangeSource(index, source)}
+                        onReplace={(sources, focus) => replaceCurrentWithSources(index, sources, focus)}
+                        onMergePrev={(text) => mergeCurrentWithPrev(index, text)}
+                        onSlashQuery={(query, element) => openSlash("block", query, index, element)}
+                        onSlashClose={() => {
+                          if (slashMenu?.anchor === "block" && slashMenu.blockIndex === index) closeSlash();
                         }}
-                        onKeyDown={(e) => {
-                          if (handleSlashKey(e, "block")) return;
-                          if ((e.key === "Tab" || e.key === "Enter") && isTableBlock(e.currentTarget.value)) {
-                            if (handleTableTab(e, e.shiftKey)) return;
+                        onSlashKey={(event) => handleSlashKey(event, "block")}
+                        onCompletion={(info, element) => {
+                          const rect = element.getBoundingClientRect();
+                          setCompletion({
+                            ...info,
+                            x: Math.max(8, Math.min(rect.left + 24, window.innerWidth - 288)),
+                            y: Math.min(window.innerHeight - 250, rect.bottom + 6),
+                            target: "simple",
+                          });
+                        }}
+                        onCompletionClose={() => {
+                          if (completion?.target === "simple") setCompletion(null);
+                        }}
+                        onDone={() => {
+                          if (editingBlockRef.current === index && simpleSessionRef.current === simpleSessionKey) {
+                            finishSimpleEdit();
                           }
-                          if (e.key === "Escape") {
-                            setEditingBlock(null);
-                            closeSlash();
-                          } else if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
-                            e.preventDefault();
-                            commitBlock(index);
-                          }
                         }}
-                        onMouseUp={(e) => {
-                          detectCompletion("block", e);
-                          trackSelection("block", e);
+                        onConvertStructural={(source, selection) => {
+                          finishSimpleSession();
+                          replaceBlockWithSource(index, source, selection);
                         }}
-                        onKeyUp={(e) => {
-                          detectCompletion("block", e);
-                          trackSelection("block", e);
-                        }}
-                        spellCheck={prefs.spellcheck}
+                        onDeleteEmpty={() => deleteCurrentSimpleBlock(index)}
+                        onPasteBlocks={(text) => pasteBlocksIntoCurrent(index, text)}
+                        insertRequest={simpleInsertRequest}
                       />
                     ) : (
                       <BlockContent
@@ -1781,13 +2250,7 @@ export function EditorView({
                         blockIndex={index}
                         blocks={blocks}
                         lang={lang}
-                        onDoubleClick={() => {
-                          setDraftBlock(block);
-                          setEditingBlock(index);
-                          if (/^\/[^\s/]*$/.test(block) && isSlashableTextBlock(block)) {
-                            openSlash("block", block.slice(1), index);
-                          } else closeSlash();
-                        }}
+                        onDoubleClick={() => enterBlockEdit(index)}
                         onWiki={onWiki}
                         onTag={onOpenTag}
                         onToggleTask={toggleTask}
@@ -1838,6 +2301,20 @@ export function EditorView({
             <Type className="size-4" />
             <span>{tr(lang, "转换类型", "Convert")}</span>
           </button>
+          {parsedBlocks[selectedBlock] && isStructuralKind(parsedBlocks[selectedBlock].kind) && (
+            <button
+              type="button"
+              onClick={() => {
+                const index = selectedBlock;
+                setSelectedBlock(null);
+                setActionConvertOpen(false);
+                enterSourceEdit(index);
+              }}
+            >
+              <FileCode2 className="size-4" />
+              <span>{tr(lang, "编辑原文", "Edit source")}</span>
+            </button>
+          )}
           <button
             type="button"
             disabled={selectedBlock === 0}

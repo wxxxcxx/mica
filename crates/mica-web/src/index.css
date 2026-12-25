@@ -449,6 +449,40 @@ html[data-theme="dark"] .inline-tag { color: #b3a1ff; }
 .wiki-image { max-width: 100%; border-radius: 8px; margin: 6px 0; display: block; }
 .block-editor { width: 100%; min-height: 34px; border: 1px solid var(--border-strong); border-radius: 7px; background: var(--background); padding: 7px 9px; outline: none; resize: vertical; font-family: var(--editor-font-family); font-size: var(--editor-font); line-height: var(--editor-line-height); }
 .block-editor:focus { border-color: var(--link); box-shadow: 0 0 0 3px var(--ring); }
+.block-row.struct .blk-src-chip { position: absolute; right: 6px; top: 4px; opacity: 0; pointer-events: none; transition: opacity 0.12s; font-size: 10.5px; color: var(--muted-foreground); background: var(--popover); border: 1px solid var(--border); border-radius: 5px; padding: 1px 6px; }
+.block-row.struct:hover .blk-src-chip { opacity: 1; }
+.block-row.src-editing { background: transparent; }
+.blk-src { width: 100%; border: 1px solid var(--link); border-radius: 10px; overflow: hidden; background: var(--code-bg); box-shadow: 0 0 0 3px var(--ring); margin: 4px 0; }
+.blk-src-head { display: flex; align-items: center; gap: 10px; padding: 6px 10px; border-bottom: 1px solid var(--border); background: var(--card); font-size: 12px; color: var(--muted-foreground); }
+.blk-src-head .bs-t { font-weight: 650; color: var(--foreground); }
+.blk-src-head .bs-hint { flex: 1; min-width: 80px; }
+.blk-src-head .btn { height: 26px; font-size: 12px; }
+.blk-src-editor { position: relative; }
+.blk-src-highlight { margin: 0; padding: 10px 12px; font-family: var(--mono-font-family); font-size: 13px; line-height: 1.65; white-space: pre-wrap; word-break: break-word; color: var(--foreground); pointer-events: none; position: absolute; inset: 0; overflow: hidden; }
+.blk-src-ta { position: relative; display: block; width: 100%; border: 0; outline: none; resize: none; background: transparent; color: transparent; -webkit-text-fill-color: transparent; caret-color: var(--foreground); padding: 10px 12px; font-family: var(--mono-font-family); font-size: 13px; line-height: 1.65; white-space: pre-wrap; word-break: break-word; overflow: hidden; min-height: 56px; }
+.blk-src-ta::selection { background: color-mix(in srgb, var(--link) 35%, transparent); }
+.tok-fence, .tok-code { color: #7c3aed; }
+.tok-strong { font-weight: 700; }
+.tok-wiki { color: var(--link); }
+.tok-tag { color: #6a4ae0; }
+.tok-comment { color: var(--muted-foreground); font-style: italic; }
+.tok-heading { color: #b45309; font-weight: 700; }
+.tok-list { color: #2563eb; }
+.tok-quote, .tok-callout { color: #0f766e; }
+.tok-math { color: #be185d; }
+.tok-table-sep { color: var(--muted-foreground); }
+.tok-pipe { color: #2563eb; }
+.simple-editor { width: 100%; padding: 1px 0; }
+.simple-editable { outline: none; white-space: pre-wrap; word-break: break-word; min-height: 1.5em; padding: 2px 0; caret-color: var(--foreground); }
+.simple-editable:focus { background: color-mix(in srgb, var(--sidebar-hover) 35%, transparent); border-radius: 4px; }
+.simple-heading { font-size: 1.45em; font-weight: 700; line-height: 1.3; }
+.simple-quote { border-left: 3px solid var(--border-strong); padding-left: 12px; color: var(--muted-foreground); }
+.simple-list-editor { display: flex; flex-direction: column; gap: 2px; }
+.simple-list-line { display: flex; align-items: flex-start; gap: 8px; }
+.simple-list-marker { width: 1.4em; color: var(--muted-foreground); flex: none; text-align: right; padding-top: 2px; }
+.simple-todo-box { width: 16px; height: 16px; border: 1.5px solid var(--border-strong); border-radius: 4px; margin-top: 4px; display: inline-flex; align-items: center; justify-content: center; font-size: 11px; flex: none; color: var(--brand1); background: var(--background); }
+.simple-list-text { flex: 1; }
+.simple-list-line.done .simple-list-text { color: var(--muted-foreground); text-decoration: line-through; }
 .source-editor { width: 100%; min-height: 460px; border: 1px solid var(--border); border-radius: 9px; background: var(--code-bg); padding: 12px 14px; outline: none; resize: vertical; font-family: var(--mono-font-family); font-size: 13.5px; line-height: 1.7; }
 .source-editor:focus { border-color: var(--link); box-shadow: 0 0 0 3px var(--ring); }
 .template-editor { min-height: 260px; margin-top: 4px; }

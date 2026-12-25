@@ -698,6 +698,7 @@ export default function App() {
           const next = resolvedTheme === "dark" ? "light" : "dark";
           setPrefs({ ...prefs, themeMode: next });
         }}
+        onToggleSource={() => window.dispatchEvent(new Event("mica:toggle-source"))}
       />
 
       <Modal
