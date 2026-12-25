@@ -60,6 +60,7 @@ export function Topbar({
   auth,
   healthCount,
   templateCount,
+  tagCount,
   attachmentCount,
   trashCount,
   indexStatus,
@@ -93,6 +94,7 @@ export function Topbar({
   auth?: AuthMe;
   healthCount: number;
   templateCount: number;
+  tagCount: number;
   attachmentCount: number;
   trashCount: number;
   indexStatus: IndexStatus | null;
@@ -223,41 +225,44 @@ export function Topbar({
             <span className="u-meta">
               <span className="u-name">{displayName}</span>
               <span className="u-sub">
-                {auth?.username ? `@${auth.username} · ` : ""}{tr(lang, "已登录", "Signed in")}
+                {auth?.username ? `@${auth.username} · ` : ""}{auth?.auth_enabled ? tr(lang, "已登录", "Signed in") : tr(lang, "本地笔记库", "Local vault")}
               </span>
             </span>
           </div>
           <div className="menu-sep" />
-          <button type="button" className="menu-item" onClick={() => { setAvatarOpen(false); onNavigate("graph"); }}>
+          <button type="button" className={cn("menu-item", view === "graph" && "active")} aria-current={view === "graph" ? "page" : undefined} onClick={() => { setAvatarOpen(false); onNavigate("graph"); }}>
             <Network className="size-4" /> {tr(lang, "图谱", "Graph")}
           </button>
-          <button type="button" className="menu-item" onClick={() => { setAvatarOpen(false); onNavigate("templates"); }}>
+          <button type="button" className={cn("menu-item", view === "templates" && "active")} aria-current={view === "templates" ? "page" : undefined} onClick={() => { setAvatarOpen(false); onNavigate("templates"); }}>
             <LayoutTemplate className="size-4" /> {tr(lang, "模板管理", "Templates")}
             {templateCount > 0 && <span className="menu-count">{templateCount}</span>}
           </button>
-          <button type="button" className="menu-item" onClick={() => { setAvatarOpen(false); onNavigate("tags"); }}>
+          <button type="button" className={cn("menu-item", view === "tags" && "active")} aria-current={view === "tags" ? "page" : undefined} onClick={() => { setAvatarOpen(false); onNavigate("tags"); }}>
             <Hash className="size-4" /> {tr(lang, "标签管理", "Tags")}
+            {tagCount > 0 && <span className="menu-count">{tagCount}</span>}
           </button>
           <div className="menu-sep" />
-          <button type="button" className="menu-item" onClick={() => { setAvatarOpen(false); onNavigate("attachments"); }}>
+          <button type="button" className={cn("menu-item", view === "attachments" && "active")} aria-current={view === "attachments" ? "page" : undefined} onClick={() => { setAvatarOpen(false); onNavigate("attachments"); }}>
             <Paperclip className="size-4" /> {tr(lang, "附件", "Attachments")}
             {attachmentCount > 0 && <span className="menu-count">{attachmentCount}</span>}
           </button>
-          <button type="button" className="menu-item" onClick={() => { setAvatarOpen(false); onNavigate("trash"); }}>
+          <button type="button" className={cn("menu-item", view === "trash" && "active")} aria-current={view === "trash" ? "page" : undefined} onClick={() => { setAvatarOpen(false); onNavigate("trash"); }}>
             <Trash2 className="size-4" /> {tr(lang, "回收站", "Trash")}
             {trashCount > 0 && <span className="menu-count">{trashCount}</span>}
           </button>
-          <button type="button" className="menu-item" onClick={() => { setAvatarOpen(false); onNavigate("health"); }}>
+          <button type="button" className={cn("menu-item", view === "health" && "active")} aria-current={view === "health" ? "page" : undefined} onClick={() => { setAvatarOpen(false); onNavigate("health"); }}>
             <HeartPulse className="size-4" /> {tr(lang, "库健康", "Vault health")}
             {healthCount > 0 && <span className="menu-count">{healthCount}</span>}
           </button>
           <div className="menu-sep" />
-          <button type="button" className="menu-item" onClick={() => { setAvatarOpen(false); onNavigate("settings"); }}>
+          <button type="button" className={cn("menu-item", view === "settings" && "active")} aria-current={view === "settings" ? "page" : undefined} onClick={() => { setAvatarOpen(false); onNavigate("settings"); }}>
             <Settings className="size-4" /> {tr(lang, "设置", "Settings")}
           </button>
-          <button type="button" className="menu-item danger" onClick={() => { setAvatarOpen(false); onLogout(); }}>
-            <LogOut className="size-4" /> {tr(lang, "登出", "Sign out")}
-          </button>
+          {auth?.auth_enabled && (
+            <button type="button" className="menu-item danger" onClick={() => { setAvatarOpen(false); onLogout(); }}>
+              <LogOut className="size-4" /> {tr(lang, "登出", "Sign out")}
+            </button>
+          )}
           <div className="menu-sep" />
           <div className="avatar-menu-foot">
             <span className={cn("dot-live", reindexing && "busy", indexStatus?.needs_rebuild && "warn")} />

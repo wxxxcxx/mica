@@ -294,10 +294,14 @@ export function Sidebar({
             <button type="button" className="menu-item" onClick={() => { setUserMenu(false); onNavigate("settings"); onCloseMobile(); }}>
               <Settings className="size-3.5" /> {tr(lang, "设置", "Settings")}
             </button>
-            <div className="menu-sep" />
-            <button type="button" className="menu-item danger" onClick={() => { setUserMenu(false); onLogout(); }}>
-              <LogOut className="size-3.5" /> {tr(lang, "登出", "Sign out")}
-            </button>
+            {auth.auth_enabled && (
+              <>
+                <div className="menu-sep" />
+                <button type="button" className="menu-item danger" onClick={() => { setUserMenu(false); onLogout(); }}>
+                  <LogOut className="size-3.5" /> {tr(lang, "登出", "Sign out")}
+                </button>
+              </>
+            )}
           </Dropdown>
         </div>
         {auth.auth_enabled && (

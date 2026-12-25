@@ -64,7 +64,7 @@ export default function App() {
   const [reindexing, setReindexing] = useState(false);
   const [offline, setOffline] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
-  const [paletteSeed, setPaletteSeed] = useState("");
+  const [paletteQuery, setPaletteQuery] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
   const [searchScope, setSearchScope] = useState<SearchScope>("all");
   const [searchAutoFocus, setSearchAutoFocus] = useState(false);
@@ -434,6 +434,25 @@ export default function App() {
     }
   }, [lang, refreshData, reindexing, toast]);
 
+  // One search entry point, two surfaces: phone gets the standalone
+  // search page, wider screens get the command palette overlay.
+  const openSearch = useCallback(
+    (seed = "") => {
+      const phone = typeof window !== "undefined" && window.matchMedia("(max-width: 767px)").matches;
+      if (phone) {
+        setSearchQuery(seed);
+        setSearchScope("all");
+        searchScrollRef.current = 0;
+        setSearchAutoFocus(true);
+        navigate("search");
+        return;
+      }
+      setPaletteQuery(seed);
+      setPaletteOpen(true);
+    },
+    [navigate],
+  );
+
   const openTagSearch = useCallback(
     (tag: string) => {
       const phone = typeof window !== "undefined" && window.matchMedia("(max-width: 767px)").matches;
@@ -443,11 +462,30 @@ export default function App() {
         if (view !== "search") navigate("search");
         return;
       }
-      setPaletteSeed(`#${tag}`);
-      setPaletteOpen(true);
+      openSearch(`#${tag}`);
     },
-    [navigate, view],
+    [navigate, openSearch, view],
   );
+
+  // Crossing the phone breakpoint converts between palette and search
+  // page in place, carrying the typed query across.
+  useEffect(() => {
+    const mq = window.matchMedia("(max-width: 767px)");
+    const onChange = () => {
+      if (mq.matches && paletteOpen) {
+        setPaletteOpen(false);
+        setSearchQuery(paletteQuery);
+        setSearchAutoFocus(true);
+        if (view !== "search") navigate("search");
+      } else if (!mq.matches && view === "search") {
+        setPaletteQuery(searchQuery);
+        setPaletteOpen(true);
+        goBack();
+      }
+    };
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, [goBack, navigate, paletteOpen, paletteQuery, searchQuery, view]);
 
   const handleWiki = useCallback(
     async (target: string, embed: boolean) => {
@@ -506,8 +544,8 @@ export default function App() {
     const onKey = (event: KeyboardEvent) => {
       if (matchesShortcut(event, prefs.shortcuts.commandPalette)) {
         event.preventDefault();
-        setPaletteSeed("");
-        setPaletteOpen((open) => !open);
+        if (paletteOpen) setPaletteOpen(false);
+        else openSearch("");
         return;
       }
       const target = event.target as HTMLElement | null;
@@ -598,10 +636,7 @@ export default function App() {
         onCollapse={() => setSidebarOpen(false)}
         onNavigate={navigate}
         onOpenNote={openNote}
-        onOpenSearch={() => {
-          setPaletteSeed("");
-          setPaletteOpen(true);
-        }}
+        onOpenSearch={() => openSearch("")}
         onOpenTag={openTagSearch}
         onReindex={() => void reindex()}
         onRefresh={() => void refreshData()}
@@ -629,10 +664,7 @@ export default function App() {
           canForward={historyIndex < history.length - 1}
           onBack={goBack}
           onForward={goForward}
-          onOpenSearch={() => {
-            setPaletteSeed("");
-            setPaletteOpen(true);
-          }}
+          onOpenSearch={() => openSearch("")}
           onToggleTheme={() => {
             const next = resolvedTheme === "dark" ? "light" : "dark";
             setPrefs({ ...prefs, themeMode: next });
@@ -647,6 +679,7 @@ export default function App() {
           auth={auth ?? undefined}
           healthCount={healthCount}
           templateCount={templates.length}
+          tagCount={tags.length}
           attachmentCount={attachments.length}
           trashCount={trashCount}
           indexStatus={indexStatus}
@@ -874,7 +907,8 @@ export default function App() {
 
       <CommandPalette
         open={paletteOpen}
-        seed={paletteSeed}
+        query={paletteQuery}
+        onQueryChange={setPaletteQuery}
         lang={lang}
         prefs={prefs}
         notes={notes}

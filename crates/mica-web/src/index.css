@@ -316,6 +316,7 @@ html[data-theme="dark"] .badge.amber { color: #fbbf24; }
 .user-menu { bottom: 40px; left: 4px; right: 4px; }
 .menu-item { display: flex; align-items: center; gap: 7px; width: 100%; text-align: left; font-size: 12.5px; padding: 6px 8px; border-radius: 6px; }
 .menu-item:hover:not(:disabled) { background: var(--accent); }
+.menu-item.active { background: var(--accent); font-weight: 650; }
 .menu-item:disabled { opacity: 0.55; }
 .menu-item.danger { color: var(--destructive); }
 .menu-item .menu-count { margin-left: auto; }
@@ -1171,10 +1172,10 @@ html[data-theme="dark"] .callout-danger { background: rgba(224, 62, 62, 0.12); }
   }
   .mobile-tabbar .tab-btn.active { color: var(--foreground); font-weight: 650; }
   .mobile-tabbar .tab-btn:active { background: var(--sidebar-hover); }
-  .mobile-tabbar .tab-btn.tab-new { color: var(--primary); justify-content: center; }
+  .mobile-tabbar .tab-btn.tab-new { color: var(--foreground); font-weight: 550; justify-content: center; }
   .mobile-tabbar .tab-plus {
-    display: inline-flex; align-items: center; justify-content: center; width: 38px; height: 38px;
-    border-radius: 50%; background: var(--primary); color: var(--primary-foreground); box-shadow: var(--shadow-sm);
+    display: inline-flex; align-items: center; justify-content: center; width: 42px; height: 34px;
+    border-radius: 11px; background: var(--primary); color: var(--primary-foreground); box-shadow: var(--shadow-sm);
   }
   .mobile-tabbar .tab-badge {
     position: absolute; top: -5px; right: -12px; min-width: 16px; height: 16px; padding: 0 4px;
@@ -1198,7 +1199,7 @@ html[data-theme="dark"] .callout-danger { background: rgba(224, 62, 62, 0.12); }
   .editor-mobile-toolbar button:active { background: var(--sidebar-active); }
   .files-page { padding: 14px 16px 24px; }
   .files-acts .btn { padding: 0 9px; font-size: 12.5px; }
-  .avatar-menu-pop .menu-item { min-height: 46px; font-size: 14px; }
+  .avatar-menu-pop .menu-item { min-height: 48px; font-size: 14.5px; }
 }
 @media (max-width: 360px) {
   .files-acts .btn { padding: 0 7px; font-size: 12px; }
