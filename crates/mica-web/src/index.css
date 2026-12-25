@@ -2048,3 +2048,161 @@ html[data-magicui-theme-vt="active"]::view-transition-new(root) { clip-path: var
   .tpl-preview { padding: 18px 18px 12px; }
 }
 .page-actions::-webkit-scrollbar { display: none; }
+
+/* ============================================================
+   Animation audit fill (docs/design/ui-design.html @keyframes):
+   state-reporting motion the design specifies but the app lacked.
+   Official Magic UI/shadcn components keep carrying beam-spin
+   (BorderBeam), blur-fade on Home (BlurFade), act-in on activity
+   (AnimatedListItem), kit-ink (RippleButton), shine-move state
+   version (ShimmerButton) and toast-in (Sonner); the rest is
+   pure CSS keyframes here. shine-move/float-y as常驻 decoration
+   stay deleted per the design's own override. Fill mode is
+   `backwards`, not `both`, so finished animations leave no
+   filter/transform containing block behind for fixed children.
+   ============================================================ */
+@keyframes blur-fade { from { opacity: 0; filter: blur(6px); transform: translateY(8px); } to { opacity: 1; filter: blur(0); transform: none; } }
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes cmd-in { from { opacity: 0; transform: translateY(-8px) scale(.985); } to { opacity: 1; transform: none; } }
+@keyframes act-in { from { opacity: 0; transform: translateY(-10px) scale(.97); filter: blur(3px); } to { opacity: 1; transform: none; filter: none; } }
+@keyframes pulse-dot { 0% { box-shadow: 0 0 0 0 rgba(15, 157, 122, .45); } 70% { box-shadow: 0 0 0 6px rgba(15, 157, 122, 0); } 100% { box-shadow: 0 0 0 0 rgba(15, 157, 122, 0); } }
+@keyframes sync-spin { to { transform: rotate(360deg); } }
+@keyframes ctl-pop { 0% { transform: scale(.6); } 55% { transform: scale(1.28); } 100% { transform: scale(1); } }
+@keyframes ctl-check-pop { 0% { transform: scale(.72); } 55% { transform: scale(1.16); } 100% { transform: scale(1); } }
+@keyframes ctl-check-draw { to { stroke-dashoffset: 0; } }
+@keyframes ctl-item-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+@keyframes ctl-record-pulse { 0%, 100% { box-shadow: 0 0 0 3px var(--ring); } 50% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--ring) 45%, transparent); } }
+@keyframes ctl-sheen { from { transform: translateX(-190%) skewX(-18deg); } to { transform: translateX(290%) skewX(-18deg); } }
+@keyframes ctl-tab-hop { 0% { transform: translateY(2px) scale(.88); } 55% { transform: translateY(-2.5px) scale(1.1); } 100% { transform: none; } }
+@keyframes ctl-toast-life { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+@keyframes ed-swap { from { opacity: .25; filter: blur(5px); } to { opacity: 1; filter: blur(0); } }
+@keyframes fs-pop { 0% { transform: scale(.82); filter: blur(2px); } 100% { transform: scale(1); filter: blur(0); } }
+@keyframes sel-out { from { opacity: 1; transform: translate(-50%, var(--sel-ty)) scale(1); filter: blur(0); } to { opacity: 0; transform: translate(-50%, calc(var(--sel-ty) + var(--sel-rise) * .55)) scale(.94); filter: blur(3px); } }
+@keyframes sel-morph-in { from { opacity: 0; transform: translateX(6px); } to { opacity: 1; transform: none; } }
+@keyframes tpl-caret-blink { 0%, 55% { opacity: 1; } 56%, 100% { opacity: 0; } }
+
+/* View switch + settings panel + inline error: BlurFade (design .view-in).
+   Editor excluded: a typing surface must not blur on note switch. */
+.main-scroll > :is(.files-page, .utility, .settings-layout, .graph-view, .search-page) {
+  animation: blur-fade .36s var(--ease-out) backwards;
+}
+.settings-panel { animation: blur-fade .28s var(--ease-out) backwards; }
+.settings-error { animation: blur-fade .25s var(--ease-out) backwards; }
+
+/* Modal / login entrance + overlay fade (design cmd-in / fade-in) */
+.modal, .login-card { animation: cmd-in .26s var(--ease-out) backwards; }
+[data-slot="dialog-overlay"], [data-slot="alert-dialog-overlay"] { animation: fade-in .18s backwards; }
+
+/* List cards enter staggered (design .al-item / act-in) */
+.inbox-card, .attachment-row, .template-card, .health-row, .trash-row, .search-row {
+  animation: act-in .5s var(--ease-out) backwards;
+}
+:is(.inbox-card, .attachment-row, .template-card, .health-row, .trash-row, .search-row):nth-child(2) { animation-delay: 45ms; }
+:is(.inbox-card, .attachment-row, .template-card, .health-row, .trash-row, .search-row):nth-child(3) { animation-delay: 90ms; }
+:is(.inbox-card, .attachment-row, .template-card, .health-row, .trash-row, .search-row):nth-child(4) { animation-delay: 135ms; }
+:is(.inbox-card, .attachment-row, .template-card, .health-row, .trash-row, .search-row):nth-child(5) { animation-delay: 180ms; }
+:is(.inbox-card, .attachment-row, .template-card, .health-row, .trash-row, .search-row):nth-child(6) { animation-delay: 225ms; }
+:is(.inbox-card, .attachment-row, .template-card, .health-row, .trash-row, .search-row):nth-child(7) { animation-delay: 270ms; }
+:is(.inbox-card, .attachment-row, .template-card, .health-row, .trash-row, .search-row):nth-child(8) { animation-delay: 315ms; }
+:is(.inbox-card, .attachment-row, .template-card, .health-row, .trash-row, .search-row):nth-child(n+9) { animation-delay: 360ms; }
+
+/* Menu items stagger in (design .pop-item / ctl-item-in). Command and
+   slash lists excluded: they re-render per keystroke. */
+.floating-portal .menu-item, .dropdown .menu-item, .context-menu .menu-item,
+.completion-menu .menu-item, .tpl-completion .menu-item,
+.block-convert-popover button,
+[data-slot="dropdown-menu-item"], [data-slot="select-item"] {
+  animation: ctl-item-in .26s var(--ease-out) backwards;
+}
+:is(.floating-portal .menu-item, .dropdown .menu-item, .context-menu .menu-item,
+.completion-menu .menu-item, .tpl-completion .menu-item,
+.block-convert-popover button,
+[data-slot="dropdown-menu-item"], [data-slot="select-item"]):nth-child(2) { animation-delay: 16ms; }
+:is(.floating-portal .menu-item, .dropdown .menu-item, .context-menu .menu-item,
+.completion-menu .menu-item, .tpl-completion .menu-item,
+.block-convert-popover button,
+[data-slot="dropdown-menu-item"], [data-slot="select-item"]):nth-child(3) { animation-delay: 32ms; }
+:is(.floating-portal .menu-item, .dropdown .menu-item, .context-menu .menu-item,
+.completion-menu .menu-item, .tpl-completion .menu-item,
+.block-convert-popover button,
+[data-slot="dropdown-menu-item"], [data-slot="select-item"]):nth-child(4) { animation-delay: 48ms; }
+:is(.floating-portal .menu-item, .dropdown .menu-item, .context-menu .menu-item,
+.completion-menu .menu-item, .tpl-completion .menu-item,
+.block-convert-popover button,
+[data-slot="dropdown-menu-item"], [data-slot="select-item"]):nth-child(5) { animation-delay: 64ms; }
+:is(.floating-portal .menu-item, .dropdown .menu-item, .context-menu .menu-item,
+.completion-menu .menu-item, .tpl-completion .menu-item,
+.block-convert-popover button,
+[data-slot="dropdown-menu-item"], [data-slot="select-item"]):nth-child(6) { animation-delay: 80ms; }
+:is(.floating-portal .menu-item, .dropdown .menu-item, .context-menu .menu-item,
+.completion-menu .menu-item, .tpl-completion .menu-item,
+.block-convert-popover button,
+[data-slot="dropdown-menu-item"], [data-slot="select-item"]):nth-child(7) { animation-delay: 96ms; }
+:is(.floating-portal .menu-item, .dropdown .menu-item, .context-menu .menu-item,
+.completion-menu .menu-item, .tpl-completion .menu-item,
+.block-convert-popover button,
+[data-slot="dropdown-menu-item"], [data-slot="select-item"]):nth-child(n+8) { animation-delay: 112ms; }
+
+/* Index status: live dot pulses, sync icon spins while rebuilding */
+.dot-live { animation: pulse-dot 2.2s infinite; }
+.dot-live.busy { animation: pulse 1.2s infinite, pulse-dot 2.2s infinite; }
+.sync-btn.syncing svg, .sync-btn[aria-busy="true"] svg { animation: sync-spin .8s linear infinite; }
+
+/* Busy primary button sheen sweep (design ctl-sheen; the sync button's
+   busy state already uses the official ShimmerButton) */
+.btn-primary[aria-busy="true"]::after {
+  content: ""; position: absolute; inset: 0; width: 45%; pointer-events: none;
+  background: linear-gradient(100deg, transparent, rgba(255, 255, 255, .35), transparent);
+  animation: ctl-sheen 1.15s var(--ease-out) infinite;
+}
+
+/* Shortcut recording ring breathes (design ctl-record-pulse) */
+.sc-bind.recording { animation: ctl-record-pulse 1.25s ease-in-out infinite; }
+
+/* Selected/active glyphs pop (design ctl-pop) */
+.icon-btn.on > svg, .settings-tab.active > svg, .tag-check.on svg,
+.sel-toolbar button.on > svg, .tpl-opt.sel .o-check,
+.save-state.saved > svg, [data-sonner-toast] [data-icon] {
+  animation: ctl-pop .3s var(--ease-spring);
+}
+.tab-badge { animation: ctl-pop .34s var(--ease-spring); }
+.mobile-tabbar .tab-btn.active svg { animation: ctl-tab-hop .38s var(--ease-spring); }
+
+/* Task check: box pops, check stroke draws (design ctl-check-*) */
+.task-box.done, .simple-todo-box.done { animation: ctl-check-pop .32s var(--ease-spring); }
+.task-box.done svg path, .simple-todo-box.done svg path {
+  stroke-dasharray: 24; stroke-dashoffset: 24;
+  animation: ctl-check-draw .3s .06s var(--ease-out) forwards;
+}
+
+/* Toast lifetime bar (design ctl-toast-life; duration matches the
+   3600ms toast duration in App.tsx). Entrance stays Sonner's own. */
+[data-sonner-toast] { overflow: hidden; }
+[data-sonner-toast]::after {
+  content: ""; position: absolute; left: 0; bottom: 0; height: 2px; width: 100%;
+  background: linear-gradient(90deg, var(--brand1), var(--brand2));
+  transform-origin: left; pointer-events: none;
+  animation: ctl-toast-life 3.6s linear forwards;
+}
+
+/* Typography preview swap + font-size readout pop */
+.ed-preview-body.swap { animation: ed-swap .34s var(--ease-out) backwards; }
+.fs-readout.fs-pop { display: inline-block; animation: fs-pop .32s cubic-bezier(.34, 1.45, .64, 1) backwards; }
+
+/* Selection toolbar exit + link-mode morph */
+.sel-toolbar.closing { pointer-events: none; animation: sel-out .15s cubic-bezier(.55, .06, .68, .19) both; }
+.sel-toolbar.link-mode > * { animation: sel-morph-in .22s var(--ease-out) backwards; animation-delay: calc(var(--i, 0) * 16ms); }
+
+/* Template {{cursor}} caret in previews */
+.tpl-caret {
+  display: inline-block; width: 2px; height: 1.05em; margin: 0 1px;
+  vertical-align: -.16em; background: var(--link); border-radius: 1px;
+  animation: tpl-caret-blink 1.1s steps(1) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dot-live, .dot-live.busy, .sc-bind.recording, .tpl-caret,
+  .btn-primary[aria-busy="true"]::after, [data-sonner-toast]::after,
+  .sync-btn.syncing svg, .sync-btn[aria-busy="true"] svg { animation: none; }
+  .task-box.done svg path, .simple-todo-box.done svg path { stroke-dashoffset: 0; animation: none; }
+}

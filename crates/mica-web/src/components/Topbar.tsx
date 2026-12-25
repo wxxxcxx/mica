@@ -152,7 +152,7 @@ export function Topbar({
       <div className="topbar-spacer" />
 
       {view === "editor" && (
-        <span className={cn("save-state", saveState === "error" && "error", saveState === "dirty" && "dirty")}>
+        <span className={cn("save-state", saveState === "saved" && "saved", saveState === "error" && "error", saveState === "dirty" && "dirty")}>
           {saveState === "saved" && (
             <>
               <Check className="size-3.5" /> {tr(lang, "已保存", "Saved")}

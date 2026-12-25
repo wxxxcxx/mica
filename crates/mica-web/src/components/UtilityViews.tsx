@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { stripFrontmatter } from "@/lib/markdown";
@@ -900,7 +900,7 @@ function previewTemplate(content: string, lang: Lang): string {
     .replace(/\{\{week\}\}/g, "52")
     .replace(/\{\{filename\}\}/g, "sample-note")
     .replace(/\{\{folder\}\}/g, "notes")
-    .replace(/\{\{cursor\}\}/g, "")
+    .replace(/\{\{cursor\}\}/g, "\uE000")
     .replace(/\{\{clipboard\}\}/g, tr(lang, "剪贴板文本", "Clipboard text"));
 }
 
@@ -1119,7 +1119,12 @@ export function TemplatesView({
           <section className={cn("tpl-preview-pane", mobileTab === "edit" && "mobile-hidden")}>
             <div className="tpl-preview-head">{tr(lang, "校样预览", "Preview")}</div>
             <div className="tpl-preview-body">
-              <ReactMarkdown remarkPlugins={[remarkGfm]}>{preview}</ReactMarkdown>
+              {preview.split("\uE000").map((segment, index, segments) => (
+                <Fragment key={index}>
+                  <ReactMarkdown remarkPlugins={[remarkGfm]}>{segment}</ReactMarkdown>
+                  {index < segments.length - 1 && <span className="tpl-caret" aria-hidden="true" />}
+                </Fragment>
+              ))}
             </div>
           </section>
         </div>

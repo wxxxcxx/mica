@@ -534,7 +534,8 @@ export function SettingsView({
                   <span>{prefs.editorFont}px · {prefs.lineHeight}</span>
                 </div>
                 <div
-                  className="ed-preview-body"
+                  key={`${prefs.editorFont}-${prefs.lineHeight}-${prefs.textFont}-${prefs.monoFont}`}
+                  className="ed-preview-body swap"
                   style={{
                     fontSize: prefs.editorFont,
                     lineHeight: prefs.lineHeight === "compact" ? 1.55 : prefs.lineHeight === "loose" ? 1.9 : 1.72,
@@ -591,7 +592,7 @@ export function SettingsView({
                       <span style={{ fontSize: size }}>A</span>
                     </button>
                   ))}
-                  <span className="fs-readout">{prefs.editorFont}px</span>
+                  <span key={prefs.editorFont} className="fs-readout fs-pop">{prefs.editorFont}px</span>
                 </div>
               </SettingRow>
               <SettingRow
