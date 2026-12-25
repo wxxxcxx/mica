@@ -36,6 +36,7 @@ import { Modal, Toasts, type ToastMessage } from "@/components/ui";
 import { TagsView } from "@/components/TagsView";
 import { HistoryModal } from "@/components/HistoryModal";
 import { FilesView } from "@/components/FilesView";
+import { SearchPage } from "@/components/SearchPage";
 import { Home, Inbox, Folder, Plus, Search } from "lucide-react";
 
 type HistoryEntry = { view: ViewName; selected: string | null };
@@ -62,6 +63,7 @@ export default function App() {
   const [offline, setOffline] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [paletteSeed, setPaletteSeed] = useState("");
+  const [searchQuery, setSearchQuery] = useState("");
   const [rightOpen, setRightOpen] = useState(() => typeof window === "undefined" || window.innerWidth > 1024);
   const [historyPath, setHistoryPath] = useState<string | null>(null);
   const [mobileSidebar, setMobileSidebar] = useState(false);
@@ -325,10 +327,19 @@ export default function App() {
     }
   }, [lang, refreshData, reindexing, toast]);
 
-  const openTagSearch = useCallback((tag: string) => {
-    setPaletteSeed(`#${tag}`);
-    setPaletteOpen(true);
-  }, []);
+  const openTagSearch = useCallback(
+    (tag: string) => {
+      const phone = typeof window !== "undefined" && window.matchMedia("(max-width: 767px)").matches;
+      if (phone) {
+        setSearchQuery(`#${tag}`);
+        if (view !== "search") navigate("search");
+        return;
+      }
+      setPaletteSeed(`#${tag}`);
+      setPaletteOpen(true);
+    },
+    [navigate, view],
+  );
 
   const handleWiki = useCallback(
     async (target: string, embed: boolean) => {
@@ -597,6 +608,29 @@ export default function App() {
                 <EditorEmpty lang={lang} />
               )
             )}
+            {view === "search" && (
+              <SearchPage
+                lang={lang}
+                prefs={prefs}
+                notes={notes}
+                tags={tags}
+                query={searchQuery}
+                onQueryChange={setSearchQuery}
+                onBack={() => {
+                  if (historyIndex > 0) goBack();
+                  else navigate("home");
+                }}
+                onOpenNote={openNote}
+                onNavigate={navigate}
+                onNewNote={openNewNote}
+                onReindex={() => void reindex()}
+                onToggleTheme={() => {
+                  const next = resolvedTheme === "dark" ? "light" : "dark";
+                  setPrefs({ ...prefs, themeMode: next });
+                }}
+                onToggleSource={() => window.dispatchEvent(new Event("mica:toggle-source"))}
+              />
+            )}
             {view === "files" && (
               <FilesView
                 lang={lang}
@@ -817,10 +851,13 @@ export default function App() {
         </button>
         <button
           type="button"
-          className={cn("tab-btn", paletteOpen && "active")}
+          className={cn("tab-btn", view === "search" && "active")}
+          aria-current={view === "search" ? "page" : undefined}
           onClick={() => {
-            setPaletteSeed("");
-            setPaletteOpen(true);
+            if (view !== "search") {
+              setSearchQuery("");
+              navigate("search");
+            }
           }}
         >
           <Search className="size-5" />

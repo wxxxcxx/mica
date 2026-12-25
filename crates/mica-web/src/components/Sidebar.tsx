@@ -30,6 +30,7 @@ export type ViewName =
   | "home"
   | "editor"
   | "files"
+  | "search"
   | "inbox"
   | "graph"
   | "templates"

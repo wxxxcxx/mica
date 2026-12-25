@@ -106,6 +106,7 @@ export function Topbar({
     home: ["主页", "Home"],
     editor: ["笔记", "Note"],
     files: ["文件", "Files"],
+    search: ["搜索", "Search"],
     inbox: ["收件箱", "Inbox"],
     graph: ["图谱", "Graph"],
     templates: ["模板管理", "Templates"],

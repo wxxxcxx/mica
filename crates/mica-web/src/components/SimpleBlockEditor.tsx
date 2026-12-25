@@ -461,13 +461,13 @@ export function SimpleBlockEditor({
       if (selection && !selection.isCollapsed) return;
       if (cursor !== 0) return;
       event.preventDefault();
+      if (current === "") {
+        onDeleteEmpty();
+        return;
+      }
       if (kind === "heading" || kind === "quote") {
         const plain = sourceFromText(current, "paragraph", "# ");
         onReplace([plain], { blockOffset: 0, offset: 0 });
-        return;
-      }
-      if (current === "") {
-        onDeleteEmpty();
         return;
       }
       if (canMergePrev) onMergePrev(current);
@@ -564,12 +564,12 @@ export function SimpleBlockEditor({
       if (!current) {
         const nextLines = lines.filter((_, i) => i !== index);
         if (nextLines.length === 0) {
-          if (canMergePrev) onMergePrev("");
-          else onDeleteEmpty();
+          onDeleteEmpty();
           return;
         }
         emitLines(nextLines);
-        focusLine(Math.max(0, index - 1), nextLines[Math.max(0, index - 1)]?.text.length ?? 0);
+        const target = index > 0 ? index - 1 : 0;
+        focusLine(target, index > 0 ? (nextLines[target]?.text.length ?? 0) : 0);
         return;
       }
       if (index === 0) {

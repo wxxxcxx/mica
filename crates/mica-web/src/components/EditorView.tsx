@@ -968,21 +968,39 @@ export function EditorView({
     setSimpleInitialFocus({ offset: merged.length });
   }
 
+  function nearestSimpleBlock(index: number, direction: -1 | 1): number {
+    for (let i = index + direction; i >= 0 && i < parsedBlocks.length; i += direction) {
+      if (simpleKindOf(parsedBlocks[i].kind)) return i;
+    }
+    return -1;
+  }
+
   function deleteCurrentSimpleBlock(index: number) {
     const meta = parsedBlocks[index];
     if (!meta) return;
+    const prevIndex = nearestSimpleBlock(index, -1);
+    const nextIndex = nearestSimpleBlock(index, 1);
     const next = removeBlockSource(bodyRef.current, meta);
     applyDiscreteBody(next);
     sessionBeforeRef.current = null;
+    sourceSessionBeforeRef.current = null;
+    setSourceEditingBlock(null);
+    setSourceDraft("");
+    setSourceSelection(null);
+    setSourceInsertRequest(null);
     setEditingBlock(null);
-    if (index > 0) {
-      const prev = parsedBlocks[index - 1];
-      if (prev && simpleKindOf(prev.kind)) {
-        setEditingBlock(index - 1);
-        setSimpleSessionKey((value) => value + 1);
-        setSimpleInitialFocus({ offset: prev.source.length });
-        return;
-      }
+    if (prevIndex >= 0) {
+      setEditingBlock(prevIndex);
+      setSimpleSessionKey((value) => value + 1);
+      setSimpleInitialFocus({ offset: parsedBlocks[prevIndex].source.length });
+      return;
+    }
+    if (nextIndex >= 0) {
+      const shifted = nextIndex - 1;
+      setEditingBlock(shifted);
+      setSimpleSessionKey((value) => value + 1);
+      setSimpleInitialFocus({ offset: 0 });
+      return;
     }
     setNewBlockAt(index - 1);
     setNewBlock("");
@@ -1845,6 +1863,25 @@ export function EditorView({
   function handleNewBlockKeyDown(event: React.KeyboardEvent<HTMLTextAreaElement>) {
     if (event.nativeEvent.isComposing) return;
     if (handleSlashKey(event, "new")) return;
+    if (
+      event.key === "Backspace" &&
+      event.currentTarget.selectionStart === 0 &&
+      event.currentTarget.selectionEnd === 0
+    ) {
+      if (newBlock === "") {
+        event.preventDefault();
+        setNewBlockAt(null);
+        setNewBlock("");
+        closeSlash();
+        const prevIndex = nearestSimpleBlock(parsedBlocks.length, -1);
+        if (prevIndex >= 0) {
+          setEditingBlock(prevIndex);
+          setSimpleSessionKey((value) => value + 1);
+          setSimpleInitialFocus({ offset: parsedBlocks[prevIndex].source.length });
+        }
+        return;
+      }
+    }
     if (event.key === "Escape") {
       setNewBlockAt(null);
       setNewBlock("");
@@ -2297,6 +2334,7 @@ export function EditorView({
                           activeSourceRef.current = el;
                         }}
                         insertRequest={sourceInsertRequest}
+                        onDeleteBlock={() => deleteCurrentSimpleBlock(index)}
                       />
                     ) : editingBlock === index && parsedBlocks[index] && simpleKindOf(parsedBlocks[index].kind) ? (
                       <SimpleBlockEditor

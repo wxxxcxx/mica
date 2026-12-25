@@ -6013,7 +6013,6 @@ function openBlockSource(blk, opts){
   var kind = structKind(blk) || 'code';
   var label = STRUCT_LABELS[kind] || '块';
   var source = opts.source != null ? opts.source : structuralSource(blk);
-  var colors = (typeof blockColorClasses === 'function') ? blockColorClasses(blk) : [];
   blk.dataset.srcColors = colors.join(' ');
   blk.classList.remove('struct', 'selected', 'menu-open');
   blk.classList.add('src-editing');

@@ -22,6 +22,7 @@ type Props = {
   doneLabel?: string;
   onTextarea?: (el: HTMLTextAreaElement | null) => void;
   insertRequest?: { text?: string; action?: "tab"; seq: number } | null;
+  onDeleteBlock?: () => void;
 };
 
 function escapeHtml(raw: string): string {
@@ -159,6 +160,16 @@ function applyTableTab(textarea: HTMLTextAreaElement, backwards: boolean, first 
   return true;
 }
 
+function isCalloutEmpty(value: string): boolean {
+  const lines = value
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean);
+  if (lines.length === 0) return true;
+  if (lines.length > 1) return false;
+  return /^>\s*\[![A-Za-z0-9_-]+\]\s*$/.test(lines[0]);
+}
+
 function insertAtCaret(textarea: HTMLTextAreaElement, text: string) {
   const start = textarea.selectionStart;
   const end = textarea.selectionEnd;
@@ -186,6 +197,7 @@ export function SourceEditor({
   doneLabel,
   onTextarea,
   insertRequest,
+  onDeleteBlock,
 }: Props) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const highlightRef = useRef<HTMLPreElement>(null);
@@ -274,6 +286,18 @@ export function SourceEditor({
           commitOnce(latestValueRef.current);
         }}
         onKeyDown={(event) => {
+          if (
+            event.key === "Backspace" &&
+            kind === "callout" &&
+            event.currentTarget.selectionStart === 0 &&
+            event.currentTarget.selectionEnd === 0 &&
+            isCalloutEmpty(latestValueRef.current) &&
+            onDeleteBlock
+          ) {
+            event.preventDefault();
+            onDeleteBlock();
+            return;
+          }
           if (event.key === "Escape") {
             event.preventDefault();
             event.stopPropagation();
