@@ -5,10 +5,8 @@ import { stripFrontmatter } from "@/lib/markdown";
 import {
   Archive,
   ArchiveRestore,
-  Check,
   FileText,
   FolderInput,
-  HeartPulse,
   Inbox,
   Network,
   Plus,
@@ -19,7 +17,6 @@ import {
   Search,
   Copy,
   Pencil,
-  X,
 } from "lucide-react";
 import { apiClient, encodePath } from "@/lib/api";
 import type {
@@ -1630,4 +1627,3 @@ export function GraphView({
   );
 }
 
-export { encodePath, HeartPulse, Check, X };

@@ -16,7 +16,7 @@ export type Foldable = {
   level: number;
 };
 
-export function foldStorageKey(notePath: string): string {
+function foldStorageKey(notePath: string): string {
   return `mica:fold:${notePath}`;
 }
 

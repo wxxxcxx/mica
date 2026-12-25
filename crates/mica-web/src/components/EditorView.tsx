@@ -906,7 +906,7 @@ export function EditorView({
         )}
       </div>
 
-      <div className="editor-scroll">
+      <div className="editor-scroll" data-scroll-restoration-id="editor-scroll">
         {hasCover && (
           <div className="cover">
             {coverPreset ? (

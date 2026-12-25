@@ -4,7 +4,6 @@ import type {
   AuditReport,
   AuthMe,
   FolderInfo,
-  GraphNode,
   HistoryCommit,
   HistoryRestoreReport,
   HistoryRevisionContent,
@@ -43,7 +42,7 @@ export function setUnauthorizedHandler(handler: UnauthorizedHandler | null) {
   unauthorizedHandler = handler;
 }
 
-export async function api<T>(
+async function api<T>(
   path: string,
   init?: RequestInit & { raw?: boolean },
 ): Promise<T> {
@@ -311,4 +310,3 @@ export const apiClient = {
   },
 };
 
-export type { GraphNode };

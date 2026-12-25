@@ -19,3 +19,4 @@
 - 0017 Mobile navigation hierarchy
 - 0018 Notion-style block editor
 - 0019 Tiptap migration
+- 0020 TanStack Router file routes

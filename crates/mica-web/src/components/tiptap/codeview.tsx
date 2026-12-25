@@ -364,7 +364,3 @@ export function makeCodeBlock(ctxRef: CtxRef, lowlight: unknown) {
   }).configure({ lowlight: lowlight as never });
 }
 
-export function useCodeWrap() {
-  const ref = useRef(loadCodeWrap());
-  return ref.current;
-}
