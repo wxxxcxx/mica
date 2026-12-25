@@ -2,8 +2,10 @@
 
 mod diff;
 mod dirs;
+mod file_keys;
 mod patch;
 mod remote;
+mod remote_policy;
 mod resolved;
 
 use std::collections::BTreeMap;
@@ -196,6 +198,9 @@ pub struct VaultConfig {
     /// Folder path -> icon mapping stored under `[folders]` in `.mica.toml`.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub folders: BTreeMap<String, String>,
+    /// Why auto-push was blocked by the vault-file trust gate (never persisted).
+    #[serde(skip)]
+    pub history_auto_push_blocked_reason: Option<String>,
 }
 
 impl Default for VaultConfig {
@@ -211,6 +216,7 @@ impl Default for VaultConfig {
             templates: TemplatesConfig::default(),
             history: HistoryConfig::default(),
             folders: BTreeMap::new(),
+            history_auto_push_blocked_reason: None,
         }
     }
 }

@@ -320,14 +320,33 @@ fn detect_git_in_progress(vault_root: &Path) -> Option<String> {
 const GIT_TIMEOUT: Duration = Duration::from_secs(15);
 const GIT_POLL: Duration = Duration::from_millis(20);
 
-fn git_available() -> bool {
+/// Build the single hardened `git` command constructor used by all git subprocesses.
+pub(crate) fn git_command() -> Command {
     let mut command = Command::new("git");
+    command.args([
+        "-c",
+        "core.hooksPath=/dev/null",
+        "-c",
+        "protocol.ext.allow=never",
+        "-c",
+        "core.fsmonitor=",
+    ]);
+    for (key, _) in std::env::vars_os() {
+        if key.to_string_lossy().starts_with("MICA_") {
+            command.env_remove(key);
+        }
+    }
+    command
+}
+
+fn git_available() -> bool {
+    let mut command = git_command();
     command.arg("--version");
     run_git_command(&mut command).is_ok_and(|output| output.status.success())
 }
 
 fn git(vault_root: &Path, args: &[&str]) -> Result<Output, MicaError> {
-    let mut command = Command::new("git");
+    let mut command = git_command();
     command.current_dir(vault_root).args(args);
     run_git_command(&mut command)
 }
@@ -417,4 +436,58 @@ fn porcelain_lines(vault_root: &Path) -> Result<Vec<String>, MicaError> {
         .filter(|line| !line.is_empty())
         .map(str::to_owned)
         .collect())
+}
+
+#[cfg(test)]
+mod git_command_tests {
+    use super::*;
+
+    #[test]
+    fn git_command_disables_hooks_and_strips_mica_env() {
+        let probe_a = "MICA_H8_GIT_COMMAND_PROBE_A";
+        let probe_b = "MICA_H8_GIT_COMMAND_PROBE_B";
+        // SAFETY: this test only writes unique process env keys and restores them before exit.
+        unsafe {
+            std::env::set_var(probe_a, "secret-a");
+            std::env::set_var(probe_b, "secret-b");
+        }
+        let command = git_command();
+        let args: Vec<String> = command
+            .get_args()
+            .map(|arg| arg.to_string_lossy().into_owned())
+            .collect();
+        for expected in [
+            "core.hooksPath=/dev/null",
+            "protocol.ext.allow=never",
+            "core.fsmonitor=",
+        ] {
+            assert!(args.iter().any(|arg| arg == expected), "{args:?}");
+        }
+        let envs: Vec<(String, Option<String>)> = command
+            .get_envs()
+            .map(|(key, value)| {
+                (
+                    key.to_string_lossy().into_owned(),
+                    value.map(|value| value.to_string_lossy().into_owned()),
+                )
+            })
+            .collect();
+        for probe in [probe_a, probe_b] {
+            assert!(
+                envs.iter()
+                    .any(|(key, value)| key == probe && value.is_none()),
+                "{probe} was not removed: {envs:?}"
+            );
+        }
+        for (key, value) in &envs {
+            if key.starts_with("MICA_") {
+                assert!(value.is_none(), "{key} was retained");
+            }
+        }
+        // SAFETY: restore the process env keys touched above.
+        unsafe {
+            std::env::remove_var(probe_a);
+            std::env::remove_var(probe_b);
+        }
+    }
 }

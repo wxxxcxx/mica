@@ -211,7 +211,7 @@ pub(crate) fn validate_history_remote_credentials(remote: &str) -> Result<(), Mi
             REMOTE_CREDENTIAL_ERROR.to_owned(),
         ));
     }
-    Ok(())
+    super::remote_policy::validate_history_remote_shape(trimmed)
 }
 
 fn is_url_boundary(character: char) -> bool {
@@ -380,8 +380,6 @@ mod tests {
             "ssh+git://git@github.com/org/repo.git",
             "https://example.com/r.git?foo=bar&author=me",
             "https://example.com/r.git?foo=bar;author=me",
-            "//example.com/r.git",
-            "//server/share/repo.git",
             "/srv/repo.git",
             "../repo.git",
         ] {

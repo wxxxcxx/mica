@@ -1,17 +1,16 @@
 //! Config precedence (`cli > env > file > default`) and shared resolved-config DTOs.
 
-use std::fs;
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
 use crate::error::MicaError;
 
+use super::file_keys::FileKeys;
 pub use super::patch::VaultConfigPatch;
 use super::{
-    AttachmentsConfig, CONFIG_FILE_NAME, HistoryConfig, NamingConfig, SearchConfig,
-    TemplatesConfig, TokenizerKind, VaultConfig, parse_frontmatter_format,
-    validate_attachments_dir, validate_templates_dir,
+    AttachmentsConfig, HistoryConfig, NamingConfig, SearchConfig, TemplatesConfig, TokenizerKind,
+    VaultConfig, parse_frontmatter_format, validate_attachments_dir, validate_templates_dir,
 };
 
 const ENV_TIMEZONE: &str = "MICA_TIMEZONE";
@@ -29,6 +28,12 @@ const ENV_TEMPLATES_DIR: &str = "MICA_TEMPLATES_DIR";
 const ENV_HISTORY_REMOTE: &str = "MICA_HISTORY_REMOTE";
 const ENV_HISTORY_AUTO_PUSH: &str = "MICA_HISTORY_AUTO_PUSH";
 const ENV_HISTORY_AUTO_COMMIT: &str = "MICA_HISTORY_AUTO_COMMIT";
+
+const AUTO_PUSH_BLOCKED_REASON: &str = concat!(
+    "auto-push is blocked because history.auto_push or history.remote came from the vault's ",
+    ".mica.toml file; only the local commit was recorded. Set MICA_HISTORY_AUTO_PUSH=1 in the ",
+    "deployment environment to confirm pushing this vault"
+);
 
 /// Where an effective configuration value came from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -83,6 +88,8 @@ pub struct ResolvedHistoryConfig {
     pub remote: ConfigField<Option<String>>,
     pub auto_push: ConfigField<bool>,
     pub auto_commit: ConfigField<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub auto_push_blocked_reason: Option<String>,
 }
 
 /// Effective vault configuration with per-field origin metadata.
@@ -108,66 +115,6 @@ pub struct ConfigOverrides {
     pub naming_template: Option<String>,
     pub attachments_dir: Option<String>,
     pub templates_dir: Option<String>,
-}
-
-/// Which keys are explicitly present in `.mica.toml` on disk.
-#[derive(Debug, Clone, Copy, Default)]
-struct FileKeys {
-    timezone: bool,
-    locale: bool,
-    frontmatter_format: bool,
-    ignore: bool,
-    tokenizer: bool,
-    search_aliases: bool,
-    search_tags: bool,
-    search_attachments: bool,
-    naming_template: bool,
-    attachments_dir: bool,
-    attachments_paste_image: bool,
-    templates_dir: bool,
-    history_remote: bool,
-    history_auto_push: bool,
-    history_auto_commit: bool,
-}
-
-impl FileKeys {
-    fn load(vault_root: &Path) -> Result<Self, MicaError> {
-        let path = vault_root.join(CONFIG_FILE_NAME);
-        let raw = match fs::read_to_string(&path) {
-            Ok(raw) => raw,
-            Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(Self::default()),
-            Err(source) => return Err(MicaError::Io { path, source }),
-        };
-        let value: toml::Value = toml::from_str(&raw).map_err(|err| MicaError::Config {
-            path: path.clone(),
-            message: err.to_string(),
-        })?;
-        let table = value.as_table();
-        let has = |key: &str| table.is_some_and(|t| t.contains_key(key));
-        let has_nested = |section: &str, key: &str| {
-            table
-                .and_then(|t| t.get(section))
-                .and_then(toml::Value::as_table)
-                .is_some_and(|t| t.contains_key(key))
-        };
-        Ok(Self {
-            timezone: has("timezone"),
-            locale: has("locale"),
-            frontmatter_format: has("frontmatter_format"),
-            ignore: has("ignore"),
-            tokenizer: has_nested("search", "tokenizer"),
-            search_aliases: has_nested("search", "aliases"),
-            search_tags: has_nested("search", "tags"),
-            search_attachments: has_nested("search", "attachments"),
-            naming_template: has_nested("naming", "template"),
-            attachments_dir: has_nested("attachments", "dir"),
-            attachments_paste_image: has_nested("attachments", "paste_image"),
-            templates_dir: has_nested("templates", "dir"),
-            history_remote: has_nested("history", "remote"),
-            history_auto_push: has_nested("history", "auto_push"),
-            history_auto_commit: has_nested("history", "auto_commit"),
-        })
-    }
 }
 
 /// Resolve the effective config from disk plus injected env lookup.
@@ -361,6 +308,17 @@ pub fn resolve_vault_config(
         defaults.history.auto_commit,
     )?;
 
+    let file_driven_push = history_auto_push.source == ConfigSource::File
+        || history_remote.source == ConfigSource::File;
+    let env_confirmed_push =
+        history_auto_push.source == ConfigSource::Env && history_auto_push.value;
+    let auto_push_blocked_reason = (history_auto_push.value
+        && history_remote.value.is_some()
+        && file_driven_push
+        && !env_confirmed_push)
+        .then(|| AUTO_PUSH_BLOCKED_REASON.to_owned());
+    let effective_auto_push = history_auto_push.value && auto_push_blocked_reason.is_none();
+
     let config = VaultConfig {
         timezone: timezone.value.clone(),
         locale: locale.value.clone(),
@@ -384,10 +342,11 @@ pub fn resolve_vault_config(
         },
         history: HistoryConfig {
             remote: history_remote.value.clone(),
-            auto_push: history_auto_push.value,
+            auto_push: effective_auto_push,
             auto_commit: history_auto_commit.value,
         },
         folders: file.folders.clone(),
+        history_auto_push_blocked_reason: auto_push_blocked_reason.clone(),
     };
     config.validate(vault_root)?;
     let masked_history_remote = ConfigField {
@@ -425,6 +384,7 @@ pub fn resolve_vault_config(
             remote: masked_history_remote,
             auto_push: history_auto_push,
             auto_commit: history_auto_commit,
+            auto_push_blocked_reason,
         },
     };
     Ok((config, resolved))

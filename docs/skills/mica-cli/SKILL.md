@@ -237,6 +237,20 @@ like `rust/async` are supported. `--dry-run` returns a `TagOpPlan` (`op`, `from`
   quiet period (5 minutes by default) has elapsed. CLI one-shot commands never block on the
   quiet period; commit messages use the vault time zone. External edits are picked up by the
   serve watcher into the same pending queue.
+- `history.remote` accepts only `https`/`http`/`ssh`/`git`/`git+ssh`/`ssh+git` URLs,
+  scp-like `[user@]host:path`, plain remote names, or local paths (option-like values,
+  `scheme::` transport helpers such as `ext::`, unsupported schemes, protocol-relative values,
+  and whitespace/control characters are rejected).
+- Auto-push trust gate: if `history.auto_push` or `history.remote` comes from `.mica.toml`,
+  mica does not push unless the deployment environment confirms with
+  `MICA_HISTORY_AUTO_PUSH=1` (`true` also works; `false`/`0` disables pushing). Without
+  confirmation mica only commits locally and reports the reason in `push_error`/history status;
+  `GET /api/config` keeps the requested `history.auto_push` value and source and exposes
+  `auto_push_blocked_reason` when blocked. Env/CLI-sourced push settings work directly.
+- Git subprocesses run without inherited `MICA_*` environment variables (so hooks and helpers
+  cannot read `MICA_PASSWORD`/`MICA_API_TOKEN`), disable repository hooks via
+  `core.hooksPath=/dev/null`, disable `core.fsmonitor`, deny `ext::` transports, and place
+  `history.remote` after `--` when pushing.
 - `mica tasks list [--checked <true|false>] [--tag <TAG>] [--note <NOTE_ID>] [DIR] [--json]`
   — vault-wide task items (`note_id`, `note_title`, `checked`, `text`, `span`).
 - `mica tasks toggle <NOTE_ID> <INDEX> [--checked <true|false>] [DIR] [--json]` — toggle or set
@@ -273,7 +287,8 @@ like `rust/async` are supported. `--dry-run` returns a `TagOpPlan` (`op`, `from`
   (`timezone`, `locale`, `frontmatter_format`, `ignore`, `search.*` including
   `search.attachments`, `naming.template`, `attachments.*`, `templates.dir`, `history.remote`,
   `history.auto_push`, `history.auto_commit`, `[folders]`) and `GET /api/config` never returns
-  secrets. Prefer
+  secrets. File-sourced auto-push requires `MICA_HISTORY_AUTO_PUSH=1` deployment confirmation
+  (otherwise only local commits happen and `auto_push_blocked_reason` explains why). Prefer
   `MICA_API_TOKEN` / `MICA_USERNAME` / `MICA_NICKNAME` / `MICA_PASSWORD` (or the legacy
   `MICA_AUTH_*` aliases) over CLI flags when launching the server so secrets do not land in
   shell history or the process list.

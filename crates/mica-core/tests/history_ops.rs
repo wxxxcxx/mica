@@ -335,7 +335,11 @@ fn config_env_and_patch_handle_history_section() {
     };
     let (config, resolved) = apply_config_patch(root, &cli, no_env, &patch).unwrap();
     assert_eq!(config.history.remote.as_deref(), Some("upstream"));
-    assert!(config.history.auto_push);
+    // File-sourced auto_push is gated: resolved keeps the request, effective config suppresses push.
+    assert!(!config.history.auto_push);
+    assert!(resolved.history.auto_push.value);
+    assert_eq!(resolved.history.auto_push.source, ConfigSource::File);
+    assert!(resolved.history.auto_push_blocked_reason.is_some());
     assert!(!config.history.auto_commit);
     assert_eq!(resolved.history.remote.source, ConfigSource::File);
     let raw = fs::read_to_string(root.join(CONFIG_FILE_NAME)).unwrap();
