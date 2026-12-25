@@ -5,7 +5,8 @@ import type { AttachmentInfo, NoteDetail, UnlinkedMention, VaultGraph } from "@/
 import type { Lang } from "@/lib/i18n";
 import { tr } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
-import { SlidingThumb } from "./ui";
+import { Slider } from "./ui/slider";
+import { Tabs, TabsList, TabsTrigger } from "./ui/tabs";
 
 type Tab = "outline" | "backlinks" | "attachments" | "graph";
 
@@ -128,26 +129,27 @@ export function RightPanel({
     <div className="rp-scrim" onClick={onClose} aria-hidden="true" />
     <aside className="right-panel" aria-label={tr(lang, "右侧面板", "Right panel")}>
       <div className="rp-grab" aria-hidden="true" />
-      <div className="rp-tabs" role="tablist">
-        <SlidingThumb deps={[tab, note.backlinks.length, noteAttachments.length]} />
-        <button type="button" role="tab" aria-selected={tab === "outline"} className={cn(tab === "outline" && "active")} onClick={() => setTab("outline")}>
-          {tr(lang, "大纲", "Outline")}
-        </button>
-        <button type="button" role="tab" aria-selected={tab === "backlinks"} className={cn(tab === "backlinks" && "active")} onClick={() => setTab("backlinks")}>
-          {tr(lang, "反链", "Backlinks")}
-          <span className="rp-count">{note.backlinks.length}</span>
-        </button>
-        <button type="button" role="tab" aria-selected={tab === "graph"} className={cn(tab === "graph" && "active")} onClick={() => setTab("graph")}>
-          {tr(lang, "图谱", "Graph")}
-        </button>
-        <button type="button" role="tab" aria-selected={tab === "attachments"} className={cn(tab === "attachments" && "active")} onClick={() => setTab("attachments")}>
-          {tr(lang, "附件", "Files")}
-          <span className="rp-count">{noteAttachments.length}</span>
-        </button>
-        <button type="button" className="rp-close" onClick={onClose} title={tr(lang, "关闭面板", "Close panel")} aria-label={tr(lang, "关闭面板", "Close panel")}>
-          ×
-        </button>
-      </div>
+      <Tabs value={tab} onValueChange={(next) => setTab(next as Tab)} className="contents">
+        <TabsList className="rp-tabs" aria-label={tr(lang, "右侧面板", "Right panel")}>
+          <TabsTrigger value="outline" className={cn(tab === "outline" && "active")}>
+            {tr(lang, "大纲", "Outline")}
+          </TabsTrigger>
+          <TabsTrigger value="backlinks" className={cn(tab === "backlinks" && "active")}>
+            {tr(lang, "反链", "Backlinks")}
+            <span className="rp-count">{note.backlinks.length}</span>
+          </TabsTrigger>
+          <TabsTrigger value="graph" className={cn(tab === "graph" && "active")}>
+            {tr(lang, "图谱", "Graph")}
+          </TabsTrigger>
+          <TabsTrigger value="attachments" className={cn(tab === "attachments" && "active")}>
+            {tr(lang, "附件", "Files")}
+            <span className="rp-count">{noteAttachments.length}</span>
+          </TabsTrigger>
+          <button type="button" className="rp-close" onClick={onClose} aria-label={tr(lang, "关闭面板", "Close panel")}>
+            ×
+          </button>
+        </TabsList>
+      </Tabs>
       <div className="rp-scroll">
         {tab === "outline" && (
           <>
@@ -265,13 +267,14 @@ export function RightPanel({
             </div>
             <div className="rp-depth">
               <span>{tr(lang, "深度", "Depth")}</span>
-              <input
-                type="range"
+              <Slider
                 min={1}
                 max={3}
-                value={depth}
-                onChange={(e) => setDepth(Number(e.target.value))}
+                step={1}
+                value={[depth]}
+                onValueChange={([next]) => setDepth(next)}
                 aria-label={tr(lang, "图谱深度", "Graph depth")}
+                className="flex-1"
               />
               <span>{depth}</span>
             </div>

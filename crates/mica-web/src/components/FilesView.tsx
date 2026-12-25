@@ -23,7 +23,8 @@ import { tr } from "@/lib/i18n";
 import type { Prefs } from "@/lib/prefs";
 import { formatDisplay } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { Dropdown, Modal } from "./ui";
+import { Dropdown, Modal, SettingSelect } from "./ui";
+import { Input } from "./ui/input";
 
 type DirNode = { name: string; path: string; dirs: DirNode[]; notes: NoteSummary[] };
 
@@ -818,23 +819,21 @@ export function FilesView({
         }
       >
         <label className="field-label">{tr(lang, "模板（可选）", "Template (optional)")}</label>
-        <select
-          className="setting-input"
+        <SettingSelect
           value={dialog?.kind === "new-note-template" ? dialog.template : ""}
-          onChange={(event) => {
+          onChange={(value) => {
             if (dialog?.kind === "new-note-template") {
-              setDialog({ ...dialog, template: event.target.value });
+              setDialog({ ...dialog, template: value });
             }
           }}
-        >
-          <option value="">{tr(lang, "空白笔记", "Blank note")}</option>
-          {templates.map((tpl) => (
-            <option key={tpl.name} value={tpl.name}>
-              {tpl.name}
-              {tpl.description ? ` — ${tpl.description}` : ""}
-            </option>
-          ))}
-        </select>
+          options={[
+            { value: "", label: tr(lang, "空白笔记", "Blank note") },
+            ...templates.map((tpl) => ({
+              value: tpl.name,
+              label: tpl.description ? `${tpl.name} — ${tpl.description}` : tpl.name,
+            })),
+          ]}
+        />
       </Modal>
 
       <Modal open={dialog?.kind === "move"} title={tr(lang, "移动到", "Move to")} onClose={() => setDialog(null)}>
@@ -945,7 +944,7 @@ export function FilesView({
         }
       >
         <label className="field-label">{tr(lang, "图标（emoji 或短文本）", "Icon (emoji or short text)")}</label>
-        <input
+        <Input
           className="setting-input"
           value={dialog?.kind === "folder-icon" ? dialog.value : ""}
           onChange={(event) => {
@@ -995,7 +994,7 @@ export function FilesView({
         }
       >
         <label className="field-label">{tr(lang, "模板名称", "Template name")}</label>
-        <input
+        <Input
           className="setting-input"
           value={dialog?.kind === "save-template" ? dialog.value : ""}
           onChange={(event) => {

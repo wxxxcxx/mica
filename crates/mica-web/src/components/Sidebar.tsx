@@ -25,6 +25,9 @@ import type { Prefs } from "@/lib/prefs";
 import { cn } from "@/lib/utils";
 import { Dropdown, IconButton } from "./ui";
 import { ProgressiveBlur } from "./ui/progressive-blur";
+import { BorderBeam } from "./ui/border-beam";
+import { ShimmerButton } from "./ui/shimmer-button";
+import { Progress } from "./ui/progress";
 import { FileTree } from "./FileTree";
 
 export type ViewName =
@@ -269,7 +272,7 @@ export function Sidebar({
           </div>
         </div>
 
-        <div className={cn("index-card", (reindexing || indexStatus?.rebuilding) && "syncing beam")}>
+        <div className={cn("index-card relative", (reindexing || indexStatus?.rebuilding) && "syncing")}>
           <div className="index-card-head">
             <span className={cn("dot-live", reindexing && "busy", indexStatus?.needs_rebuild && "warn")} />
             <span className="font-semibold">
@@ -281,19 +284,40 @@ export function Sidebar({
             </span>
             <span className="mono index-count">{indexStatus?.note_count ?? notes.length}</span>
           </div>
-          <div className="progress" data-loading={reindexing || indexStatus?.rebuilding ? "true" : undefined}>
-            <i style={{ width: reindexing || indexStatus?.rebuilding ? "65%" : indexStatus?.needs_rebuild ? "35%" : "100%" }} />
-          </div>
+          <Progress
+            className="progress"
+            data-loading={reindexing || indexStatus?.rebuilding ? "true" : undefined}
+            value={reindexing || indexStatus?.rebuilding ? 65 : indexStatus?.needs_rebuild ? 35 : 100}
+            aria-label={tr(lang, "索引进度", "Index progress")}
+          />
+          {(reindexing || indexStatus?.rebuilding) && (
+            <BorderBeam size={90} duration={1.9} borderWidth={1.2} colorFrom="var(--brand1)" colorTo="var(--brand2)" />
+          )}
           <div className="index-card-foot">
             <span>
               {indexStatus
                 ? `${tr(lang, "上次重建", "Last rebuilt")} ${formatDateTime(indexStatus.last_rebuilt_at, prefs)}`
                 : tr(lang, "尚未获取索引状态", "Index status unavailable")}
             </span>
-            <button type="button" className={cn("sync-btn", reindexing && "syncing")} onClick={onReindex} disabled={reindexing} aria-busy={reindexing || undefined}>
-              <RefreshCw className={cn("size-3.5", reindexing && "animate-spin")} />
-              {reindexing ? tr(lang, "重建中…", "Rebuilding…") : tr(lang, "重建索引", "Rebuild")}
-            </button>
+            {reindexing ? (
+              <ShimmerButton
+                type="button"
+                className="sync-btn"
+                background="var(--card)"
+                shimmerColor="var(--brand1)"
+                borderRadius="8px"
+                disabled
+                aria-busy="true"
+              >
+                <RefreshCw className="size-3.5 animate-spin" />
+                {tr(lang, "重建中…", "Rebuilding…")}
+              </ShimmerButton>
+            ) : (
+              <button type="button" className="sync-btn" onClick={onReindex}>
+                <RefreshCw className="size-3.5" />
+                {tr(lang, "重建索引", "Rebuild")}
+              </button>
+            )}
           </div>
         </div>
 

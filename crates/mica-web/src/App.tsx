@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { flushSync } from "react-dom";
 import { apiClient, ApiError, encodePath, setUnauthorizedHandler } from "@/lib/api";
 import type {
   ActivityEvent,
@@ -17,7 +16,8 @@ import type { Lang } from "@/lib/i18n";
 import { tr } from "@/lib/i18n";
 import { loadPrefs, matchesShortcut, savePrefs, type Prefs } from "@/lib/prefs";
 import { cn } from "@/lib/utils";
-import { installMotionKit, prefersReducedMotion, runThemeTransition } from "@/lib/motion";
+import { useMotionValue } from "motion/react";
+import { toast as sonnerToast } from "sonner";
 import { Login } from "@/components/Login";
 import { Sidebar, type ViewName } from "@/components/Sidebar";
 import { Topbar, type SaveState } from "@/components/Topbar";
@@ -34,7 +34,11 @@ import {
   TemplatesView,
   TrashView,
 } from "@/components/UtilityViews";
-import { Modal, Toasts, type ToastMessage } from "@/components/ui";
+import { Modal, SettingSelect } from "@/components/ui";
+import { Input } from "@/components/ui/input";
+import { ScrollProgress } from "@/components/ui/scroll-progress";
+import { Toaster } from "@/components/ui/sonner";
+import { TooltipProvider } from "@/components/ui/tooltip";
 import { ProgressiveBlur } from "@/components/ui/progressive-blur";
 import { TagsView } from "@/components/TagsView";
 import { HistoryModal } from "@/components/HistoryModal";
@@ -77,7 +81,6 @@ export default function App() {
   const [mobileSidebar, setMobileSidebar] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [saveState, setSaveState] = useState<SaveState>("saved");
-  const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const [newNoteOpen, setNewNoteOpen] = useState(false);
   const [newNoteTitle, setNewNoteTitle] = useState("");
   const [newNoteTemplate, setNewNoteTemplate] = useState("");
@@ -86,12 +89,15 @@ export default function App() {
   const [history, setHistory] = useState<HistoryEntry[]>([{ view: "home", selected: null, dir: null, scroll: 0 }]);
   const [historyIndex, setHistoryIndex] = useState(0);
   const [resolvedTheme, setResolvedTheme] = useState<"light" | "dark">("light");
-  const toastId = useRef(0);
   const mainRef = useRef<HTMLElement>(null);
   const pblurTopRef = useRef<HTMLDivElement>(null);
   const pblurBotRef = useRef<HTMLDivElement>(null);
-  const scrollProgressRef = useRef<HTMLDivElement>(null);
-  const firstViewRef = useRef(true);
+  // Editor scroll progress: the app scrolls inner containers, not the
+  // window the official ScrollProgress reads by default, so feed it
+  // the ratio measured from the actual scroller (updateScrollChrome).
+  const scrollProgress = useMotionValue(0);
+  const [showScrollProgress, setShowScrollProgress] = useState(false);
+  const showScrollProgressRef = useRef(false);
   const editorFlushRef = useRef<(() => Promise<boolean>) | null>(null);
   const mainScrollRef = useRef<HTMLElement | null>(null);
   const pendingScrollRef = useRef<number | null>(null);
@@ -114,50 +120,25 @@ export default function App() {
   }, []);
 
   const toggleTheme = useCallback(
-    (anchor?: HTMLElement | null) => {
-      const next = resolvedTheme === "dark" ? "light" : "dark";
-      runThemeTransition(anchor, () => {
-        // Flush so the view transition captures the new theme, not the old.
-        flushSync(() => {
-          setPrefs({ ...prefs, themeMode: next });
-          setResolvedTheme(next);
-        });
-        document.documentElement.dataset.theme = next;
-      });
+    (next: "light" | "dark") => {
+      setPrefs({ ...prefs, themeMode: next });
+      setResolvedTheme(next);
+      document.documentElement.dataset.theme = next;
+      document.documentElement.classList.toggle("dark", next === "dark");
     },
-    [prefs, resolvedTheme, setPrefs],
+    [prefs, setPrefs],
   );
 
   const toast = useCallback((text: string, tone: "info" | "error" | "success" = "info") => {
-    const id = ++toastId.current;
-    setToasts((items) => [...items.slice(-3), { id, text, tone }]);
-    window.setTimeout(() => setToasts((items) => items.filter((item) => item.id !== id)), 3600);
+    const options = { duration: 3600 };
+    if (tone === "error") sonnerToast.error(text, options);
+    else if (tone === "success") sonnerToast.success(text, options);
+    else sonnerToast(text, options);
   }, []);
 
   useEffect(() => {
     document.documentElement.lang = prefs.language === "zh" ? "zh-CN" : "en";
   }, [prefs.language]);
-
-  useEffect(() => installMotionKit(), []);
-
-  // BlurFade view switch via WAAPI on the scroll container: the incoming
-  // view (editor included) is never remounted just to animate.
-  useEffect(() => {
-    if (firstViewRef.current) {
-      firstViewRef.current = false;
-      return;
-    }
-    const main = mainRef.current;
-    if (!main || prefersReducedMotion()) return;
-    const animation = main.animate(
-      [
-        { opacity: 0, filter: "blur(6px)", transform: "translateY(8px)" },
-        { opacity: 1, filter: "blur(0px)", transform: "none" },
-      ],
-      { duration: 360, easing: "cubic-bezier(.22,.61,.36,1)" },
-    );
-    return () => animation.cancel();
-  }, [view]);
 
   // ProgressiveBlur edges + editor ScrollProgress, driven by whichever
   // element actually scrolls (main, or the editor's inner scroller).
@@ -165,21 +146,27 @@ export default function App() {
     (scroller: HTMLElement | null) => {
       const top = pblurTopRef.current;
       const bot = pblurBotRef.current;
-      const bar = scrollProgressRef.current;
       if (!scroller) {
         top?.classList.remove("on");
         bot?.classList.remove("on");
-        bar?.classList.remove("on");
+        scrollProgress.set(0);
+        if (showScrollProgressRef.current) {
+          showScrollProgressRef.current = false;
+          setShowScrollProgress(false);
+        }
         return;
       }
       const max = scroller.scrollHeight - scroller.clientHeight;
       top?.classList.toggle("on", scroller.scrollTop > 6);
       bot?.classList.toggle("on", max > 6 && scroller.scrollTop < max - 6);
       const show = view === "editor" && max > 40;
-      bar?.classList.toggle("on", show);
-      if (bar) bar.style.transform = `scaleX(${show ? Math.min(1, scroller.scrollTop / max) : 0})`;
+      scrollProgress.set(show ? Math.min(1, scroller.scrollTop / max) : 0);
+      if (showScrollProgressRef.current !== show) {
+        showScrollProgressRef.current = show;
+        setShowScrollProgress(show);
+      }
     },
-    [view],
+    [view, scrollProgress],
   );
 
   // Recompute edge blur on view change, resize, and content growth
@@ -218,6 +205,7 @@ export default function App() {
       const theme = prefs.themeMode === "system" ? (media.matches ? "dark" : "light") : prefs.themeMode;
       setResolvedTheme(theme);
       document.documentElement.dataset.theme = theme;
+      document.documentElement.classList.toggle("dark", theme === "dark");
     };
     apply();
     media.addEventListener("change", apply);
@@ -712,6 +700,7 @@ export default function App() {
   }
 
   return (
+    <TooltipProvider delayDuration={420}>
     <div className={cn("app", prefs.compact && "compact", !sidebarOpen && "sidebar-collapsed")}>
       <Sidebar
         lang={lang}
@@ -810,7 +799,18 @@ export default function App() {
               }
             }}
           >
-            <div ref={scrollProgressRef} className="scroll-progress" aria-hidden="true" />
+            <ScrollProgress
+              aria-hidden="true"
+              // Official props omit `style` (MotionProps), but the
+              // component spreads props after its own style, so this
+              // replaces the window-scroll scaleX with the inner
+              // scroller's ratio measured above.
+              {...({ style: { scaleX: scrollProgress } } as Record<string, unknown>)}
+              className={cn(
+                "absolute z-[21] h-[2px] opacity-0 transition-opacity [background:linear-gradient(90deg,var(--brand1),var(--brand2))]",
+                showScrollProgress && "opacity-100",
+              )}
+            />
             <ProgressiveBlur ref={pblurTopRef} position="top" height="96px" blurLevels={[0.5, 1, 2, 4, 8, 12, 20, 32]} />
             <ProgressiveBlur ref={pblurBotRef} position="bottom" height="96px" blurLevels={[0.5, 1, 2, 4, 8, 12, 20, 32]} />
             <main
@@ -896,7 +896,7 @@ export default function App() {
                 onNavigate={navigate}
                 onNewNote={openNewNote}
                 onReindex={() => void reindex()}
-                onToggleTheme={toggleTheme}
+                onToggleTheme={() => toggleTheme(resolvedTheme === "dark" ? "light" : "dark")}
                 onToggleSource={() => window.dispatchEvent(new Event("mica:toggle-source"))}
               />
             )}
@@ -1029,7 +1029,7 @@ export default function App() {
         onNavigate={navigate}
         onNewNote={openNewNote}
         onReindex={() => void reindex()}
-        onToggleTheme={toggleTheme}
+        onToggleTheme={() => toggleTheme(resolvedTheme === "dark" ? "light" : "dark")}
         onToggleSource={() => window.dispatchEvent(new Event("mica:toggle-source"))}
       />
 
@@ -1075,7 +1075,7 @@ export default function App() {
         }
       >
         <label className="field-label">{tr(lang, "标题", "Title")}</label>
-        <input
+        <Input
           className="setting-input"
           value={newNoteTitle}
           onChange={(e) => setNewNoteTitle(e.target.value)}
@@ -1085,19 +1085,17 @@ export default function App() {
         {prefs.newNoteTemplatePicker && (
           <>
             <label className="field-label mt-3">{tr(lang, "模板（可选）", "Template (optional)")}</label>
-            <select
-              className="setting-input"
+            <SettingSelect
               value={newNoteTemplate}
-              onChange={(e) => setNewNoteTemplate(e.target.value)}
-            >
-              <option value="">{tr(lang, "空白笔记", "Blank note")}</option>
-              {templates.map((tpl) => (
-                <option key={tpl.name} value={tpl.name}>
-                  {tpl.name}
-                  {tpl.description ? ` — ${tpl.description}` : ""}
-                </option>
-              ))}
-            </select>
+              onChange={setNewNoteTemplate}
+              options={[
+                { value: "", label: tr(lang, "空白笔记", "Blank note") },
+                ...templates.map((tpl) => ({
+                  value: tpl.name,
+                  label: tpl.description ? `${tpl.name} — ${tpl.description}` : tpl.name,
+                })),
+              ]}
+            />
           </>
         )}
       </Modal>
@@ -1175,7 +1173,8 @@ export default function App() {
         </nav>
       )}
 
-      <Toasts items={toasts} onDismiss={(id) => setToasts((items) => items.filter((item) => item.id !== id))} />
+      <Toaster theme={resolvedTheme} position="bottom-right" offset={16} closeButton />
     </div>
+    </TooltipProvider>
   );
 }

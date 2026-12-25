@@ -33,7 +33,9 @@ import {
 } from "@/lib/prefs";
 import { formatDateTime, systemTimeZone, timezoneList } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { ConfirmModal, Segmented, Switch } from "./ui";
+import { ConfirmModal, Segmented, SettingSelect, Switch } from "./ui";
+import { Input } from "./ui/input";
+import { Badge } from "./ui/badge";
 import type { ViewName } from "./Sidebar";
 
 type Tab = "general" | "appearance" | "editor" | "shortcuts" | "index" | "files" | "about";
@@ -438,17 +440,15 @@ export function SettingsView({
                 title={tr(lang, "时区", "Time zone")}
                 desc={tr(lang, `界面按你选的时区显示时间。当前：${prefs.timezone === "system" ? systemTimeZone() : prefs.timezone}。`, `Times are shown in the selected zone. Current: ${prefs.timezone === "system" ? systemTimeZone() : prefs.timezone}.`)}
               >
-                <select
-                  className="setting-input"
+                <SettingSelect
                   value={prefs.timezone}
-                  onChange={(e) => updatePref("timezone", e.target.value)}
-                  aria-label={tr(lang, "时区", "Time zone")}
-                >
-                  <option value="system">{tr(lang, `跟随系统（${systemTimeZone()}）`, `System (${systemTimeZone()})`)}</option>
-                  {timezoneList().map(([zone, label]) => (
-                    <option key={zone} value={zone}>{label}</option>
-                  ))}
-                </select>
+                  onChange={(value) => updatePref("timezone", value)}
+                  ariaLabel={tr(lang, "时区", "Time zone")}
+                  options={[
+                    { value: "system", label: tr(lang, `跟随系统（${systemTimeZone()}）`, `System (${systemTimeZone()})`) },
+                    ...timezoneList().map(([zone, label]) => ({ value: zone, label })),
+                  ]}
+                />
               </SettingRow>
               <SettingRow
                 title={tr(lang, "日期显示", "Date display")}
@@ -549,21 +549,31 @@ export function SettingsView({
                 title={tr(lang, "普通文本字体", "Text font")}
                 desc={tr(lang, "编辑区标题与正文。未安装的字体会自动回退到系统字体。", "Headings and body text. Missing fonts fall back to the system font.")}
               >
-                <select className="setting-input" value={prefs.textFont} onChange={(e) => updatePref("textFont", e.target.value)}>
-                  <option value="system-sans">{tr(lang, "系统无衬线", "System sans")}</option>
-                  <option value="serif">Serif</option>
-                  <option value="rounded">Rounded</option>
-                </select>
+                <SettingSelect
+                  value={prefs.textFont}
+                  onChange={(value) => updatePref("textFont", value)}
+                  ariaLabel={tr(lang, "普通文本字体", "Text font")}
+                  options={[
+                    { value: "system-sans", label: tr(lang, "系统无衬线", "System sans") },
+                    { value: "serif", label: "Serif" },
+                    { value: "rounded", label: "Rounded" },
+                  ]}
+                />
               </SettingRow>
               <SettingRow
                 title={tr(lang, "等宽字体", "Monospace font")}
                 desc={tr(lang, "代码块、行内代码与 Markdown 源码。", "Code blocks, inline code and Markdown source.")}
               >
-                <select className="setting-input" value={prefs.monoFont} onChange={(e) => updatePref("monoFont", e.target.value)}>
-                  <option value="system-mono">{tr(lang, "系统等宽", "System mono")}</option>
-                  <option value="jetbrains">JetBrains Mono</option>
-                  <option value="menlo">Menlo</option>
-                </select>
+                <SettingSelect
+                  value={prefs.monoFont}
+                  onChange={(value) => updatePref("monoFont", value)}
+                  ariaLabel={tr(lang, "等宽字体", "Monospace font")}
+                  options={[
+                    { value: "system-mono", label: tr(lang, "系统等宽", "System mono") },
+                    { value: "jetbrains", label: "JetBrains Mono" },
+                    { value: "menlo", label: "Menlo" },
+                  ]}
+                />
               </SettingRow>
               <SettingRow
                 title={tr(lang, "字号", "Font size")}
@@ -756,11 +766,11 @@ export function SettingsView({
                 title={tr(lang, "当前索引", "Current index")}
                 desc={tr(lang, "文件变化会自动更新搜索；需要时可手动重建。", "File changes update search automatically; rebuild manually when needed.")}
               >
-                <span className={cn("badge", indexStatus?.needs_rebuild ? "amber" : "green")}>
+                <Badge variant="secondary" className={cn("badge", indexStatus?.needs_rebuild ? "amber" : "green")}>
                   {indexStatus
                     ? `${indexStatus.note_count} ${tr(lang, "篇", "notes")} · ${indexStatus.needs_rebuild ? tr(lang, "建议重建", "Rebuild recommended") : tr(lang, "索引就绪", "Ready")}`
                     : tr(lang, "状态未知", "Unavailable")}
-                </span>
+                </Badge>
               </SettingRow>
               <SettingRow
                 title={tr(lang, "重建索引", "Rebuild index")}
@@ -854,17 +864,13 @@ export function SettingsView({
               >
                 <div className="flex items-center gap-2">
                   {sourceBadge(config?.timezone.source, config?.timezone.env_var)}
-                  <select
-                    className="setting-input"
+                  <SettingSelect
                     value={draft.vaultTimezone}
                     disabled={!config || overrideDisabled(config.timezone.source)}
-                    onChange={(e) => setDraft({ ...draft, vaultTimezone: e.target.value })}
-                    aria-label={tr(lang, "库时区", "Vault time zone")}
-                  >
-                    {timezoneList().map(([zone, label]) => (
-                      <option key={zone} value={zone}>{label}</option>
-                    ))}
-                  </select>
+                    onChange={(value) => setDraft({ ...draft, vaultTimezone: value })}
+                    ariaLabel={tr(lang, "库时区", "Vault time zone")}
+                    options={timezoneList().map(([zone, label]) => ({ value: zone, label }))}
+                  />
                 </div>
               </SettingRow>
               <SettingRow
@@ -892,7 +898,7 @@ export function SettingsView({
               >
                 <div className="flex items-center gap-2">
                   {sourceBadge(config?.attachments.directory.source, config?.attachments.directory.env_var)}
-                  <input
+                  <Input
                     className="setting-input mono"
                     value={draft.attachmentsDirectory}
                     disabled={!config || overrideDisabled(config.attachments.directory.source)}
@@ -909,7 +915,7 @@ export function SettingsView({
               >
                 <div className="flex items-center gap-2">
                   {sourceBadge(config?.inbox.directory.source, config?.inbox.directory.env_var)}
-                  <input
+                  <Input
                     className="setting-input mono"
                     value={draft.inboxDirectory}
                     disabled={!config || overrideDisabled(config.inbox.directory.source)}
@@ -924,7 +930,7 @@ export function SettingsView({
                 title={tr(lang, "模板目录", "Templates folder")}
                 desc={tr(lang, "模板固定放在 .mica/templates，系统目录隐藏且不进索引，不可改。配置文件在 .mica/config.toml。", "Templates always live in .mica/templates. The system folder is hidden, never indexed, and cannot be moved. Configuration lives in .mica/config.toml.")}
               >
-                <input
+                <Input
                   className="setting-input mono"
                   value={config?.templates.directory.value ?? ".mica/templates"}
                   disabled
@@ -966,13 +972,13 @@ export function SettingsView({
                 }
               >
                 <div className="flex items-center gap-2 flex-wrap justify-end">
-                  <span className={cn("badge", historyStatus?.enabled ? "green" : "amber")}>
+                  <Badge variant="secondary" className={cn("badge", historyStatus?.enabled ? "green" : "amber")}>
                     {historyLoading
                       ? tr(lang, "检查中…", "Checking…")
                       : historyStatus?.enabled
                         ? tr(lang, "已开启", "Enabled")
                         : tr(lang, "未开启", "Disabled")}
-                  </span>
+                  </Badge>
                   {!historyStatus?.enabled && (
                     <button
                       type="button"
@@ -1039,7 +1045,7 @@ export function SettingsView({
               >
                 <div className="flex items-center gap-2">
                   {sourceBadge(config?.history.remote.source, config?.history.remote.env_var)}
-                  <input
+                  <Input
                     className="setting-input mono"
                     value={draft.historyRemote}
                     disabled={!config || overrideDisabled(config.history.remote.source)}
@@ -1069,13 +1075,13 @@ export function SettingsView({
                 title={tr(lang, "用户名", "Username")}
                 desc={tr(lang, "登录时用的名字，由部署环境管理。", "The name used to sign in, managed by the deployment environment.")}
               >
-                <input className="setting-input" value={auth.username ?? ""} readOnly aria-label={tr(lang, "用户名", "Username")} />
+                <Input className="setting-input" value={auth.username ?? ""} readOnly aria-label={tr(lang, "用户名", "Username")} />
               </SettingRow>
               <SettingRow
                 title={tr(lang, "昵称", "Nickname")}
                 desc={tr(lang, "界面上显示的名字：主页问候、侧栏用户行都用它。", "Shown in the home greeting and the sidebar account row.")}
               >
-                <input className="setting-input" value={auth.nickname ?? ""} readOnly aria-label={tr(lang, "昵称", "Nickname")} />
+                <Input className="setting-input" value={auth.nickname ?? ""} readOnly aria-label={tr(lang, "昵称", "Nickname")} />
               </SettingRow>
               <SettingRow
                 title={tr(lang, "部署配置", "Deployment config")}

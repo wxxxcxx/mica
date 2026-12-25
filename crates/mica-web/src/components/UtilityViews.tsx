@@ -37,8 +37,15 @@ import { tr } from "@/lib/i18n";
 import type { Prefs } from "@/lib/prefs";
 import { formatBytes, formatDateTime, formatDisplay } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { ConfirmModal, Lens, Modal, Segmented } from "./ui";
-import { confettiFromElement, useNumberTicker } from "@/lib/motion";
+import { useReducedMotion } from "motion/react";
+import { ConfirmModal, Lens, Modal, Segmented, SettingSelect } from "./ui";
+import { Badge } from "./ui/badge";
+import { Confetti, type ConfettiRef } from "./ui/confetti";
+import { Input } from "./ui/input";
+import { NumberTicker } from "./ui/number-ticker";
+import { RippleButton } from "./ui/ripple-button";
+import { Slider } from "./ui/slider";
+import { Textarea } from "./ui/textarea";
 
 export function InboxView({
   lang,
@@ -62,6 +69,7 @@ export function InboxView({
   const [archivedView, setArchivedView] = useState(false);
   const [loading, setLoading] = useState(true);
   const emptyRef = useRef<HTMLDivElement>(null);
+  const confettiRef = useRef<ConfettiRef>(null);
   const prevTotalRef = useRef<number | null>(null);
 
   // Confetti once when the last active capture leaves the inbox
@@ -74,7 +82,21 @@ export function InboxView({
     }
     const total = groups.reduce((sum, group) => sum + group.items.length, 0);
     if (prevTotalRef.current !== null && prevTotalRef.current > 0 && total === 0) {
-      confettiFromElement(emptyRef.current);
+      const rect = emptyRef.current?.getBoundingClientRect();
+      void confettiRef.current?.fire({
+        particleCount: 90,
+        spread: 75,
+        startVelocity: 38,
+        ticks: 220,
+        colors: ["#7c5cff", "#0ea5b7", "#f59e0b", "#2383e2", "#0f9d7a"],
+        disableForReducedMotion: true,
+        origin: rect
+          ? {
+              x: (rect.left + rect.width / 2) / window.innerWidth,
+              y: (rect.top + Math.min(90, rect.height / 2)) / window.innerHeight,
+            }
+          : { x: 0.5, y: 0.33 },
+      });
     }
     prevTotalRef.current = total;
   }, [groups, loading, archivedView]);
@@ -107,6 +129,7 @@ export function InboxView({
 
   return (
     <div className="utility">
+      <Confetti ref={confettiRef} manualstart className="confetti-canvas" aria-hidden="true" />
       <div className="utility-head">
         <div>
           <h1>{tr(lang, "收件箱", "Inbox")}</h1>
@@ -131,9 +154,9 @@ export function InboxView({
           }}
           placeholder={tr(lang, "写一句话，回车放进收件箱…", "Jot a line and press Enter…")}
         />
-        <button type="button" className="btn btn-primary" onClick={() => void capture()} disabled={!text.trim()}>
+        <RippleButton type="button" className="btn btn-primary ripple-btn" onClick={() => void capture()} disabled={!text.trim()}>
           {tr(lang, "捕获", "Capture")}
-        </button>
+        </RippleButton>
       </div>}
       {loading && <p className="muted-text mt-4">{tr(lang, "加载中…", "Loading…")}</p>}
       {!loading && groups.length === 0 && (
@@ -261,9 +284,9 @@ export function InboxView({
         }
       >
         <label className="field-label">{tr(lang, "标题", "Title")}</label>
-        <input className="setting-input" value={promoteTitle} onChange={(e) => setPromoteTitle(e.target.value)} />
+        <Input className="setting-input" value={promoteTitle} onChange={(e) => setPromoteTitle(e.target.value)} />
         <label className="field-label mt-3">{tr(lang, "目标目录（留空为库根目录）", "Destination folder (blank for vault root)")}</label>
-        <input className="setting-input" value={folder} onChange={(e) => setFolder(e.target.value)} placeholder="notes" />
+        <Input className="setting-input" value={folder} onChange={(e) => setFolder(e.target.value)} placeholder="notes" />
         <p className="muted-text mt-2">
           {tr(lang, "转为笔记时会保留时间戳文件名，并登记一个时间戳别名，原有双链不会断。", "Promoting keeps the timestamp file name and registers it as an alias so existing links stay intact.")}
         </p>
@@ -617,21 +640,23 @@ export function HealthView({
 }
 
 function HealthStat({ label, value, warn }: { label: string; value: number; warn?: boolean }) {
-  const display = useNumberTicker(value);
+  const reducedMotion = useReducedMotion();
   return (
     <div className={cn("stat-card", warn && "warn")}>
-      <div className="stat-num">{display.toLocaleString()}</div>
+      <div className="stat-num">
+        {reducedMotion ? value.toLocaleString() : <NumberTicker value={value} className="tracking-normal text-inherit dark:text-inherit" />}
+      </div>
       <div className="stat-label">{label}</div>
     </div>
   );
 }
 
 function HealthSection({ title, count, children }: { title: string; count: number; children: React.ReactNode }) {
-  const display = useNumberTicker(count);
+  const reducedMotion = useReducedMotion();
   if (count === 0) return null;
   return (
     <section className="health-section">
-      <h2>{title} <span className="cnt">{display.toLocaleString()}</span></h2>
+      <h2>{title} <span className="cnt">{reducedMotion ? count.toLocaleString() : <NumberTicker value={count} className="tracking-normal text-inherit dark:text-inherit" />}</span></h2>
       <div className="health-list">{children}</div>
     </section>
   );
@@ -720,13 +745,19 @@ export function AttachmentsView({
             aria-label={tr(lang, "搜索附件", "Search attachments")}
           />
         </div>
-        <select className="setting-input kind-select" value={kindFilter} onChange={(e) => setKindFilter(e.target.value)} aria-label={tr(lang, "类型筛选", "Type filter")}>
-          <option value="all">{tr(lang, "全部类型", "All types")}</option>
-          <option value="image">{tr(lang, "图片", "Images")}</option>
-          <option value="document">{tr(lang, "文档", "Documents")}</option>
-          <option value="data">{tr(lang, "数据", "Data")}</option>
-          <option value="other">{tr(lang, "其他", "Other")}</option>
-        </select>
+        <SettingSelect
+          className="kind-select"
+          value={kindFilter}
+          onChange={setKindFilter}
+          ariaLabel={tr(lang, "类型筛选", "Type filter")}
+          options={[
+            { value: "all", label: tr(lang, "全部类型", "All types") },
+            { value: "image", label: tr(lang, "图片", "Images") },
+            { value: "document", label: tr(lang, "文档", "Documents") },
+            { value: "data", label: tr(lang, "数据", "Data") },
+            { value: "other", label: tr(lang, "其他", "Other") },
+          ]}
+        />
         <button type="button" className={cn("chip-btn", !orphansOnly && "active")} onClick={() => setOrphansOnly(false)}>
           {tr(lang, "全部", "All")} {items.length}
         </button>
@@ -1033,7 +1064,7 @@ export function TemplatesView({
 
         <div className="tpl-editor-meta">
           <label className="field-label">{tr(lang, "名称", "Name")}</label>
-          <input
+          <Input
             className="setting-input"
             value={editing.name}
             disabled={!editing.isNew}
@@ -1041,7 +1072,7 @@ export function TemplatesView({
             placeholder="meeting"
           />
           <label className="field-label">{tr(lang, "说明", "Description")}</label>
-          <input
+          <Input
             className="setting-input"
             value={editing.description}
             onChange={(e) => setEditing({ ...editing, description: e.target.value })}
@@ -1060,9 +1091,9 @@ export function TemplatesView({
               ))}
             </div>
             <div className="tpl-textarea-wrap">
-              <textarea
+              <Textarea
                 ref={textareaRef}
-                className="source-editor template-editor"
+                className="source-editor template-editor min-h-0 rounded-none border-0 px-0 py-0 text-inherit shadow-none md:text-inherit"
                 value={editing.content}
                 onChange={(e) => handleContentChange(e.target.value, e.target.selectionStart)}
                 onClick={(e) => handleContentChange(e.currentTarget.value, e.currentTarget.selectionStart)}
@@ -1199,7 +1230,7 @@ export function TemplatesView({
         }
       >
         <label className="field-label">{tr(lang, "标题（可留空，由模板生成）", "Title (optional if the template generates it)")}</label>
-        <input className="setting-input" value={useTitle} onChange={(e) => setUseTitle(e.target.value)} autoFocus />
+        <Input className="setting-input" value={useTitle} onChange={(e) => setUseTitle(e.target.value)} autoFocus />
       </Modal>
 
       <Modal
@@ -1234,7 +1265,7 @@ export function TemplatesView({
         }
       >
         <label className="field-label">{tr(lang, "新模板名称", "New template name")}</label>
-        <input className="setting-input" value={copyName} onChange={(e) => setCopyName(e.target.value)} autoFocus />
+        <Input className="setting-input" value={copyName} onChange={(e) => setCopyName(e.target.value)} autoFocus />
       </Modal>
 
       <ConfirmModal
@@ -1521,7 +1552,7 @@ export function GraphView({
           {scope === "local" ? (
             <>
               <span>{tr(lang, "深度", "Depth")}</span>
-              <input type="range" min={1} max={3} value={depth} onChange={(e) => setDepth(Number(e.target.value))} />
+              <Slider min={1} max={3} step={1} value={[depth]} onValueChange={([next]) => setDepth(next)} aria-label={tr(lang, "图谱深度", "Graph depth")} className="w-[90px]" />
               <span>{depth}</span>
             </>
           ) : (
@@ -1540,7 +1571,7 @@ export function GraphView({
         </div>
         <div className="graph-meta">
           {graph?.nodes.length ?? 0} {tr(lang, "个节点", "nodes")} · {graph?.edges.length ?? 0} {tr(lang, "条连线", "edges")}
-          {graph?.truncated && <span className="badge amber ml-2">{tr(lang, "已截断", "Truncated")}</span>}
+          {graph?.truncated && <Badge variant="secondary" className="badge amber ml-2">{tr(lang, "已截断", "Truncated")}</Badge>}
         </div>
       </div>
       <div className="graph-canvas">

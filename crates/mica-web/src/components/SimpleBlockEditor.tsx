@@ -4,6 +4,7 @@ import { tr } from "@/lib/i18n";
 import type { Prefs } from "@/lib/prefs";
 import { cn } from "@/lib/utils";
 import { indentLevel, parsePastedText } from "@/lib/blocks";
+import { Checkbox } from "./ui/checkbox";
 
 type SimpleKind = "paragraph" | "heading" | "quote" | "list" | "todo";
 
@@ -787,22 +788,18 @@ export function SimpleBlockEditor({
             style={{ marginLeft: level * 24 }}
           >
             {todo ? (
-              <button
-                type="button"
+              <Checkbox
                 className={cn("simple-todo-box", todoChecked(line.prefix) && "done")}
-                role="checkbox"
-                aria-checked={todoChecked(line.prefix)}
+                checked={todoChecked(line.prefix)}
                 aria-label={tr(lang, "切换待办状态", "Toggle task")}
                 onMouseDown={(event) => event.preventDefault()}
-                onClick={() => {
+                onCheckedChange={() => {
                   const nextLines = lines.map((item, i) =>
                     i === index ? { ...item, prefix: toggleTodoPrefix(item.prefix) } : item,
                   );
                   emitLines(nextLines);
                 }}
-              >
-                {todoChecked(line.prefix) ? "✓" : ""}
-              </button>
+              />
             ) : (
               <span className="simple-list-marker" aria-hidden="true">
                 {markerLabel(line.prefix, kind)}

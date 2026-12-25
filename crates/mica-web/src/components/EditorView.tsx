@@ -34,6 +34,9 @@ import { matchesShortcut } from "@/lib/prefs";
 import { formatDate, formatDateTime, formatDisplay } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { AnchoredPortal, BodyPortal, IconButton, Modal } from "./ui";
+import { Badge } from "./ui/badge";
+import { Checkbox } from "./ui/checkbox";
+import { Separator } from "./ui/separator";
 import { SlashMenu, type SlashMenuPosition } from "./SlashMenu";
 import { CalloutBlock, MathBlock, MermaidBlock } from "./ExtensionBlocks";
 import { SourceEditor } from "./SourceEditor";
@@ -3160,7 +3163,7 @@ export function EditorView({
                                 <FileCode2 className="size-3.5" /> {tr(lang, "编辑原文", "Edit source")}
                               </button>
                             )}
-                            <div className="menu-sep" />
+                            <Separator className="menu-sep" />
                             <button
                               type="button"
                               className="menu-item"
@@ -3183,7 +3186,7 @@ export function EditorView({
                             <button type="button" className="menu-item" onClick={() => copyBlockText(index)}>
                               <Link className="size-3.5" /> {tr(lang, "复制块文本", "Copy block text")}
                             </button>
-                            <div className="menu-sep" />
+                            <Separator className="menu-sep" />
                             <button type="button" className="menu-item danger" onClick={() => deleteBlock(index)}>
                               <Trash2 className="size-3.5" /> {tr(lang, "删除此块", "Delete block")}
                             </button>
@@ -3202,7 +3205,7 @@ export function EditorView({
                                     onClick={() => convertBlock(index, type.id)}
                                   >
                                     <span>{tr(lang, type.zh, type.en)}</span>
-                                    {current && <span className="badge ml-auto">{tr(lang, "当前", "Current")}</span>}
+                                    {current && <Badge variant="secondary" className="badge ml-auto">{tr(lang, "当前", "Current")}</Badge>}
                                   </button>
                                 );
                               })}
@@ -3411,7 +3414,7 @@ export function EditorView({
                 }}
               >
                 <span>{tr(lang, type.zh, type.en)}</span>
-                {current && <span className="badge ml-auto">{tr(lang, "当前", "Current")}</span>}
+                {current && <Badge variant="secondary" className="badge ml-auto">{tr(lang, "当前", "Current")}</Badge>}
               </button>
             );
           })}
@@ -3875,7 +3878,7 @@ function BlockContent({
           <Table2 className="size-4" />
           <span>{tr(lang, "表格", "Table")}</span>
           <span className="tbl-head-sp" />
-          <span className="badge">{tr(lang, "Markdown 表格", "Markdown table")}</span>
+          <Badge variant="secondary" className="badge">{tr(lang, "Markdown 表格", "Markdown table")}</Badge>
         </div>
         <div className="tbl-scroll">
           <table className="md-table">
@@ -4045,20 +4048,14 @@ function BlockContent({
               data-level={task.level}
               style={{ marginLeft: task.level * 24 }}
             >
-              <button
-                type="button"
+              <Checkbox
                 className={cn("task-box", task.checked && "done")}
-                role="checkbox"
-                aria-checked={task.checked}
+                checked={task.checked}
                 aria-label={tr(lang, "切换待办状态", "Toggle task")}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onToggleTask(taskIndex, !task.checked);
-                }}
+                onClick={(e) => e.stopPropagation()}
+                onCheckedChange={(checked) => onToggleTask(taskIndex, checked === true)}
                 onDoubleClick={(e) => e.stopPropagation()}
-              >
-                {task.checked ? "✓" : ""}
-              </button>
+              />
               <span className="task-text">{renderInline(task.text, handlers, `t-${blockIndex}-${i}`)}</span>
             </div>
           );

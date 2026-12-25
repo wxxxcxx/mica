@@ -1,8 +1,67 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import {
+  Children,
+  cloneElement,
+  isValidElement,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactElement,
+  type ReactNode,
+} from "react";
 import { createPortal } from "react-dom";
-import { X } from "lucide-react";
+import { useReducedMotion } from "motion/react";
 import { cn } from "@/lib/utils";
-import { prefersReducedMotion } from "@/lib/motion";
+import { Lens as MagicLens } from "@/components/ui/lens";
+import { Switch as ShadcnSwitch } from "@/components/ui/switch";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+
+// Adapter layer over the official Magic UI / shadcn/ui components in
+// ./ui/*.tsx (vendored from their registries). Call sites keep the
+// app-level API and visual classes; the interactive behaviour
+// (focus trap, dismissal, keyboard navigation, positioning) is the
+// official component's, not a local reimplementation.
+
+export function Tip({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>{children}</TooltipTrigger>
+      <TooltipContent side="bottom" sideOffset={8}>
+        {label}
+      </TooltipContent>
+    </Tooltip>
+  );
+}
 
 export function IconButton({
   title,
@@ -20,16 +79,17 @@ export function IconButton({
   disabled?: boolean;
 }) {
   return (
-    <button
-      type="button"
-      className={cn("icon-btn", active && "on", className)}
-      title={title}
-      aria-label={title}
-      onClick={onClick}
-      disabled={disabled}
-    >
-      {children}
-    </button>
+    <Tip label={title}>
+      <button
+        type="button"
+        className={cn("icon-btn", active && "on", className)}
+        aria-label={title}
+        onClick={onClick}
+        disabled={disabled}
+      >
+        {children}
+      </button>
+    </Tip>
   );
 }
 
@@ -45,59 +105,17 @@ export function Switch({
   disabled?: boolean;
 }) {
   return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={checked}
+    <ShadcnSwitch
+      checked={checked}
+      onCheckedChange={onChange}
       aria-label={label}
       disabled={disabled}
-      className={cn("switch", checked && "on")}
-      onClick={() => !disabled && onChange(!checked)}
-    >
-      <span className="switch-thumb" />
-    </button>
+      className="h-5 w-[34px] border border-[var(--border-strong)] data-[state=checked]:bg-[var(--brand1)] data-[state=unchecked]:bg-[var(--input)]"
+    />
   );
 }
 
-/**
- * Animated Tabs sliding indicator: render as the first child of a
- * .seg-control / .rp-tabs container; it measures the active button and
- * springs to it (CSS transition on transform/width/height). The first
- * measure lands without a transition so there is no slide-in on mount.
- */
-export function SlidingThumb({ deps }: { deps: unknown[] }) {
-  const ref = useRef<HTMLSpanElement>(null);
-  const readyRef = useRef(false);
-  useLayoutEffect(() => {
-    const thumb = ref.current;
-    const parent = thumb?.parentElement;
-    if (!thumb || !parent) return;
-    const measure = () => {
-      const btn = parent.querySelector<HTMLElement>(":scope > button.active:not(.rp-close)");
-      if (!btn || !btn.offsetWidth) {
-        thumb.style.opacity = "0";
-        return;
-      }
-      parent.classList.add("kit-on");
-      thumb.style.opacity = "1";
-      thumb.style.width = `${btn.offsetWidth}px`;
-      thumb.style.height = `${btn.offsetHeight}px`;
-      thumb.style.transform = `translate(${btn.offsetLeft}px, ${btn.offsetTop}px)`;
-      if (!readyRef.current) {
-        readyRef.current = true;
-        requestAnimationFrame(() => parent.classList.add("kit-ready"));
-      }
-    };
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(parent);
-    parent.querySelectorAll("button").forEach((btn) => observer.observe(btn));
-    return () => observer.disconnect();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, deps);
-  return <span ref={ref} className="kit-thumb" aria-hidden="true" />;
-}
-
+/** Segmented control: shadcn ToggleGroup (single-select). */
 export function Segmented<T extends string>({
   value,
   options,
@@ -114,24 +132,30 @@ export function Segmented<T extends string>({
   className?: string;
 }) {
   return (
-    <div className={cn("seg-control", className)} role="group" aria-label={label}>
-      <SlidingThumb deps={[value, options.length, disabled]} />
+    <ToggleGroup
+      type="single"
+      value={value}
+      onValueChange={(next) => {
+        if (next) onChange(next as T);
+      }}
+      aria-label={label}
+      disabled={disabled}
+      className={cn("seg-control", className)}
+    >
       {options.map((option) => (
-        <button
+        <ToggleGroupItem
           key={option.value}
-          type="button"
-          className={cn(value === option.value && "active")}
-          aria-pressed={value === option.value}
-          disabled={disabled}
-          onClick={() => onChange(option.value)}
+          value={option.value}
+          className={cn("h-auto", value === option.value && "active")}
         >
           {option.label}
-        </button>
+        </ToggleGroupItem>
       ))}
-    </div>
+    </ToggleGroup>
   );
 }
 
+/** Modal: shadcn Dialog. */
 export function Modal({
   title,
   subtitle,
@@ -149,35 +173,31 @@ export function Modal({
   footer?: ReactNode;
   wide?: boolean;
 }) {
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open, onClose]);
-  if (!open) return null;
-  return createPortal(
-    <div className="modal-overlay" role="dialog" aria-modal="true" onMouseDown={onClose}>
-      <div className={cn("modal", wide && "wide")} onMouseDown={(e) => e.stopPropagation()}>
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) onClose();
+      }}
+    >
+      <DialogContent
+        className={cn("modal gap-0 p-0 sm:max-w-none", wide && "wide")}
+        {...(subtitle ? {} : { "aria-describedby": undefined })}
+      >
         <div className="modal-head">
           <div>
-            <h2>{title}</h2>
-            {subtitle && <p>{subtitle}</p>}
+            <DialogTitle>{title}</DialogTitle>
+            {subtitle && <DialogDescription>{subtitle}</DialogDescription>}
           </div>
-          <IconButton title="Close" onClick={onClose}>
-            <X className="size-4" />
-          </IconButton>
         </div>
         <div className="modal-body">{children}</div>
         {footer && <div className="modal-foot">{footer}</div>}
-      </div>
-    </div>,
-    document.body,
+      </DialogContent>
+    </Dialog>
   );
 }
 
+/** Confirm dialog: shadcn AlertDialog (no overlay-click dismissal). */
 export function ConfirmModal({
   open,
   title,
@@ -196,48 +216,37 @@ export function ConfirmModal({
   onClose: () => void;
 }) {
   return (
-    <Modal
+    <AlertDialog
       open={open}
-      title={title}
-      onClose={onClose}
-      footer={
-        <>
-          <button type="button" className="btn btn-outline" onClick={onClose}>
+      onOpenChange={(next) => {
+        if (!next) onClose();
+      }}
+    >
+      <AlertDialogContent className="modal gap-0 p-0 sm:max-w-none">
+        <div className="modal-head">
+          <div>
+            <AlertDialogTitle>{title}</AlertDialogTitle>
+          </div>
+        </div>
+        <div className="modal-body">
+          <AlertDialogDescription className="text-sm text-[var(--muted-foreground)]">
+            {message}
+          </AlertDialogDescription>
+        </div>
+        <div className="modal-foot">
+          <AlertDialogCancel variant="outline" className="btn btn-outline">
             Cancel
-          </button>
-          <button
-            type="button"
+          </AlertDialogCancel>
+          <AlertDialogAction
+            variant={danger ? "destructive" : "default"}
             className={cn("btn", danger ? "btn-danger" : "btn-primary")}
-            onClick={() => {
-              onConfirm();
-              onClose();
-            }}
+            onClick={onConfirm}
           >
             {confirmLabel}
-          </button>
-        </>
-      }
-    >
-      <p className="text-sm text-[var(--muted-foreground)]">{message}</p>
-    </Modal>
-  );
-}
-
-export type ToastMessage = { id: number; text: string; tone?: "info" | "error" | "success" };
-
-export function Toasts({ items, onDismiss }: { items: ToastMessage[]; onDismiss: (id: number) => void }) {
-  return createPortal(
-    <div className="toasts" aria-live="polite">
-      {items.map((item) => (
-        <div key={item.id} className={cn("toast", item.tone === "error" && "error", item.tone === "success" && "success")}>
-          <span>{item.text}</span>
-          <button type="button" onClick={() => onDismiss(item.id)} aria-label="Dismiss">
-            <X className="size-3" />
-          </button>
+          </AlertDialogAction>
         </div>
-      ))}
-    </div>,
-    document.body,
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }
 
@@ -247,13 +256,11 @@ export function BodyPortal({ children }: { children: ReactNode }) {
 }
 
 /**
- * Anchored floating panel, portalled to <body> so no ancestor can clip it:
- * scroll containers (overflow), height-animation wrappers, glass chrome
- * (backdrop-filter stacking contexts), transformed drawers and masks all
- * stop applying. Position is computed from the anchor's parent element,
- * flips above/below when the preferred side lacks room, clamps inside the
- * viewport, and follows the anchor on scroll/resize. Closes via onClose
- * when the anchor scrolls fully out of view.
+ * Anchored floating panel for editor surfaces (slash menu, completion,
+ * selection toolbar, block menu). No official component covers these:
+ * the anchor is a text selection or block row, placement is custom,
+ * and the editor must keep focus. Menus with a real trigger button use
+ * the official Dropdown below instead.
  */
 export function AnchoredPortal({
   open = true,
@@ -367,6 +374,44 @@ export function AnchoredPortal({
   );
 }
 
+/**
+ * Menu items are written as plain `.menu-item` buttons / `.menu-sep`
+ * dividers at call sites; wrap them in the official DropdownMenuItem /
+ * DropdownMenuSeparator so keyboard navigation, typeahead and
+ * dismissal are Radix's. Non-item children (menu headers/footers)
+ * pass through unchanged.
+ */
+function officialMenuChildren(children: ReactNode): ReactNode {
+  return Children.map(children, (child) => {
+    if (!isValidElement(child)) return child;
+    const element = child as ReactElement<{ className?: string; children?: ReactNode }>;
+    const className = element.props.className ?? "";
+    if (element.type === "button" && className.split(/\s+/).includes("menu-item")) {
+      return (
+        <DropdownMenuItem
+          asChild
+          variant={className.split(/\s+/).includes("danger") ? "destructive" : "default"}
+        >
+          {element}
+        </DropdownMenuItem>
+      );
+    }
+    if (element.type === "div" && className.split(/\s+/).includes("menu-sep")) {
+      return <DropdownMenuSeparator className="menu-sep" />;
+    }
+    if (element.props.children) {
+      return cloneElement(element, undefined, officialMenuChildren(element.props.children));
+    }
+    return element;
+  });
+}
+
+/**
+ * Dropdown menu: shadcn DropdownMenu. The trigger button lives at the
+ * call site (sibling of this component, toggling `open`), so the
+ * official trigger is an invisible anchor filling the relatively
+ * positioned parent — the same box the old anchored portal measured.
+ */
 export function Dropdown({
   open,
   onClose,
@@ -378,36 +423,77 @@ export function Dropdown({
   children: ReactNode;
   className?: string;
 }) {
-  useEffect(() => {
-    if (!open) return;
-    const onPointer = (event: MouseEvent) => {
-      const target = event.target as Element | null;
-      if (target?.closest?.(".floating-portal, [data-dropdown-trigger]")) return;
-      onClose();
-    };
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
-    };
-    window.addEventListener("mousedown", onPointer);
-    window.addEventListener("keydown", onKey);
-    return () => {
-      window.removeEventListener("mousedown", onPointer);
-      window.removeEventListener("keydown", onKey);
-    };
-  }, [open, onClose]);
   const upward = className?.includes("user-menu");
   return (
-    <AnchoredPortal
+    <DropdownMenu
       open={open}
-      placement={upward ? "above" : "below"}
-      align={upward ? "stretch" : "end"}
-      gap={upward ? 6 : 4}
-      className={cn("dropdown", className)}
-      role="menu"
-      onAnchorLost={onClose}
+      onOpenChange={(next) => {
+        if (!next) onClose();
+      }}
     >
-      {children}
-    </AnchoredPortal>
+      <DropdownMenuTrigger asChild>
+        <span
+          aria-hidden="true"
+          tabIndex={-1}
+          className="pointer-events-none absolute inset-0"
+        />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent
+        side={upward ? "top" : "bottom"}
+        align={upward ? "start" : "end"}
+        sideOffset={upward ? 6 : 4}
+        collisionPadding={8}
+        className={cn(
+          "dropdown",
+          upward && "w-(--radix-dropdown-menu-trigger-width)",
+          className,
+        )}
+      >
+        {officialMenuChildren(children)}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+const BLANK_VALUE = "__mica_blank__";
+
+/** Form select: shadcn Select. Empty-string option values (blank
+ *  template) are mapped to a sentinel because Radix reserves "". */
+export function SettingSelect({
+  value,
+  options,
+  onChange,
+  ariaLabel,
+  disabled,
+  className,
+}: {
+  value: string;
+  options: { value: string; label: string }[];
+  onChange: (next: string) => void;
+  ariaLabel?: string;
+  disabled?: boolean;
+  className?: string;
+}) {
+  return (
+    <Select
+      value={value === "" ? BLANK_VALUE : value}
+      onValueChange={(next) => onChange(next === BLANK_VALUE ? "" : next)}
+      disabled={disabled}
+    >
+      <SelectTrigger aria-label={ariaLabel} className={cn("setting-input", className)}>
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        {options.map((option) => (
+          <SelectItem
+            key={option.value === "" ? BLANK_VALUE : option.value}
+            value={option.value === "" ? BLANK_VALUE : option.value}
+          >
+            {option.label}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
   );
 }
 
@@ -420,7 +506,7 @@ export function useDebounced<T>(value: T, delay = 220): T {
   return debounced;
 }
 
-/** Lens: hover zoom on images; the zoom center follows the pointer. */
+/** Image zoom: Magic UI Lens. Reduced motion renders the plain image. */
 export function Lens({
   src,
   alt,
@@ -432,18 +518,17 @@ export function Lens({
   className?: string;
   imgClassName?: string;
 }) {
-  const imgRef = useRef<HTMLImageElement>(null);
+  const reducedMotion = useReducedMotion();
+  const img = <img src={src} alt={alt} loading="lazy" className={imgClassName} />;
   return (
-    <span
-      className={cn("lens", className)}
-      onPointerMove={(event) => {
-        const img = imgRef.current;
-        if (!img || prefersReducedMotion()) return;
-        const rect = event.currentTarget.getBoundingClientRect();
-        img.style.transformOrigin = `${((event.clientX - rect.left) / rect.width) * 100}% ${((event.clientY - rect.top) / rect.height) * 100}%`;
-      }}
-    >
-      <img ref={imgRef} src={src} alt={alt} loading="lazy" className={imgClassName} />
+    <span className={cn("lens", className)}>
+      {reducedMotion ? (
+        img
+      ) : (
+        <MagicLens zoomFactor={1.9} lensSize={240} ariaLabel={alt}>
+          {img}
+        </MagicLens>
+      )}
     </span>
   );
 }
