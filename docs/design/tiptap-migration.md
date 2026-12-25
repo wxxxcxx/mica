@@ -1,9 +1,11 @@
 # Tiptap 迁移原型验证与功能缺口盘点
 
-状态：原型验证完成，切换决策见 ADR 0019。本文是实施依据之一，与
+状态：迁移已完成，切换决策见 ADR 0019。2026-12-25 旧编辑器与双跑开关
+（`legacyEditor`）已删除，Tiptap 是唯一的块编辑器；全文源码模式与守卫
+（命中 §4.3 构造默认进源码）保留为唯一兜底。本文是实施依据之一，与
 `docs/design/notion-block-editor-replication.md`（下称《复刻清单》，行为规格）
 配套：复刻清单定「要什么」，本文定「用 Tiptap 怎么落、哪些落不了、代价是什么」。
-现有编辑器不替换、不动，直到本文 §7 的门禁全部通过。
+下文 §2–§5 为原型验证与缺口盘点的历史记录，§6–§7 已按退役结果更新。
 
 验证环境：2026-12-25，lab `/home/woz/Projects/mica`，
 原型在 `experiments/tiptap-prototype/`（独立 package，未接入 `crates/mica-web`）。
@@ -203,7 +205,7 @@ ProseMirror 文档没有「原文跨度」概念，`getMarkdown()` 序列化整�
 | 转换为页面 / 移动到 | 自建 UI | 调 core 既有写路径建笔记/跨文件移动，编辑器内以 wikilink 替换 |
 | 复制块为 Markdown | 自定义扩展 | 单节点序列化（MarkdownManager 渲染子集）写剪贴板 |
 | 源码编辑（单块） | 自定义扩展 | 节点 ↔ Markdown 片段互转：序列化单节点进等宽编辑浮层，确认后 parse 回节点替换；尺寸与渲染态对齐（硬约束） |
-| 全文源码模式 | 已有 | 现 SourceEditor 保留为兜底与守卫落点 |
+| 全文源码模式 | 已有 | EditorView 内全文 textarea 保留为兜底与守卫落点（单块 SourceEditor 已退役） |
 
 ### 5.2 选区浮动菜单（复刻清单 §5）
 
@@ -294,12 +296,18 @@ ProseMirror 文档没有「原文跨度」概念，`getMarkdown()` 序列化整�
   等）是「原文片段变换」模型，保真靠不重写未改块；Tiptap 是「文档模型 +
   整篇序列化」。切换等于换掉编辑核心，复刻清单的行为规格不变，实现路径全换。
 - 可复用：slash 条目定义、Callout 类型/样式、语言清单、附件 API、core 索引
-  与写事务、SourceEditor、封面/大纲/右栏等页面级组件。
-- 退役（切换完成后）：blocks.ts 切分、blockOps/blockTools 的原文变换、
-  SimpleBlockEditor/TableBlockEditor/ExtensionBlocks 的渲染路径。
-  在门禁通过前一律保留，双跑对比。
+  与写事务、封面/大纲/右栏等页面级组件；全文源码模式是 EditorView 内的
+  textarea（符号条与双链/标签补全保留），不再有单块 SourceEditor。
+- 已退役（2026-12-25）：SimpleBlockEditor / BlockTools / TableBlockEditor /
+  SlashMenu / SourceEditor / block-editor/BlockShell / ExtensionBlocks
+  （CALLOUT_STYLES 迁入 `lib/blockTools.ts`，MermaidBlock 迁入
+  `components/tiptap/codeview.tsx`）、`lib/blocks.ts` / `lib/blockOps.ts` /
+  `lib/table.ts` / `lib/math.ts`、`lib/slash.ts` 的 slashSkeleton、
+  `lib/markdown.tsx` 的行内渲染（只剩 `stripFrontmatter`，改 `.ts`），以及
+  `unified` / `remark-parse` 依赖。旧撤销栈只服务全文源码模式的离散插入，
+  不再拦截 Tiptap（`.tiptap-doc`）的撤销/重做。
 
-## 7. 切换门禁（全部通过才替换默认编辑器）
+## 7. 切换门禁（历史记录：双跑期门禁，旧编辑器已于 2026-12-25 删除）
 
 - **G1 往返套件**：原型 75 项用例迁入编辑器代码并保持全绿；新增构造先加用例。
 - **G2 真实语料测量**：用户 vault 全量笔记（只读）跑往返，报告逐字节一致率、

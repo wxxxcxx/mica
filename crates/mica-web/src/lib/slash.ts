@@ -15,14 +15,6 @@ export type SlashItemDef = {
   kwEn: string;
 };
 
-export type SlashSkeleton = {
-  content: string;
-  selection?: { start: number; end: number };
-  openCompletion?: "wiki" | "embed";
-  newBlockAfter?: boolean;
-  emptyParagraph?: boolean;
-};
-
 export const SLASH_GROUP_ORDER: SlashGroupId[] = ["basic", "list", "insert", "extended"];
 
 export function slashGroupLabel(group: SlashGroupId, lang: Lang): string {
@@ -234,67 +226,6 @@ export function slashItemTitle(item: SlashItemDef, lang: Lang): string {
 
 export function slashItemDesc(item: SlashItemDef, lang: Lang): string {
   return lang === "zh" ? item.descZh : item.descEn;
-}
-
-export function slashSkeleton(item: SlashItemDef, lang: Lang): SlashSkeleton {
-  switch (item.id) {
-    case "h1":
-      return { content: "# ", selection: { start: 2, end: 2 } };
-    case "h2":
-      return { content: "## ", selection: { start: 3, end: 3 } };
-    case "h3":
-      return { content: "### ", selection: { start: 4, end: 4 } };
-    case "p":
-      return { content: "", selection: { start: 0, end: 0 }, emptyParagraph: true };
-    case "quote":
-      return { content: "> ", selection: { start: 2, end: 2 } };
-    case "divider":
-      return { content: "---", newBlockAfter: true };
-    case "ul":
-      return { content: "- ", selection: { start: 2, end: 2 } };
-    case "ol":
-      return { content: "1. ", selection: { start: 3, end: 3 } };
-    case "todo":
-      return { content: "- [ ] ", selection: { start: 6, end: 6 } };
-    case "table": {
-      const h1 = tr(lang, "名称", "Name");
-      const h2 = tr(lang, "状态", "Status");
-      const h3 = tr(lang, "备注", "Notes");
-      const content = `| ${h1} | ${h2} | ${h3} |\n| --- | --- | --- |\n|  |  |  |`;
-      const start = content.indexOf(h1);
-      return { content, selection: { start, end: start + h1.length } };
-    }
-    case "code": {
-      const placeholder = tr(lang, "// 在这里写代码", "// write code here");
-      const content = `\`\`\`\n${placeholder}\n\`\`\``;
-      return { content, selection: { start: 4, end: 4 + placeholder.length } };
-    }
-    case "wikilink":
-      return { content: "[[", selection: { start: 2, end: 2 }, openCompletion: "wiki" };
-    case "attachment":
-      return { content: "![[", selection: { start: 3, end: 3 }, openCompletion: "embed" };
-    case "tag":
-      return { content: "#", selection: { start: 1, end: 1 } };
-    case "mermaid": {
-      const placeholder = tr(lang, "graph LR\n  开始 --> 结束", "graph LR\n  Start --> End");
-      const content = `\`\`\`mermaid\n${placeholder}\n\`\`\``;
-      return { content, selection: { start: 11, end: 11 + placeholder.length } };
-    }
-    case "math": {
-      const formula = "E = mc^2";
-      return { content: `$$\n${formula}\n$$`, selection: { start: 3, end: 3 + formula.length } };
-    }
-    case "callout": {
-      const placeholder = tr(lang, "写下值得高亮的一句。", "Write something worth highlighting.");
-      const prefix = "> [!note] ";
-      return {
-        content: `${prefix}${placeholder}`,
-        selection: { start: prefix.length, end: prefix.length + placeholder.length },
-      };
-    }
-    default:
-      return { content: "" };
-  }
 }
 
 function norm(value: string): string {
