@@ -148,8 +148,6 @@ export function FileTree({
   const lastPointer = useRef({ x: 0, y: 0 });
   const suppressClick = useRef(false);
   const scrollRef = useRef<HTMLDivElement>(null);
-  const sbPblurTopRef = useRef<HTMLDivElement>(null);
-  const sbPblurBotRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     // Expand newly discovered folders without collapsing what the user closed.
@@ -179,12 +177,12 @@ export function FileTree({
 
   useEffect(() => {
     if (!dragActive) return;
-    const container = scrollRef.current;
+    const container = scrollRef.current?.closest<HTMLElement>(".sb-scroll") ?? scrollRef.current;
     const previousTouchAction = container?.style.touchAction ?? "";
     if (container) container.style.touchAction = "none";
     document.body.style.userSelect = "none";
     const timer = window.setInterval(() => {
-      const container = scrollRef.current;
+      const container = scrollRef.current?.closest<HTMLElement>(".sb-scroll") ?? scrollRef.current;
       if (!container) return;
       const rect = container.getBoundingClientRect();
       const { y } = lastPointer.current;
@@ -449,19 +447,10 @@ export function FileTree({
         </div>
       </div>
 
-      <div className="sb-scroll-wrap">
-        <div ref={sbPblurTopRef} className="pblur top" aria-hidden="true" />
-        <div ref={sbPblurBotRef} className="pblur bot" aria-hidden="true" />
-        <div
-          ref={scrollRef}
-          className={cn("tree-scroll", dragActive && "dragging")}
-          onScroll={(event) => {
-            const el = event.currentTarget;
-            const max = el.scrollHeight - el.clientHeight;
-            sbPblurTopRef.current?.classList.toggle("on", el.scrollTop > 6);
-            sbPblurBotRef.current?.classList.toggle("on", max > 6 && el.scrollTop < max - 6);
-          }}
-        >
+      <div
+        ref={scrollRef}
+        className={cn("tree-scroll", dragActive && "dragging")}
+      >
         {tree.dirs.map((dir) => (
           <TreeDir
             key={dir.path}
@@ -513,7 +502,6 @@ export function FileTree({
         {tree.dirs.length === 0 && tree.notes.length === 0 && (
           <p className="tree-empty">{tr(lang, "还没有笔记", "No notes yet")}</p>
         )}
-        </div>
       </div>
 
       {dragPreview && (
