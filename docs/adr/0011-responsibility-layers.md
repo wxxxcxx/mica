@@ -1,0 +1,3 @@
+# Responsibility layers: content, vault structure, preferences, credentials
+
+Every piece of state is classified before it is stored. Content follows the note (frontmatter, e.g. favorite). Vault structure follows the Vault (config file in `.mica/`, e.g. folder icons, attachment and inbox directory names). User preferences follow the client (localStorage: theme, fonts, language, display timezone). Credentials follow deployment (environment/command line only, never written into the Vault, because auto-commit and optional push would leak them). Vault timezone and locale live in core config because they define date semantics for templates and inbox naming; display conversion belongs to callers.
