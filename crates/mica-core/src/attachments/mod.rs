@@ -357,9 +357,10 @@ pub fn read_asset_bytes(
 }
 
 fn fresh_ready_index(store: &VaultStore, index: &VaultIndex) -> Result<VaultIndex, MicaError> {
-    index.ensure_destructive_ready()?;
-    let (fresh, _) = VaultIndex::build(store, index.tokenizer())?;
-    fresh.ensure_destructive_ready()?;
+    // Build a disk-fresh index first: this subsumes incremental sync calibration
+    // for a stale caller index and refuses the operation if the scan cannot complete.
+    let (mut fresh, _) = VaultIndex::build(store, index.tokenizer())?;
+    fresh.ensure_destructive_ready(store)?;
     Ok(fresh)
 }
 

@@ -208,7 +208,7 @@ fn incremental_events_update_links_broken_targets_and_orphans() {
 }
 
 #[test]
-fn rescan_required_flags_needs_rebuild_until_manual_rebuild() {
+fn rescan_required_auto_syncs_incrementally_and_clears_needs_rebuild() {
     let dir = TempDir::new().unwrap();
     let root = dir.path();
     write_file(root, "seed.md", "# Seed\n");
@@ -220,26 +220,10 @@ fn rescan_required_flags_needs_rebuild_until_manual_rebuild() {
     fs::remove_file(root.join("seed.md")).unwrap();
 
     assert!(
-        !vault
+        vault
             .apply_watch_event(VaultWatchEvent::RescanRequired)
             .unwrap()
     );
-    let status = vault.index_status().unwrap();
-    assert!(status.needs_rebuild);
-    assert!(!status.rebuilding);
-    vault
-        .with_read(|_store, index, _config| {
-            let ids: Vec<String> = index
-                .notes()
-                .keys()
-                .map(|id| id.as_str().to_owned())
-                .collect();
-            assert_eq!(ids, vec!["seed.md"]);
-            Ok(())
-        })
-        .unwrap();
-
-    vault.rebuild_atomic().unwrap();
     let status = vault.index_status().unwrap();
     assert!(!status.needs_rebuild);
     assert!(!status.rebuilding);

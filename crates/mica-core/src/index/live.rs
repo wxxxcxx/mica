@@ -82,8 +82,46 @@ impl LiveVault {
             rebuilding: false,
             needs_rebuild: false,
         };
-        let vault = Self {
-            root: store.root().to_path_buf(),
+        Ok((
+            Self::from_parts(root, store, config, cli_overrides, index, status),
+            report,
+        ))
+    }
+
+    /// Open the vault with an empty index so a watcher can start buffering events
+    /// before the caller runs the initial [`Self::rebuild_atomic`] build.
+    pub fn open_deferred(root: impl AsRef<Path>) -> Result<Self, MicaError> {
+        let root = root.as_ref();
+        let cli_overrides = ConfigOverrides::default();
+        let (config, _) = resolve_vault_config_from_env(root, &cli_overrides)?;
+        let store = VaultStore::new(root, &config)?;
+        let index = VaultIndex::new(config.search.tokenizer)?;
+        let status = RebuildMeta {
+            last_rebuilt_at: system_time_to_iso8601(SystemTime::now()),
+            last_rebuild_duration_ms: 0,
+            rebuilding: false,
+            needs_rebuild: false,
+        };
+        Ok(Self::from_parts(
+            root,
+            store,
+            config,
+            cli_overrides,
+            index,
+            status,
+        ))
+    }
+
+    fn from_parts(
+        root: &Path,
+        store: VaultStore,
+        config: VaultConfig,
+        cli_overrides: ConfigOverrides,
+        index: VaultIndex,
+        status: RebuildMeta,
+    ) -> Self {
+        Self {
+            root: root.to_path_buf(),
             current: ArcSwap::from_pointee(RwLock::new(index)),
             store: RwLock::new(store),
             config: RwLock::new(config),
@@ -97,8 +135,7 @@ impl LiveVault {
             fail_next_reload: std::sync::atomic::AtomicBool::new(false),
             #[cfg(test)]
             fail_next_rebuild: std::sync::atomic::AtomicBool::new(false),
-        };
-        Ok((vault, report))
+        }
     }
 
     /// Canonical vault root path.
@@ -218,18 +255,25 @@ impl LiveVault {
         f(&store, &mut index, &config)
     }
 
-    fn flag_needs_rebuild(&self) -> Result<(), MicaError> {
-        // Serialize with swap completion so an in-flight rebuild either replays the
-        // full sync or leaves the flag set for a later manual rebuild.
-        let _write = self.lock_write()?;
-        let mut slot = self.pending_events.lock().map_err(|_| lock_poisoned())?;
-        if let Some(buffer) = slot.as_mut() {
-            buffer.push(PendingEvent::FullSync);
+    /// Run an incremental sync against disk and clear `needs_rebuild` on success.
+    fn sync_incremental(&self) -> Result<bool, MicaError> {
+        // Serialize with swap completion so an in-flight rebuild replays the
+        // full sync onto the fresh index before it becomes visible.
+        let _write = self.begin_write(PendingEvent::FullSync)?;
+        {
+            let mut meta = self.status.write().map_err(|_| lock_poisoned())?;
+            meta.needs_rebuild = true;
         }
-        drop(slot);
+        let report = {
+            let current = self.current.load_full();
+            let mut index = current.write().map_err(|_| lock_poisoned())?;
+            let store = self.store.read().map_err(|_| lock_poisoned())?.clone();
+            index.sync(&store)?
+        };
         let mut meta = self.status.write().map_err(|_| lock_poisoned())?;
-        meta.needs_rebuild = true;
-        Ok(())
+        meta.needs_rebuild = false;
+        drop(meta);
+        Ok(report.added + report.updated + report.removed > 0 || report.links_recomputed)
     }
 
     fn mark_rebuilding(&self) -> Result<RebuildGuard<'_>, MicaError> {

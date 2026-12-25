@@ -239,7 +239,7 @@ fn cli_reindex_follows_server_env_and_local_precedence() {
 }
 
 #[test]
-fn large_external_batch_flags_needs_rebuild_until_manual_reindex() {
+fn large_external_batch_auto_resyncs_and_clears_needs_rebuild() {
     let dir = TempDir::new().unwrap();
     let root = dir.path();
     fs::create_dir_all(root.join("bulk")).unwrap();
@@ -251,33 +251,28 @@ fn large_external_batch_flags_needs_rebuild_until_manual_reindex() {
         write_file(
             root,
             &format!("bulk/n{index:02}.md"),
-            &format!("# Bulk {index}\n"),
+            &format!("# Bulk {index}\n\nUnique batch token.\n"),
         );
     }
-    let deadline = Instant::now() + Duration::from_secs(5);
+    let deadline = Instant::now() + Duration::from_secs(10);
     loop {
+        let notes = server.json("/api/notes");
         let status = server.json("/api/index");
-        if status["needs_rebuild"] == true {
+        if notes.as_array().unwrap().len() == 56 && status["needs_rebuild"] == false {
+            assert_eq!(status["note_count"], 56);
+            assert_eq!(status["rebuilding"], false);
             break;
         }
         assert!(
             Instant::now() < deadline,
-            "batch did not flag needs_rebuild in time: {status}"
+            "large batch did not auto-resync in time: notes={notes}, status={status}"
         );
         std::thread::sleep(Duration::from_millis(50));
     }
-    assert_ne!(server.json("/api/notes").as_array().unwrap().len(), 56);
-
-    let (status, report) = server.post("/api/reindex", serde_json::json!({}));
-    assert_eq!(status, 200, "reindex report: {report}");
-    assert_eq!(report["rebuilt"], true);
-    assert_eq!(server.json("/api/notes").as_array().unwrap().len(), 56);
-    let index_status = server.json("/api/index");
-    assert_eq!(index_status["note_count"], 56);
-    assert_eq!(index_status["needs_rebuild"], false);
-    assert_eq!(index_status["rebuilding"], false);
     let detail = server.json("/api/note/bulk/n54.md");
     assert_eq!(detail["title"], "Bulk 54");
+    let hits = server.json("/api/search?q=batch");
+    assert!(!hits.as_array().unwrap().is_empty(), "search hits: {hits}");
 }
 
 #[test]

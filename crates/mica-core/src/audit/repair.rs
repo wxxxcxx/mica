@@ -50,7 +50,7 @@ pub fn repair_issue_with_hash(
 ) -> Result<RepairReport, MicaError> {
     let _lock = store.lock_writes()?;
     index.sync(store)?;
-    index.ensure_destructive_ready()?;
+    index.ensure_destructive_ready(store)?;
     let report = audit_vault(index, store)?;
     let normalized_action = action.trim().to_ascii_lowercase();
 

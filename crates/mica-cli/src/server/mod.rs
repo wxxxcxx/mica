@@ -220,17 +220,8 @@ pub async fn run(args: ServeArgs) -> Result<(), CommandError> {
     auth::validate_startup(ip, &auth_config, &explicit_allowed_hosts, trust_proxy)?;
     let allowed_hosts =
         guard::AllowedHosts::from_sources(&args.host, args.allowed_hosts.as_deref());
-    let (vault, _) = LiveVault::open(&root).map_err(core_error)?;
-    let vault = Arc::new(vault);
+    let vault = Arc::new(LiveVault::open_deferred(&root).map_err(core_error)?);
     let history_runtime = Arc::new(Mutex::new(HistoryRuntime::default()));
-    let state = Arc::new(AppState {
-        vault: Arc::clone(&vault),
-        history_runtime: Arc::clone(&history_runtime),
-        auth: Arc::new(auth::AuthState::new(auth_config)),
-        allowed_hosts,
-        trust_proxy,
-    });
-
     let watcher_store = vault
         .with_read(|store, _, _| Ok(store.clone()))
         .map_err(core_error)?;
@@ -238,6 +229,14 @@ pub async fn run(args: ServeArgs) -> Result<(), CommandError> {
         VaultWatcher::start(watcher_store, WATCH_DEBOUNCE).map_err(core_error)?;
     let (dirty_tx, dirty_rx) = tokio::sync::mpsc::unbounded_channel::<()>();
     spawn_watch_thread(Arc::clone(&vault), watcher, events, dirty_tx)?;
+    vault.rebuild_atomic().map_err(core_error)?;
+    let state = Arc::new(AppState {
+        vault: Arc::clone(&vault),
+        history_runtime: Arc::clone(&history_runtime),
+        auth: Arc::new(auth::AuthState::new(auth_config)),
+        allowed_hosts,
+        trust_proxy,
+    });
     spawn_reindex_task(Arc::clone(&vault), args.reindex_interval);
     spawn_auto_commit_task(
         Arc::clone(&vault),

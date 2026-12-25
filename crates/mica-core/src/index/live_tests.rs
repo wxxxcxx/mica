@@ -129,3 +129,65 @@ fn config_reload_failure_is_diagnostic_and_retries_on_next_event() {
     let status = vault.index_status().unwrap();
     assert!(status.diagnostics.iter().all(|d| d.path != ".mica.toml"));
 }
+
+#[test]
+fn rescan_required_sync_failure_keeps_needs_rebuild_then_auto_recovers() {
+    let dir = TempDir::new().unwrap();
+    let root = dir.path();
+    fs::write(root.join("seed.md"), "# Seed\n").unwrap();
+    let (vault, _) = LiveVault::open(root).unwrap();
+    fs::write(root.join("fresh.md"), "# Fresh\n\nUnique recovery token.\n").unwrap();
+    {
+        let current = vault.current.load_full();
+        let mut index = current.write().unwrap();
+        index.fail_next_sync = Some("injected rescan failure".to_owned());
+    }
+
+    let err = vault
+        .apply_watch_event(VaultWatchEvent::RescanRequired)
+        .unwrap_err();
+    assert!(err.to_string().contains("injected rescan failure"), "{err}");
+    let status = vault.index_status().unwrap();
+    assert!(status.needs_rebuild);
+    assert_eq!(status.note_count, 1);
+
+    assert!(
+        vault
+            .apply_watch_event(VaultWatchEvent::RescanRequired)
+            .unwrap()
+    );
+    let status = vault.index_status().unwrap();
+    assert!(!status.needs_rebuild);
+    assert_eq!(status.note_count, 2);
+    vault
+        .with_read(|_store, index, _config| {
+            assert!(index.get_note(&note("fresh.md")).is_some());
+            Ok(())
+        })
+        .unwrap();
+}
+
+#[test]
+fn ensure_destructive_ready_syncs_needs_rebuild_and_rejects_sync_failure() {
+    let dir = TempDir::new().unwrap();
+    let root = dir.path();
+    fs::write(root.join("seed.md"), "# Seed\n").unwrap();
+    let config = VaultConfig::default();
+    let store = VaultStore::new(root, &config).unwrap();
+    let (mut index, _) = VaultIndex::build(&store, config.search.tokenizer).unwrap();
+
+    fs::write(root.join("later.md"), "# Later\n").unwrap();
+    index.fail_next_sync = Some("injected stale failure".to_owned());
+    assert!(index.sync(&store).is_err());
+    assert!(index.needs_rebuild());
+
+    index.fail_next_sync = Some("injected destructive failure".to_owned());
+    let err = index.ensure_destructive_ready(&store).unwrap_err();
+    assert!(err.to_string().contains("injected destructive failure"));
+    assert!(index.needs_rebuild());
+    assert!(index.get_note(&note("later.md")).is_none());
+
+    index.ensure_destructive_ready(&store).unwrap();
+    assert!(!index.needs_rebuild());
+    assert!(index.get_note(&note("later.md")).is_some());
+}
