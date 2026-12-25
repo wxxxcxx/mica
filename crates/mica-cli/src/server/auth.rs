@@ -22,7 +22,7 @@ use auth_limits::LoginLimiter;
 
 #[path = "auth_startup.rs"]
 mod auth_startup;
-pub(crate) use auth_startup::warn_startup;
+pub(crate) use auth_startup::{validate_startup, warn_startup};
 
 const SESSION_COOKIE: &str = "mica_session";
 const SESSION_COOKIE_CLEAR: &str = "mica_session=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0";

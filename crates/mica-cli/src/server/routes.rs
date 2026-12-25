@@ -152,6 +152,10 @@ pub(crate) fn router(state: Arc<AppState>) -> Router {
             Arc::clone(&state),
             guard::host_origin_guard,
         ))
+        .layer(axum::middleware::from_fn_with_state(
+            Arc::clone(&state),
+            guard::reject_untrusted_proxy,
+        ))
         .with_state(state)
 }
 

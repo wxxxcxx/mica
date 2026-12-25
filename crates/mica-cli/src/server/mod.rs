@@ -105,6 +105,7 @@ pub(crate) struct AppState {
     pub(crate) history_runtime: Arc<Mutex<HistoryRuntime>>,
     pub(crate) auth: Arc<auth::AuthState>,
     pub(crate) allowed_hosts: guard::AllowedHosts,
+    pub(crate) trust_proxy: bool,
 }
 
 /// API error mapped to an HTTP status code and plain-text body.
@@ -205,6 +206,7 @@ pub async fn run(args: ServeArgs) -> Result<(), CommandError> {
         .parse::<IpAddr>()
         .map_err(|err| CommandError::usage(format!("invalid --host '{}': {err}", args.host)))?;
     let auth_config = auth::load_auth_config(&args);
+    let trust_proxy = guard::trust_proxy_from_env();
     auth::warn_startup(&root, &args, &auth_config);
     match mica_core::tracked_sensitive_warnings(&root) {
         Ok(warnings) => {
@@ -214,12 +216,8 @@ pub async fn run(args: ServeArgs) -> Result<(), CommandError> {
         }
         Err(err) => eprintln!("mica: warning: cannot inspect tracked sensitive files: {err}"),
     }
-    if !ip.is_loopback() && auth_config.token.is_none() {
-        return Err(CommandError::auth(
-            "refusing to bind non-loopback address without API token \
-             (set MICA_API_TOKEN in the environment)",
-        ));
-    }
+    let explicit_allowed_hosts = guard::explicit_hosts_from_sources(args.allowed_hosts.as_deref());
+    auth::validate_startup(ip, &auth_config, &explicit_allowed_hosts, trust_proxy)?;
     let allowed_hosts =
         guard::AllowedHosts::from_sources(&args.host, args.allowed_hosts.as_deref());
     let (vault, _) = LiveVault::open(&root).map_err(core_error)?;
@@ -230,6 +228,7 @@ pub async fn run(args: ServeArgs) -> Result<(), CommandError> {
         history_runtime: Arc::clone(&history_runtime),
         auth: Arc::new(auth::AuthState::new(auth_config)),
         allowed_hosts,
+        trust_proxy,
     });
 
     let watcher_store = vault
