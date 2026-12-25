@@ -34,11 +34,12 @@ import {
   TemplatesView,
   TrashView,
 } from "@/components/UtilityViews";
-import { Modal, Toasts, type ToastMessage } from "@/components/ui";
+import { Toasts, type ToastMessage } from "@/components/ui";
 import { ProgressiveBlur } from "@/components/ui/progressive-blur";
 import { TagsView } from "@/components/TagsView";
 import { HistoryModal } from "@/components/HistoryModal";
 import { FilesView } from "@/components/FilesView";
+import { NewNoteModal } from "@/components/NewNoteModal";
 import { SearchPage, type SearchScope } from "@/components/SearchPage";
 import { Home, Inbox, Folder, Plus, Search } from "lucide-react";
 
@@ -79,8 +80,6 @@ export default function App() {
   const [saveState, setSaveState] = useState<SaveState>("saved");
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const [newNoteOpen, setNewNoteOpen] = useState(false);
-  const [newNoteTitle, setNewNoteTitle] = useState("");
-  const [newNoteTemplate, setNewNoteTemplate] = useState("");
   const [newNoteFolder, setNewNoteFolder] = useState("");
   const [filesDir, setFilesDir] = useState<string | null>(null);
   const [history, setHistory] = useState<HistoryEntry[]>([{ view: "home", selected: null, dir: null, scroll: 0 }]);
@@ -684,8 +683,6 @@ export default function App() {
           ? (filesDir ?? "")
           : selectedDir
         : "";
-    setNewNoteTitle("");
-    setNewNoteTemplate("");
     setNewNoteFolder(targetFolder);
     setNewNoteOpen(true);
   }
@@ -1033,74 +1030,31 @@ export default function App() {
         onToggleSource={() => window.dispatchEvent(new Event("mica:toggle-source"))}
       />
 
-      <Modal
+      <NewNoteModal
         open={newNoteOpen}
-        title={tr(lang, "新建笔记", "New note")}
-        subtitle={
-          newNoteFolder
-            ? tr(lang, `位置：${newNoteFolder}`, `Location: ${newNoteFolder}`)
-            : tr(lang, "放在库根目录", "Saved at the vault root")
-        }
+        lang={lang}
+        folder={newNoteFolder}
+        templates={prefs.newNoteTemplatePicker ? templates : []}
         onClose={() => setNewNoteOpen(false)}
-        footer={
-          <>
-            <button type="button" className="btn btn-outline" onClick={() => setNewNoteOpen(false)}>
-              {tr(lang, "取消", "Cancel")}
-            </button>
-            <button
-              type="button"
-              className="btn btn-primary"
-              disabled={!newNoteTitle.trim()}
-              onClick={() => {
-                void apiClient
-                  .createNote({
-                    title: newNoteTitle.trim(),
-                    folder: newNoteFolder || undefined,
-                    template:
-                      prefs.newNoteTemplatePicker && newNoteTemplate
-                        ? newNoteTemplate
-                        : undefined,
-                  })
-                  .then((created) => {
-                    setNewNoteOpen(false);
-                    void refreshData();
-                    openNote(created.path);
-                  })
-                  .catch((err) => toast(err instanceof Error ? err.message : "Create failed", "error"));
-              }}
-            >
-              {tr(lang, "创建", "Create")}
-            </button>
-          </>
-        }
-      >
-        <label className="field-label">{tr(lang, "标题", "Title")}</label>
-        <input
-          className="setting-input"
-          value={newNoteTitle}
-          onChange={(e) => setNewNoteTitle(e.target.value)}
-          autoFocus
-          placeholder={tr(lang, "例如：项目计划", "e.g. Project plan")}
-        />
-        {prefs.newNoteTemplatePicker && (
-          <>
-            <label className="field-label mt-3">{tr(lang, "模板（可选）", "Template (optional)")}</label>
-            <select
-              className="setting-input"
-              value={newNoteTemplate}
-              onChange={(e) => setNewNoteTemplate(e.target.value)}
-            >
-              <option value="">{tr(lang, "空白笔记", "Blank note")}</option>
-              {templates.map((tpl) => (
-                <option key={tpl.name} value={tpl.name}>
-                  {tpl.name}
-                  {tpl.description ? ` — ${tpl.description}` : ""}
-                </option>
-              ))}
-            </select>
-          </>
-        )}
-      </Modal>
+        onManageTemplates={() => {
+          setNewNoteOpen(false);
+          navigate("templates");
+        }}
+        onCreate={(template, title) => {
+          void apiClient
+            .createNote({
+              title,
+              folder: newNoteFolder || undefined,
+              template: template || undefined,
+            })
+            .then((created) => {
+              setNewNoteOpen(false);
+              void refreshData();
+              openNote(created.path);
+            })
+            .catch((err) => toast(err instanceof Error ? err.message : "Create failed", "error"));
+        }}
+      />
 
       <HistoryModal
         path={historyPath}

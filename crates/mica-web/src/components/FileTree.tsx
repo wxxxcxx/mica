@@ -25,6 +25,7 @@ import type { Lang } from "@/lib/i18n";
 import { tr } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { BodyPortal, Dropdown, IconButton, Modal } from "./ui";
+import { NewNoteModal } from "./NewNoteModal";
 
 type DirNode = {
   name: string;
@@ -137,7 +138,6 @@ export function FileTree({
   const [dialog, setDialog] = useState<DialogState | null>(null);
   const [templates, setTemplates] = useState<TemplateInfo[]>([]);
   const [newTitle, setNewTitle] = useState("");
-  const [newTemplate, setNewTemplate] = useState("");
   const [busy, setBusy] = useState(false);
   const [dragTarget, setDragTarget] = useState<string | null>(null);
   const [dragPreview, setDragPreview] = useState<DragPreview | null>(null);
@@ -385,8 +385,7 @@ export function FileTree({
 
   function openNewNote(folder: string) {
     setNewTitle("");
-    setNewTemplate("");
-    setDialog({ kind: "new-note", folder });
+        setDialog({ kind: "new-note", folder });
   }
 
   const activeDialog = dialog;
@@ -516,60 +515,26 @@ export function FileTree({
         </BodyPortal>
       )}
 
-      <Modal
+      <NewNoteModal
         open={dialog?.kind === "new-note"}
-        title={tr(lang, "新建笔记", "New note")}
-        subtitle={
-          dialog?.kind === "new-note" && dialog.folder
-            ? tr(lang, `位置：${dialog.folder}`, `Location: ${dialog.folder}`)
-            : tr(lang, "放在库根目录", "Saved at the vault root")
-        }
+        lang={lang}
+        folder={dialog?.kind === "new-note" ? dialog.folder : ""}
+        templates={templates}
+        busy={busy}
         onClose={() => setDialog(null)}
-        footer={
-          <>
-            <button type="button" className="btn btn-outline" onClick={() => setDialog(null)}>
-              {tr(lang, "取消", "Cancel")}
-            </button>
-            <button
-              type="button"
-              className="btn btn-primary"
-              disabled={busy || !newTitle.trim()}
-              onClick={() => {
-                if (dialog?.kind !== "new-note") return;
-                void run(async () => {
-                  const created = await apiClient.createNote({
-                    title: newTitle.trim(),
-                    folder: dialog.folder || undefined,
-                    template: newTemplate || undefined,
-                  });
-                  onOpen(created.path);
-                }, tr(lang, "已创建笔记", "Note created"));
-              }}
-            >
-              {tr(lang, "创建", "Create")}
-            </button>
-          </>
-        }
-      >
-        <label className="field-label">{tr(lang, "标题", "Title")}</label>
-        <input
-          className="setting-input"
-          value={newTitle}
-          onChange={(e) => setNewTitle(e.target.value)}
-          autoFocus
-          placeholder={tr(lang, "例如：项目计划", "e.g. Project plan")}
-        />
-        <label className="field-label mt-3">{tr(lang, "模板（可选）", "Template (optional)")}</label>
-        <select className="setting-input" value={newTemplate} onChange={(e) => setNewTemplate(e.target.value)}>
-          <option value="">{tr(lang, "空白笔记", "Blank note")}</option>
-          {templates.map((tpl) => (
-            <option key={tpl.name} value={tpl.name}>
-              {tpl.name}
-              {tpl.description ? ` — ${tpl.description}` : ""}
-            </option>
-          ))}
-        </select>
-      </Modal>
+        onCreate={(template, title) => {
+          if (dialog?.kind !== "new-note") return;
+          const folder = dialog.folder;
+          void run(async () => {
+            const created = await apiClient.createNote({
+              title,
+              folder: folder || undefined,
+              template: template || undefined,
+            });
+            onOpen(created.path);
+          }, tr(lang, "已创建笔记", "Note created"));
+        }}
+      />
 
       <Modal
         open={dialog?.kind === "new-folder"}

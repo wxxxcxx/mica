@@ -1,0 +1,363 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Check, FileText, LayoutTemplate, PenLine, Search, Tag } from "lucide-react";
+import { apiClient } from "@/lib/api";
+import type { TemplateInfo } from "@/lib/types";
+import type { Lang } from "@/lib/i18n";
+import { tr } from "@/lib/i18n";
+import { cn } from "@/lib/utils";
+import { Modal } from "./ui";
+
+/**
+ * 新建笔记（设计稿 openTemplatePicker）：先选模板，空白笔记默认选中；
+ * 搜索 + 左列表（图标/名称/描述/默认徽标/勾选）+ 右预览样张；
+ * ↑↓ 切换、Enter 创建、双击直接创建。没有标题输入框——标题由
+ * 空白「无标题」或模板 title_format 生成，创建后在编辑页改。
+ */
+export function NewNoteModal({
+  open,
+  lang,
+  folder,
+  templates,
+  busy,
+  onClose,
+  onCreate,
+  onManageTemplates,
+}: {
+  open: boolean;
+  lang: Lang;
+  folder: string;
+  templates: TemplateInfo[];
+  busy?: boolean;
+  onClose: () => void;
+  /** title 为 undefined 时由模板 title_format 生成 */
+  onCreate: (template: string, title: string | undefined) => void;
+  onManageTemplates?: () => void;
+}) {
+  const [query, setQuery] = useState("");
+  const [selected, setSelected] = useState("");
+  const [previewBody, setPreviewBody] = useState<string | null>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    setQuery("");
+    setSelected("");
+    if (window.innerWidth > 767) {
+      const timer = window.setTimeout(() => searchRef.current?.focus(), 40);
+      return () => window.clearTimeout(timer);
+    }
+  }, [open]);
+
+  const visible = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return templates;
+    return templates.filter((t) =>
+      `${t.name} ${t.description ?? ""} ${t.tags.join(" ")}`.toLowerCase().includes(q),
+    );
+  }, [templates, query]);
+
+  const tpl = selected ? (templates.find((t) => t.name === selected) ?? null) : null;
+  const blankTitle = tr(lang, "无标题", "Untitled");
+  const previewTitle = !tpl
+    ? blankTitle
+    : tpl.title_format
+      ? resolveTitleFormat(tpl.title_format)
+      : tpl.name;
+
+  useEffect(() => {
+    if (!open || !tpl) {
+      setPreviewBody(null);
+      return;
+    }
+    let cancelled = false;
+    setPreviewBody(null);
+    void apiClient
+      .template(tpl.name)
+      .then((detail) => {
+        if (!cancelled) setPreviewBody(stripFrontmatter(detail.content));
+      })
+      .catch(() => {
+        if (!cancelled) setPreviewBody("");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, tpl]);
+
+  function confirm() {
+    if (busy) return;
+    if (!tpl) onCreate("", blankTitle);
+    else onCreate(tpl.name, tpl.title_format ? undefined : tpl.name);
+  }
+
+  function onKeyDown(event: React.KeyboardEvent) {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      confirm();
+      return;
+    }
+    if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+    event.preventDefault();
+    const ids = ["", ...visible.map((t) => t.name)];
+    const idx = ids.indexOf(selected);
+    const next =
+      event.key === "ArrowDown"
+        ? Math.min(ids.length - 1, idx + 1)
+        : Math.max(0, idx - 1);
+    setSelected(ids[next] ?? "");
+    requestAnimationFrame(() => {
+      listRef.current
+        ?.querySelector(`[data-tpl-opt="${CSS.escape(ids[next] ?? "")}"]`)
+        ?.scrollIntoView({ block: "nearest" });
+    });
+  }
+
+  const subtitle = folder
+    ? tr(
+        lang,
+        `将创建到「${folder}」· 先选模板，空白笔记是默认`,
+        `Create in "${folder}" · Pick a template; blank is the default`,
+      )
+    : tr(
+        lang,
+        "将创建到库根目录 · 先选模板，空白笔记是默认",
+        "Create at the vault root · Pick a template; blank is the default",
+      );
+
+  return (
+    <Modal
+      open={open}
+      wide
+      title={tr(lang, "新建笔记", "New note")}
+      subtitle={subtitle}
+      onClose={onClose}
+      footer={
+        <>
+          {onManageTemplates && (
+            <button
+              type="button"
+              className="btn btn-ghost tpl-pick-manage"
+              onClick={onManageTemplates}
+            >
+              <LayoutTemplate className="size-3.5" />
+              {tr(lang, "模板管理", "Templates")}
+            </button>
+          )}
+          <button type="button" className="btn btn-ghost" onClick={onClose}>
+            {tr(lang, "取消", "Cancel")}
+          </button>
+          <button type="button" className="btn btn-primary" disabled={busy} onClick={confirm}>
+            <PenLine className="size-3.5" />
+            {tr(lang, "创建笔记", "Create note")}
+          </button>
+        </>
+      }
+    >
+      <div onKeyDown={onKeyDown}>
+        <label className="tpl-pick-search">
+          <Search className="size-4" />
+          <input
+            ref={searchRef}
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder={tr(lang, "搜索模板…", "Search templates…")}
+            aria-label={tr(lang, "搜索模板", "Search templates")}
+            autoComplete="off"
+          />
+        </label>
+        <div className="tpl-picker">
+          <div
+            ref={listRef}
+            className="tpl-pick-list"
+            role="listbox"
+            aria-label={tr(lang, "选择模板", "Choose a template")}
+          >
+            <TemplateOption
+              id=""
+              icon="📝"
+              name={tr(lang, "空白笔记", "Blank note")}
+              desc={tr(
+                lang,
+                "不预置标签和正文，直接开始写。",
+                "No preset tags or body — just start writing.",
+              )}
+              isBlank
+              defaultLabel={tr(lang, "默认", "Default")}
+              selected={selected === ""}
+              onSelect={() => setSelected("")}
+              onConfirm={confirm}
+            />
+            {visible.map((t) => (
+              <TemplateOption
+                key={t.name}
+                id={t.name}
+                icon={t.icon || "📄"}
+                name={t.name}
+                desc={t.description ?? ""}
+                selected={selected === t.name}
+                onSelect={() => setSelected(t.name)}
+                onConfirm={() => {
+                  setSelected(t.name);
+                  if (!busy) onCreate(t.name, t.title_format ? undefined : t.name);
+                }}
+              />
+            ))}
+            {visible.length === 0 && (
+              <div className="tpl-pick-empty">
+                {tr(lang, "没有符合条件的模板", "No matching templates")}
+                <br />
+                {tr(
+                  lang,
+                  "仍可创建空白笔记，或去模板管理新建。",
+                  "You can still create a blank note, or add one in Templates.",
+                )}
+              </div>
+            )}
+          </div>
+          <div className="tpl-pick-preview">
+            <div className="tpl-preview">
+              <div className="tpl-pv-icon" aria-hidden="true">
+                {tpl ? tpl.icon || "📄" : "📝"}
+              </div>
+              <p className="tpl-pv-title">{previewTitle}</p>
+              {!tpl ? (
+                <p className="tpl-pv-blank">
+                  {tr(
+                    lang,
+                    "空白笔记：没有预置标签和正文，创建后直接写。",
+                    "Blank note: no preset tags or body. Create it and start writing.",
+                  )}
+                </p>
+              ) : (
+                <>
+                  <div className="tpl-pv-props">
+                    {tpl.tags.length > 0 && (
+                      <div className="tpl-pv-prop">
+                        <span className="k">
+                          <Tag className="size-3.5" />
+                          {tr(lang, "标签", "Tags")}
+                        </span>
+                        <span className="v">
+                          {tpl.tags.map((tag) => (
+                            <span key={tag} className="badge">
+                              #{tag}
+                            </span>
+                          ))}
+                        </span>
+                      </div>
+                    )}
+                    <div className="tpl-pv-prop">
+                      <span className="k">
+                        <FileText className="size-3.5" />
+                        {tr(lang, "源文件", "File")}
+                      </span>
+                      <span className="v mono">
+                        {(folder ? `${folder}/` : "") + previewTitle}.md
+                      </span>
+                    </div>
+                  </div>
+                  <div className="tpl-pv-body">
+                    {previewBody === null ? (
+                      <p className="tpl-pv-blank">{tr(lang, "加载预览…", "Loading preview…")}</p>
+                    ) : previewBody.trim() ? (
+                      previewBody
+                        .split("\n")
+                        .filter((line) => line.trim())
+                        .slice(0, 24)
+                        .map((line, i) => {
+                          const heading = line.match(/^(#{1,3})\s+(.*)$/);
+                          if (heading)
+                            return (
+                              <p key={i} className={`tpl-pv-h${heading[1].length}`}>
+                                {heading[2]}
+                              </p>
+                            );
+                          return <p key={i}>{line}</p>;
+                        })
+                    ) : (
+                      <p className="tpl-pv-blank">
+                        {tr(lang, "这个模板没有正文骨架。", "This template has no body skeleton.")}
+                      </p>
+                    )}
+                  </div>
+                </>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+function TemplateOption({
+  id,
+  icon,
+  name,
+  desc,
+  isBlank,
+  defaultLabel,
+  selected,
+  onSelect,
+  onConfirm,
+}: {
+  id: string;
+  icon: string;
+  name: string;
+  desc: string;
+  isBlank?: boolean;
+  defaultLabel?: string;
+  selected: boolean;
+  onSelect: () => void;
+  onConfirm: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      className={cn("tpl-opt", selected && "sel")}
+      data-tpl-opt={id}
+      role="option"
+      aria-selected={selected}
+      onClick={onSelect}
+      onDoubleClick={onConfirm}
+    >
+      <span className="o-ic" aria-hidden="true">
+        {icon}
+      </span>
+      <span className="o-main">
+        <span className="o-t">
+          <span>{name}</span>
+          {isBlank && <span className="badge">{defaultLabel}</span>}
+        </span>
+        {desc && <span className="o-d">{desc}</span>}
+      </span>
+      <span className="o-check">
+        <Check className="size-4" />
+      </span>
+    </button>
+  );
+}
+
+function stripFrontmatter(content: string): string {
+  if (!content.startsWith("---")) return content;
+  const end = content.indexOf("\n---", 3);
+  if (end === -1) return content;
+  return content.slice(end + 4).replace(/^\r?\n/, "");
+}
+
+function resolveTitleFormat(format: string): string {
+  const now = new Date();
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const date = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+  const time = `${pad(now.getHours())}:${pad(now.getMinutes())}`;
+  return (
+    format
+      .replace(/\{\{\s*date(?::[^}]*)?\}\}/g, date)
+      .replace(/\{\{\s*time(?::[^}]*)?\}\}/g, time)
+      .replace(/\{\{\s*datetime(?::[^}]*)?\}\}/g, `${date} ${time}`)
+      .replace(/\{\{[^}]*\}\}/g, "")
+      .trim() || format
+  );
+}

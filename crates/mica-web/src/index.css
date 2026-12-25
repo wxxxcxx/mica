@@ -2044,3 +2044,64 @@ html[data-theme="dark"] .theme-toggler .tt-moon { transform: rotate(-90deg) scal
   max-height: min(200px, calc(100% - 20px));
 }
 .page-actions { max-width: calc(100vw - 16px); overflow-x: auto; scrollbar-width: none; }
+
+/* ---- 新建选模板弹窗（设计稿 tpl-picker）：左列表右预览，空白默认 ---- */
+.tpl-pick-manage { margin-right: auto; }
+.tpl-pick-search {
+  display: flex; align-items: center; gap: 8px; padding: 0 11px; margin-bottom: 10px;
+  background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+  box-shadow: var(--shadow-sm); color: var(--muted-foreground);
+}
+.tpl-pick-search:focus-within { border-color: var(--link); box-shadow: 0 0 0 3px var(--ring); }
+.tpl-pick-search input { flex: 1; min-width: 0; border: 0; outline: none; background: none; min-height: 38px; color: var(--foreground); }
+.tpl-picker { display: grid; grid-template-columns: 248px 1fr; gap: 14px; align-items: start; }
+.tpl-pick-list { display: flex; flex-direction: column; gap: 4px; max-height: 52dvh; overflow-y: auto; scrollbar-width: thin; padding: 2px; }
+.tpl-opt {
+  display: flex; gap: 10px; align-items: flex-start; width: 100%; text-align: left;
+  padding: 10px 11px; border-radius: 10px; border: 1px solid transparent; min-height: 52px;
+  background: none; color: var(--foreground); cursor: pointer;
+  transition: background .13s, border-color .13s;
+}
+.tpl-opt:hover { background: var(--sidebar-hover); }
+.tpl-opt.sel { background: var(--sidebar-active); border-color: var(--border-strong); }
+.tpl-opt .o-ic { width: 32px; height: 32px; border-radius: 8px; background: var(--secondary); display: grid; place-items: center; font-size: 16px; flex: none; }
+.tpl-opt.sel .o-ic { background: var(--card); }
+.tpl-opt .o-main { flex: 1; min-width: 0; }
+.tpl-opt .o-t { display: flex; align-items: center; gap: 6px; font-weight: 600; font-size: 13.5px; line-height: 1.35; }
+.tpl-opt .o-d {
+  font-size: 12px; color: var(--muted-foreground); line-height: 1.45; margin-top: 1px;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.tpl-opt .o-check { flex: none; color: var(--link); visibility: hidden; margin-top: 2px; }
+.tpl-opt.sel .o-check { visibility: visible; }
+.tpl-pick-preview {
+  border: 1px solid var(--border); border-radius: 12px; background: var(--card);
+  max-height: 52dvh; overflow-y: auto; scrollbar-width: thin;
+}
+.tpl-pick-empty { padding: 26px 14px; text-align: center; color: var(--muted-foreground); font-size: 13px; line-height: 1.65; }
+.tpl-preview { padding: 22px 26px 14px; }
+.tpl-pv-icon {
+  width: 52px; height: 52px; border-radius: 13px; display: grid; place-items: center; font-size: 28px;
+  background: var(--card); border: 1px solid var(--border); box-shadow: var(--shadow-sm); margin-bottom: 12px;
+}
+.tpl-pv-title {
+  font-family: var(--editor-font-family); font-size: 27px; line-height: 1.22; font-weight: 750;
+  letter-spacing: -.015em; margin: 0 0 8px; word-break: break-word;
+}
+.tpl-pv-props { margin: 4px 0 10px; font-size: 13px; }
+.tpl-pv-prop { display: grid; grid-template-columns: 92px 1fr; gap: 8px; align-items: center; min-height: 29px; padding: 3px 6px; }
+.tpl-pv-prop .k { display: flex; align-items: center; gap: 7px; color: var(--muted-foreground); }
+.tpl-pv-prop .v { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0; }
+.tpl-pv-prop .v.mono { font-size: 12.5px; color: var(--muted-foreground); word-break: break-all; }
+.tpl-pv-body { border-top: 1px solid var(--border); padding-top: 8px; font-family: var(--editor-font-family); }
+.tpl-pv-body p { margin: 0; font-size: 15px; line-height: 1.72; white-space: pre-wrap; word-break: break-word; }
+.tpl-pv-body .tpl-pv-h1 { font-size: 24px; font-weight: 750; margin: 10px 0 2px; }
+.tpl-pv-body .tpl-pv-h2 { font-size: 20px; font-weight: 720; margin: 14px 0 2px; }
+.tpl-pv-body .tpl-pv-h3 { font-size: 17px; font-weight: 700; margin: 12px 0 2px; }
+.tpl-pv-blank { color: var(--muted-foreground); font-size: 14px; line-height: 1.7; margin: 0 0 8px; }
+@media (max-width: 767px) {
+  .tpl-picker { grid-template-columns: 1fr; }
+  .tpl-pick-list { max-height: 34dvh; }
+  .tpl-pick-preview { max-height: 36dvh; }
+  .tpl-preview { padding: 18px 18px 12px; }
+}

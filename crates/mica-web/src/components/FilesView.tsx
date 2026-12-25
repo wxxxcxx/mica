@@ -24,6 +24,7 @@ import type { Prefs } from "@/lib/prefs";
 import { formatDisplay } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { Dropdown, Modal } from "./ui";
+import { NewNoteModal } from "./NewNoteModal";
 
 type DirNode = { name: string; path: string; dirs: DirNode[]; notes: NoteSummary[] };
 
@@ -780,62 +781,27 @@ export function FilesView({
       </div>
       <p className="files-foot">{tr(lang, "长按或点 ··· 可重命名、移动、删除", "Long-press or tap ··· to rename, move or delete")}</p>
 
-      <Modal
+      <NewNoteModal
         open={dialog?.kind === "new-note-template"}
-        title={tr(lang, "新建笔记", "New note")}
-        subtitle={
-          dialog?.kind === "new-note-template" && dialog.parent
-            ? tr(lang, `位置：${dialog.parent}`, `Location: ${dialog.parent}`)
-            : tr(lang, "放在库根目录", "Saved at the vault root")
-        }
+        lang={lang}
+        folder={dialog?.kind === "new-note-template" ? dialog.parent : ""}
+        templates={templates}
+        busy={busy}
         onClose={() => setDialog(null)}
-        footer={
-          <>
-            <button type="button" className="btn btn-outline" onClick={() => setDialog(null)}>
-              {tr(lang, "取消", "Cancel")}
-            </button>
-            <button
-              type="button"
-              className="btn btn-primary"
-              onClick={() => {
-                if (dialog?.kind !== "new-note-template") return;
-                const parent = dialog.parent;
-                const template = dialog.template || undefined;
-                setDialog(null);
-                renameDoneRef.current = false;
-                setRename({
-                  kind: "note",
-                  isNew: true,
-                  parent,
-                  template,
-                  value: "",
-                });
-              }}
-            >
-              {tr(lang, "继续命名", "Name note")}
-            </button>
-          </>
-        }
-      >
-        <label className="field-label">{tr(lang, "模板（可选）", "Template (optional)")}</label>
-        <select
-          className="setting-input"
-          value={dialog?.kind === "new-note-template" ? dialog.template : ""}
-          onChange={(event) => {
-            if (dialog?.kind === "new-note-template") {
-              setDialog({ ...dialog, template: event.target.value });
-            }
-          }}
-        >
-          <option value="">{tr(lang, "空白笔记", "Blank note")}</option>
-          {templates.map((tpl) => (
-            <option key={tpl.name} value={tpl.name}>
-              {tpl.name}
-              {tpl.description ? ` — ${tpl.description}` : ""}
-            </option>
-          ))}
-        </select>
-      </Modal>
+        onCreate={(template, title) => {
+          if (dialog?.kind !== "new-note-template") return;
+          const parent = dialog.parent;
+          setDialog(null);
+          renameDoneRef.current = false;
+          setRename({
+            kind: "note",
+            isNew: true,
+            parent,
+            template: template || undefined,
+            value: title ?? "",
+          });
+        }}
+      />
 
       <Modal open={dialog?.kind === "move"} title={tr(lang, "移动到", "Move to")} onClose={() => setDialog(null)}>
         <div className="move-list">
