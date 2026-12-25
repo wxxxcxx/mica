@@ -134,15 +134,12 @@ fn non_loopback_bind_without_token_is_refused() {
 fn token_and_password_auth_flow() {
     let dir = TempDir::new().unwrap();
     write_file(dir.path(), "note.md", "# Note\n\n#alpha\n");
-    let server = TestServer::start_with_args(
+    let server = TestServer::start_with_env(
         dir.path(),
         &[
-            "--api-token",
-            "secret123",
-            "--auth-username",
-            "w",
-            "--auth-password",
-            "pass",
+            ("MICA_API_TOKEN", "secret123"),
+            ("MICA_USERNAME", "w"),
+            ("MICA_PASSWORD", "pass"),
         ],
     );
 
@@ -469,9 +466,9 @@ fn host_and_origin_validation_blocks_rebinding_and_cross_site_writes() {
 fn login_rate_limit_locks_after_five_failures() {
     let dir = TempDir::new().unwrap();
     write_file(dir.path(), "note.md", "# Note\n");
-    let server = TestServer::start_with_args(
+    let server = TestServer::start_with_env(
         dir.path(),
-        &["--auth-username", "w", "--auth-password", "pass"],
+        &[("MICA_USERNAME", "w"), ("MICA_PASSWORD", "pass")],
     );
     for attempt in 0..5 {
         let failed = send(
@@ -512,7 +509,7 @@ fn blank_credentials_and_password_without_username_disable_auth() {
     assert_eq!(notes.status, 200);
     drop(blank);
 
-    let password_only = TestServer::start_with_args(dir.path(), &["--auth-password", "pass"]);
+    let password_only = TestServer::start_with_env(dir.path(), &[("MICA_PASSWORD", "pass")]);
     let me = send(password_only.port, "GET", "/api/auth/me", &[], None);
     assert_eq!(me.json()["auth_enabled"], json!(false));
     let login = send(

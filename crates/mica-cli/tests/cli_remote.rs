@@ -145,7 +145,7 @@ fn remote_commands_forward_to_server_and_update_vault_state() {
         "other.md",
         "---\ntitle: Other\ntags: [beta]\n---\n\n# Other\n\nBody.\n",
     );
-    let server = TestServer::start_with_args(root, &["--api-token", "tok"]);
+    let server = TestServer::start_with_env(root, &[("MICA_API_TOKEN", "tok")]);
     let url = format!("http://127.0.0.1:{}", server.port);
     let envs = [("MICA_API_TOKEN", "tok")];
 
@@ -252,7 +252,7 @@ fn remote_edit_rename_move_tags_backlinks_and_graph_forward() {
         "beta.md",
         "---\ntitle: Beta\ntags: [one, two]\n---\n\n# Beta\n\nBody.\n",
     );
-    let server = TestServer::start_with_args(root, &["--api-token", "tok"]);
+    let server = TestServer::start_with_env(root, &[("MICA_API_TOKEN", "tok")]);
     let url = format!("http://127.0.0.1:{}", server.port);
     let envs = [("MICA_API_TOKEN", "tok")];
 
@@ -415,7 +415,7 @@ fn remote_search_forwards_all_tags_and_rejects_local_dir() {
         "one.md",
         "---\ntitle: One\ntags: [alpha]\n---\n# One\n\nneedle\n",
     );
-    let server = TestServer::start_with_args(root, &["--api-token", "tok"]);
+    let server = TestServer::start_with_env(root, &[("MICA_API_TOKEN", "tok")]);
     let url = format!("http://127.0.0.1:{}", server.port);
     let envs = [("MICA_API_TOKEN", "tok")];
     let output = mica_with_env(
@@ -466,7 +466,7 @@ fn remote_index_and_new_json_shape_match_local() {
     let dir = TempDir::new().unwrap();
     let root = dir.path();
     write_file(root, "seed.md", "# Seed\n");
-    let server = TestServer::start_with_args(root, &["--api-token", "tok"]);
+    let server = TestServer::start_with_env(root, &[("MICA_API_TOKEN", "tok")]);
     let url = format!("http://127.0.0.1:{}", server.port);
     let envs = [("MICA_API_TOKEN", "tok")];
 

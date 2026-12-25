@@ -386,6 +386,14 @@ pub fn resolve_vault_config(
         folders: file.folders.clone(),
     };
     config.validate(vault_root)?;
+    let masked_history_remote = ConfigField {
+        value: history_remote
+            .value
+            .as_deref()
+            .map(super::mask_history_remote),
+        source: history_remote.source,
+        env_var: history_remote.env_var.clone(),
+    };
     let resolved = ResolvedVaultConfig {
         timezone,
         locale,
@@ -410,7 +418,7 @@ pub fn resolve_vault_config(
         },
         templates: ResolvedTemplatesConfig { dir: templates_dir },
         history: ResolvedHistoryConfig {
-            remote: history_remote,
+            remote: masked_history_remote,
             auto_push: history_auto_push,
             auto_commit: history_auto_commit,
         },

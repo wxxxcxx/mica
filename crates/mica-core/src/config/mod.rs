@@ -3,6 +3,7 @@
 mod diff;
 mod dirs;
 mod patch;
+mod remote;
 mod resolved;
 
 use std::collections::BTreeMap;
@@ -22,6 +23,7 @@ pub use patch::{
     AttachmentsConfigPatch, HistoryConfigPatch, NamingConfigPatch, SearchConfigPatch,
     TemplatesConfigPatch, VaultConfigPatch,
 };
+pub(crate) use remote::{mask_history_remote, validate_history_remote_credentials};
 pub use resolved::{
     ConfigField, ConfigOverrides, ConfigSource, ResolvedAttachmentsConfig, ResolvedHistoryConfig,
     ResolvedNamingConfig, ResolvedSearchConfig, ResolvedTemplatesConfig, ResolvedVaultConfig,
@@ -64,7 +66,7 @@ impl TokenizerKind {
 
 /// Search-related configuration.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
+#[serde(default, deny_unknown_fields)]
 pub struct SearchConfig {
     pub tokenizer: TokenizerKind,
     pub aliases: bool,
@@ -85,7 +87,7 @@ impl Default for SearchConfig {
 
 /// Note naming configuration.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
+#[serde(default, deny_unknown_fields)]
 pub struct NamingConfig {
     pub template: String,
 }
@@ -100,7 +102,7 @@ impl Default for NamingConfig {
 
 /// Attachment storage settings.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
+#[serde(default, deny_unknown_fields)]
 pub struct AttachmentsConfig {
     /// Relative directory inside the vault for managed attachments.
     pub dir: String,
@@ -119,7 +121,7 @@ impl Default for AttachmentsConfig {
 
 /// Template storage settings.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
+#[serde(default, deny_unknown_fields)]
 pub struct TemplatesConfig {
     /// Relative directory inside the vault for note templates.
     pub dir: String,
@@ -142,7 +144,7 @@ impl TemplatesConfig {
 
 /// Version history settings backed by system `git`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
+#[serde(default, deny_unknown_fields)]
 pub struct HistoryConfig {
     pub remote: Option<String>,
     pub auto_push: bool,
@@ -162,7 +164,7 @@ impl Default for HistoryConfig {
 
 /// Vault-wide configuration persisted in `.mica.toml`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
+#[serde(default, deny_unknown_fields)]
 pub struct VaultConfig {
     /// Vault time zone (IANA name) used for template dates, inbox naming and grouping.
     pub timezone: String,

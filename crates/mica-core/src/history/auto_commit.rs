@@ -67,7 +67,10 @@ pub fn notify_vault_write(vault_root: &Path) -> Result<(), MicaError> {
     if !vault_root.join(".git").exists() {
         return Ok(());
     }
-    let Ok(config) = VaultConfig::load(vault_root) else {
+    let Ok((config, _)) = crate::config::resolve_vault_config_from_env(
+        vault_root,
+        &crate::config::ConfigOverrides::default(),
+    ) else {
         return Ok(());
     };
     if !config.history.auto_commit {

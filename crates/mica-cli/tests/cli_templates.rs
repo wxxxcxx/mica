@@ -160,7 +160,7 @@ fn create_alias_and_new_template_flags_work_locally() {
 fn template_and_create_commands_work_in_remote_mode() {
     let dir = TempDir::new().unwrap();
     seed_vault(dir.path());
-    let server = TestServer::start_with_args(dir.path(), &["--api-token", "tok"]);
+    let server = TestServer::start_with_env(dir.path(), &[("MICA_API_TOKEN", "tok")]);
     let url = format!("http://127.0.0.1:{}", server.port);
 
     let listed = run_remote(&["--server", &url, "template", "list", "--json"], "tok");
@@ -239,7 +239,7 @@ fn template_delete_cli_and_remote_moves_to_trash() {
     );
 
     seed_vault(dir.path());
-    let server = TestServer::start_with_args(dir.path(), &["--api-token", "tok"]);
+    let server = TestServer::start_with_env(dir.path(), &[("MICA_API_TOKEN", "tok")]);
     let url = format!("http://127.0.0.1:{}", server.port);
     let deleted = run_remote(
         &["--server", &url, "template", "delete", "daily", "--json"],

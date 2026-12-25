@@ -78,7 +78,11 @@ export function encodePath(path: string): string {
   return path
     .replace(/^\/+/, "")
     .split("/")
-    .map(encodeURIComponent)
+    .map((segment) =>
+      segment === "." || segment === ".."
+        ? segment.replace(/\./g, "%2E")
+        : encodeURIComponent(segment),
+    )
     .join("/");
 }
 

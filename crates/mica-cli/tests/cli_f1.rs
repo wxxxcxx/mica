@@ -135,3 +135,17 @@ fn cli_writes_register_pending_and_next_invocation_commits_when_due() {
     let committed = git(root, &["show", "--name-only", "--format=", "HEAD"]);
     assert!(committed.contains("second.md"), "{committed}");
 }
+
+#[test]
+fn env_auto_commit_false_prevents_pending_marker() {
+    let dir = TempDir::new().unwrap();
+    let root = dir.path();
+    write_file(root, "seed.md", "# Seed\n");
+    run(&["history", "init", dir_str(&dir)]);
+    let out = mica_with_env(
+        &["new", "No Pending", dir_str(&dir)],
+        &[("MICA_HISTORY_AUTO_COMMIT", "false")],
+    );
+    assert!(out.status.success(), "{}", stderr(&out));
+    assert!(!root.join(".mica/auto-commit.pending").exists());
+}

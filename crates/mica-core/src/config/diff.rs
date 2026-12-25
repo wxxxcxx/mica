@@ -197,6 +197,7 @@ fn apply_patch_to_config(
     if let Some(history) = &patch.history {
         if let Some(remote) = &history.remote {
             let trimmed = remote.trim();
+            super::validate_history_remote_credentials(trimmed)?;
             config.history.remote = (!trimmed.is_empty()).then(|| trimmed.to_owned());
         }
         if let Some(auto_push) = history.auto_push {

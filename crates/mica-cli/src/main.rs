@@ -36,6 +36,10 @@ enum Command {
     New(new::NewArgs),
     /// List notes with optional favorite/tag filters.
     List(notes::ListArgs),
+    /// Show a note's raw content or full detail JSON.
+    Show(notes::ShowArgs),
+    /// Move a note into the vault trash.
+    Delete(notes::DeleteArgs),
     /// Mark or unmark a note as favorite.
     Favorite(notes::FavoriteArgs),
     /// Duplicate a note in the same folder.
@@ -151,6 +155,8 @@ async fn run_local(command: Command) -> Result<(), CommandError> {
     match command {
         Command::New(args) => new::run(args),
         Command::List(args) => notes::run_list(args),
+        Command::Show(args) => notes::run_show(args),
+        Command::Delete(args) => notes::run_delete(args),
         Command::Favorite(args) => notes::run_favorite(args),
         Command::Duplicate(args) => notes::run_duplicate(args),
         Command::Activity(args) => activity::run(args),

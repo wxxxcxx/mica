@@ -201,7 +201,7 @@ fn cli_graph_global_and_attachment_search_work_local_and_remote() {
             .any(|hit| hit["kind"] == "attachment" && hit["attachment_path"] == "assets/guide.txt")
     );
 
-    let server = TestServer::start_with_args(root, &["--api-token", "tok"]);
+    let server = TestServer::start_with_env(root, &[("MICA_API_TOKEN", "tok")]);
     let url = format!("http://127.0.0.1:{}", server.port);
     let remote_graph = run_remote(&url, "tok", &["graph", "--global", "--json"]);
     assert!(remote_graph.status.success());

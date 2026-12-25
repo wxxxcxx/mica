@@ -166,7 +166,7 @@ fn cli_reindex_command_triggers_server_rebuild() {
     let root = dir.path();
     write_file(root, "one.md", "# One\n");
     write_file(root, "two.md", "# Two\n");
-    let server = TestServer::start_with_args(root, &["--api-token", "tok"]);
+    let server = TestServer::start_with_env(root, &[("MICA_API_TOKEN", "tok")]);
     let url = format!("http://127.0.0.1:{}", server.port);
     let envs = [("MICA_API_TOKEN", "tok")];
 
@@ -192,7 +192,7 @@ fn cli_reindex_follows_server_env_and_local_precedence() {
     let dir = TempDir::new().unwrap();
     let root = dir.path();
     write_file(root, "one.md", "# One\n");
-    let server = TestServer::start_with_args(root, &["--api-token", "tok"]);
+    let server = TestServer::start_with_env(root, &[("MICA_API_TOKEN", "tok")]);
     let url = format!("http://127.0.0.1:{}", server.port);
 
     let local = mica_with_env(&["reindex", root.to_str().unwrap(), "--json"], &[]);

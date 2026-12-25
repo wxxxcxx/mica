@@ -9,6 +9,7 @@ mod history_routes;
 mod inbox_routes;
 mod mention_routes;
 mod multipart;
+mod query;
 mod routes;
 mod tag_routes;
 mod task_routes;
@@ -60,10 +61,10 @@ pub struct ServeArgs {
     /// Display nickname shown after login.
     #[arg(long)]
     pub auth_nickname: Option<String>,
-    /// Login password for the single-user panel auth.
+    /// Ignored for credentials; set MICA_PASSWORD in the environment instead.
     #[arg(long)]
     pub auth_password: Option<String>,
-    /// API token accepted as `Authorization: Bearer <token>`.
+    /// Ignored for credentials; set MICA_API_TOKEN in the environment instead.
     #[arg(long)]
     pub api_token: Option<String>,
     /// Additional comma-separated hostnames allowed in Host/Origin checks.
@@ -95,6 +96,8 @@ pub(crate) struct HistoryRuntime {
     pub(crate) last_auto_commit_at: Option<String>,
     pub(crate) last_push_error: Option<String>,
 }
+
+pub(crate) use dto::detail_dto;
 
 /// Axum application state.
 pub(crate) struct AppState {
@@ -201,7 +204,7 @@ pub async fn run(args: ServeArgs) -> Result<(), CommandError> {
         .parse::<IpAddr>()
         .map_err(|err| CommandError::failure(format!("invalid --host '{}': {err}", args.host)))?;
     let auth_config = auth::load_auth_config(&args);
-    auth::warn_startup(&root, &auth_config);
+    auth::warn_startup(&root, &args, &auth_config);
     match mica_core::tracked_sensitive_warnings(&root) {
         Ok(warnings) => {
             for warning in warnings {
@@ -213,7 +216,7 @@ pub async fn run(args: ServeArgs) -> Result<(), CommandError> {
     if !ip.is_loopback() && auth_config.token.is_none() {
         return Err(CommandError::failure(
             "refusing to bind non-loopback address without API token \
-             (set MICA_API_TOKEN or --api-token)",
+             (set MICA_API_TOKEN in the environment)",
         ));
     }
     let allowed_hosts =
@@ -315,8 +318,11 @@ fn spawn_auto_commit_task(
                     }
                     let task_vault = Arc::clone(&vault);
                     let _ = tokio::task::spawn_blocking(move || {
-                        task_vault.with_read(|store, _, _| {
-                            mark_auto_commit_pending(store.root())
+                        task_vault.with_read(|store, _, config| {
+                            if config.history.auto_commit {
+                                mark_auto_commit_pending(store.root())?;
+                            }
+                            Ok(())
                         })
                     })
                     .await;

@@ -240,7 +240,16 @@ pub(super) fn encode_component(raw: &str) -> String {
 }
 
 pub(super) fn encode_path_value(raw: &str) -> String {
-    percent_encode(raw, true)
+    raw.split('/')
+        .map(|segment| {
+            if segment == "." || segment == ".." {
+                segment.replace('.', "%2E")
+            } else {
+                percent_encode(segment, false)
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("/")
 }
 
 fn percent_encode(raw: &str, keep_slash: bool) -> String {

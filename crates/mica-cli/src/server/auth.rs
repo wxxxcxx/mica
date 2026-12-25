@@ -16,6 +16,10 @@ use serde::{Deserialize, Serialize};
 
 use super::{AppState, ServeArgs};
 
+#[path = "auth_limits.rs"]
+mod auth_limits;
+use auth_limits::LoginLimiter;
+
 #[path = "auth_startup.rs"]
 mod auth_startup;
 pub(crate) use auth_startup::warn_startup;
@@ -111,66 +115,13 @@ impl SessionStore {
     }
 }
 
-struct LoginRecord {
-    failures: u32,
-    locked_until: Option<Instant>,
-}
-
-struct LoginLimiter {
-    records: HashMap<IpAddr, LoginRecord>,
-    max_failures: u32,
-    lock_duration: Duration,
-}
-
-impl LoginLimiter {
-    fn new(max_failures: u32, lock_duration: Duration) -> Self {
-        Self {
-            records: HashMap::new(),
-            max_failures,
-            lock_duration,
-        }
-    }
-
-    fn is_locked(&mut self, ip: IpAddr, now: Instant) -> bool {
-        let Some(record) = self.records.get_mut(&ip) else {
-            return false;
-        };
-        if let Some(until) = record.locked_until {
-            if now < until {
-                return true;
-            }
-            record.locked_until = None;
-            record.failures = 0;
-        }
-        false
-    }
-
-    fn record_failure(&mut self, ip: IpAddr, now: Instant) {
-        let record = self.records.entry(ip).or_insert(LoginRecord {
-            failures: 0,
-            locked_until: None,
-        });
-        if record.locked_until.is_some_and(|until| now >= until) {
-            record.failures = 0;
-            record.locked_until = None;
-        }
-        record.failures = record.failures.saturating_add(1);
-        if record.failures >= self.max_failures {
-            record.locked_until = Some(now + self.lock_duration);
-        }
-    }
-
-    fn record_success(&mut self, ip: IpAddr) {
-        self.records.remove(&ip);
-    }
-}
-
 /// Shared auth runtime: credentials, sessions and login rate limits.
 pub(crate) struct AuthState {
     pub(crate) config: AuthConfig,
     session_ttl: Duration,
     sessions: Mutex<SessionStore>,
     logins: Mutex<LoginLimiter>,
+    tokens: Mutex<LoginLimiter>,
 }
 
 impl AuthState {
@@ -196,39 +147,55 @@ impl AuthState {
             session_ttl,
             sessions: Mutex::new(SessionStore::new(session_ttl, max_sessions)),
             logins: Mutex::new(LoginLimiter::new(max_failures, lock_duration)),
+            tokens: Mutex::new(LoginLimiter::new(max_failures, lock_duration)),
         }
     }
 }
 
-/// Resolve credentials with precedence CLI > design env names > legacy env aliases.
+/// Resolve credentials from environment variables; secret CLI flags are ignored.
 pub(crate) fn load_auth_config(args: &ServeArgs) -> AuthConfig {
+    load_auth_config_with_env(args, |key| std::env::var(key).ok())
+}
+
+fn load_auth_config_with_env(
+    args: &ServeArgs,
+    env_lookup: impl Fn(&str) -> Option<String>,
+) -> AuthConfig {
     AuthConfig {
-        username: pick(
+        username: pick_with_env(
             args.auth_username.as_deref(),
             &["MICA_USERNAME", "MICA_AUTH_USERNAME"],
+            &env_lookup,
         ),
-        nickname: pick(
+        nickname: pick_with_env(
             args.auth_nickname.as_deref(),
             &["MICA_NICKNAME", "MICA_AUTH_NICKNAME"],
+            &env_lookup,
         ),
-        password: pick(
-            args.auth_password.as_deref(),
-            &["MICA_PASSWORD", "MICA_AUTH_PASSWORD"],
-        ),
-        token: pick(args.api_token.as_deref(), &["MICA_API_TOKEN"]),
+        password: env_pick(&["MICA_PASSWORD", "MICA_AUTH_PASSWORD"], &env_lookup),
+        token: env_pick(&["MICA_API_TOKEN"], &env_lookup),
     }
 }
 
-fn pick(cli: Option<&str>, env_names: &[&str]) -> Option<String> {
+fn env_pick(env_names: &[&str], env_lookup: &impl Fn(&str) -> Option<String>) -> Option<String> {
+    env_names
+        .iter()
+        .find_map(|name| env_lookup(name).filter(|value| !value.trim().is_empty()))
+}
+
+fn pick_with_env(
+    cli: Option<&str>,
+    env_names: &[&str],
+    env_lookup: &impl Fn(&str) -> Option<String>,
+) -> Option<String> {
     cli.map(str::to_owned)
         .filter(|value| !value.trim().is_empty())
-        .or_else(|| {
-            env_names.iter().find_map(|name| {
-                std::env::var(name)
-                    .ok()
-                    .filter(|value| !value.trim().is_empty())
-            })
-        })
+        .or_else(|| env_pick(env_names, env_lookup))
+}
+
+#[cfg(test)]
+fn pick(cli: Option<&str>, env_names: &[&str]) -> Option<String> {
+    pick_with_env(cli, env_names, &|name| std::env::var(name).ok())
 }
 
 /// Compare equal-length byte slices without early exit so content timing does not leak.
@@ -272,9 +239,25 @@ impl fmt::Debug for LoginRequest {
 }
 
 /// `GET /api/auth/me`: report whether auth is enabled and whether this request is authenticated.
-pub(crate) async fn api_me(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Response {
+pub(crate) async fn api_me(
+    State(state): State<Arc<AppState>>,
+    ConnectInfo(addr): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+) -> Response {
     let auth_enabled = state.auth.config.is_enabled();
-    let authenticated = !auth_enabled || is_authenticated(&state, &headers);
+    let outcome = if auth_enabled {
+        authenticate(&state.auth, &headers, Some(addr.ip()))
+    } else {
+        AuthOutcome::Authenticated
+    };
+    if matches!(outcome, AuthOutcome::RateLimited) {
+        return (
+            StatusCode::TOO_MANY_REQUESTS,
+            "too many invalid token attempts",
+        )
+            .into_response();
+    }
+    let authenticated = matches!(outcome, AuthOutcome::Authenticated);
     let (username, nickname) = if authenticated {
         (
             state.auth.config.username.clone(),
@@ -301,24 +284,6 @@ pub(crate) async fn api_login(
 ) -> Response {
     let ip = addr.ip();
     let now = Instant::now();
-    match state.auth.logins.lock() {
-        Ok(mut limiter) => {
-            if limiter.is_locked(ip, now) {
-                return (
-                    StatusCode::TOO_MANY_REQUESTS,
-                    "too many failed login attempts",
-                )
-                    .into_response();
-            }
-        }
-        Err(_) => {
-            return (
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "login limiter unavailable",
-            )
-                .into_response();
-        }
-    }
     let Ok(Json(request)) = payload else {
         return (StatusCode::BAD_REQUEST, "invalid request body").into_response();
     };
@@ -330,15 +295,26 @@ pub(crate) async fn api_login(
     };
     let password_ok = constant_time_eq(expected_password.as_bytes(), request.password.as_bytes());
     let username_ok = constant_time_eq(expected_username.as_bytes(), request.username.as_bytes());
+    let Ok(mut limiter) = state.auth.logins.lock() else {
+        return (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "login limiter unavailable",
+        )
+            .into_response();
+    };
+    if limiter.is_locked(ip, now) {
+        return (
+            StatusCode::TOO_MANY_REQUESTS,
+            "too many failed login attempts",
+        )
+            .into_response();
+    }
     if !password_ok || !username_ok {
-        if let Ok(mut limiter) = state.auth.logins.lock() {
-            limiter.record_failure(ip, now);
-        }
+        limiter.record_failure(ip, now);
         return (StatusCode::UNAUTHORIZED, "invalid credentials").into_response();
     }
-    if let Ok(mut limiter) = state.auth.logins.lock() {
-        limiter.record_success(ip);
-    }
+    limiter.record_success(ip);
+    drop(limiter);
     let session_id = match new_session_id() {
         Ok(id) => id,
         Err(_) => {
@@ -397,10 +373,22 @@ pub(crate) async fn require_auth(
     if !path.starts_with("/api/") || is_public_api_path(path) {
         return next.run(request).await;
     }
-    if !state.auth.config.is_enabled() || is_authenticated(&state, request.headers()) {
+    if !state.auth.config.is_enabled() {
         return next.run(request).await;
     }
-    (StatusCode::UNAUTHORIZED, "unauthorized").into_response()
+    let ip = request
+        .extensions()
+        .get::<ConnectInfo<SocketAddr>>()
+        .map(|info| info.0.ip());
+    match authenticate(&state.auth, request.headers(), ip) {
+        AuthOutcome::Authenticated => next.run(request).await,
+        AuthOutcome::Unauthenticated => (StatusCode::UNAUTHORIZED, "unauthorized").into_response(),
+        AuthOutcome::RateLimited => (
+            StatusCode::TOO_MANY_REQUESTS,
+            "too many invalid token attempts",
+        )
+            .into_response(),
+    }
 }
 
 fn is_public_api_path(path: &str) -> bool {
@@ -410,21 +398,44 @@ fn is_public_api_path(path: &str) -> bool {
     )
 }
 
-fn is_authenticated(state: &AppState, headers: &HeaderMap) -> bool {
-    let config = &state.auth.config;
-    if let Some(expected) = config.token.as_deref()
-        && let Some(provided) = bearer_token(headers)
-        && constant_time_eq(expected.as_bytes(), provided.as_bytes())
-    {
-        return true;
+enum AuthOutcome {
+    Authenticated,
+    Unauthenticated,
+    RateLimited,
+}
+
+fn authenticate(auth: &AuthState, headers: &HeaderMap, ip: Option<IpAddr>) -> AuthOutcome {
+    let config = &auth.config;
+    if let (Some(expected), Some(provided)) = (config.token.as_deref(), bearer_token(headers)) {
+        let matched = constant_time_eq(expected.as_bytes(), provided.as_bytes());
+        if let Some(ip) = ip {
+            let Ok(mut limiter) = auth.tokens.lock() else {
+                return AuthOutcome::Unauthenticated;
+            };
+            let now = Instant::now();
+            if limiter.is_locked(ip, now) {
+                return AuthOutcome::RateLimited;
+            }
+            if matched {
+                limiter.record_success(ip);
+                return AuthOutcome::Authenticated;
+            }
+            limiter.record_failure(ip, now);
+        } else if matched {
+            return AuthOutcome::Authenticated;
+        }
     }
     let Some(session_id) = cookie_value(headers, SESSION_COOKIE) else {
-        return false;
+        return AuthOutcome::Unauthenticated;
     };
-    let Ok(mut sessions) = state.auth.sessions.lock() else {
-        return false;
+    let Ok(mut sessions) = auth.sessions.lock() else {
+        return AuthOutcome::Unauthenticated;
     };
-    sessions.is_valid(&session_id, Instant::now())
+    if sessions.is_valid(&session_id, Instant::now()) {
+        AuthOutcome::Authenticated
+    } else {
+        AuthOutcome::Unauthenticated
+    }
 }
 
 fn bearer_token(headers: &HeaderMap) -> Option<&str> {

@@ -272,7 +272,7 @@ fn remote_cli_supports_batch_d_commands() {
     let root = dir.path();
     write_file(root, "note.md", "# Note\n\n[[ghost]]\n");
     fs::create_dir_all(root.join("notes")).unwrap();
-    let server = TestServer::start_with_args(root, &["--api-token", "tok"]);
+    let server = TestServer::start_with_env(root, &[("MICA_API_TOKEN", "tok")]);
     let url = format!("http://127.0.0.1:{}", server.port);
     let token = "tok";
     let parse =

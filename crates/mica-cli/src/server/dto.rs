@@ -12,7 +12,6 @@ use serde::{Deserialize, Deserializer, Serialize};
 /// Query parameters for `GET /api/notes`.
 #[derive(Debug, Default, Deserialize)]
 pub struct NotesQuery {
-    pub tag: Option<String>,
     pub favorite: Option<bool>,
     pub path_prefix: Option<String>,
     pub sort: Option<String>,

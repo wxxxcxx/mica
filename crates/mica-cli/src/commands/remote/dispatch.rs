@@ -33,6 +33,8 @@ pub fn dispatch(client: &RemoteClient, command: Command) -> Result<(), CommandEr
     match command {
         Command::New(args) => create_note(client, args),
         Command::List(args) => d::list_notes(client, args),
+        Command::Show(args) => d::show_note(client, args),
+        Command::Delete(args) => d::delete_note(client, args),
         Command::Favorite(args) => d::favorite_note(client, args),
         Command::Duplicate(args) => d::duplicate_note(client, args),
         Command::Activity(args) => d::activity_command(client, args),

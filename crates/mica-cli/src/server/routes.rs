@@ -13,7 +13,6 @@ use mica_core::{
     SearchOptions, SyncReport, TagMetadata, TrashEntry, audit_vault, export_graph,
     fuzzy_find_with_options, get_note_detail, is_tag_query, list_notes, list_tags,
     list_tags_with_metadata, list_trash_with_diagnostics, search_by_tag, search_notes_with_options,
-    strip_tag_prefix,
 };
 use rust_embed::RustEmbed;
 
@@ -21,6 +20,7 @@ use super::dto::{
     GraphQuery, NoteDetailDto, NoteSummaryDto, NotesQuery, SearchHitDto, SearchMode, SearchQuery,
     detail_dto,
 };
+use super::query::query_tags;
 use super::{
     ApiError, AppState, attachment_routes, auth, guard, history_routes, inbox_routes,
     mention_routes, run_read, tag_routes, task_routes, template_routes, write_routes,
@@ -155,16 +155,13 @@ pub(crate) fn router(state: Arc<AppState>) -> Router {
         .with_state(state)
 }
 
-fn normalize_tag(tag: Option<String>) -> Option<String> {
-    tag.map(|value| strip_tag_prefix(&value).to_owned())
-        .filter(|value| !value.is_empty())
-}
-
 async fn api_notes(
     State(state): State<Arc<AppState>>,
     Query(query): Query<NotesQuery>,
+    RawQuery(raw): RawQuery,
 ) -> Result<Json<Vec<NoteSummaryDto>>, ApiError> {
-    let filter = note_filter(&query)?;
+    let tags = query_tags(raw.as_deref().unwrap_or_default());
+    let filter = note_filter(&query, tags)?;
     let notes = run_read(&state, move |_store, index, _config| {
         let summaries = list_notes(index, &filter)?;
         Ok(summaries
@@ -176,7 +173,7 @@ async fn api_notes(
     Ok(Json(notes))
 }
 
-fn note_filter(query: &NotesQuery) -> Result<NoteFilter, ApiError> {
+fn note_filter(query: &NotesQuery, tags: Vec<String>) -> Result<NoteFilter, ApiError> {
     let sort = match query.sort.as_deref() {
         None | Some("path") => NoteSort::PathAsc,
         Some("title") => NoteSort::TitleAsc,
@@ -191,7 +188,7 @@ fn note_filter(query: &NotesQuery) -> Result<NoteFilter, ApiError> {
         .filter(|prefix| !prefix.is_empty())
         .map(str::to_owned);
     Ok(NoteFilter {
-        tags_all: normalize_tag(query.tag.clone()).into_iter().collect(),
+        tags_all: tags,
         favorite: query.favorite,
         path_prefix,
         sort,
@@ -264,61 +261,6 @@ async fn api_search(
         }
     };
     Ok(Json(hits))
-}
-
-fn query_tags(raw: &str) -> Vec<String> {
-    let mut tags = Vec::new();
-    for pair in raw.split('&') {
-        let (key, value) = pair.split_once('=').unwrap_or((pair, ""));
-        let key = decode_query_component(key);
-        let value = decode_query_component(value);
-        if key == "tag" {
-            if let Some(tag) = normalize_tag(Some(value)) {
-                tags.push(tag);
-            }
-        } else if key == "tags" {
-            for part in value.split(',') {
-                if let Some(tag) = normalize_tag(Some(part.to_owned())) {
-                    tags.push(tag);
-                }
-            }
-        }
-    }
-    tags
-}
-
-fn decode_query_component(raw: &str) -> String {
-    let bytes = raw.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut index = 0;
-    while index < bytes.len() {
-        match bytes[index] {
-            b'+' => {
-                out.push(b' ');
-                index += 1;
-            }
-            b'%' if index + 2 < bytes.len() => {
-                let hex = |byte: u8| match byte {
-                    b'0'..=b'9' => Some(byte - b'0'),
-                    b'a'..=b'f' => Some(byte - b'a' + 10),
-                    b'A'..=b'F' => Some(byte - b'A' + 10),
-                    _ => None,
-                };
-                if let (Some(high), Some(low)) = (hex(bytes[index + 1]), hex(bytes[index + 2])) {
-                    out.push((high << 4) | low);
-                    index += 3;
-                } else {
-                    out.push(bytes[index]);
-                    index += 1;
-                }
-            }
-            byte => {
-                out.push(byte);
-                index += 1;
-            }
-        }
-    }
-    String::from_utf8_lossy(&out).into_owned()
 }
 
 async fn run_fuzzy(

@@ -134,3 +134,70 @@ fn auth_config_and_login_request_debug_redact_secrets() {
     assert!(!debug.contains("login-secret"), "{debug}");
     assert!(debug.contains("***"), "{debug}");
 }
+
+#[test]
+fn secret_cli_flags_are_ignored_and_env_is_authoritative() {
+    use clap::Parser;
+
+    #[derive(Debug, Parser)]
+    struct TestCli {
+        #[command(flatten)]
+        serve: ServeArgs,
+    }
+
+    let cli = TestCli::parse_from([
+        "mica",
+        "--api-token",
+        "flag-token",
+        "--auth-password",
+        "flag-pass",
+        "--auth-username",
+        "cli-user",
+    ]);
+    let without_env = load_auth_config_with_env(&cli.serve, |_| None);
+    assert_eq!(without_env.token, None);
+    assert_eq!(without_env.password, None);
+    assert_eq!(without_env.username.as_deref(), Some("cli-user"));
+
+    let with_env = load_auth_config_with_env(&cli.serve, |key| match key {
+        "MICA_API_TOKEN" => Some("env-token".to_owned()),
+        "MICA_PASSWORD" => Some("env-pass".to_owned()),
+        _ => None,
+    });
+    assert_eq!(with_env.token.as_deref(), Some("env-token"));
+    assert_eq!(with_env.password.as_deref(), Some("env-pass"));
+    assert_eq!(with_env.username.as_deref(), Some("cli-user"));
+}
+
+#[test]
+fn invalid_token_attempts_are_rate_limited_per_ip() {
+    let state = AuthState::new(AuthConfig {
+        token: Some("good-token".to_owned()),
+        ..AuthConfig::default()
+    });
+    let ip = IpAddr::V4(Ipv4Addr::LOCALHOST);
+    let mut headers = HeaderMap::new();
+    headers.insert(
+        header::AUTHORIZATION,
+        HeaderValue::from_static("Bearer wrong-token"),
+    );
+    for _ in 0..5 {
+        assert!(matches!(
+            authenticate(&state, &headers, Some(ip)),
+            AuthOutcome::Unauthenticated
+        ));
+    }
+    assert!(matches!(
+        authenticate(&state, &headers, Some(ip)),
+        AuthOutcome::RateLimited
+    ));
+    let mut good = HeaderMap::new();
+    good.insert(
+        header::AUTHORIZATION,
+        HeaderValue::from_static("Bearer good-token"),
+    );
+    assert!(matches!(
+        authenticate(&state, &good, Some(ip)),
+        AuthOutcome::RateLimited
+    ));
+}

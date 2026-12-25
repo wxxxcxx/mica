@@ -5,7 +5,7 @@ mod common;
 
 use std::fs;
 
-use common::{TestServer, write_file};
+use common::{TestServer, dir_str, mica_with_env, stdout, write_file};
 use mica_core::CONFIG_FILE_NAME;
 use serde_json::{Value, json};
 use tempfile::TempDir;
@@ -125,4 +125,42 @@ fn env_override_reports_source_and_conflicts_on_put() {
     assert_eq!(body["attachments"]["dir"]["value"], "files/");
     assert_eq!(body["attachments"]["dir"]["source"], "file");
     assert_eq!(body["search"]["tokenizer"]["source"], "env");
+}
+
+#[test]
+fn cli_and_serve_resolve_same_env_overrides_and_mask_remote_password() {
+    let dir = TempDir::new().unwrap();
+    write_file(dir.path(), "seed.md", "# Seed\n");
+    let envs = [
+        ("MICA_TIMEZONE", "UTC"),
+        ("MICA_LOCALE", "en"),
+        ("MICA_ATTACHMENTS_DIR", "env-assets/"),
+        ("MICA_TEMPLATES_DIR", "env-templates"),
+        ("MICA_HISTORY_AUTO_COMMIT", "false"),
+        (
+            "MICA_HISTORY_REMOTE",
+            "https://user:secret@example.com/repo.git",
+        ),
+    ];
+    let server = TestServer::start_with_env(dir.path(), &envs);
+    let api = server.json("/api/config");
+    let output = mica_with_env(&["config", "get", dir_str(&dir), "--json"], &envs);
+    assert!(
+        output.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let cli: Value = serde_json::from_str(&stdout(&output)).unwrap();
+    assert_eq!(api, cli);
+    assert_eq!(api["timezone"]["value"], "UTC");
+    assert_eq!(api["timezone"]["source"], "env");
+    assert_eq!(api["locale"]["value"], "en");
+    assert_eq!(api["attachments"]["dir"]["value"], "env-assets/");
+    assert_eq!(api["templates"]["dir"]["value"], "env-templates");
+    assert_eq!(api["history"]["auto_commit"]["value"], false);
+    assert_eq!(
+        api["history"]["remote"]["value"],
+        "https://user:***@example.com/repo.git"
+    );
+    assert!(!api.to_string().contains("secret"));
 }

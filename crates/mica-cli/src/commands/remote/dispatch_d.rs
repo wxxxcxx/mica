@@ -1,6 +1,6 @@
 //! Remote handlers for favorite, duplicate, list, activity, folder icons, inbox archive and audit repair.
 
-use mica_core::{ActivityEvent, FolderIconEntry, MoveReport, RepairReport};
+use mica_core::{ActivityEvent, FolderIconEntry, MoveReport, RepairReport, TrashDeleteReport};
 use serde_json::Value;
 
 use super::super::RemoteClient;
@@ -11,7 +11,9 @@ use crate::commands::activity::ActivityArgs;
 use crate::commands::audit::AuditRepairArgs;
 use crate::commands::folder::FolderIconArgs;
 use crate::commands::inbox::InboxArchiveArgs;
-use crate::commands::notes::{DuplicateArgs, FavoriteArgs, ListArgs};
+use crate::commands::notes::{
+    DeleteArgs, DuplicateArgs, FavoriteArgs, ListArgs, ShowArgs, normalize_cli_tags,
+};
 
 pub(super) fn list_notes(client: &RemoteClient, args: ListArgs) -> Result<(), CommandError> {
     reject_remote_dir(args.dir.as_ref(), "list")?;
@@ -19,11 +21,22 @@ pub(super) fn list_notes(client: &RemoteClient, args: ListArgs) -> Result<(), Co
     if args.favorite {
         params.push("favorite=true".to_owned());
     }
-    for tag in &args.tags {
-        params.push(format!("tag={}", encode_component(tag)));
+    for tag in normalize_cli_tags(&args.tags) {
+        params.push(format!("tag={}", encode_component(&tag)));
+    }
+    if let Some(prefix) = args
+        .path_prefix
+        .as_deref()
+        .map(str::trim)
+        .filter(|prefix| !prefix.is_empty())
+    {
+        params.push(format!("path_prefix={}", encode_component(prefix)));
     }
     if let Some(limit) = args.limit {
         params.push(format!("limit={limit}"));
+    }
+    if let Some(offset) = args.offset {
+        params.push(format!("offset={offset}"));
     }
     let path = format!("/api/notes?{}", params.join("&"));
     let notes: Vec<Value> = client.get_json(&path)?;
@@ -52,6 +65,39 @@ pub(super) fn list_notes(client: &RemoteClient, args: ListArgs) -> Result<(), Co
                     .unwrap_or_default()
             );
         }
+        Ok(())
+    }
+}
+
+pub(super) fn show_note(client: &RemoteClient, args: ShowArgs) -> Result<(), CommandError> {
+    reject_remote_dir(args.dir.as_ref(), "show")?;
+    let id = crate::commands::parse_note_id(&args.note_id)?;
+    let path = format!("/api/note/{}", encode_path_value(id.as_str()));
+    let detail: Value = client.get_json(&path)?;
+    if args.json {
+        return emit(&detail);
+    }
+    if let Some(content) = detail.get("content").and_then(Value::as_str) {
+        print!("{content}");
+        if !content.ends_with('\n') {
+            println!();
+        }
+    }
+    Ok(())
+}
+
+pub(super) fn delete_note(client: &RemoteClient, args: DeleteArgs) -> Result<(), CommandError> {
+    reject_remote_dir(args.dir.as_ref(), "delete")?;
+    let id = crate::commands::parse_note_id(&args.note_id)?;
+    let path = format!("/api/note/{}", encode_path_value(id.as_str()));
+    let report: TrashDeleteReport = client.delete_json(&path)?;
+    if args.json {
+        emit(&report)
+    } else {
+        println!(
+            "deleted {} (trash id {})",
+            report.entry.original_path, report.entry.id
+        );
         Ok(())
     }
 }

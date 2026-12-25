@@ -277,7 +277,7 @@ fn remote_cli_parity_for_batch_b_commands() {
     let uploads = TempDir::new().unwrap();
     fs::write(uploads.path().join("one.png"), b"one").unwrap();
     fs::write(uploads.path().join("two.pdf"), b"two").unwrap();
-    let server = TestServer::start_with_args(root, &["--api-token", "tok"]);
+    let server = TestServer::start_with_env(root, &[("MICA_API_TOKEN", "tok")]);
     let url = format!("http://127.0.0.1:{}", server.port);
     let token = "tok";
 
