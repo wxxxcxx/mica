@@ -199,6 +199,17 @@ function slashQueryOf(text: string): string | null {
   return /^\/[^\s/]*$/.test(text) ? text.slice(1) : null;
 }
 
+function placeholderFor(kind: SimpleKind, heading: string, lang: Lang): string {
+  if (kind === "heading") {
+    const level = Math.min(6, Math.max(1, heading.trim().length));
+    return tr(lang, `标题 ${level}`, `Heading ${level}`);
+  }
+  if (kind === "quote") return tr(lang, "引用", "Quote");
+  if (kind === "list") return tr(lang, "列表项", "List item");
+  if (kind === "todo") return tr(lang, "待办事项", "To-do");
+  return tr(lang, "输入 / 唤起菜单，或直接开始写…", "Type '/' for commands");
+}
+
 function completionFromText(
   text: string,
   cursor: number,
@@ -685,7 +696,8 @@ export function SimpleBlockEditor({
       <div className="simple-editor" {...wrapperProps}>
         <div
           ref={textRef}
-          className={cn("simple-editable", `simple-${kind}`)}
+          className={cn("simple-editable", `simple-${kind}`, text === "" && "ed-empty")}
+          data-ph={placeholderFor(kind, heading, lang)}
           contentEditable
           suppressContentEditableWarning
           spellCheck={prefs.spellcheck}
@@ -729,7 +741,8 @@ export function SimpleBlockEditor({
               ref={(el) => {
                 lineRefs.current[index] = el;
               }}
-              className="simple-editable simple-list-text"
+              className={cn("simple-editable", "simple-list-text", `simple-${kind}`, line.text === "" && "ed-empty")}
+              data-ph={placeholderFor(kind, heading, lang)}
               contentEditable
               suppressContentEditableWarning
               spellCheck={prefs.spellcheck}

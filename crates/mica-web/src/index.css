@@ -1265,3 +1265,24 @@ html[data-theme="dark"] .callout-danger { background: rgba(224, 62, 62, 0.12); }
   .search-page-head { padding: 8px 12px 0; }
   .search-page-body { padding-left: 12px; padding-right: 12px; }
 }
+
+/* D1: resident end-of-document input row + empty-block placeholders */
+.add-block-end { border: 0; background: transparent; padding: 0; margin-top: 16px; border-radius: 0; }
+.add-block-end .add-input {
+  min-height: 34px; padding: 5px 6px; margin: 0 -6px; width: calc(100% + 12px);
+  border: 0; border-radius: 6px; outline: none; background: transparent;
+  font-size: 16px; line-height: 1.6; resize: none; field-sizing: content; max-height: 40vh;
+  transition: background 0.16s, box-shadow 0.2s;
+}
+.add-block-end .add-input::placeholder { color: var(--muted-foreground); opacity: 0.75; }
+.add-block-end .add-input:focus { background: var(--sidebar-hover); box-shadow: inset 2.5px 0 0 var(--link); }
+.simple-editable.ed-empty[data-ph]::before {
+  content: attr(data-ph); color: var(--muted-foreground); opacity: 0.55; pointer-events: none;
+}
+.simple-paragraph.ed-empty[data-ph]::before,
+.simple-list-text.ed-empty[data-ph]::before { opacity: 0; }
+.simple-paragraph.ed-empty:focus[data-ph]::before,
+.simple-list-text.ed-empty:focus[data-ph]::before { opacity: 0.55; }
+@media (prefers-reduced-motion: reduce) {
+  .add-block-end .add-input { transition: none; }
+}

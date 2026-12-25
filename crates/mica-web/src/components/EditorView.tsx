@@ -1992,7 +1992,7 @@ export function EditorView({
     setFocusRequest({ target: "new", start: 0, end: 0 });
   }
 
-  function addBlock() {
+  function addBlock(keepEndFocus = false) {
     const text = newBlock.trim();
     if (!text) {
       setNewBlockAt(null);
@@ -2003,8 +2003,13 @@ export function EditorView({
     const insertPos = newBlockAt === null ? blocks.length : newBlockAt + 1;
     insertBlockAt(insertPos, text);
     setNewBlock("");
-    setNewBlockAt(null);
     closeSlash();
+    if (keepEndFocus) {
+      setNewBlockAt(insertPos);
+      setFocusRequest({ target: "new", start: 0, end: 0 });
+    } else {
+      setNewBlockAt(null);
+    }
   }
 
   function insertToolbarItem(id: string) {
@@ -2206,7 +2211,7 @@ export function EditorView({
     insertBlocksAt(insertPos, parts);
   }
 
-  function handleNewBlockKeyDown(event: React.KeyboardEvent<HTMLTextAreaElement>) {
+  function handleNewBlockKeyDown(event: React.KeyboardEvent<HTMLTextAreaElement>, endRow = false) {
     if (event.nativeEvent.isComposing) return;
     if (handleSlashKey(event, "new")) return;
     if (
@@ -2247,7 +2252,25 @@ export function EditorView({
     }
     if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
       event.preventDefault();
-      addBlock();
+      addBlock(endRow);
+      return;
+    }
+    if (
+      endRow &&
+      event.key === "Enter" &&
+      !event.shiftKey &&
+      !event.altKey &&
+      newBlock.trim() !== "---" &&
+      newBlock.trim() !== "```"
+    ) {
+      // The resident end-of-document row commits on Enter like the design
+      // add-input; Shift+Enter still inserts a newline.
+      if (newBlock.trim()) {
+        event.preventDefault();
+        addBlock(true);
+        return;
+      }
+      event.preventDefault();
       return;
     }
     if (!prefs.mdShortcuts) return;
@@ -2331,45 +2354,58 @@ export function EditorView({
     if (sourceMode) setSourceMode(false);
   }
 
-  const newBlockEditor = (newBlockAt !== null) && (
-    <div className="add-block new-block-editor">
+  const endNewBlock = newBlockAt === null || newBlockAt >= blocks.length - 1;
+  const renderNewBlockEditor = (endRow: boolean) => (
+    <div className={cn("add-block", "new-block-editor", endRow && "add-block-end")}>
       <textarea
         ref={newBlockRef}
-        className="block-editor"
+        className={cn("block-editor", endRow && "add-input")}
         value={newBlock}
-        autoFocus
+        autoFocus={!endRow || newBlockAt !== null}
+        onFocus={() => {
+          if (endRow && newBlockAt === null) setNewBlockAt(blocks.length - 1);
+        }}
         onChange={(e) => handleNewBlockInput(e.target.value)}
         onMouseUp={(e) => detectCompletion("new", e)}
         onKeyUp={(e) => detectCompletion("new", e)}
-        onKeyDown={handleNewBlockKeyDown}
+        onKeyDown={(e) => handleNewBlockKeyDown(e, endRow)}
         onPaste={handleNewBlockPaste}
         onBlur={(event) => {
           if ((event.relatedTarget as Element | null)?.closest?.(".slash-pop")) return;
           if (newBlock.trim() === "") setNewBlockAt(null);
           closeSlash();
         }}
-        placeholder={tr(lang, "输入内容；输入 / 打开块类型", "Type here; type / for block types")}
+        placeholder={
+          endRow
+            ? tr(lang, "输入 / 打开命令菜单，或直接开始写…", "Type / for commands, or just start writing…")
+            : tr(lang, "输入内容；输入 / 打开块类型", "Type here; type / for block types")
+        }
+        data-ph={tr(lang, "输入 / 打开命令菜单，或直接开始写…", "Type / for commands, or just start writing…")}
         spellCheck={prefs.spellcheck}
         aria-label={tr(lang, "新块", "New block")}
+        rows={endRow ? 1 : 3}
       />
-      <div className="add-block-actions">
-        <button type="button" className="btn btn-primary btn-xs" onClick={addBlock}>
-          {tr(lang, "添加块", "Add block")}
-        </button>
-        <button
-          type="button"
-          className="btn btn-ghost btn-xs"
-          onClick={() => {
-            setNewBlockAt(null);
-            setNewBlock("");
-            closeSlash();
-          }}
-        >
-          {tr(lang, "取消", "Cancel")}
-        </button>
-      </div>
+      {!endRow && (
+        <div className="add-block-actions">
+          <button type="button" className="btn btn-primary btn-xs" onClick={() => addBlock()}>
+            {tr(lang, "添加块", "Add block")}
+          </button>
+          <button
+            type="button"
+            className="btn btn-ghost btn-xs"
+            onClick={() => {
+              setNewBlockAt(null);
+              setNewBlock("");
+              closeSlash();
+            }}
+          >
+            {tr(lang, "取消", "Cancel")}
+          </button>
+        </div>
+      )}
     </div>
   );
+  const newBlockEditor = newBlockAt !== null && !endNewBlock && renderNewBlockEditor(false);
 
   return (
     <div className="editor-view">
@@ -2759,17 +2795,7 @@ export function EditorView({
                 </div>
               ))}
 
-              {blocks.length === 0 && newBlockAt === null && (
-                <p className="editor-placeholder">
-                  {tr(lang, "开始写点什么吧。输入 / 插入块，输入 [[ 链接笔记，输入 # 添加标签。", "Start writing. Type / to insert a block, [[ to link a note, or # to add a tag.")}
-                </p>
-              )}
-
-              {newBlockAt === null && (
-                <button type="button" className="add-block-btn" onClick={openNewBlockAtEnd}>
-                  + {tr(lang, "添加块", "Add a block")}
-                </button>
-              )}
+              {endNewBlock && renderNewBlockEditor(true)}
             </div>
           )}
 
