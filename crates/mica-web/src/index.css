@@ -37,6 +37,8 @@
   --cover-c: rgba(245, 158, 11, 0.14);
   --dot: rgba(55, 53, 47, 0.16);
   --kbd-bg: #ffffff;
+  --scrollbar-thumb: rgba(55, 53, 47, 0.16);
+  --scrollbar-thumb-hover: rgba(55, 53, 47, 0.3);
   --editor-font: 16px;
   --editor-line-height: 1.72;
   --editor-font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
@@ -71,6 +73,8 @@ html[data-theme="dark"] {
   --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.45);
   --shadow-lg: 0 16px 48px rgba(0, 0, 0, 0.55);
   --kbd-bg: #2e2e2e;
+  --scrollbar-thumb: rgba(255, 255, 255, 0.14);
+  --scrollbar-thumb-hover: rgba(255, 255, 255, 0.26);
 }
 
 * { box-sizing: border-box; }
@@ -90,6 +94,39 @@ button:disabled { cursor: default; }
 input, textarea, select { font: inherit; color: inherit; }
 a { color: var(--link); text-decoration: none; }
 ::selection { background: rgba(35, 131, 226, 0.28); }
+
+/* Scrollbars: one hairline bar for every scroll region (main/sidebar/
+   editor/right panel, modal + command list, menus/popovers via
+   .floating-portal, completion/slash/template menus, code/table/math/
+   mermaid x-scroll, history, settings nav, textareas). As thin and faint
+   as usable: a 3px translucent thumb on a transparent track, shown only
+   while its region is hovered or focused within (never a solid dark bar,
+   never the system-width bar); the 3px gutter is always reserved, so
+   content never shifts on hover.
+   Regions that intentionally hide their bar (.files-rail, .files-crumbs,
+   .search-scope, .sel-toolbar, .page-actions) keep scrollbar-width: none
+   / display: none, which outrank these universal rules; a Radix/shadcn
+   ScrollArea viewport hides its native bar the same way. */
+*::-webkit-scrollbar { width: 3px; height: 3px; }
+*::-webkit-scrollbar-track, *::-webkit-scrollbar-corner { background: transparent; }
+*::-webkit-scrollbar-thumb { background: transparent; border-radius: 999px; }
+*:hover::-webkit-scrollbar-thumb,
+*:focus-within::-webkit-scrollbar-thumb { background: var(--scrollbar-thumb); }
+*::-webkit-scrollbar-thumb:hover { background: var(--scrollbar-thumb-hover); }
+@media (hover: none) {
+  /* Touch has no hover to reveal the thumb; keep it faintly visible. */
+  *::-webkit-scrollbar-thumb { background: var(--scrollbar-thumb); }
+}
+/* Firefox has no ::-webkit-scrollbar, so use the standard properties
+   there only: setting them in Chromium would disable the
+   ::-webkit-scrollbar styling above. */
+@supports not selector(::-webkit-scrollbar) {
+  * { scrollbar-width: thin; scrollbar-color: transparent transparent; }
+  *:hover, *:focus-within { scrollbar-color: var(--scrollbar-thumb) transparent; }
+  @media (hover: none) {
+    * { scrollbar-color: var(--scrollbar-thumb) transparent; }
+  }
+}
 .mono { font-family: var(--mono-font-family); }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 kbd {
@@ -245,7 +282,7 @@ kbd {
 .rp-count { font-size: 10px; color: var(--muted-foreground); }
 .rp-tabs .rp-close { display: none; flex: none; width: 28px; font-size: 16px; }
 @media (max-width: 1279px) { .rp-tabs .rp-close { display: inline-flex; } }
-.rp-scroll { overflow-y: auto; padding: 10px 14px 30px; flex: 1; scrollbar-width: thin; }
+.rp-scroll { overflow-y: auto; padding: 10px 14px 30px; flex: 1; }
 .rp-section-title { display: flex; align-items: center; justify-content: space-between; font-size: 11.5px; font-weight: 600; color: var(--muted-foreground); letter-spacing: 0.03em; margin: 16px 0 7px; }
 .rp-section-title:first-child { margin-top: 2px; }
 .outline-list { display: flex; flex-direction: column; gap: 1px; }
@@ -409,7 +446,7 @@ html[data-theme="dark"] .badge.amber { color: #fbbf24; }
 .page-actions:hover, .page-actions:focus-within, .page-actions.pinned { opacity: 1; }
 @media (hover: none) { .page-actions { opacity: 1; } }
 .page-actions .btn.active { background: var(--sidebar-active); }
-.editor-scroll { flex: 1; overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; }
+.editor-scroll { flex: 1; overflow-y: auto; overflow-x: hidden; }
 .editor-page { margin: 0 auto; padding: 0 24px 72px; font-family: var(--editor-font-family); font-size: var(--editor-font); line-height: var(--editor-line-height); }
 .cover {
   position: relative; height: 148px; width: 100%; overflow: hidden;
@@ -2055,7 +2092,7 @@ html[data-theme="dark"] .theme-toggler .tt-moon { transform: rotate(-90deg) scal
 .tpl-pick-search:focus-within { border-color: var(--link); box-shadow: 0 0 0 3px var(--ring); }
 .tpl-pick-search input { flex: 1; min-width: 0; border: 0; outline: none; background: none; min-height: 38px; color: var(--foreground); }
 .tpl-picker { display: grid; grid-template-columns: 248px 1fr; gap: 14px; align-items: start; }
-.tpl-pick-list { display: flex; flex-direction: column; gap: 4px; max-height: 52dvh; overflow-y: auto; scrollbar-width: thin; padding: 2px; }
+.tpl-pick-list { display: flex; flex-direction: column; gap: 4px; max-height: 52dvh; overflow-y: auto; padding: 2px; }
 .tpl-opt {
   display: flex; gap: 10px; align-items: flex-start; width: 100%; text-align: left;
   padding: 10px 11px; border-radius: 10px; border: 1px solid transparent; min-height: 52px;
@@ -2076,7 +2113,7 @@ html[data-theme="dark"] .theme-toggler .tt-moon { transform: rotate(-90deg) scal
 .tpl-opt.sel .o-check { visibility: visible; }
 .tpl-pick-preview {
   border: 1px solid var(--border); border-radius: 12px; background: var(--card);
-  max-height: 52dvh; overflow-y: auto; scrollbar-width: thin;
+  max-height: 52dvh; overflow-y: auto;
 }
 .tpl-pick-empty { padding: 26px 14px; text-align: center; color: var(--muted-foreground); font-size: 13px; line-height: 1.65; }
 .tpl-preview { padding: 22px 26px 14px; }
@@ -2105,3 +2142,4 @@ html[data-theme="dark"] .theme-toggler .tt-moon { transform: rotate(-90deg) scal
   .tpl-pick-preview { max-height: 36dvh; }
   .tpl-preview { padding: 18px 18px 12px; }
 }
+.page-actions::-webkit-scrollbar { display: none; }
