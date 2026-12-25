@@ -7,6 +7,7 @@ mod remote;
 mod resolved;
 
 use std::collections::BTreeMap;
+use std::fmt;
 use std::fs;
 use std::io::Write;
 use std::path::{Component, Path, PathBuf};
@@ -23,7 +24,9 @@ pub use patch::{
     AttachmentsConfigPatch, HistoryConfigPatch, NamingConfigPatch, SearchConfigPatch,
     TemplatesConfigPatch, VaultConfigPatch,
 };
-pub(crate) use remote::{mask_history_remote, validate_history_remote_credentials};
+pub(crate) use remote::{
+    mask_history_remote, mask_sensitive_text, validate_history_remote_credentials,
+};
 pub use resolved::{
     ConfigField, ConfigOverrides, ConfigSource, ResolvedAttachmentsConfig, ResolvedHistoryConfig,
     ResolvedNamingConfig, ResolvedSearchConfig, ResolvedTemplatesConfig, ResolvedVaultConfig,
@@ -143,7 +146,7 @@ impl TemplatesConfig {
 }
 
 /// Version history settings backed by system `git`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct HistoryConfig {
     pub remote: Option<String>,
@@ -162,8 +165,20 @@ impl Default for HistoryConfig {
     }
 }
 
+impl fmt::Debug for HistoryConfig {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let remote = self.remote.as_deref().map(mask_history_remote);
+        formatter
+            .debug_struct("HistoryConfig")
+            .field("remote", &remote)
+            .field("auto_push", &self.auto_push)
+            .field("auto_commit", &self.auto_commit)
+            .finish()
+    }
+}
+
 /// Vault-wide configuration persisted in `.mica.toml`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct VaultConfig {
     /// Vault time zone (IANA name) used for template dates, inbox naming and grouping.
@@ -200,6 +215,24 @@ impl Default for VaultConfig {
     }
 }
 
+impl fmt::Debug for VaultConfig {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("VaultConfig")
+            .field("timezone", &self.timezone)
+            .field("locale", &self.locale)
+            .field("frontmatter_format", &self.frontmatter_format)
+            .field("ignore", &self.ignore)
+            .field("search", &self.search)
+            .field("naming", &self.naming)
+            .field("attachments", &self.attachments)
+            .field("templates", &self.templates)
+            .field("history", &self.history)
+            .field("folders", &self.folders)
+            .finish()
+    }
+}
+
 impl VaultConfig {
     /// Load configuration from `<vault_root>/.mica.toml`, or defaults if absent.
     pub fn load(vault_root: &Path) -> Result<Self, MicaError> {
@@ -209,14 +242,21 @@ impl VaultConfig {
             Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(Self::default()),
             Err(source) => return Err(MicaError::Io { path, source }),
         };
-        toml::from_str(&raw).map_err(|err| MicaError::Config {
+        let config: Self = toml::from_str(&raw).map_err(|err| MicaError::Config {
             path: path.clone(),
             message: err.to_string(),
-        })
+        })?;
+        if let Some(remote) = &config.history.remote {
+            validate_history_remote_credentials(remote)?;
+        }
+        Ok(config)
     }
 
     /// Serialize configuration as pretty TOML to `<vault_root>/.mica.toml`.
     pub fn save(&self, vault_root: &Path) -> Result<PathBuf, MicaError> {
+        if let Some(remote) = &self.history.remote {
+            validate_history_remote_credentials(remote)?;
+        }
         let _lock = crate::store::lock_vault_root(vault_root)?;
         let path = vault_root.join(CONFIG_FILE_NAME);
         let rendered = toml::to_string_pretty(self).map_err(|err| MicaError::Config {
@@ -245,6 +285,9 @@ impl VaultConfig {
     pub fn validate(&self, vault_root: &Path) -> Result<(), MicaError> {
         crate::timezone::validate_timezone(&self.timezone)?;
         crate::timezone::parse_vault_locale(&self.locale)?;
+        if let Some(remote) = &self.history.remote {
+            validate_history_remote_credentials(remote)?;
+        }
         if self.naming.template.trim().is_empty() {
             return Err(MicaError::InvalidOperation(
                 "naming.template must not be empty".to_owned(),

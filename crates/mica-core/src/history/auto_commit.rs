@@ -5,7 +5,7 @@ use std::io::Write;
 use std::path::Path;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use crate::config::VaultConfig;
+use crate::config::{VaultConfig, mask_sensitive_text, validate_history_remote_credentials};
 use crate::error::MicaError;
 
 use super::scope::{commit_paths, stage_allowed_paths};
@@ -242,16 +242,19 @@ fn auto_commit_vault_local_at(
 /// Push `HEAD` to `remote` outside the vault write lock; failures are returned
 /// as a string so callers can record them without failing the local commit.
 pub fn push_vault_remote(vault_root: &Path, remote: &str) -> Option<String> {
+    if let Err(err) = validate_history_remote_credentials(remote) {
+        return Some(mask_sensitive_text(&err.to_string()));
+    }
     match git(vault_root, &["push", remote, "HEAD"]) {
         Ok(output) if output.status.success() => None,
         Ok(output) => {
-            let message = String::from_utf8_lossy(&output.stderr).trim().to_owned();
+            let message = mask_sensitive_text(String::from_utf8_lossy(&output.stderr).trim());
             Some(if message.is_empty() {
                 "git push failed".to_owned()
             } else {
                 message
             })
         }
-        Err(err) => Some(err.to_string()),
+        Err(err) => Some(mask_sensitive_text(&err.to_string())),
     }
 }
