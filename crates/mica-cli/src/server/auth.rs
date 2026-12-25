@@ -2,9 +2,12 @@
 
 use std::collections::HashMap;
 use std::fmt;
+use std::fs;
+use std::io::Write;
 use std::net::{IpAddr, SocketAddr};
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use axum::Json;
 use axum::extract::rejection::JsonRejection;
@@ -68,22 +71,94 @@ impl AuthConfig {
     }
 }
 
+/// On-disk session record: only the hash of the session id is stored, so a
+/// leaked file does not yield a usable cookie.
+#[derive(Serialize, Deserialize)]
+struct PersistedSession {
+    id_hash: String,
+    expires_at: u64,
+}
+
+/// Persisted session file (`.mica/sessions.json`). Sessions are bound to a
+/// fingerprint of the configured credentials: changing the password or token
+/// invalidates every stored session.
+#[derive(Serialize, Deserialize)]
+struct PersistedSessions {
+    version: u32,
+    credential_fingerprint: String,
+    sessions: Vec<PersistedSession>,
+}
+
 struct SessionStore {
-    entries: HashMap<String, Instant>,
+    /// Session id hash -> expiry as Unix seconds.
+    entries: HashMap<String, u64>,
     ttl: Duration,
     max_sessions: usize,
+    persist_path: Option<PathBuf>,
+    credential_fingerprint: String,
 }
 
 impl SessionStore {
+    #[cfg(test)]
     fn new(ttl: Duration, max_sessions: usize) -> Self {
         Self {
             entries: HashMap::new(),
             ttl,
             max_sessions,
+            persist_path: None,
+            credential_fingerprint: String::new(),
         }
     }
 
-    fn insert(&mut self, id: String, now: Instant) {
+    /// Load persisted sessions so logins survive a server restart. A missing,
+    /// unreadable or credential-mismatched file simply starts empty.
+    fn load(
+        ttl: Duration,
+        max_sessions: usize,
+        persist_path: Option<PathBuf>,
+        credential_fingerprint: String,
+    ) -> Self {
+        let mut store = Self {
+            entries: HashMap::new(),
+            ttl,
+            max_sessions,
+            persist_path,
+            credential_fingerprint,
+        };
+        let Some(path) = store.persist_path.clone() else {
+            return store;
+        };
+        let Ok(raw) = fs::read_to_string(&path) else {
+            return store;
+        };
+        let Ok(persisted) = serde_json::from_str::<PersistedSessions>(&raw) else {
+            eprintln!(
+                "mica: warning: ignoring unreadable session file {}",
+                path.display()
+            );
+            return store;
+        };
+        if persisted.credential_fingerprint != store.credential_fingerprint {
+            return store;
+        }
+        let now = now_unix();
+        let mut sessions: Vec<PersistedSession> = persisted
+            .sessions
+            .into_iter()
+            .filter(|session| session.expires_at > now)
+            .collect();
+        sessions.sort_by_key(|session| session.expires_at);
+        if sessions.len() > store.max_sessions {
+            sessions.drain(..sessions.len() - store.max_sessions);
+        }
+        store.entries = sessions
+            .into_iter()
+            .map(|session| (session.id_hash, session.expires_at))
+            .collect();
+        store
+    }
+
+    fn insert(&mut self, id: &str, now: u64) {
         self.entries.retain(|_, expires_at| *expires_at > now);
         while self.entries.len() >= self.max_sessions {
             let oldest = self
@@ -96,14 +171,18 @@ impl SessionStore {
             };
             self.entries.remove(&oldest);
         }
-        self.entries.insert(id, now + self.ttl);
+        self.entries
+            .insert(session_id_hash(id), now + self.ttl.as_secs());
+        self.save();
     }
 
-    fn is_valid(&mut self, id: &str, now: Instant) -> bool {
-        match self.entries.get(id).copied() {
+    fn is_valid(&mut self, id: &str, now: u64) -> bool {
+        let hash = session_id_hash(id);
+        match self.entries.get(&hash).copied() {
             Some(expires_at) if expires_at > now => true,
             Some(_) => {
-                self.entries.remove(id);
+                self.entries.remove(&hash);
+                self.save();
                 false
             }
             None => false,
@@ -111,8 +190,80 @@ impl SessionStore {
     }
 
     fn remove(&mut self, id: &str) {
-        self.entries.remove(id);
+        if self.entries.remove(&session_id_hash(id)).is_some() {
+            self.save();
+        }
     }
+
+    /// Best-effort atomic write (temp file + rename, owner-only permissions).
+    /// A failure only means sessions will not survive the next restart.
+    fn save(&self) {
+        let Some(path) = &self.persist_path else {
+            return;
+        };
+        let persisted = PersistedSessions {
+            version: 1,
+            credential_fingerprint: self.credential_fingerprint.clone(),
+            sessions: self
+                .entries
+                .iter()
+                .map(|(id_hash, expires_at)| PersistedSession {
+                    id_hash: id_hash.clone(),
+                    expires_at: *expires_at,
+                })
+                .collect(),
+        };
+        let result = (|| -> std::io::Result<()> {
+            let parent = path.parent().ok_or_else(|| {
+                std::io::Error::new(
+                    std::io::ErrorKind::InvalidInput,
+                    "session path has no parent",
+                )
+            })?;
+            fs::create_dir_all(parent)?;
+            let raw = serde_json::to_string(&persisted).map_err(std::io::Error::other)?;
+            let temp_path = parent.join(".sessions.json.tmp");
+            {
+                let mut temp = fs::File::create(&temp_path)?;
+                #[cfg(unix)]
+                {
+                    use std::os::unix::fs::PermissionsExt;
+                    temp.set_permissions(fs::Permissions::from_mode(0o600))?;
+                }
+                temp.write_all(raw.as_bytes())?;
+                temp.sync_all()?;
+            }
+            fs::rename(&temp_path, path)
+        })();
+        if let Err(err) = result {
+            eprintln!(
+                "mica: warning: cannot persist sessions to {}: {err}",
+                path.display()
+            );
+        }
+    }
+}
+
+fn session_id_hash(id: &str) -> String {
+    mica_core::hash_hex(id.as_bytes())
+}
+
+fn now_unix() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|duration| duration.as_secs())
+        .unwrap_or(0)
+}
+
+/// Fingerprint binding persisted sessions to the current credentials.
+fn credential_fingerprint(config: &AuthConfig) -> String {
+    let material = format!(
+        "{}\0{}\0{}",
+        config.username.as_deref().unwrap_or_default(),
+        config.password.as_deref().unwrap_or_default(),
+        config.token.as_deref().unwrap_or_default()
+    );
+    mica_core::hash_hex(material.as_bytes())
 }
 
 /// Shared auth runtime: credentials, sessions and login rate limits.
@@ -125,16 +276,24 @@ pub(crate) struct AuthState {
 }
 
 impl AuthState {
-    pub(crate) fn new(config: AuthConfig) -> Self {
-        Self::with_policy(
+    pub(crate) fn new(config: AuthConfig, vault_root: &Path) -> Self {
+        let persist_path = mica_core::internal_file_path(vault_root, ".mica/sessions.json").ok();
+        let fingerprint = credential_fingerprint(&config);
+        Self {
+            session_ttl: SESSION_TTL,
+            sessions: Mutex::new(SessionStore::load(
+                SESSION_TTL,
+                MAX_SESSIONS,
+                persist_path,
+                fingerprint,
+            )),
+            logins: Mutex::new(LoginLimiter::new(LOGIN_MAX_FAILURES, LOGIN_LOCK_DURATION)),
+            tokens: Mutex::new(LoginLimiter::new(LOGIN_MAX_FAILURES, LOGIN_LOCK_DURATION)),
             config,
-            SESSION_TTL,
-            MAX_SESSIONS,
-            LOGIN_MAX_FAILURES,
-            LOGIN_LOCK_DURATION,
-        )
+        }
     }
 
+    #[cfg(test)]
     fn with_policy(
         config: AuthConfig,
         session_ttl: Duration,
@@ -326,7 +485,7 @@ pub(crate) async fn api_login(
         }
     };
     match state.auth.sessions.lock() {
-        Ok(mut sessions) => sessions.insert(session_id.clone(), Instant::now()),
+        Ok(mut sessions) => sessions.insert(&session_id, now_unix()),
         Err(_) => {
             return (
                 StatusCode::INTERNAL_SERVER_ERROR,
@@ -431,7 +590,7 @@ fn authenticate(auth: &AuthState, headers: &HeaderMap, ip: Option<IpAddr>) -> Au
     let Ok(mut sessions) = auth.sessions.lock() else {
         return AuthOutcome::Unauthenticated;
     };
-    if sessions.is_valid(&session_id, Instant::now()) {
+    if sessions.is_valid(&session_id, now_unix()) {
         AuthOutcome::Authenticated
     } else {
         AuthOutcome::Unauthenticated

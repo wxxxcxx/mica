@@ -20,7 +20,7 @@ fn session_ids_use_csprng_and_are_long_and_distinct() {
 
 #[test]
 fn sessions_expire_and_evict_oldest() {
-    let now = Instant::now();
+    let now = 1_000_000_u64;
     let state = AuthState::with_policy(
         AuthConfig::default(),
         Duration::from_secs(60),
@@ -30,16 +30,87 @@ fn sessions_expire_and_evict_oldest() {
     );
     {
         let mut sessions = state.sessions.lock().unwrap();
-        sessions.insert("old".to_owned(), now);
-        sessions.insert("newer".to_owned(), now + Duration::from_secs(1));
-        sessions.insert("newest".to_owned(), now + Duration::from_secs(2));
-        assert!(!sessions.is_valid("old", now + Duration::from_secs(2)));
-        assert!(sessions.is_valid("newer", now + Duration::from_secs(3)));
-        assert!(sessions.is_valid("newest", now + Duration::from_secs(3)));
-        assert!(sessions.is_valid("newer", now + Duration::from_secs(60)));
-        assert!(!sessions.is_valid("newer", now + Duration::from_secs(62)));
+        sessions.insert("old", now);
+        sessions.insert("newer", now + 1);
+        sessions.insert("newest", now + 2);
+        assert!(!sessions.is_valid("old", now + 2));
+        assert!(sessions.is_valid("newer", now + 3));
+        assert!(sessions.is_valid("newest", now + 3));
+        assert!(sessions.is_valid("newer", now + 60));
+        assert!(!sessions.is_valid("newer", now + 62));
     }
     assert_eq!(state.session_ttl, Duration::from_secs(60));
+}
+
+#[test]
+fn sessions_survive_restart_via_persisted_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let config = AuthConfig {
+        username: Some("woz".to_owned()),
+        password: Some("secret".to_owned()),
+        ..AuthConfig::default()
+    };
+    {
+        let state = AuthState::new(config.clone(), dir.path());
+        let mut sessions = state.sessions.lock().unwrap();
+        sessions.insert("session-id", now_unix());
+    }
+    // The raw session id must not be recoverable from the file.
+    let raw = std::fs::read_to_string(dir.path().join(".mica/sessions.json")).unwrap();
+    assert!(!raw.contains("session-id"));
+    // A fresh AuthState (server restart) still accepts the session.
+    let state = AuthState::new(config, dir.path());
+    let mut sessions = state.sessions.lock().unwrap();
+    assert!(sessions.is_valid("session-id", now_unix()));
+    // Logout persists too.
+    sessions.remove("session-id");
+    drop(sessions);
+    let state = AuthState::new(
+        AuthConfig {
+            username: Some("woz".to_owned()),
+            password: Some("secret".to_owned()),
+            ..AuthConfig::default()
+        },
+        dir.path(),
+    );
+    assert!(
+        !state
+            .sessions
+            .lock()
+            .unwrap()
+            .is_valid("session-id", now_unix())
+    );
+}
+
+#[test]
+fn changing_password_invalidates_persisted_sessions() {
+    let dir = tempfile::tempdir().unwrap();
+    let config = AuthConfig {
+        username: Some("woz".to_owned()),
+        password: Some("secret".to_owned()),
+        ..AuthConfig::default()
+    };
+    {
+        let state = AuthState::new(config, dir.path());
+        state
+            .sessions
+            .lock()
+            .unwrap()
+            .insert("session-id", now_unix());
+    }
+    let changed = AuthConfig {
+        username: Some("woz".to_owned()),
+        password: Some("rotated".to_owned()),
+        ..AuthConfig::default()
+    };
+    let state = AuthState::new(changed, dir.path());
+    assert!(
+        !state
+            .sessions
+            .lock()
+            .unwrap()
+            .is_valid("session-id", now_unix())
+    );
 }
 
 #[test]
@@ -171,10 +242,14 @@ fn secret_cli_flags_are_ignored_and_env_is_authoritative() {
 
 #[test]
 fn invalid_token_attempts_are_rate_limited_per_ip() {
-    let state = AuthState::new(AuthConfig {
-        token: Some("good-token".to_owned()),
-        ..AuthConfig::default()
-    });
+    let dir = tempfile::tempdir().unwrap();
+    let state = AuthState::new(
+        AuthConfig {
+            token: Some("good-token".to_owned()),
+            ..AuthConfig::default()
+        },
+        dir.path(),
+    );
     let ip = IpAddr::V4(Ipv4Addr::LOCALHOST);
     let mut headers = HeaderMap::new();
     headers.insert(

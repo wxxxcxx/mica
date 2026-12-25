@@ -233,7 +233,7 @@ pub async fn run(args: ServeArgs) -> Result<(), CommandError> {
     let state = Arc::new(AppState {
         vault: Arc::clone(&vault),
         history_runtime: Arc::clone(&history_runtime),
-        auth: Arc::new(auth::AuthState::new(auth_config)),
+        auth: Arc::new(auth::AuthState::new(auth_config, &root)),
         allowed_hosts,
         trust_proxy,
     });
