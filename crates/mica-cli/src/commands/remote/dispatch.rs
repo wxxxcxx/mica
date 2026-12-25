@@ -165,6 +165,11 @@ fn edit_note(client: &RemoteClient, args: EditArgs) -> Result<(), CommandError> 
 }
 
 fn rename_note(client: &RemoteClient, args: RenameArgs) -> Result<(), CommandError> {
+    if args.title.is_some() && args.dry_run {
+        return Err(CommandError::failure(
+            "--dry-run is not supported with --title",
+        ));
+    }
     if let Some(title) = &args.title {
         let dir = args
             .dir
