@@ -7,7 +7,7 @@ import { parsePastedText } from "@/lib/blocks";
 
 type SimpleKind = "paragraph" | "heading" | "quote" | "list" | "todo";
 
-export type SimpleFocus = { line?: number; offset?: number };
+export type SimpleFocus = { line?: number; offset?: number; endOffset?: number };
 
 type CompletionInfo = {
   query: string;
@@ -39,7 +39,7 @@ type Props = {
   onDone: () => void;
   onConvertStructural: (source: string, selection?: { start: number; end: number }) => void;
   onDeleteEmpty: () => void;
-  insertRequest?: { text: string; start: number; end: number; line?: number; seq: number } | null;
+  insertRequest?: { text: string; start: number; end: number; line?: number; seq: number; selectStart?: number; selectEnd?: number } | null;
 };
 
 type ListLine = { prefix: string; text: string };
@@ -160,7 +160,41 @@ function selectionOffsets(root: HTMLElement): { start: number; end: number } {
   return start <= end ? { start, end } : { start: end, end: start };
 }
 
-function setCaret(root: HTMLElement, offset: number) {
+function setCaret(root: HTMLElement, offset: number, endOffset?: number) {
+  if (endOffset !== undefined && endOffset !== offset) {
+    const selection = window.getSelection();
+    if (!selection) return;
+    const range = document.createRange();
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    let remainingStart = Math.max(0, offset);
+    let remainingEnd = Math.max(0, endOffset);
+    let startNode: Node | null = null;
+    let startAt = 0;
+    let endNode: Node | null = null;
+    let endAt = 0;
+    let node = walker.nextNode();
+    let last: Node | null = null;
+    while (node) {
+      const length = node.textContent?.length ?? 0;
+      if (!startNode && remainingStart <= length) { startNode = node; startAt = remainingStart; }
+      if (!endNode && remainingEnd <= length) { endNode = node; endAt = remainingEnd; break; }
+      remainingStart -= length;
+      remainingEnd -= length;
+      last = node;
+      node = walker.nextNode();
+    }
+    if (!startNode) { startNode = last; startAt = last?.textContent?.length ?? 0; }
+    if (!endNode) { endNode = last; endAt = last?.textContent?.length ?? 0; }
+    if (startNode && endNode) {
+      range.setStart(startNode, startAt);
+      range.setEnd(endNode, endAt);
+    } else {
+      range.selectNodeContents(root);
+    }
+    selection.removeAllRanges();
+    selection.addRange(range);
+    return;
+  }
   const selection = window.getSelection();
   if (!selection) return;
   const range = document.createRange();
@@ -280,7 +314,7 @@ export function SimpleBlockEditor({
       el.textContent = text;
       applyingProgrammatic.current = false;
       el.focus();
-      setCaret(el, focus?.offset ?? text.length);
+      setCaret(el, focus?.offset ?? text.length, focus?.endOffset);
       return;
     }
     lineRefs.current.forEach((el, index) => {
@@ -293,7 +327,7 @@ export function SimpleBlockEditor({
     const el = lineRefs.current[lineIndex];
     if (el) {
       el.focus();
-      setCaret(el, focus?.offset ?? (lines[lineIndex]?.text.length ?? 0));
+      setCaret(el, focus?.offset ?? (lines[lineIndex]?.text.length ?? 0), focus?.endOffset);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -310,7 +344,7 @@ export function SimpleBlockEditor({
       if (focus && el) {
         pendingFocus.current = null;
         el.focus();
-        setCaret(el, focus.offset ?? text.length);
+        setCaret(el, focus.offset ?? text.length, focus.endOffset);
       }
     } else {
       lineRefs.current.forEach((el, index) => {
@@ -327,7 +361,7 @@ export function SimpleBlockEditor({
         const el = lineRefs.current[lineIndex];
         if (el) {
           el.focus();
-          setCaret(el, focus.offset ?? (lines[lineIndex]?.text.length ?? 0));
+          setCaret(el, focus.offset ?? (lines[lineIndex]?.text.length ?? 0), focus.endOffset);
         }
       }
     }
@@ -337,7 +371,7 @@ export function SimpleBlockEditor({
     if (!insertRequest) return;
     if (insertRequest.line === undefined) {
       const next = `${text.slice(0, insertRequest.start)}${insertRequest.text}${text.slice(insertRequest.end)}`;
-      pendingFocus.current = { offset: insertRequest.start + insertRequest.text.length };
+      pendingFocus.current = { offset: insertRequest.selectStart ?? insertRequest.start + insertRequest.text.length, endOffset: insertRequest.selectEnd };
       setText(next);
       onChangeSource(sourceFromText(next, kind, heading));
     } else {
@@ -345,7 +379,7 @@ export function SimpleBlockEditor({
       if (!target) return;
       const nextText = `${target.text.slice(0, insertRequest.start)}${insertRequest.text}${target.text.slice(insertRequest.end)}`;
       const nextLines = lines.map((line, i) => (i === insertRequest.line ? { ...line, text: nextText } : line));
-      pendingFocus.current = { line: insertRequest.line, offset: insertRequest.start + insertRequest.text.length };
+      pendingFocus.current = { line: insertRequest.line, offset: insertRequest.selectStart ?? insertRequest.start + insertRequest.text.length, endOffset: insertRequest.selectEnd };
       setLines(nextLines);
       onChangeSource(serializeListLines(nextLines));
     }
@@ -685,7 +719,7 @@ export function SimpleBlockEditor({
   const wrapperProps = {
     onBlur: (event: React.FocusEvent<HTMLDivElement>) => {
       const next = event.relatedTarget as Element | null;
-      if (next?.closest?.(".slash-pop, .completion-menu")) return;
+      if (next?.closest?.(".slash-pop, .completion-menu, .sel-toolbar")) return;
       if (next && event.currentTarget.contains(next)) return;
       onDone();
     },
@@ -743,6 +777,7 @@ export function SimpleBlockEditor({
               }}
               className={cn("simple-editable", "simple-list-text", `simple-${kind}`, line.text === "" && "ed-empty")}
               data-ph={placeholderFor(kind, heading, lang)}
+              data-line={index}
               contentEditable
               suppressContentEditableWarning
               spellCheck={prefs.spellcheck}

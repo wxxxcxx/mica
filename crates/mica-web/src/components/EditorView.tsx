@@ -9,8 +9,10 @@ import {
   Copy,
   FileCode2,
   Heading2,
+  Highlighter,
   Italic,
   Link,
+  Strikethrough,
   Save,
   Table2,
   Trash2,
@@ -56,7 +58,39 @@ import {
 } from "@/lib/blocks";
 import type { SaveState } from "./Topbar";
 
-type SelectionMenu = { x: number; y: number; target: "source" | "block" };
+type SelFormat = "bold" | "italic" | "strike" | "code" | "link" | "wikilink" | "highlight";
+type SelectionMenu = {
+  x: number;
+  y: number;
+  below: boolean;
+  target: "source" | "simple" | "new";
+  start: number;
+  end: number;
+  line?: number;
+  text: string;
+  active: Record<SelFormat, boolean>;
+  linkUrl: string;
+  linkAfterLen: number;
+};
+
+function detectSelActive(before: string, text: string, after: string): Record<SelFormat, boolean> {
+  const inner = (open: string, close: string) =>
+    text.length > open.length + close.length && text.startsWith(open) && text.endsWith(close);
+  const bold = (before.endsWith("**") && after.startsWith("**")) || inner("**", "**");
+  const wikilink = (before.endsWith("[[") && after.startsWith("]]")) || inner("[[", "]]");
+  return {
+    bold,
+    italic:
+      !bold &&
+      ((before.endsWith("*") && !before.endsWith("**") && after.startsWith("*") && !after.startsWith("**")) ||
+        (inner("*", "*") && !inner("**", "**"))),
+    strike: (before.endsWith("~~") && after.startsWith("~~")) || inner("~~", "~~"),
+    code: (before.endsWith("`") && !before.endsWith("```") && after.startsWith("`")) || inner("`", "`"),
+    link: !wikilink && before.endsWith("[") && /^\]\([^)]*\)/.test(after),
+    wikilink,
+    highlight: (before.endsWith("==") && after.startsWith("==")) || inner("==", "=="),
+  };
+}
 type WikiCompletion = {
   start: number;
   end: number;
@@ -93,6 +127,8 @@ type SimpleInsertRequest = {
   end: number;
   line?: number;
   seq: number;
+  selectStart?: number;
+  selectEnd?: number;
 };
 
 type SavedSnapshot = {
@@ -244,6 +280,13 @@ export function EditorView({
   const [conflict, setConflict] = useState(false);
   const [errorNonce, setErrorNonce] = useState(0);
   const [selectionMenu, setSelectionMenu] = useState<SelectionMenu | null>(null);
+  const [selLinkMode, setSelLinkMode] = useState(false);
+  const [selLinkUrl, setSelLinkUrl] = useState("");
+  const selMenuRef = useRef<SelectionMenu | null>(null);
+  selMenuRef.current = selectionMenu;
+  const selLinkModeRef = useRef(false);
+  selLinkModeRef.current = selLinkMode;
+  const selEditableRef = useRef<HTMLElement | null>(null);
   const [completion, setCompletion] = useState<WikiCompletion | null>(null);
   const sourceRef = useRef<HTMLTextAreaElement>(null);
   const newBlockRef = useRef<HTMLTextAreaElement>(null);
@@ -2047,34 +2090,289 @@ export function EditorView({
     openSimpleSkeletonCompletion(skeleton);
   }
 
-  function trackSelection(target: "source", event: React.MouseEvent | React.KeyboardEvent) {
-    const textarea = sourceRef.current;
-    if (!textarea) return;
-    const { selectionStart, selectionEnd } = textarea;
-    if (selectionStart === selectionEnd) {
-      setSelectionMenu(null);
-      return;
-    }
-    const x = "clientX" in event ? event.clientX : textarea.getBoundingClientRect().left + 80;
-    const y = "clientY" in event ? event.clientY : textarea.getBoundingClientRect().top + 24;
-    setSelectionMenu({ x, y: Math.max(60, y - 44), target });
+  function selPosition(rect: { left: number; width: number; top: number; bottom: number }) {
+    const margin = Math.min(170, Math.max(60, window.innerWidth / 2 - 8));
+    const x = Math.max(margin, Math.min(rect.left + rect.width / 2, window.innerWidth - margin));
+    const below = rect.top < 76;
+    return { x, y: below ? rect.bottom : rect.top, below };
   }
 
-  function wrapSelection(before: string, after: string) {
-    const target = selectionMenu?.target;
-    if (!target) return;
-    const textarea = sourceRef.current;
+  function trackTextareaSelection(target: "source" | "new", event?: React.MouseEvent | React.KeyboardEvent) {
+    if (selLinkModeRef.current) return;
+    const textarea = target === "source" ? sourceRef.current : newBlockRef.current;
     if (!textarea) return;
     const start = textarea.selectionStart;
     const end = textarea.selectionEnd;
+    if (start === end || !textarea.value.slice(start, end).trim()) {
+      if (selMenuRef.current?.target === target) setSelectionMenu(null);
+      return;
+    }
+    const rect = textarea.getBoundingClientRect();
+    const cx = event && "clientX" in event ? event.clientX : rect.left + 80;
+    const cy = event && "clientY" in event ? event.clientY : rect.top + 24;
+    const text = textarea.value.slice(start, end);
+    const before = textarea.value.slice(0, start);
+    const after = textarea.value.slice(end);
+    const linkMatch = after.match(/^\]\(([^)]*)\)/);
+    setSelectionMenu({
+      ...selPosition({ left: cx, width: 0, top: cy, bottom: cy }),
+      target,
+      start,
+      end,
+      text,
+      active: detectSelActive(before, text, after),
+      linkUrl: linkMatch?.[1] ?? "",
+      linkAfterLen: linkMatch?.[0].length ?? 0,
+    });
+  }
+
+  function simpleSelectionMenu(): SelectionMenu | null {
+    const selection = window.getSelection();
+    if (!selection || selection.isCollapsed || selection.rangeCount === 0) return null;
+    const range = selection.getRangeAt(0);
+    const startEl =
+      range.startContainer.nodeType === 1
+        ? (range.startContainer as Element)
+        : range.startContainer.parentElement;
+    const editable = startEl?.closest<HTMLElement>(".simple-editable");
+    if (!editable || !editable.contains(range.endContainer)) return null;
+    const text = range.toString();
+    if (!text.trim()) return null;
+    const pre = document.createRange();
+    pre.selectNodeContents(editable);
+    pre.setEnd(range.startContainer, range.startOffset);
+    const post = document.createRange();
+    post.selectNodeContents(editable);
+    post.setStart(range.endContainer, range.endOffset);
+    const before = pre.toString();
+    const after = post.toString();
+    const start = before.length;
+    const end = start + text.length;
+    const linkMatch = after.match(/^\]\(([^)]*)\)/);
+    selEditableRef.current = editable;
+    return {
+      ...selPosition(range.getBoundingClientRect()),
+      target: "simple",
+      start,
+      end,
+      line: editable.dataset.line === undefined ? undefined : Number(editable.dataset.line),
+      text,
+      active: detectSelActive(before, text, after),
+      linkUrl: linkMatch?.[1] ?? "",
+      linkAfterLen: linkMatch?.[0].length ?? 0,
+    };
+  }
+
+  useEffect(() => {
+    if (!selectionMenu) setSelLinkMode(false);
+  }, [selectionMenu]);
+
+  useEffect(() => {
+    let pointerDown = false;
+    let timer: number | null = null;
+    const schedule = (delay: number) => {
+      if (timer !== null) window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        timer = null;
+        if (selLinkModeRef.current) return;
+        const menu = simpleSelectionMenu();
+        if (menu) setSelectionMenu(menu);
+        else if (selMenuRef.current?.target === "simple") setSelectionMenu(null);
+      }, delay);
+    };
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target as Element | null;
+      if (target?.closest?.(".sel-toolbar")) return;
+      if (target?.closest?.(".simple-editable")) {
+        pointerDown = true;
+        if (timer !== null) window.clearTimeout(timer);
+        if (selMenuRef.current?.target === "simple") setSelectionMenu(null);
+      } else if (!target?.closest?.("textarea")) {
+        setSelectionMenu(null);
+      }
+    };
+    const onPointerUp = () => {
+      if (!pointerDown) return;
+      pointerDown = false;
+      schedule(30);
+    };
+    const onSelectionChange = () => {
+      if (selLinkModeRef.current || pointerDown) return;
+      schedule(selMenuRef.current?.target === "simple" ? 0 : 160);
+    };
+    const onScroll = () => {
+      if (selLinkModeRef.current || selMenuRef.current?.target !== "simple") return;
+      const menu = simpleSelectionMenu();
+      if (menu) setSelectionMenu(menu);
+    };
+    const onResize = () => setSelectionMenu(null);
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("pointerup", onPointerUp);
+    document.addEventListener("pointercancel", onPointerUp);
+    document.addEventListener("selectionchange", onSelectionChange);
+    window.addEventListener("scroll", onScroll, true);
+    window.addEventListener("resize", onResize);
+    return () => {
+      if (timer !== null) window.clearTimeout(timer);
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("pointerup", onPointerUp);
+      document.removeEventListener("pointercancel", onPointerUp);
+      document.removeEventListener("selectionchange", onSelectionChange);
+      window.removeEventListener("scroll", onScroll, true);
+      window.removeEventListener("resize", onResize);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  function applySelReplacement(
+    menu: SelectionMenu,
+    rangeStart: number,
+    rangeEnd: number,
+    replacement: string,
+    selectStart: number,
+    selectEnd: number,
+  ) {
+    if (menu.target === "simple") {
+      simpleInsertSeqRef.current += 1;
+      setSimpleInsertRequest({
+        text: replacement,
+        start: rangeStart,
+        end: rangeEnd,
+        line: menu.line,
+        seq: simpleInsertSeqRef.current,
+        selectStart,
+        selectEnd,
+      });
+      return;
+    }
+    const textarea = menu.target === "source" ? sourceRef.current : newBlockRef.current;
+    if (!textarea) return;
     const value = textarea.value;
-    const next = `${value.slice(0, start)}${before}${value.slice(start, end)}${after}${value.slice(end)}`;
-    applyDiscreteBody(next);
-    setSelectionMenu(null);
+    const next = `${value.slice(0, rangeStart)}${replacement}${value.slice(rangeEnd)}`;
+    if (menu.target === "source") applyDiscreteBody(next);
+    else setNewBlock(next);
+    const before = next.slice(0, selectStart);
+    const selected = next.slice(selectStart, selectEnd);
+    const after = next.slice(selectEnd);
+    const linkMatch = after.match(/^\]\(([^)]*)\)/);
+    setSelectionMenu({
+      ...menu,
+      start: selectStart,
+      end: selectEnd,
+      text: selected,
+      active: detectSelActive(before, selected, after),
+      linkUrl: linkMatch?.[1] ?? "",
+      linkAfterLen: linkMatch?.[0].length ?? 0,
+    });
     requestAnimationFrame(() => {
       textarea.focus();
-      textarea.setSelectionRange(start + before.length, end + before.length);
+      textarea.setSelectionRange(selectStart, selectEnd);
     });
+  }
+
+  function toggleSelFormat(format: SelFormat, open: string, close: string) {
+    const menu = selectionMenu;
+    if (!menu) return;
+    if (format === "link") {
+      setSelLinkUrl(menu.linkUrl);
+      setSelLinkMode(true);
+      return;
+    }
+    const innerWrapped =
+      menu.text.length > open.length + close.length &&
+      menu.text.startsWith(open) &&
+      menu.text.endsWith(close) &&
+      !(format === "italic" && menu.text.startsWith("**"));
+    if (menu.active[format] && innerWrapped) {
+      const replacement = menu.text.slice(open.length, menu.text.length - close.length);
+      applySelReplacement(menu, menu.start, menu.end, replacement, menu.start, menu.start + replacement.length);
+    } else if (menu.active[format]) {
+      applySelReplacement(
+        menu,
+        menu.start - open.length,
+        menu.end + close.length,
+        menu.text,
+        menu.start - open.length,
+        menu.end - open.length,
+      );
+    } else {
+      applySelReplacement(
+        menu,
+        menu.start,
+        menu.end,
+        `${open}${menu.text}${close}`,
+        menu.start + open.length,
+        menu.end + open.length,
+      );
+    }
+  }
+
+  function restoreSelFocus(menu: SelectionMenu) {
+    if (menu.target === "simple") {
+      const editable = selEditableRef.current;
+      if (!editable) return;
+      editable.focus();
+      const selection = window.getSelection();
+      if (!selection) return;
+      const range = document.createRange();
+      const walker = document.createTreeWalker(editable, NodeFilter.SHOW_TEXT);
+      let remainingStart = menu.start;
+      let remainingEnd = menu.end;
+      let startNode: Node | null = null;
+      let startAt = 0;
+      let endNode: Node | null = null;
+      let endAt = 0;
+      let node = walker.nextNode();
+      let last: Node | null = null;
+      while (node) {
+        const length = node.textContent?.length ?? 0;
+        if (!startNode && remainingStart <= length) { startNode = node; startAt = remainingStart; }
+        if (!endNode && remainingEnd <= length) { endNode = node; endAt = remainingEnd; break; }
+        remainingStart -= length;
+        remainingEnd -= length;
+        last = node;
+        node = walker.nextNode();
+      }
+      if (!startNode) { startNode = last; startAt = last?.textContent?.length ?? 0; }
+      if (!endNode) { endNode = last; endAt = last?.textContent?.length ?? 0; }
+      if (startNode && endNode) {
+        range.setStart(startNode, startAt);
+        range.setEnd(endNode, endAt);
+        selection.removeAllRanges();
+        selection.addRange(range);
+      }
+      return;
+    }
+    const textarea = menu.target === "source" ? sourceRef.current : newBlockRef.current;
+    if (textarea) {
+      textarea.focus();
+      textarea.setSelectionRange(menu.start, menu.end);
+    }
+  }
+
+  function applySelLink() {
+    const menu = selectionMenu;
+    if (!menu) return;
+    const raw = selLinkUrl.trim();
+    setSelLinkMode(false);
+    if (!raw) {
+      restoreSelFocus(menu);
+      return;
+    }
+    const url = /^[a-z][a-z0-9+.-]*:/i.test(raw) || raw.startsWith("#") || raw.startsWith("/") ? raw : `https://${raw}`;
+    if (menu.active.link) {
+      const replacement = `[${menu.text}](${url})`;
+      applySelReplacement(menu, menu.start - 1, menu.end + menu.linkAfterLen, replacement, menu.start, menu.end);
+    } else {
+      const replacement = `[${menu.text}](${url})`;
+      applySelReplacement(menu, menu.start, menu.end, replacement, menu.start + 1, menu.end + 1);
+    }
+  }
+
+  function cancelSelLink() {
+    const menu = selectionMenu;
+    setSelLinkMode(false);
+    if (menu) restoreSelFocus(menu);
   }
 
   function detectCompletion(target: "source" | "new", event: React.KeyboardEvent | React.MouseEvent) {
@@ -2366,8 +2664,9 @@ export function EditorView({
           if (endRow && newBlockAt === null) setNewBlockAt(blocks.length - 1);
         }}
         onChange={(e) => handleNewBlockInput(e.target.value)}
-        onMouseUp={(e) => detectCompletion("new", e)}
-        onKeyUp={(e) => detectCompletion("new", e)}
+        onMouseUp={(e) => { detectCompletion("new", e); trackTextareaSelection("new", e); }}
+        onKeyUp={(e) => { detectCompletion("new", e); trackTextareaSelection("new", e); }}
+        onSelect={() => trackTextareaSelection("new")}
         onKeyDown={(e) => handleNewBlockKeyDown(e, endRow)}
         onPaste={handleNewBlockPaste}
         onBlur={(event) => {
@@ -2574,12 +2873,13 @@ export function EditorView({
               onChange={(e) => setBody(e.target.value)}
               onMouseUp={(e) => {
                 detectCompletion("source", e);
-                trackSelection("source", e);
+                trackTextareaSelection("source", e);
               }}
               onKeyUp={(e) => {
                 detectCompletion("source", e);
-                trackSelection("source", e);
+                trackTextareaSelection("source", e);
               }}
+              onSelect={() => trackTextareaSelection("source")}
               spellCheck={prefs.spellcheck}
               aria-label={tr(lang, "Markdown 源码", "Markdown source")}
             />
@@ -3018,12 +3318,104 @@ export function EditorView({
       )}
 
       {selectionMenu && (
-        <div className="sel-toolbar" style={{ left: selectionMenu.x, top: selectionMenu.y }}>
-          <button type="button" title={tr(lang, "加粗", "Bold")} onClick={() => wrapSelection("**", "**")}><Bold className="size-3.5" /></button>
-          <button type="button" title={tr(lang, "斜体", "Italic")} onClick={() => wrapSelection("*", "*")}><Italic className="size-3.5" /></button>
-          <button type="button" title={tr(lang, "行内代码", "Inline code")} onClick={() => wrapSelection("`", "`")}><Code className="size-3.5" /></button>
-          <button type="button" title={tr(lang, "链接", "Link")} onClick={() => wrapSelection("[", "](https://)")}><Link className="size-3.5" /></button>
-          <button type="button" title={tr(lang, "双链", "Wiki link")} onClick={() => wrapSelection("[[", "]]")}>[[ ]]</button>
+        <div
+          className={cn("sel-toolbar", "open", selectionMenu.below && "below", selLinkMode && "link-mode")}
+          style={{ left: selectionMenu.x, top: selectionMenu.y }}
+          role="toolbar"
+          aria-label={tr(lang, "选中文本格式", "Selection formatting")}
+          onMouseDown={(event) => {
+            if (!(event.target as Element).closest("input")) event.preventDefault();
+          }}
+        >
+          {selLinkMode ? (
+            <>
+              <Link className="size-3.5 sel-link-ic" style={{ "--i": 0 } as React.CSSProperties} />
+              <input
+                autoFocus
+                type="url"
+                value={selLinkUrl}
+                onChange={(event) => setSelLinkUrl(event.target.value)}
+                onKeyDown={(event) => {
+                  event.stopPropagation();
+                  if (event.key === "Enter") { event.preventDefault(); applySelLink(); }
+                  else if (event.key === "Escape") { event.preventDefault(); cancelSelLink(); }
+                }}
+                placeholder={tr(lang, "粘贴链接 https://…", "Paste link https://…")}
+                aria-label={tr(lang, "链接地址", "Link URL")}
+                style={{ "--i": 1 } as React.CSSProperties}
+              />
+              <button type="button" onClick={applySelLink} style={{ "--i": 2 } as React.CSSProperties}>
+                {tr(lang, "确定", "Apply")}
+              </button>
+              <button
+                type="button"
+                title={tr(lang, "取消", "Cancel")}
+                aria-label={tr(lang, "取消", "Cancel")}
+                onClick={cancelSelLink}
+                style={{ "--i": 3 } as React.CSSProperties}
+              >
+                <X className="size-3.5" />
+              </button>
+            </>
+          ) : (
+            <>
+              {(
+                [
+                  ["bold", "**", "**", tr(lang, "加粗", "Bold"), <Bold key="i" className="size-3.5" />],
+                  ["italic", "*", "*", tr(lang, "斜体", "Italic"), <Italic key="i" className="size-3.5" />],
+                  ["strike", "~~", "~~", tr(lang, "删除线", "Strikethrough"), <Strikethrough key="i" className="size-3.5" />],
+                  ["code", "`", "`", tr(lang, "行内代码", "Inline code"), <Code key="i" className="size-3.5" />],
+                ] as [SelFormat, string, string, string, React.ReactNode][]
+              ).map(([format, open, close, label, icon], index) => (
+                <button
+                  key={format}
+                  type="button"
+                  title={label}
+                  aria-label={label}
+                  aria-pressed={selectionMenu.active[format]}
+                  className={cn(selectionMenu.active[format] && "on")}
+                  style={{ "--i": index } as React.CSSProperties}
+                  onClick={() => toggleSelFormat(format, open, close)}
+                >
+                  {icon}
+                </button>
+              ))}
+              <span className="sel-sep" style={{ "--i": 4 } as React.CSSProperties} />
+              <button
+                type="button"
+                title={tr(lang, "链接", "Link")}
+                aria-label={tr(lang, "链接", "Link")}
+                aria-pressed={selectionMenu.active.link}
+                className={cn(selectionMenu.active.link && "on")}
+                style={{ "--i": 5 } as React.CSSProperties}
+                onClick={() => toggleSelFormat("link", "[", "]()")}
+              >
+                <Link className="size-3.5" />
+              </button>
+              <button
+                type="button"
+                title={tr(lang, "双链", "Wiki link")}
+                aria-label={tr(lang, "双链", "Wiki link")}
+                aria-pressed={selectionMenu.active.wikilink}
+                className={cn(selectionMenu.active.wikilink && "on")}
+                style={{ "--i": 6 } as React.CSSProperties}
+                onClick={() => toggleSelFormat("wikilink", "[[", "]]")}
+              >
+                <span className="mono sel-wiki">[[ ]]</span>
+              </button>
+              <button
+                type="button"
+                title={tr(lang, "高亮", "Highlight")}
+                aria-label={tr(lang, "高亮", "Highlight")}
+                aria-pressed={selectionMenu.active.highlight}
+                className={cn(selectionMenu.active.highlight && "on")}
+                style={{ "--i": 7 } as React.CSSProperties}
+                onClick={() => toggleSelFormat("highlight", "==", "==")}
+              >
+                <Highlighter className="size-3.5" />
+              </button>
+            </>
+          )}
         </div>
       )}
 

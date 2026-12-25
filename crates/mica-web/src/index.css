@@ -1286,3 +1286,50 @@ html[data-theme="dark"] .callout-danger { background: rgba(224, 62, 62, 0.12); }
 @media (prefers-reduced-motion: reduce) {
   .add-block-end .add-input { transition: none; }
 }
+
+/* D2: selection bubble menu (Simple + source + new row) */
+.sel-toolbar {
+  z-index: 95; gap: 2px; padding: 4px; border-radius: 10px;
+  border: 1px solid var(--border-strong); box-shadow: var(--shadow-lg);
+  color: var(--popover-foreground); --sel-ty: calc(-100% - 8px); --sel-rise: 7px;
+  transform: translate(-50%, var(--sel-ty)); transform-origin: 50% 100%;
+  max-width: calc(100vw - 16px); overflow-x: auto; scrollbar-width: none;
+  transition: left 0.18s cubic-bezier(0.22, 0.61, 0.36, 1), top 0.18s cubic-bezier(0.22, 0.61, 0.36, 1);
+}
+.sel-toolbar::-webkit-scrollbar { display: none; }
+.sel-toolbar.open { animation: sel-in 0.26s cubic-bezier(0.34, 1.35, 0.64, 1) both; }
+.sel-toolbar.below { --sel-ty: 8px; --sel-rise: -7px; transform-origin: 50% 0; }
+@keyframes sel-in {
+  from { opacity: 0; transform: translate(-50%, calc(var(--sel-ty) + var(--sel-rise))) scale(0.9); filter: blur(4px); }
+  to { opacity: 1; transform: translate(-50%, var(--sel-ty)) scale(1); filter: blur(0); }
+}
+.sel-toolbar button, .sel-toolbar .sel-sep, .sel-toolbar input, .sel-toolbar .sel-link-ic {
+  animation: sel-btn-in 0.28s cubic-bezier(0.22, 0.61, 0.36, 1) both;
+  animation-delay: calc(var(--i, 0) * 16ms);
+}
+@keyframes sel-btn-in { from { opacity: 0; transform: translateY(5px) scale(0.85); } to { opacity: 1; transform: none; } }
+.sel-toolbar button {
+  min-width: 32px; height: 32px; min-height: 32px; padding: 0 7px; border-radius: 7px;
+  gap: 4px; font-size: 12.5px; font-weight: 600; color: var(--muted-foreground);
+  flex: none; white-space: nowrap;
+  transition: background 0.15s, color 0.15s, transform 0.15s cubic-bezier(0.34, 1.35, 0.64, 1);
+}
+.sel-toolbar button:hover { background: var(--sidebar-hover); color: var(--foreground); transform: translateY(-1px); }
+.sel-toolbar button:active { transform: scale(0.88); }
+.sel-toolbar button.on { background: var(--sidebar-active); color: var(--foreground); }
+.sel-toolbar .sel-sep { width: 1px; height: 20px; background: var(--border-strong); margin: 0 3px; flex: none; }
+.sel-toolbar .sel-wiki { font-size: 11px; }
+.sel-toolbar .sel-link-ic { flex: none; color: var(--muted-foreground); margin-left: 4px; }
+.sel-toolbar input {
+  width: min(240px, 52vw); height: 32px; border: 1px solid var(--border-strong); border-radius: 7px;
+  background: var(--card); color: var(--foreground); padding: 0 9px; outline: none; font-size: 13px;
+}
+.sel-toolbar input:focus { border-color: var(--link); box-shadow: 0 0 0 3px var(--ring); }
+@media (max-width: 767px) {
+  .sel-toolbar button { min-width: 40px; height: 40px; min-height: 40px; padding: 0 9px; }
+  .sel-toolbar input { height: 40px; font-size: 16px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sel-toolbar, .sel-toolbar.open, .sel-toolbar button, .sel-toolbar .sel-sep,
+  .sel-toolbar input, .sel-toolbar .sel-link-ic { animation: none; transition: none; }
+}
