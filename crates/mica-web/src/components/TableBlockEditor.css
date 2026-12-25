@@ -1,0 +1,208 @@
+/* Table block editor tools.
+   Size-stability rule: every tool (row/column handles, add-row/add-column
+   bars, drop line) is absolutely positioned over the table's existing
+   padding. Hover, focus, menus and drag state never change the table's
+   height, width, padding or line height, so edit and read layouts are
+   identical. */
+
+.mica-table {
+  position: relative;
+}
+
+.mica-table-body {
+  position: relative;
+}
+
+.mica-table-fallback {
+  margin: 0;
+  padding: 12px 14px;
+  font-family: var(--mono-font-family);
+  font-size: 13px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.mica-table-src-btn {
+  width: 22px;
+  height: 22px;
+  min-height: 22px;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  color: var(--muted-foreground);
+}
+.mica-table-src-btn:hover {
+  background: var(--sidebar-hover);
+  color: var(--foreground);
+}
+
+.mica-table-grid th,
+.mica-table-grid td {
+  position: relative;
+}
+
+.mica-table-grid th:focus-within,
+.mica-table-grid td:focus-within {
+  box-shadow: inset 0 0 0 2px var(--link);
+}
+
+.mica-table-cell {
+  outline: none;
+  min-height: 1.45em;
+  white-space: pre-wrap;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+  caret-color: var(--foreground);
+  /* Long-press opens the cell menu (mobile), not the iOS callout. */
+  -webkit-touch-callout: none;
+}
+
+.mica-table-atomic {
+  user-select: all;
+  cursor: default;
+}
+
+.mica-table-img {
+  max-width: 100%;
+  max-height: 160px;
+  border-radius: 6px;
+  vertical-align: middle;
+}
+
+/* Row / column handles: overlay the cell padding, never layout. */
+.mica-table-handle {
+  position: absolute;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--popover);
+  color: var(--muted-foreground);
+  cursor: grab;
+  touch-action: none;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.12s;
+}
+.mica-table-handle.visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+.mica-table-handle:hover {
+  background: var(--sidebar-active);
+  color: var(--foreground);
+}
+.mica-table-handle:active {
+  cursor: grabbing;
+}
+.mica-table-row-handle {
+  left: 1px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 13px;
+  height: 26px;
+  min-height: 26px;
+}
+.mica-table-col-handle {
+  top: 1px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 26px;
+  height: 13px;
+  min-height: 13px;
+}
+
+/* Add-column (right) / add-row (bottom) bars: overlay the table edge. */
+.mica-table-add {
+  position: absolute;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--muted) 82%, transparent);
+  color: var(--muted-foreground);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.12s, background 0.12s, color 0.12s;
+}
+.mica-table:hover .mica-table-add,
+.mica-table:focus-within .mica-table-add {
+  opacity: 1;
+  pointer-events: auto;
+}
+.mica-table-add:hover {
+  background: var(--sidebar-active);
+  color: var(--foreground);
+}
+.mica-table-add-col {
+  right: 2px;
+  top: 4px;
+  bottom: 18px;
+  width: 14px;
+}
+.mica-table-add-row {
+  left: 4px;
+  right: 18px;
+  bottom: 2px;
+  height: 14px;
+  min-height: 14px;
+}
+
+@media (hover: none) {
+  /* Touch: no hover, keep the bars faintly reachable; handles appear
+     for the focused cell via the .visible class. */
+  .mica-table-add {
+    opacity: 0.45;
+    pointer-events: auto;
+  }
+}
+
+/* Drag reorder feedback. */
+.mica-table-drop-line {
+  position: absolute;
+  z-index: 4;
+  border-radius: 99px;
+  background: var(--brand1);
+  pointer-events: none;
+}
+.mica-table-dragging-row td,
+.mica-table-dragging-row th,
+.mica-table-dragging-col {
+  opacity: 0.45;
+}
+.mica-table-menu-row td,
+.mica-table-menu-row th,
+.mica-table-menu-col {
+  background: var(--sidebar-hover);
+}
+
+/* Handle / cell menus (official DropdownMenu, anchored at the pointer). */
+.mica-table-menu-anchor {
+  position: fixed;
+  width: 1px;
+  height: 1px;
+  pointer-events: none;
+}
+.mica-table-menu {
+  min-width: 208px;
+}
+.mica-table-menu-item {
+  font-size: 12.5px;
+}
+.mica-table-menu-label {
+  font-size: 10.5px;
+  font-weight: 650;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted-foreground);
+  padding: 5px 8px 3px;
+}
+.mica-table-menu-check {
+  margin-left: auto;
+}

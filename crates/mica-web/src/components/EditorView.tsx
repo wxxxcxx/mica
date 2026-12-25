@@ -44,6 +44,7 @@ import { COVER_PRESETS, coverPresetOf, randomCoverPreset } from "@/lib/presets";
 import { CalloutBlock, MathBlock, MermaidBlock } from "./ExtensionBlocks";
 import { SourceEditor } from "./SourceEditor";
 import { SimpleBlockEditor } from "./SimpleBlockEditor";
+import { TableBlockEditor } from "./TableBlockEditor";
 import {
   SLASH_ITEMS,
   filterSlashItems,
@@ -506,7 +507,7 @@ export function EditorView({
       if (el.closest(".modal-overlay, .cmd-overlay")) return false;
       if (el.closest(".sel-toolbar")) return el.matches("input");
       if (el.closest(".page-icon-input, .props, .page-actions, .cover-edit, .editor-toolbar, .editor-mobile-toolbar")) return false;
-      if (el.matches(".title-input, .simple-editable, .blk-src-ta, .source-editor")) return true;
+      if (el.matches(".title-input, .simple-editable, .blk-src-ta, .source-editor, .mica-table-cell")) return true;
       return Boolean(el.closest(".new-block-editor") && el.matches("textarea"));
     };
     let timer: number | null = null;
@@ -902,7 +903,7 @@ export function EditorView({
       const editingText =
         target?.tagName === "TEXTAREA" ||
         target?.tagName === "INPUT" ||
-        Boolean(target?.closest?.(".blk-src-ta, .source-editor, .simple-editable"));
+        Boolean(target?.closest?.(".blk-src-ta, .source-editor, .simple-editable, .mica-table-cell"));
       if (matchesShortcut(event, prefs.shortcuts.save)) {
         event.preventDefault();
         void save();
@@ -933,7 +934,7 @@ export function EditorView({
       if (!isUndo && !isRedo) return;
       if (target?.closest?.(".modal-overlay, .cmd-overlay")) return;
       if (target?.tagName === "TEXTAREA" || target?.tagName === "INPUT") return;
-      if (target?.closest?.(".simple-editable")) {
+      if (target?.closest?.(".simple-editable, .mica-table-cell")) {
         event.preventDefault();
         if (isUndo) undoEdit();
         else redoEdit();
@@ -1262,6 +1263,7 @@ export function EditorView({
   function enterBlockEdit(index: number) {
     const meta = parsedBlocks[index];
     if (!meta) return;
+    if (meta.kind === "table") return; // cells are directly editable
     if (isStructuralKind(meta.kind)) enterSourceEdit(index);
     else if (simpleKindOf(meta.kind)) enterSimpleEdit(index);
   }
@@ -1271,12 +1273,17 @@ export function EditorView({
     if (suppressBlockClick.current) return;
     if (isInteractiveTarget(event.target)) return;
     if (isNarrow) {
+      if (parsedBlocks[index]?.kind === "table") {
+        setSelectedBlock(null); // tap edits the cell directly
+        return;
+      }
       if (selectedBlock === index) enterBlockEdit(index);
       else selectBlockForMobile(index);
       return;
     }
     const meta = parsedBlocks[index];
     if (!meta) return;
+    if (meta.kind === "table") return; // cells are directly editable
     if (isStructuralKind(meta.kind)) enterSourceEdit(index);
     else if (simpleKindOf(meta.kind)) enterSimpleEdit(index);
   }
@@ -1286,6 +1293,60 @@ export function EditorView({
     if (!meta) return;
     const next = replaceBlockRange(bodyRef.current, meta, source);
     applyLiveBody(next);
+  }
+
+  function handleTableChange(
+    index: number,
+    source: string,
+    options?: { discrete?: boolean },
+  ) {
+    const meta = parseBlocks(bodyRef.current)[index] ?? parsedBlocks[index];
+    if (!meta) return;
+    const next = replaceBlockRange(bodyRef.current, meta, source);
+    if (options?.discrete) {
+      finishSimpleSession();
+      applyDiscreteBody(next);
+    } else {
+      applyLiveBody(next);
+    }
+  }
+
+  function handleTableSessionStart() {
+    finishSimpleSession();
+    sessionBeforeRef.current = bodyRef.current;
+  }
+
+  function handleTableSessionEnd() {
+    finishSimpleSession();
+  }
+
+  function focusTableCell(index: number) {
+    window.requestAnimationFrame(() => {
+      window.requestAnimationFrame(() => {
+        const cell = document.querySelector<HTMLElement>(
+          `[data-block-row="${index}"] .mica-table-cell`,
+        );
+        if (!cell) return;
+        cell.focus();
+        const selection = window.getSelection();
+        if (selection) {
+          const range = document.createRange();
+          range.selectNodeContents(cell);
+          selection.removeAllRanges();
+          selection.addRange(range);
+        }
+      });
+    });
+  }
+
+  function insertTableBlock(insertPos: number, content: string) {
+    insertBlockAt(insertPos, content);
+    setEditingBlock(null);
+    setSourceEditingBlock(null);
+    sourceEditingBlockRef.current = null;
+    setNewBlock("");
+    setNewBlockAt(null);
+    focusTableCell(insertPos);
   }
 
   function finishSimpleEdit() {
@@ -1333,6 +1394,12 @@ export function EditorView({
     const targetIndex = index + Math.max(0, blockOffset - leadingEmpty);
     const targetSource = nonEmpty[Math.min(targetIndex - index, nonEmpty.length - 1)];
     const targetMeta = parseBlocks(targetSource)[0];
+    if (targetMeta?.kind === "table") {
+      setEditingBlock(null);
+      setNewBlockAt(null);
+      focusTableCell(targetIndex);
+      return;
+    }
     if (targetMeta && isStructuralKind(targetMeta.kind)) {
       setEditingBlock(null);
       setSourceEditingBlock(targetIndex);
@@ -1815,7 +1882,7 @@ export function EditorView({
     const slash = slashMenu;
     if (!slash) return;
     const skeleton = slashSkeleton(item, lang);
-    const structural = item.id === "table" || item.id === "code" || item.id === "mermaid" || item.id === "math" || item.id === "callout";
+    const structural = item.id === "code" || item.id === "mermaid" || item.id === "math" || item.id === "callout";
     closeSlash();
     finishSimpleSession();
     if (slash.anchor === "new") {
@@ -1833,6 +1900,10 @@ export function EditorView({
         return;
       }
       const insertPos = newBlockAt === null ? blocks.length : newBlockAt + 1;
+      if (item.id === "table") {
+        insertTableBlock(insertPos, skeleton.content);
+        return;
+      }
       if (structural) {
         insertStructuralBlock(insertPos, skeleton.content, skeleton.selection);
         return;
@@ -1868,6 +1939,17 @@ export function EditorView({
       setNewBlockAt(index - 1);
       setNewBlock("");
       setFocusRequest({ target: "new", start: 0, end: 0 });
+      return;
+    }
+    if (item.id === "table") {
+      const meta = parsedBlocks[index];
+      applyDiscreteBody(
+        meta ? replaceBlockRange(bodyRef.current, meta, skeleton.content) : bodyRef.current,
+      );
+      sessionBeforeRef.current = null;
+      setEditingBlock(null);
+      setNewBlockAt(null);
+      focusTableCell(index);
       return;
     }
     if (structural) {
@@ -2112,7 +2194,7 @@ export function EditorView({
     clearBlockSelection();
     finishSimpleSession();
     const insertPos = parseBlocks(bodyRef.current).length;
-    const structural = item.id === "table" || item.id === "code" || item.id === "mermaid" || item.id === "math" || item.id === "callout";
+    const structural = item.id === "code" || item.id === "mermaid" || item.id === "math" || item.id === "callout";
     if (skeleton.newBlockAfter) {
       insertBlockAt(insertPos, skeleton.content);
       setNewBlockAt(insertPos);
@@ -2124,6 +2206,10 @@ export function EditorView({
       setNewBlockAt(blocks.length - 1);
       setNewBlock("");
       setFocusRequest({ target: "new", start: 0, end: 0 });
+      return;
+    }
+    if (item.id === "table") {
+      insertTableBlock(insertPos, skeleton.content);
       return;
     }
     if (structural) {
@@ -3310,7 +3396,7 @@ export function EditorView({
                         </AnchoredPortal>
                       )}
                     </div>}
-                    {parsedBlocks[index] && isStructuralKind(parsedBlocks[index].kind) && sourceEditingBlock !== index && (
+                    {parsedBlocks[index] && isStructuralKind(parsedBlocks[index].kind) && parsedBlocks[index].kind !== "table" && sourceEditingBlock !== index && (
                       <span className="blk-src-chip">{tr(lang, "编辑原文", "Edit source")}</span>
                     )}
                     {sourceEditingBlock === index ? (
@@ -3329,6 +3415,19 @@ export function EditorView({
                         }}
                         insertRequest={sourceInsertRequest}
                         onDeleteBlock={() => deleteCurrentSimpleBlock(index)}
+                      />
+                    ) : parsedBlocks[index]?.kind === "table" ? (
+                      <TableBlockEditor
+                        source={block}
+                        lang={lang}
+                        spellCheck={prefs.spellcheck}
+                        onChangeSource={(source, options) => handleTableChange(index, source, options)}
+                        onEditSessionStart={handleTableSessionStart}
+                        onEditSessionEnd={handleTableSessionEnd}
+                        onRequestSourceEdit={() => enterSourceEdit(index)}
+                        onWiki={onWiki}
+                        onTag={onOpenTag}
+                        isWikiResolved={isWikiResolved}
                       />
                     ) : editingBlock === index && parsedBlocks[index] && simpleKindOf(parsedBlocks[index].kind) ? (
                       <SimpleBlockEditor
