@@ -4,6 +4,13 @@ import { tr } from "@/lib/i18n";
 import type { Lang } from "@/lib/i18n";
 import { formatMath } from "@/lib/math";
 import { cn } from "@/lib/utils";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "./ui/dropdown-menu";
+import { CALLOUT_TYPES } from "@/lib/blockTools";
 
 type CalloutInfo = {
   kind: string;
@@ -13,12 +20,13 @@ type CalloutInfo = {
   tone: string;
 };
 
-const CALLOUT_STYLES: Record<string, { icon: string; tone: string; zh: string; en: string }> = {
+export const CALLOUT_STYLES: Record<string, { icon: string; tone: string; zh: string; en: string }> = {
   note: { icon: "💡", tone: "note", zh: "提示", en: "Note" },
   info: { icon: "ℹ️", tone: "info", zh: "信息", en: "Info" },
   tip: { icon: "✨", tone: "tip", zh: "技巧", en: "Tip" },
   success: { icon: "✅", tone: "tip", zh: "完成", en: "Success" },
   warning: { icon: "⚠️", tone: "warning", zh: "注意", en: "Warning" },
+  caution: { icon: "🛑", tone: "danger", zh: "小心", en: "Caution" },
   danger: { icon: "❗", tone: "danger", zh: "危险", en: "Danger" },
   error: { icon: "❗", tone: "danger", zh: "错误", en: "Error" },
   important: { icon: "📌", tone: "important", zh: "重要", en: "Important" },
@@ -50,6 +58,7 @@ export function CalloutBlock({
   onWiki,
   onTag,
   isWikiResolved,
+  onChangeType,
 }: {
   block: string;
   lang: Lang;
@@ -57,13 +66,48 @@ export function CalloutBlock({
   onWiki: (target: string, embed: boolean) => void;
   onTag: (tag: string) => void;
   isWikiResolved?: (target: string) => boolean;
+  /** Specific tool: switch callout type from the icon (menu is an overlay). */
+  onChangeType?: (type: string) => void;
 }) {
   const info = parseCallout(block, lang);
   if (!info) return null;
   const handlers: InlineHandlers = { onWiki, onTag, isWikiResolved };
   return (
     <div className={cn("callout", `callout-${info.tone}`)} onDoubleClick={onDoubleClick}>
-      <span className="ci">{info.icon}</span>
+      {onChangeType ? (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <button
+              type="button"
+              className="ci callout-icon-btn"
+              title={tr(lang, "切换 Callout 类型", "Change callout type")}
+              aria-label={tr(lang, "切换 Callout 类型", "Change callout type")}
+              onClick={(event) => event.stopPropagation()}
+              onDoubleClick={(event) => event.stopPropagation()}
+            >
+              {info.icon}
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" onClick={(event) => event.stopPropagation()}>
+            {CALLOUT_TYPES.map((type) => {
+              const style = CALLOUT_STYLES[type];
+              return (
+                <DropdownMenuItem
+                  key={type}
+                  disabled={type === info.kind}
+                  onSelect={() => onChangeType(type)}
+                >
+                  <span aria-hidden="true">{style.icon}</span>
+                  <span>{tr(lang, style.zh, style.en)}</span>
+                  <span className="callout-type-id">{type}</span>
+                </DropdownMenuItem>
+              );
+            })}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      ) : (
+        <span className="ci">{info.icon}</span>
+      )}
       <div className="callout-content">
         {info.body.length === 0 && info.title && (
           <p>
@@ -92,7 +136,7 @@ export function MathBlock({
 }: {
   block: string;
   lang: Lang;
-  onDoubleClick: () => void;
+  onDoubleClick?: () => void;
 }) {
   let source = block.trim();
   if (source.startsWith("$$")) source = source.slice(2);
@@ -203,10 +247,6 @@ export function MermaidBlock({
   return (
     <div className="mermaid-block" onDoubleClick={onDoubleClick}>
       <div className="mermaid-svg" dangerouslySetInnerHTML={{ __html: svg }} />
-      <details className="mermaid-details">
-        <summary>{tr(lang, "Markdown 源码", "Markdown source")}</summary>
-        <pre className="mermaid-source">{code}</pre>
-      </details>
     </div>
   );
 }

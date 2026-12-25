@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowDown,
   AtSign,
@@ -41,7 +41,7 @@ import { Separator } from "./ui/separator";
 import { SlashMenu, type SlashMenuPosition } from "./SlashMenu";
 import { EmojiPicker } from "./EmojiPicker";
 import { COVER_PRESETS, coverPresetOf, randomCoverPreset } from "@/lib/presets";
-import { CalloutBlock, MathBlock, MermaidBlock } from "./ExtensionBlocks";
+import { BlockToolContent, hasBlockTools } from "./BlockTools";
 import { SourceEditor } from "./SourceEditor";
 import { SimpleBlockEditor } from "./SimpleBlockEditor";
 import {
@@ -1262,6 +1262,7 @@ export function EditorView({
   function enterBlockEdit(index: number) {
     const meta = parsedBlocks[index];
     if (!meta) return;
+    if (hasBlockTools(meta.source)) return;
     if (isStructuralKind(meta.kind)) enterSourceEdit(index);
     else if (simpleKindOf(meta.kind)) enterSimpleEdit(index);
   }
@@ -1277,6 +1278,7 @@ export function EditorView({
     }
     const meta = parsedBlocks[index];
     if (!meta) return;
+    if (hasBlockTools(meta.source)) return;
     if (isStructuralKind(meta.kind)) enterSourceEdit(index);
     else if (simpleKindOf(meta.kind)) enterSimpleEdit(index);
   }
@@ -1936,6 +1938,18 @@ export function EditorView({
     const meta = parsedBlocks[index];
     if (!meta) return;
     const next = replaceBlockRange(bodyRef.current, meta, updated);
+    applyDiscreteBody(next);
+  }
+
+  function replaceBlockSpan(index: number, count: number, updated: string) {
+    const meta = parsedBlocks[index];
+    const endMeta = parsedBlocks[index + Math.max(1, count) - 1];
+    if (!meta || !endMeta) return;
+    const next = replaceBlockRange(
+      bodyRef.current,
+      { ...meta, endLine: endMeta.endLine },
+      updated,
+    );
     applyDiscreteBody(next);
   }
 
@@ -3310,9 +3324,12 @@ export function EditorView({
                         </AnchoredPortal>
                       )}
                     </div>}
-                    {parsedBlocks[index] && isStructuralKind(parsedBlocks[index].kind) && sourceEditingBlock !== index && (
-                      <span className="blk-src-chip">{tr(lang, "编辑原文", "Edit source")}</span>
-                    )}
+                    {parsedBlocks[index] &&
+                      isStructuralKind(parsedBlocks[index].kind) &&
+                      !hasBlockTools(block) &&
+                      sourceEditingBlock !== index && (
+                        <span className="blk-src-chip">{tr(lang, "编辑原文", "Edit source")}</span>
+                      )}
                     {sourceEditingBlock === index ? (
                       <SourceEditor
                         key={`src-${note.path}-${index}-${sourceSessionKey}`}
@@ -3384,6 +3401,8 @@ export function EditorView({
                         onToggleTask={toggleTask}
                         onToast={onToast}
                         onChangeBlock={(updated) => replaceBlock(index, updated)}
+                        onReplaceSpan={(count, updated) => replaceBlockSpan(index, count, updated)}
+                        onSourceEdit={() => enterSourceEdit(index)}
                       />
                     )}
                   </div>
@@ -3837,68 +3856,6 @@ export function EditorView({
   );
 }
 
-const CODE_KEYWORDS = new Set([
-  "abstract", "as", "async", "await", "break", "case", "catch", "class", "const", "continue",
-  "crate", "def", "default", "defer", "delete", "do", "else", "enum", "export", "extends",
-  "false", "finally", "fn", "for", "from", "func", "function", "go", "if", "impl", "import",
-  "in", "instanceof", "interface", "internal", "is", "let", "loop", "match", "mod", "mut",
-  "new", "nil", "none", "null", "of", "package", "pass", "private", "protected", "pub",
-  "public", "raise", "return", "select", "self", "static", "struct", "super", "switch",
-  "this", "throw", "trait", "true", "try", "type", "typeof", "unsafe", "use", "var",
-  "virtual", "void", "where", "while", "with", "yield",
-]);
-
-const CODE_EXTENSIONS: Record<string, string> = {
-  rust: "rs", python: "py", javascript: "js", typescript: "ts", tsx: "tsx", jsx: "jsx",
-  json: "json", bash: "sh", sh: "sh", shell: "sh", sql: "sql", html: "html", css: "css",
-  markdown: "md", md: "md", yaml: "yaml", yml: "yml", toml: "toml", go: "go", java: "java",
-  c: "c", cpp: "cpp", text: "txt", "": "txt",
-};
-
-/** Minimal syntax highlighting: comments, strings, keywords, numbers, types, calls. */
-function renderCodeTokens(code: string, langName: string): ReactNode[] {
-  const langKey = langName.toLowerCase();
-  const hashComment = ["python", "bash", "sh", "shell", "yaml", "yml", "toml", "ruby", "perl", "r"].includes(langKey);
-  const commentPattern = hashComment
-    ? "(#[^\\n]*)"
-    : langKey === "sql" || langKey === "lua"
-      ? "(--[^\\n]*)"
-      : langKey === "html" || langKey === "xml"
-        ? "(<!--[\\s\\S]*?-->)"
-        : "(\\/\\*[\\s\\S]*?\\*\\/|\\/\\/[^\\n]*)";
-  const pattern = new RegExp(
-    `${commentPattern}|("(?:\\\\.|[^"\\\\\\n])*"|'(?:\\\\.|[^'\\\\\\n])*'|\`(?:\\\\.|[^\`\\\\])*\`)|(\\b\\d[\\d_]*(?:\\.\\d+)?\\b)|([A-Za-z_$][\\w$]*)`,
-    "g",
-  );
-  const out: ReactNode[] = [];
-  let last = 0;
-  let match: RegExpExecArray | null;
-  let index = 0;
-  while ((match = pattern.exec(code)) !== null) {
-    if (match.index > last) out.push(code.slice(last, match.index));
-    const token = match[0];
-    const key = `tok-${index++}`;
-    if (match[1]) {
-      out.push(<span key={key} className="tok-c">{token}</span>);
-    } else if (match[2]) {
-      out.push(<span key={key} className="tok-s">{token}</span>);
-    } else if (match[3]) {
-      out.push(<span key={key} className="tok-n">{token}</span>);
-    } else if (CODE_KEYWORDS.has(token)) {
-      out.push(<span key={key} className="tok-k">{token}</span>);
-    } else if (/^[A-Z]/.test(token)) {
-      out.push(<span key={key} className="tok-t">{token}</span>);
-    } else if (/^\s*\(/.test(code.slice(match.index + token.length))) {
-      out.push(<span key={key} className="tok-f">{token}</span>);
-    } else {
-      out.push(token);
-    }
-    last = match.index + token.length;
-  }
-  if (last < code.length) out.push(code.slice(last));
-  return out;
-}
-
 function splitTableRow(line: string): string[] {
   return line
     .trim()
@@ -3920,6 +3877,8 @@ function BlockContent({
   onToggleTask,
   onToast,
   onChangeBlock,
+  onReplaceSpan,
+  onSourceEdit,
 }: {
   block: string;
   blockIndex: number;
@@ -3932,27 +3891,26 @@ function BlockContent({
   onToggleTask: (index: number, checked: boolean) => void;
   onToast: (text: string, tone?: "info" | "error" | "success") => void;
   onChangeBlock: (updated: string) => void;
+  onReplaceSpan: (count: number, updated: string) => void;
+  onSourceEdit: () => void;
 }) {
   const lines = block.split("\n");
   const first = lines[0] ?? "";
   const handlers = { onWiki, onTag, isWikiResolved };
-  if (/^\s*(?:---|\*\*\*|___)\s*$/.test(block)) {
-    return <hr className="blk-divider" onDoubleClick={onDoubleClick} />;
-  }
-  if (/^\s*>\s*\[![A-Za-z0-9_-]+\]/.test(first)) {
+  // Blocks with specific tools render through BlockTools, which extends
+  // the generic template via BlockToolContext (batch 1 owns the chrome).
+  if (hasBlockTools(block)) {
     return (
-      <CalloutBlock
+      <BlockToolContent
         block={block}
-        lang={lang}
-        onDoubleClick={onDoubleClick}
-        onWiki={onWiki}
-        onTag={onTag}
-        isWikiResolved={isWikiResolved}
+        nextBlock={blocks[blockIndex + 1]}
+        handlers={handlers}
+        ctx={{ lang, onChangeBlock, onReplaceSpan, onSourceEdit, onToast }}
       />
     );
   }
-  if (first.trimStart().startsWith("$$")) {
-    return <MathBlock block={block} lang={lang} onDoubleClick={onDoubleClick} />;
+  if (/^\s*(?:---|\*\*\*|___)\s*$/.test(block)) {
+    return <hr className="blk-divider" onDoubleClick={onDoubleClick} />;
   }
   if (
     lines.length >= 2 &&
@@ -4027,92 +3985,6 @@ function BlockContent({
     if (level === 4) return <h4 {...props}>{body}</h4>;
     if (level === 5) return <h5 {...props}>{body}</h5>;
     return <h6 {...props}>{body}</h6>;
-  }
-  if (first.trimStart().startsWith("```") || first.trimStart().startsWith("~~~")) {
-    const langName = first.trim().slice(3).trim();
-    const code = lines.slice(1, lines[lines.length - 1]?.trim().startsWith("```") ? -1 : undefined).join("\n");
-    if (langName.toLowerCase() === "mermaid") {
-      return <MermaidBlock block={block} code={code} lang={lang} onDoubleClick={onDoubleClick} />;
-    }
-    const languageOptions = Array.from(
-      new Set([
-        "text",
-        "rust",
-        "python",
-        "javascript",
-        "typescript",
-        "json",
-        "bash",
-        "sql",
-        "html",
-        "css",
-        "markdown",
-        "yaml",
-        "toml",
-        ...(langName ? [langName] : []),
-      ]),
-    );
-    return (
-      <div className="code-block" onDoubleClick={onDoubleClick}>
-        <div className="cb-head">
-          <span className="cb-dots" aria-hidden="true">
-            <i style={{ background: "#f87171" }} />
-            <i style={{ background: "#fbbf24" }} />
-            <i style={{ background: "#34d399" }} />
-          </span>
-          <span className="cb-fname">
-            snippet.{CODE_EXTENSIONS[langName.toLowerCase()] ?? (langName.toLowerCase() || "txt")}
-          </span>
-          <select
-            className="code-lang-select badge violet"
-            value={langName}
-            aria-label={tr(lang, "代码语言", "Code language")}
-            title={tr(lang, "代码语言", "Code language")}
-            onClick={(event) => event.stopPropagation()}
-            onDoubleClick={(event) => event.stopPropagation()}
-            onChange={(event) => {
-              const nextLang = event.target.value;
-              const fence = first.trimStart().startsWith("~~~") ? "~~~" : "```";
-              onChangeBlock(`${fence}${nextLang}\n${code}\n${fence}`);
-            }}
-          >
-            <option value="">{tr(lang, "纯文本", "text")}</option>
-            {languageOptions
-              .filter((option) => option !== "")
-              .map((option) => (
-                <option key={option} value={option}>
-                  {option}
-                </option>
-              ))}
-          </select>
-          <span className="cb-sp" />
-          <button
-            type="button"
-            className="code-copy-btn"
-            title={tr(lang, "复制代码", "Copy code")}
-            aria-label={tr(lang, "复制代码", "Copy code")}
-            onClick={(event) => {
-              event.stopPropagation();
-              const pending = navigator.clipboard?.writeText(code);
-              if (!pending) {
-                onToast(tr(lang, "无法访问剪贴板", "Clipboard unavailable"), "error");
-                return;
-              }
-              void pending.then(
-                () => onToast(tr(lang, "代码已复制", "Code copied"), "success"),
-                () => onToast(tr(lang, "无法访问剪贴板", "Clipboard unavailable"), "error"),
-              );
-            }}
-            onDoubleClick={(event) => event.stopPropagation()}
-          >
-            <Copy className="size-3.5" />
-          </button>
-        </div>
-        <pre>
-          <code>{renderCodeTokens(code, langName)}</code>
-        </pre>
-      </div>
-    );
   }
   if (first.startsWith("> ")) {
     return (
