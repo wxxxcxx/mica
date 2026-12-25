@@ -7,7 +7,7 @@ use std::io::{Read, Write};
 use std::net::TcpStream;
 use std::time::Duration;
 
-use common::{TestServer, dir_str, mica, stderr, write_file};
+use common::{TestServer, dir_str, mica, mica_with_env, stderr, write_file};
 use serde_json::{Value, json};
 use tempfile::TempDir;
 
@@ -362,7 +362,7 @@ fn legacy_auth_file_is_ignored_and_env_credentials_work() {
 fn host_and_origin_validation_blocks_rebinding_and_cross_site_writes() {
     let dir = TempDir::new().unwrap();
     write_file(dir.path(), "note.md", "# Note\n");
-    let server = TestServer::start(dir.path());
+    let server = TestServer::start_with_env(dir.path(), &[("MICA_TRUST_PROXY", "1")]);
 
     let evil_host = send(
         server.port,
@@ -442,7 +442,10 @@ fn host_and_origin_validation_blocks_rebinding_and_cross_site_writes() {
 
     let allowed = TestServer::start_with_env(
         dir.path(),
-        &[("MICA_ALLOWED_HOSTS", "notes.example,other.example:8443")],
+        &[
+            ("MICA_ALLOWED_HOSTS", "notes.example,other.example:8443"),
+            ("MICA_TRUST_PROXY", "1"),
+        ],
     );
     let custom_host = send(
         allowed.port,
@@ -520,4 +523,142 @@ fn blank_credentials_and_password_without_username_disable_auth() {
         Some(&json!({"username": "anyone", "password": "pass"}).to_string()),
     );
     assert_eq!(login.status, 400);
+}
+
+#[test]
+fn unauthenticated_forwarded_requests_are_refused_unless_trust_proxy() {
+    let dir = TempDir::new().unwrap();
+    write_file(dir.path(), "note.md", "# Note\n");
+
+    let server = TestServer::start(dir.path());
+    let plain = send(server.port, "GET", "/api/notes", &[], None);
+    assert_eq!(plain.status, 200, "{}", plain.body);
+    for (name, value) in [
+        ("X-Forwarded-For", "203.0.113.9"),
+        ("X-Forwarded-Proto", "https"),
+        ("Forwarded", "for=203.0.113.9;proto=https"),
+    ] {
+        let notes = send(server.port, "GET", "/api/notes", &[(name, value)], None);
+        assert_eq!(notes.status, 403, "{name}: {}", notes.body);
+        assert!(
+            notes.body.contains("MICA_API_TOKEN") && notes.body.contains("MICA_TRUST_PROXY"),
+            "{name}: {}",
+            notes.body
+        );
+        let root = send(server.port, "GET", "/", &[(name, value)], None);
+        assert_eq!(root.status, 403, "{name}: {}", root.body);
+    }
+    let uppercase_header = send(
+        server.port,
+        "GET",
+        "/api/notes",
+        &[("x-forwarded-for", "203.0.113.9")],
+        None,
+    );
+    assert_eq!(uppercase_header.status, 403, "{}", uppercase_header.body);
+    drop(server);
+
+    let trusted = TestServer::start_with_env(dir.path(), &[("MICA_TRUST_PROXY", "true")]);
+    let forwarded = send(
+        trusted.port,
+        "GET",
+        "/api/notes",
+        &[("X-Forwarded-For", "203.0.113.9")],
+        None,
+    );
+    assert_eq!(forwarded.status, 200, "{}", forwarded.body);
+}
+
+#[test]
+fn forwarded_requests_with_auth_enabled_still_require_credentials() {
+    let dir = TempDir::new().unwrap();
+    write_file(dir.path(), "note.md", "# Note\n");
+    let server = TestServer::start_with_env(dir.path(), &[("MICA_API_TOKEN", "secret123")]);
+    let headers = [("X-Forwarded-For", "203.0.113.9")];
+    let anonymous = send(server.port, "GET", "/api/notes", &headers, None);
+    assert_eq!(anonymous.status, 401, "{}", anonymous.body);
+    let token = bearer_header("secret123");
+    let authenticated = send(
+        server.port,
+        "GET",
+        "/api/notes",
+        &[
+            ("X-Forwarded-For", "203.0.113.9"),
+            ("Authorization", &token),
+        ],
+        None,
+    );
+    assert_eq!(authenticated.status, 200, "{}", authenticated.body);
+    let forwarded_authenticated = send(
+        server.port,
+        "GET",
+        "/api/notes",
+        &[("Forwarded", "for=203.0.113.9"), ("Authorization", &token)],
+        None,
+    );
+    assert_eq!(
+        forwarded_authenticated.status, 200,
+        "{}",
+        forwarded_authenticated.body
+    );
+}
+
+#[test]
+fn non_loopback_allowed_host_requires_auth_or_trust_proxy() {
+    let dir = TempDir::new().unwrap();
+    write_file(dir.path(), "note.md", "# Note\n");
+    let refused = mica_with_env(
+        &["serve", "--root", dir_str(&dir)],
+        &[("MICA_ALLOWED_HOSTS", "notes.example")],
+    );
+    assert_eq!(refused.status.code(), Some(1));
+    let err = stderr(&refused);
+    assert!(
+        err.contains("non-loopback allowed host")
+            && err.contains("notes.example")
+            && err.contains("MICA_API_TOKEN")
+            && err.contains("MICA_TRUST_PROXY"),
+        "stderr: {err}"
+    );
+
+    let refused_cli = mica_with_env(
+        &[
+            "serve",
+            "--root",
+            dir_str(&dir),
+            "--allowed-hosts",
+            "100.64.0.5",
+        ],
+        &[],
+    );
+    assert_eq!(refused_cli.status.code(), Some(1));
+    assert!(
+        stderr(&refused_cli).contains("non-loopback allowed host"),
+        "stderr: {}",
+        stderr(&refused_cli)
+    );
+
+    let loopback = TestServer::start_with_env(
+        dir.path(),
+        &[("MICA_ALLOWED_HOSTS", "localhost,127.0.0.1,::1")],
+    );
+    let normal = send(loopback.port, "GET", "/api/notes", &[], None);
+    assert_eq!(normal.status, 200, "{}", normal.body);
+    drop(loopback);
+
+    let trusted = TestServer::start_with_env(
+        dir.path(),
+        &[
+            ("MICA_ALLOWED_HOSTS", "notes.example"),
+            ("MICA_TRUST_PROXY", "1"),
+        ],
+    );
+    let custom_host = send(
+        trusted.port,
+        "GET",
+        "/api/notes",
+        &[("Host", "notes.example")],
+        None,
+    );
+    assert_eq!(custom_host.status, 200, "{}", custom_host.body);
 }

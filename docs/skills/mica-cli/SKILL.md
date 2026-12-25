@@ -265,6 +265,14 @@ like `rust/async` are supported. `--dry-run` returns a `TagOpPlan` (`op`, `from`
   the serve bind address, or an entry in `MICA_ALLOWED_HOSTS` (comma-separated; also
   `--allowed-hosts`), otherwise `403`. Write methods (`POST`/`PUT`/`PATCH`/`DELETE`) reject an
   `Origin` whose host is not in the same allowlist with `403`; a missing Origin is allowed.
+- Reverse proxy / tunnel exposure (reverse proxy, Tailscale Serve, cloudflared) requires
+  credentials (`MICA_API_TOKEN`, or `MICA_USERNAME` + `MICA_PASSWORD`). With auth disabled, any
+  `/api/*` (and static panel) request carrying `X-Forwarded-For`, `X-Forwarded-Proto`, or
+  `Forwarded` is rejected with `403`, and a non-loopback host in `MICA_ALLOWED_HOSTS` /
+  `--allowed-hosts` makes `mica serve` refuse to start. `MICA_TRUST_PROXY=true` (or `1`)
+  overrides both refusals and must be enabled only when the proxy layer itself authenticates
+  requests; forwarding headers are never accepted as credentials. Direct loopback access without
+  forwarding headers keeps working without auth.
 - Auth is enabled when a token or a complete username+password login is configured
   (username/nickname alone do not enable it; a password without username is ignored with a
   startup warning). With no token or password, `mica serve` warns that auth is disabled. When

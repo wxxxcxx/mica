@@ -1,7 +1,7 @@
 //! Host and Origin validation middleware preventing DNS rebinding and cross-site writes.
 
 use std::collections::HashSet;
-use std::net::Ipv6Addr;
+use std::net::{IpAddr, Ipv6Addr};
 use std::sync::Arc;
 
 use axum::extract::{Request, State};
@@ -27,31 +27,104 @@ impl AllowedHosts {
         if let Some(normalized) = normalize_host(bind_host) {
             hosts.insert(normalized);
         }
-        for entry in extra {
-            for part in entry.split(',') {
-                if let Some(normalized) = normalize_host(part) {
-                    hosts.insert(normalized);
-                }
-            }
+        for normalized in normalize_entries(extra) {
+            hosts.insert(normalized);
         }
         Self { hosts }
     }
 
     /// Read extra hosts from `MICA_ALLOWED_HOSTS` and an optional CLI flag value.
     pub(crate) fn from_sources(bind_host: &str, cli_extra: Option<&str>) -> Self {
-        let mut extra = Vec::new();
-        if let Ok(env_hosts) = std::env::var("MICA_ALLOWED_HOSTS") {
-            extra.push(env_hosts);
-        }
-        if let Some(value) = cli_extra {
-            extra.push(value.to_owned());
-        }
-        Self::new(bind_host, &extra)
+        Self::new(bind_host, &source_entries(cli_extra))
     }
 
     pub(crate) fn is_allowed(&self, raw_host: &str) -> bool {
         normalize_host(raw_host).is_some_and(|host| self.hosts.contains(&host))
     }
+}
+
+fn source_entries(cli_extra: Option<&str>) -> Vec<String> {
+    let mut extra = Vec::new();
+    if let Ok(env_hosts) = std::env::var("MICA_ALLOWED_HOSTS") {
+        extra.push(env_hosts);
+    }
+    if let Some(value) = cli_extra {
+        extra.push(value.to_owned());
+    }
+    extra
+}
+
+fn normalize_entries(extra: &[String]) -> Vec<String> {
+    extra
+        .iter()
+        .flat_map(|entry| entry.split(','))
+        .filter_map(normalize_host)
+        .collect()
+}
+
+/// Normalized hosts explicitly configured through `MICA_ALLOWED_HOSTS` or `--allowed-hosts`.
+pub(crate) fn explicit_hosts_from_sources(cli_extra: Option<&str>) -> Vec<String> {
+    normalize_entries(&source_entries(cli_extra))
+}
+
+/// Whether a normalized host refers to loopback only (localhost or 127.0.0.0/8 / ::1).
+pub(crate) fn is_loopback_host(raw_host: &str) -> bool {
+    let Some(host) = normalize_host(raw_host) else {
+        return false;
+    };
+    if host == "localhost" {
+        return true;
+    }
+    match host.parse::<IpAddr>() {
+        Ok(IpAddr::V4(ip)) => ip.is_loopback(),
+        Ok(IpAddr::V6(ip)) => {
+            ip.is_loopback() || ip.to_ipv4_mapped().is_some_and(|v4| v4.is_loopback())
+        }
+        Err(_) => false,
+    }
+}
+
+/// Read the `MICA_TRUST_PROXY` startup switch; only explicit truthy values enable it.
+pub(crate) fn trust_proxy_from_env() -> bool {
+    trust_proxy_with_env(|key| std::env::var(key).ok())
+}
+
+fn trust_proxy_with_env(env_lookup: impl Fn(&str) -> Option<String>) -> bool {
+    env_lookup("MICA_TRUST_PROXY").is_some_and(|raw| parse_env_truthy(&raw))
+}
+
+fn parse_env_truthy(raw: &str) -> bool {
+    matches!(raw.trim().to_ascii_lowercase().as_str(), "true" | "1")
+}
+
+fn has_forwarded_headers(headers: &HeaderMap) -> bool {
+    ["x-forwarded-for", "x-forwarded-proto", "forwarded"]
+        .iter()
+        .any(|name| headers.contains_key(*name))
+}
+
+/// Refuse proxied requests while auth is disabled unless `MICA_TRUST_PROXY` is enabled.
+pub(crate) async fn reject_untrusted_proxy(
+    State(state): State<Arc<AppState>>,
+    request: Request,
+    next: Next,
+) -> Response {
+    if !state.auth.config.is_enabled()
+        && !state.trust_proxy
+        && has_forwarded_headers(request.headers())
+    {
+        // Static assets are covered too: without credentials a proxied client should not get
+        // the panel or any API data; pure loopback direct access (no forwarding headers) is
+        // unaffected.
+        return (
+            StatusCode::FORBIDDEN,
+            "refusing unauthenticated request via reverse proxy; set MICA_API_TOKEN or \
+             MICA_USERNAME + MICA_PASSWORD, or set MICA_TRUST_PROXY=1 only when the proxy \
+             handles authentication",
+        )
+            .into_response();
+    }
+    next.run(request).await
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -257,5 +330,46 @@ mod tests {
         assert!(allowed.is_allowed("notes.example"));
         assert!(allowed.is_allowed("other.example:8443"));
         assert!(!allowed.is_allowed("evil.example"));
+    }
+
+    #[test]
+    fn classifies_loopback_hosts_and_explicit_sources() {
+        for host in [
+            "localhost",
+            "LOCALHOST:7717",
+            "127.0.0.1",
+            "127.1.2.3:8080",
+            "[::1]:7717",
+        ] {
+            assert!(is_loopback_host(host), "{host}");
+        }
+        for host in [
+            "notes.example",
+            "192.168.1.5",
+            "100.64.0.1",
+            "evil.localhost",
+            "::",
+        ] {
+            assert!(!is_loopback_host(host), "{host}");
+        }
+        assert_eq!(
+            normalize_entries(&["localhost,notes.example:8443".to_owned()]),
+            vec!["localhost".to_owned(), "notes.example".to_owned()]
+        );
+    }
+
+    #[test]
+    fn trust_proxy_switch_requires_explicit_truthy_value() {
+        for value in ["1", "true", " TRUE "] {
+            assert!(trust_proxy_with_env(|key| {
+                (key == "MICA_TRUST_PROXY").then(|| value.to_owned())
+            }));
+        }
+        for value in ["0", "false", "", "yes", "on"] {
+            assert!(!trust_proxy_with_env(|key| {
+                (key == "MICA_TRUST_PROXY").then(|| value.to_owned())
+            }));
+        }
+        assert!(!trust_proxy_with_env(|_| None));
     }
 }
