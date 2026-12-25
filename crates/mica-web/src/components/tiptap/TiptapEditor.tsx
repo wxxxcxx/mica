@@ -431,6 +431,8 @@ export function TiptapEditor(props: TiptapEditorProps) {
   const replaceFileRef = useRef<HTMLInputElement>(null);
   const altDragRef = useRef<{ pos: number; node: BlockRef["node"]; before: string } | null>(null);
   const longPressRef = useRef<{ timer: number; x: number; y: number } | null>(null);
+  const handleMenuOpenRef = useRef(false);
+  handleMenuOpenRef.current = handleMenuOpen;
   const contextTriggerRef = useRef<HTMLDivElement>(null);
   useEffect(
     () => () => {
@@ -573,6 +575,49 @@ export function TiptapEditor(props: TiptapEditorProps) {
     };
     window.addEventListener("mica:link-editor", open);
     return () => window.removeEventListener("mica:link-editor", open);
+  }, [editor]);
+
+  // The drag handle lives in the lane left of the text, outside the
+  // ProseMirror DOM. The plugin only tracks mousemove inside the doc
+  // and hides on mouseleave, so moving into the lane (or approaching
+  // from it) made the handle vanish before it could be clicked.
+  // Forward lane hover as a synthetic in-doc mousemove at the same Y
+  // so the plugin shows/repositions the handle for that block, and
+  // hide it again once the pointer leaves lane + doc entirely.
+  useEffect(() => {
+    if (!editor) return;
+    let laneShown = false;
+    const onMove = (event: MouseEvent) => {
+      if (editor.isDestroyed || !editor.isEditable || handleMenuOpenRef.current) return;
+      const dom = editor.view.dom;
+      const rect = dom.getBoundingClientRect();
+      const inDocY = event.clientY >= rect.top && event.clientY <= rect.bottom;
+      const inLane =
+        inDocY && event.clientX < rect.left && event.clientX >= rect.left - 104;
+      if (inLane) {
+        laneShown = true;
+        dom.dispatchEvent(
+          new MouseEvent("mousemove", {
+            bubbles: true,
+            clientX: rect.left + 10,
+            clientY: event.clientY,
+          }),
+        );
+      } else if (
+        laneShown &&
+        !(inDocY && event.clientX >= rect.left && event.clientX <= rect.right)
+      ) {
+        laneShown = false;
+        dom.dispatchEvent(
+          new MouseEvent("mouseleave", {
+            clientX: event.clientX,
+            clientY: event.clientY,
+          }),
+        );
+      }
+    };
+    document.addEventListener("mousemove", onMove);
+    return () => document.removeEventListener("mousemove", onMove);
   }, [editor]);
 
   if (!editor) return <div className="tiptap-wrap" style={{ minHeight: 240 }} />;
@@ -826,7 +871,7 @@ export function TiptapEditor(props: TiptapEditorProps) {
               variant="ghost"
               size="icon-xs"
               className="mica-floating-plus-btn h-6 w-[22px] text-muted-foreground transition-[background-color,color,transform] motion-safe:active:scale-90"
-              aria-label={tr(props.lang, "插入块", "Insert block")}
+              aria-label={tr(props.lang, "插入块（点击选择块类型）", "Insert block (click to choose a type)")}
               onMouseDown={(event) => event.preventDefault()}
               onClick={() => editor.chain().focus().insertContent("/").run()}
             >
@@ -834,7 +879,7 @@ export function TiptapEditor(props: TiptapEditorProps) {
             </Button>
           </TooltipTrigger>
           <TooltipContent side="top" sideOffset={6}>
-            {tr(props.lang, "插入块", "Insert block")}
+            {tr(props.lang, "插入块（点击选择块类型）", "Insert block (click to choose a type)")}
           </TooltipContent>
         </Tooltip>
       </FloatingMenu>

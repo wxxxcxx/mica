@@ -115,6 +115,7 @@
    All overlays; no layout space is ever taken (size stability). */
 .mica-drag-handle { z-index: 20; }
 .mica-handle-tools {
+  position: relative;
   display: flex; align-items: center; gap: 1px; margin-left: -52px; padding-right: 6px;
   /* translateY (set inline) centres the handle on the first line's
      baseline; sliding between blocks is transform-only. */
@@ -123,6 +124,15 @@
 /* Headings carry a fold triangle in the lane next to the text;
    shift the handle tools one lane further left to avoid overlap. */
 .mica-handle-tools-foldable { margin-left: -76px; }
+/* Invisible bridge from the handle buttons to the text edge: crossing
+   the gap keeps the pointer inside the handle element, so the plugin
+   does not hide it mid-approach. Headings keep it short so it never
+   covers the fold triangle in the next lane. */
+.mica-handle-tools::after {
+  content: ""; position: absolute; left: 100%; top: 50%;
+  width: 34px; height: 28px; transform: translateY(-50%);
+}
+.mica-handle-tools-foldable::after { width: 10px; }
 .mica-grip { cursor: grab; }
 .mica-grip:active { cursor: grabbing; }
 .mica-floating-plus-btn {
