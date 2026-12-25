@@ -17,3 +17,4 @@
 - 0015 Auto-commit in core write hook
 - 0016 CLI/API parity
 - 0017 Mobile navigation hierarchy
+- 0018 Notion-style block editor
