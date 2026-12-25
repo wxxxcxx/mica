@@ -1,0 +1,35 @@
+{
+  "name": "mica-tiptap-prototype",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Headless Markdown round-trip prototype for the Tiptap migration evaluation. Not wired into the Mica editor.",
+  "scripts": {
+    "test": "node --test roundtrip.test.mjs ui-imports.test.mjs",
+    "demo": "node demo.mjs"
+  },
+  "dependencies": {
+    "@tiptap/extension-bubble-menu": "3.35.3",
+    "@tiptap/extension-code-block-lowlight": "3.35.3",
+    "@tiptap/extension-details": "3.35.3",
+    "@tiptap/extension-drag-handle-react": "3.35.3",
+    "@tiptap/extension-file-handler": "3.35.3",
+    "@tiptap/extension-floating-menu": "3.35.3",
+    "@tiptap/extension-highlight": "3.35.3",
+    "@tiptap/extension-image": "3.35.3",
+    "@tiptap/extension-link": "3.35.3",
+    "@tiptap/extension-mathematics": "3.35.3",
+    "@tiptap/extension-placeholder": "3.35.3",
+    "@tiptap/extension-table": "3.35.3",
+    "@tiptap/extension-task-item": "3.35.3",
+    "@tiptap/extension-task-list": "3.35.3",
+    "@tiptap/markdown": "3.35.3",
+    "@tiptap/react": "3.35.3",
+    "@tiptap/starter-kit": "3.35.3",
+    "@tiptap/suggestion": "3.35.3",
+    "katex": "0.16.22",
+    "lowlight": "3.3.0",
+    "react": "19.2.0",
+    "react-dom": "19.2.0"
+  }
+}

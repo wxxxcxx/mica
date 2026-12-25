@@ -18,3 +18,4 @@
 - 0016 CLI/API parity
 - 0017 Mobile navigation hierarchy
 - 0018 Notion-style block editor
+- 0019 Tiptap migration
