@@ -1316,8 +1316,7 @@ html[data-theme="dark"] .callout-danger { background: rgba(224, 62, 62, 0.12); }
   .topbar { height: 52px; gap: 2px; padding: 0 8px; }
   .topbar .icon-btn { width: 34px; height: 34px; }
   .topbar .nav-forward { display: none !important; }
-  .topbar:not([data-view="editor"]) .fav-btn,
-  .topbar:not([data-view="editor"]) .right-btn { display: none !important; }
+  .topbar:not([data-view="editor"]) .fav-btn { display: none !important; }
   .crumbs { margin-left: 2px; font-size: 12.5px; }
   .crumbs .crumb-root, .crumbs .crumb-sep { display: none; }
   .crumbs .crumb.current { max-width: 40vw; }

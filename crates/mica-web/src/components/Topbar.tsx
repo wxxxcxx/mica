@@ -4,7 +4,6 @@ import {
   ArrowRight,
   Check,
   Menu,
-  PanelRight,
   Search,
   Star,
   AlertTriangle,
@@ -40,7 +39,6 @@ export function Topbar({
   notePath,
   favorite,
   saveState,
-  rightOpen,
   mobileNavOpen,
   sidebarHidden,
   indexNeedsRebuild,
@@ -51,7 +49,6 @@ export function Topbar({
   onForward,
   onOpenSearch,
   onToggleTheme,
-  onToggleRight,
   onOpenMobileSidebar,
   onNavigate,
   onReindex,
@@ -74,7 +71,6 @@ export function Topbar({
   notePath?: string | null;
   favorite?: boolean;
   saveState: SaveState;
-  rightOpen: boolean;
   mobileNavOpen: boolean;
   sidebarHidden: boolean;
   indexNeedsRebuild: boolean;
@@ -85,7 +81,6 @@ export function Topbar({
   onForward: () => void;
   onOpenSearch: () => void;
   onToggleTheme: (next: "light" | "dark") => void;
-  onToggleRight: () => void;
   onOpenMobileSidebar: () => void;
   onNavigate: (view: ViewName) => void;
   onReindex: () => void;
@@ -197,9 +192,6 @@ export function Topbar({
           className="icon-btn theme-btn [&_svg]:size-4"
         />
       </Tip>
-      <IconButton title={tr(lang, "右侧面板", "Right panel")} onClick={onToggleRight} active={rightOpen} className="right-btn">
-        <PanelRight className="size-4" />
-      </IconButton>
       <div className="avatar-menu-wrap">
         <button
           type="button"

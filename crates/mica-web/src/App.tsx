@@ -709,7 +709,7 @@ export default function App() {
       } else if (matchesShortcut(event, prefs.shortcuts.goHome)) {
         event.preventDefault();
         navigate("home");
-      } else if (matchesShortcut(event, prefs.shortcuts.toggleRight)) {
+      } else if (view === "editor" && matchesShortcut(event, prefs.shortcuts.toggleRight)) {
         event.preventDefault();
         setRightOpen((v) => !v);
       } else if (matchesShortcut(event, prefs.shortcuts.toggleSidebar)) {
@@ -798,7 +798,6 @@ export default function App() {
           notePath={selected}
           favorite={note?.favorite}
           saveState={saveState}
-          rightOpen={rightOpen}
           mobileNavOpen={mobileSidebar}
           sidebarHidden={!sidebarOpen}
           indexNeedsRebuild={!!indexStatus?.needs_rebuild}
@@ -809,7 +808,6 @@ export default function App() {
           onForward={goForward}
           onOpenSearch={() => openSearch("")}
           onToggleTheme={toggleTheme}
-          onToggleRight={() => setRightOpen((v) => !v)}
           onOpenMobileSidebar={() => {
             setSidebarOpen(true);
             setMobileSidebar(true);
@@ -928,6 +926,8 @@ export default function App() {
                   }}
                   onSaveStateChange={setSaveState}
                   onRegisterFlush={registerEditorFlush}
+                  rightOpen={rightOpen}
+                  onToggleRight={() => setRightOpen((v) => !v)}
                 />
               ) : (
                 <EditorEmpty lang={lang} />

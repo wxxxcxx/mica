@@ -7,7 +7,7 @@ import { tr } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { Tabs, TabsList, TabsTrigger } from "./ui/tabs";
 
-type Tab = "outline" | "backlinks" | "attachments" | "graph";
+type Tab = "outline" | "links" | "attachments";
 
 export function RightPanel({
   lang,
@@ -132,12 +132,9 @@ export function RightPanel({
           <TabsTrigger value="outline" className={cn(tab === "outline" && "active")}>
             {tr(lang, "大纲", "Outline")}
           </TabsTrigger>
-          <TabsTrigger value="backlinks" className={cn(tab === "backlinks" && "active")}>
-            {tr(lang, "反链", "Backlinks")}
+          <TabsTrigger value="links" className={cn(tab === "links" && "active")}>
+            {tr(lang, "关联", "Links")}
             <span className="rp-count">{note.backlinks.length}</span>
-          </TabsTrigger>
-          <TabsTrigger value="graph" className={cn(tab === "graph" && "active")}>
-            {tr(lang, "图谱", "Graph")}
           </TabsTrigger>
           <TabsTrigger value="attachments" className={cn(tab === "attachments" && "active")}>
             {tr(lang, "附件", "Files")}
@@ -183,9 +180,62 @@ export function RightPanel({
           </>
         )}
 
-        {tab === "backlinks" && (
+        {tab === "links" && (
           <>
-            <div className="rp-section-title">{tr(lang, "已链接", "Linked from")}</div>
+            <div className="rp-section-title">
+              {tr(lang, "局部图谱", "Local graph")}
+              <button type="button" className="link-btn" onClick={onOpenGraphPage}>
+                <Maximize2 className="size-3" /> {tr(lang, "打开", "Open")}
+              </button>
+            </div>
+            {graphError && <p className="rp-empty">{graphError}</p>}
+            <div className="mini-graph">
+              {graph && (
+                <svg viewBox="0 0 220 200" role="img" aria-label={tr(lang, "局部图谱", "Local graph")}>
+                  {graph.edges.map((edge, index) => {
+                    const from = positions.get(edge.source);
+                    const to = positions.get(edge.target);
+                    if (!from || !to) return null;
+                    return (
+                      <line
+                        key={`${edge.source}-${edge.target}-${index}`}
+                        x1={from.x}
+                        y1={from.y}
+                        x2={to.x}
+                        y2={to.y}
+                        stroke="var(--border-strong)"
+                        strokeWidth={1.2}
+                      />
+                    );
+                  })}
+                  {graph.nodes.map((node) => {
+                    const pos = positions.get(node.id);
+                    if (!pos) return null;
+                    const isCenter = node.id === note.path;
+                    return (
+                      <g
+                        key={node.id}
+                        className="graph-node"
+                        transform={`translate(${pos.x}, ${pos.y})`}
+                        onClick={() => !isCenter && onOpenNote(node.id)}
+                      >
+                        <circle r={isCenter ? 8 : 5.5} fill={isCenter ? "var(--brand1)" : "var(--brand2)"} />
+                        <text y={isCenter ? 18 : 14} textAnchor="middle">
+                          {node.title.length > 9 ? `${node.title.slice(0, 8)}…` : node.title}
+                        </text>
+                      </g>
+                    );
+                  })}
+                </svg>
+              )}
+              {!graph && !graphError && (
+                <div className="rp-empty p-4">{tr(lang, "正在加载图谱…", "Loading graph…")}</div>
+              )}
+            </div>
+            <button type="button" className="btn btn-outline w-full mt-3" onClick={onOpenGraphPage}>
+              <Network className="size-3.5" /> {tr(lang, "打开全局图谱", "Open global graph")}
+            </button>
+            <div className="rp-section-title mt-4">{tr(lang, "已链接", "Linked from")}</div>
             {note.backlinks.length === 0 && (
               <p className="rp-empty">{tr(lang, "还没有笔记链接到这里。", "No notes link here yet.")}</p>
             )}
@@ -255,63 +305,6 @@ export function RightPanel({
           </>
         )}
 
-        {tab === "graph" && (
-          <>
-            <div className="rp-section-title">
-              {tr(lang, "局部图谱", "Local graph")}
-              <button type="button" className="link-btn" onClick={onOpenGraphPage}>
-                <Maximize2 className="size-3" /> {tr(lang, "打开", "Open")}
-              </button>
-            </div>
-            {graphError && <p className="rp-empty">{graphError}</p>}
-            <div className="mini-graph">
-              {graph && (
-                <svg viewBox="0 0 220 200" role="img" aria-label={tr(lang, "局部图谱", "Local graph")}>
-                  {graph.edges.map((edge, index) => {
-                    const from = positions.get(edge.source);
-                    const to = positions.get(edge.target);
-                    if (!from || !to) return null;
-                    return (
-                      <line
-                        key={`${edge.source}-${edge.target}-${index}`}
-                        x1={from.x}
-                        y1={from.y}
-                        x2={to.x}
-                        y2={to.y}
-                        stroke="var(--border-strong)"
-                        strokeWidth={1.2}
-                      />
-                    );
-                  })}
-                  {graph.nodes.map((node) => {
-                    const pos = positions.get(node.id);
-                    if (!pos) return null;
-                    const isCenter = node.id === note.path;
-                    return (
-                      <g
-                        key={node.id}
-                        className="graph-node"
-                        transform={`translate(${pos.x}, ${pos.y})`}
-                        onClick={() => !isCenter && onOpenNote(node.id)}
-                      >
-                        <circle r={isCenter ? 8 : 5.5} fill={isCenter ? "var(--brand1)" : "var(--brand2)"} />
-                        <text y={isCenter ? 18 : 14} textAnchor="middle">
-                          {node.title.length > 9 ? `${node.title.slice(0, 8)}…` : node.title}
-                        </text>
-                      </g>
-                    );
-                  })}
-                </svg>
-              )}
-              {!graph && !graphError && (
-                <div className="rp-empty p-4">{tr(lang, "正在加载图谱…", "Loading graph…")}</div>
-              )}
-            </div>
-            <button type="button" className="btn btn-outline w-full mt-3" onClick={onOpenGraphPage}>
-              <Network className="size-3.5" /> {tr(lang, "打开全局图谱", "Open global graph")}
-            </button>
-          </>
-        )}
       </div>
     </aside>
     </>

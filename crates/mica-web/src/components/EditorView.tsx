@@ -17,6 +17,7 @@ import {
   ImagePlus,
   Italic,
   Link,
+  PanelRight,
   SlidersHorizontal,
   Strikethrough,
   Table2,
@@ -240,6 +241,8 @@ export function EditorView({
   onOpenHistory,
   onSaveStateChange,
   onRegisterFlush,
+  rightOpen,
+  onToggleRight,
 }: {
   lang: Lang;
   prefs: Prefs;
@@ -255,6 +258,8 @@ export function EditorView({
   onOpenHistory: () => void;
   onSaveStateChange: (state: SaveState) => void;
   onRegisterFlush?: (flush: (() => Promise<boolean>) | null) => void;
+  rightOpen?: boolean;
+  onToggleRight?: () => void;
 }) {
   const initialBody = stripFrontmatter(note.content);
   const [title, setTitle] = useState(note.title);
@@ -2844,6 +2849,18 @@ export function EditorView({
           <FileCode2 className="size-3.5" />
           {sourceMode ? tr(lang, "块编辑", "Blocks") : tr(lang, "源码模式", "Source")}
         </button>
+        {onToggleRight && (
+          <button
+            type="button"
+            className={cn("btn btn-ghost btn-xs", rightOpen && "active")}
+            onClick={onToggleRight}
+            aria-pressed={!!rightOpen}
+            aria-expanded={!!rightOpen}
+          >
+            <PanelRight className="size-3.5" />
+            {tr(lang, "右侧面板", "Right panel")}
+          </button>
+        )}
         {saveState === "error" && !conflict && (
           <button type="button" className="btn btn-outline btn-xs save-retry" onClick={() => void save()}>
             {tr(lang, "重试保存", "Retry save")}
