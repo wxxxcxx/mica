@@ -178,25 +178,46 @@ export function EmbedResizeHandles({
   width: number | null;
   onResize: (width: number | null) => void;
 }) {
-  const startRef = useRef<{ x: number; width: number } | null>(null);
+  const cleanupRef = useRef<(() => void) | null>(null);
+  // A drag that ends by unmounting (note switch, block delete) must not
+  // leave window listeners behind.
+  useEffect(() => () => cleanupRef.current?.(), []);
   const begin = (side: 1 | -1) => (event: React.PointerEvent) => {
     event.preventDefault();
     event.stopPropagation();
-    const frame = (event.currentTarget as HTMLElement).closest(".mica-embed-frame");
+    cleanupRef.current?.();
+    const frame = (event.currentTarget as HTMLElement).closest(
+      ".mica-embed-frame",
+    ) as HTMLElement | null;
     const startWidth = frame?.getBoundingClientRect().width ?? width ?? 320;
-    startRef.current = { x: event.clientX, width: startWidth };
+    const startX = event.clientX;
+    let latest = Math.round(startWidth);
     const move = (moveEvent: PointerEvent) => {
-      if (!startRef.current) return;
-      const delta = (moveEvent.clientX - startRef.current.x) * side;
-      onResize(Math.min(2000, Math.max(48, Math.round(startRef.current.width + delta))));
+      const delta = (moveEvent.clientX - startX) * side;
+      latest = Math.min(2000, Math.max(48, Math.round(startWidth + delta)));
+      // Preview only: writing attrs on every pointermove would spam
+      // onChange/autosave and flood undo history. Commit on pointerup.
+      if (frame) frame.style.width = `${latest}px`;
     };
-    const up = () => {
-      startRef.current = null;
+    const cleanup = () => {
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", cancel);
+      if (cleanupRef.current === cleanup) cleanupRef.current = null;
     };
+    const up = () => {
+      cleanup();
+      onResize(latest);
+    };
+    const cancel = () => {
+      cleanup();
+      // Revert the preview; nothing was committed.
+      if (frame) frame.style.width = width ? `${width}px` : "";
+    };
+    cleanupRef.current = cleanup;
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", cancel);
   };
   return (
     <>
@@ -411,6 +432,10 @@ function CalloutView({ node, updateAttributes, ctxRef }: ReactNodeViewProps & { 
           aria-label={tr(ctx.lang, "Callout 标题", "Callout title")}
           onChange={(event) => updateAttributes({ title: event.target.value, inlineBody: false })}
           onMouseDown={(event) => event.stopPropagation()}
+          onPointerDown={(event) => event.stopPropagation()}
+          onClick={(event) => event.stopPropagation()}
+          onKeyDown={(event) => event.stopPropagation()}
+          onKeyUp={(event) => event.stopPropagation()}
         />
         <NodeViewContent className="mica-callout-body" />
       </div>
@@ -771,7 +796,12 @@ export function makeMicaImage(ctxRef: CtxRef) {
   },
   renderMarkdown(node) {
     const src = angleDest(String(node.attrs?.src ?? ""));
-    const alt = String(node.attrs?.alt ?? "");
+    // Alt is free text from the caption input: an unescaped ] or \
+    // would break out of the ![…] and corrupt the destination.
+    const alt = String(node.attrs?.alt ?? "")
+      .replace(/\\/g, "\\\\")
+      .replace(/([\[\]])/g, "\\$1")
+      .replace(/\n/g, " ");
     const title = String(node.attrs?.title ?? "").replace(/["\\]/g, "\\$&");
     return title ? `![${alt}](${src} "${title}")` : `![${alt}](${src})`;
   },
@@ -821,7 +851,29 @@ export function makeTagDecoration(ctxRef: CtxRef) {
 }
 
 // -------------------------------------------------------------- completion
-export type CompletionItem = { id: string; label: string; detail?: string };
+export type CompletionItem = {
+  id: string;
+  label: string;
+  detail?: string;
+  /** Inserted wikilink target; full path when the stem is ambiguous. */
+  target?: string;
+};
+
+/**
+ * Completion must not fire inside code blocks, inline code, or headings
+ * (a `#` there is a heading marker / literal text, `[[` is literal).
+ */
+export function completionAllowed(editor: Editor, pos: number): boolean {
+  const $pos = editor.state.doc.resolve(pos);
+  for (let depth = $pos.depth; depth > 0; depth -= 1) {
+    const name = $pos.node(depth).type.name;
+    if (name === "codeBlock" || name === "heading") return false;
+  }
+  if ($pos.marks().some((mark) => mark.type.name === "code")) return false;
+  const before = $pos.nodeBefore;
+  if (before?.marks.some((mark) => mark.type.name === "code")) return false;
+  return true;
+}
 
 type SuggestionListHandle = { onKeyDown: (event: KeyboardEvent) => boolean };
 
@@ -833,12 +885,15 @@ const SuggestionList = forwardRef<
   useEffect(() => setSelected(0), [items]);
   useImperativeHandle(ref, () => ({
     onKeyDown(event) {
+      // An empty list must not swallow keys: Enter/Tab/arrows belong to
+      // the document when there is nothing to pick.
+      if (!items.length) return false;
       if (event.key === "ArrowDown") {
-        setSelected((value) => (items.length ? (value + 1) % items.length : 0));
+        setSelected((value) => (value + 1) % items.length);
         return true;
       }
       if (event.key === "ArrowUp") {
-        setSelected((value) => (items.length ? (value - 1 + items.length) % items.length : 0));
+        setSelected((value) => (value - 1 + items.length) % items.length);
         return true;
       }
       if (event.key === "Enter" || event.key === "Tab") {
@@ -905,6 +960,13 @@ function noteStem(path: string): string {
 
 function wikiItems(ctx: EditorCtx, query: string, embed: boolean): CompletionItem[] {
   const q = query.trim().toLowerCase();
+  // Same-stem notes in different folders: the bare stem would resolve to
+  // whichever note the resolver finds first, so insert the full path.
+  const stemCounts = new Map<string, number>();
+  for (const note of ctx.allNotes) {
+    const stem = noteStem(note.path).toLowerCase();
+    stemCounts.set(stem, (stemCounts.get(stem) ?? 0) + 1);
+  }
   const notes = ctx.allNotes
     .map((note) => ({ note, stem: noteStem(note.path) }))
     .filter(
@@ -915,16 +977,25 @@ function wikiItems(ctx: EditorCtx, query: string, embed: boolean): CompletionIte
         (note.aliases ?? []).some((alias) => alias.toLowerCase().includes(q)),
     )
     .slice(0, 8)
-    .map(({ note, stem }) => ({
-      id: `note:${note.path}`,
-      label: stem,
-      detail: note.title !== stem ? note.title : note.path,
-    }));
+    .map(({ note, stem }) => {
+      const ambiguous = (stemCounts.get(stem.toLowerCase()) ?? 0) > 1;
+      return {
+        id: `note:${note.path}`,
+        label: stem,
+        detail: ambiguous ? note.path : note.title !== stem ? note.title : note.path,
+        target: ambiguous ? note.path.replace(/\.md$/i, "") : stem,
+      };
+    });
   if (!embed) return notes;
   const files = ctx.attachments
     .filter((file) => !q || file.path.toLowerCase().includes(q))
     .slice(0, 8)
-    .map((file) => ({ id: `file:${file.path}`, label: file.path.split("/").pop() ?? file.path, detail: file.path }));
+    .map((file) => ({
+      id: `file:${file.path}`,
+      label: file.path.split("/").pop() ?? file.path,
+      detail: file.path,
+      target: file.path,
+    }));
   return [...files, ...notes].slice(0, 10);
 }
 
@@ -940,10 +1011,10 @@ export function makeCompletion(ctxRef: CtxRef) {
           char: "[[",
           pluginKey: new PluginKey("micaWikiCompletion"),
           allowSpaces: true,
-          shouldShow: () => enabled(),
+          shouldShow: ({ editor: ed, range }) => enabled() && completionAllowed(ed, range.from),
           items: ({ query }) => wikiItems(ctxRef.current, query, false),
           command: ({ editor: ed, range, props }) => {
-            const target = props.label;
+            const target = props.target ?? props.label;
             ed.chain()
               .focus()
               .deleteRange(range)
@@ -960,10 +1031,10 @@ export function makeCompletion(ctxRef: CtxRef) {
           char: "![[",
           pluginKey: new PluginKey("micaEmbedCompletion"),
           allowSpaces: true,
-          shouldShow: () => enabled(),
+          shouldShow: ({ editor: ed, range }) => enabled() && completionAllowed(ed, range.from),
           items: ({ query }) => wikiItems(ctxRef.current, query, true),
           command: ({ editor: ed, range, props }) => {
-            const target = props.detail && props.id.startsWith("file:") ? props.detail : props.label;
+            const target = props.target ?? props.label;
             ed.chain()
               .focus()
               .deleteRange(range)
@@ -983,7 +1054,7 @@ export function makeCompletion(ctxRef: CtxRef) {
           char: "#",
           pluginKey: new PluginKey("micaTagCompletion"),
           allowSpaces: false,
-          shouldShow: () => enabled(),
+          shouldShow: ({ editor: ed, range }) => enabled() && completionAllowed(ed, range.from),
           items: ({ query }) => {
             const q = query.trim().toLowerCase();
             const tags = new Set<string>();

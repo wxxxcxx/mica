@@ -138,10 +138,14 @@ export const apiClient = {
       append?: string;
       expected_hash?: string;
     },
+    options?: { keepalive?: boolean },
   ) =>
     api<NoteDetail>(`/api/note/${encodePath(path)}`, {
       method: "PATCH",
       body: JSON.stringify(body),
+      // Lets an in-flight autosave survive pagehide/unload. Callers
+      // must keep the payload under the ~64KB keepalive quota.
+      keepalive: options?.keepalive ?? false,
     }),
   deleteNote: (path: string) =>
     api<{ entry: TrashEntry }>(`/api/note/${encodePath(path)}`, { method: "DELETE" }),

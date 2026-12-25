@@ -313,6 +313,13 @@ export function EditorView({
   // ADR 0019 guard: bodies with constructs Tiptap would corrupt open in
   // source mode until the user explicitly opts into block editing.
   const [guardOverride, setGuardOverride] = useState(false);
+  // Guard decision is frozen at note load: rescanning the baseline
+  // after every autosave would flip the editor into/out of source mode
+  // mid-edit when the user types (or removes) a guarded construct.
+  const [guardSnapshot, setGuardSnapshot] = useState(() => ({
+    path: note.path,
+    hits: scanGuard(initialBody),
+  }));
   // Dual-run: the legacy source-fragment editor stays available until the
   // migration gates (docs/design/tiptap-migration.md §7) pass.
   const [legacyEditor, setLegacyEditor] = useState(
@@ -391,6 +398,8 @@ export function EditorView({
   const pendingOverwriteRef = useRef(false);
   const retryDelayRef = useRef(1000);
   const inFlightHashRef = useRef<string | null>(null);
+  const inFlightPayloadRef = useRef<string | null>(null);
+  const keepalivePayloadRef = useRef<string | null>(null);
   const flushRef = useRef<() => Promise<boolean>>(async () => true);
   const computeDirtyRef = useRef<() => boolean>(() => false);
   const sendKeepaliveRef = useRef<() => void>(() => undefined);
@@ -470,7 +479,7 @@ export function EditorView({
     JSON.stringify(aliases) !== JSON.stringify(baseline.aliases) ||
     mergedBody !== baseline.body;
 
-  const guardHits = useMemo(() => scanGuard(baseline.body), [baseline.body]);
+  const guardHits = guardSnapshot.hits;
   const guarded = guardHits.length > 0 && !guardOverride;
   const effectiveSource = sourceMode || guarded;
 
@@ -524,6 +533,7 @@ export function EditorView({
     touchStartRef.current = null;
     setConflict(false);
     setGuardOverride(false);
+    setGuardSnapshot({ path: note.path, hits: scanGuard(snapshot.body) });
     setSaveState("saved");
     retryDelayRef.current = 1000;
   }, [note.path, note.content_hash]);
@@ -777,15 +787,21 @@ export function EditorView({
 
   function sendKeepaliveSave() {
     if (!computeDirtyRef.current() || conflictRef.current) return;
-    if (savingRef.current) return;
     const payload = buildSavePayload(false);
     if (!payload) return;
-    const url = `/api/note/${encodePath(notePathRef.current)}`;
-    void fetch(url, {
+    const body = JSON.stringify(payload);
+    // The in-flight save already carries exactly this payload (and is
+    // itself keepalive); a newer payload must still go out on pagehide
+    // even while a save is in flight, or the last edits are lost.
+    if (savingRef.current && inFlightPayloadRef.current === body) return;
+    if (new Blob([body]).size > 60000) return;
+    const path = notePathRef.current;
+    keepalivePayloadRef.current = body;
+    void fetch(`/api/note/${encodePath(path)}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       credentials: "same-origin",
-      body: JSON.stringify(payload),
+      body,
       keepalive: true,
     }).catch(() => undefined);
   }
@@ -796,10 +812,19 @@ export function EditorView({
       setSaveState(computeDirty() ? "dirty" : "saved");
       return true;
     }
+    // Capture the path with the payload: if the user switches notes
+    // while this save is in flight, the response belongs to the old
+    // note and must not overwrite the new note's baseline/state.
+    const path = notePathRef.current;
+    const payloadJson = JSON.stringify(payload);
     setSaveState("saving");
     inFlightHashRef.current = baselineRef.current.hash;
+    inFlightPayloadRef.current = payloadJson;
     try {
-      const updated = await apiClient.patchNote(notePathRef.current, payload);
+      const updated = await apiClient.patchNote(path, payload, {
+        keepalive: new Blob([payloadJson]).size <= 60000,
+      });
+      if (notePathRef.current !== path) return true;
       ownSavedHashRef.current = updated.content_hash ?? "";
       setBaselineSnapshot(snapshotFromNote(updated));
       onSaved(updated);
@@ -809,6 +834,17 @@ export function EditorView({
       onToast(tr(lang, "已保存", "Saved"), "success");
       return true;
     } catch (err) {
+      if (notePathRef.current !== path) return true;
+      // A newer keepalive payload already superseded this save on
+      // pagehide; its CAS win makes this 409 expected, not a conflict.
+      if (
+        err instanceof ApiError &&
+        err.status === 409 &&
+        keepalivePayloadRef.current !== null &&
+        keepalivePayloadRef.current !== payloadJson
+      ) {
+        return true;
+      }
       if (err instanceof ApiError && err.status === 409) {
         setConflict(true);
         setSaveState("error");
@@ -821,6 +857,10 @@ export function EditorView({
       return false;
     } finally {
       inFlightHashRef.current = null;
+      if (inFlightPayloadRef.current === payloadJson) inFlightPayloadRef.current = null;
+      // The superseding-keepalive exemption only applies to the save
+      // that was in flight when it was sent.
+      keepalivePayloadRef.current = null;
     }
   }
 
@@ -927,11 +967,13 @@ export function EditorView({
     commitPendingSourceDraft();
     const base = baselineRef.current;
     const bodyBefore = bodyRef.current;
+    const path = notePathRef.current;
     try {
-      const updated = await apiClient.patchNote(notePathRef.current, {
+      const updated = await apiClient.patchNote(path, {
         toggle_task: { index, checked },
         expected_hash: base.hash,
       });
+      if (notePathRef.current !== path) return;
       const updatedBody = stripFrontmatter(updated.content);
       const localBody = bodyRef.current;
       const nextLocal = localBody === bodyBefore ? updatedBody : toggleTaskInBody(localBody, index, checked);
@@ -949,6 +991,7 @@ export function EditorView({
         "success",
       );
     } catch (err) {
+      if (notePathRef.current !== path) return;
       if (err instanceof ApiError && err.status === 409) {
         setConflict(true);
         setSaveState("error");
@@ -3503,23 +3546,26 @@ export function EditorView({
         </button>
         <button
           type="button"
-          className={cn("btn btn-ghost btn-xs", sourceMode && "active")}
+          className={cn("btn btn-ghost btn-xs", effectiveSource && "active")}
+          aria-pressed={effectiveSource}
           onClick={() => {
             commitPendingSourceDraft();
-            if (effectiveSource) setGuardOverride(true);
-            setSourceMode((v) => {
-              const next = !v;
-              if (next) {
-                finishSimpleSession();
-                setEditingBlock(null);
-                setSourceEditingBlock(null);
-                setNewBlockAt(null);
-                setSelectedBlock(null);
-                setActionConvertOpen(false);
-                closeSlash();
-              }
-              return next;
-            });
+            if (effectiveSource) {
+              // Guarded source mode: one click must land in the block
+              // editor (override + source off), not toggle source on
+              // underneath the guard and appear to do nothing.
+              setGuardOverride(true);
+              setSourceMode(false);
+            } else {
+              finishSimpleSession();
+              setEditingBlock(null);
+              setSourceEditingBlock(null);
+              setNewBlockAt(null);
+              setSelectedBlock(null);
+              setActionConvertOpen(false);
+              closeSlash();
+              setSourceMode(true);
+            }
           }}
         >
           <FileCode2 className="size-3.5" />
@@ -3801,7 +3847,14 @@ export function EditorView({
                   `This note contains constructs block editing would corrupt (${guardHits.map((hit) => hit.en).join(", ")}); opened in source mode.`,
                 )}
               </span>
-              <button type="button" className="btn btn-outline btn-xs" onClick={() => setGuardOverride(true)}>
+              <button
+                type="button"
+                className="btn btn-outline btn-xs"
+                onClick={() => {
+                  setGuardOverride(true);
+                  setSourceMode(false);
+                }}
+              >
                 {tr(lang, "仍用块编辑", "Use block editor anyway")}
               </button>
             </div>

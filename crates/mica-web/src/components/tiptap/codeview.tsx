@@ -31,6 +31,13 @@ function CodeBlockView({ node, updateAttributes, ctxRef }: ReactNodeViewProps & 
   useEffect(() => {
     if (isMermaid) setPreview(true);
   }, [isMermaid]);
+  const copiedTimerRef = useRef<number | null>(null);
+  useEffect(
+    () => () => {
+      if (copiedTimerRef.current !== null) window.clearTimeout(copiedTimerRef.current);
+    },
+    [],
+  );
 
   const languages = CODE_LANGUAGES.filter((entry) =>
     entry.toLowerCase().includes(langQuery.trim().toLowerCase()),
@@ -68,7 +75,14 @@ function CodeBlockView({ node, updateAttributes, ctxRef }: ReactNodeViewProps & 
                     onMouseDown={(event) => event.preventDefault()}
                     onClick={() => {
                       updateAttributes({
-                        language: entry === "text" ? infoRest : [entry, infoRest].filter(Boolean).join(" "),
+                        // "text" with an info-string rest must keep the
+                        // text token, or the rest becomes the language.
+                        language:
+                          entry === "text"
+                            ? infoRest
+                              ? `text ${infoRest}`
+                              : ""
+                            : [entry, infoRest].filter(Boolean).join(" "),
                       });
                       setLangOpen(false);
                       setLangQuery("");
@@ -115,10 +129,28 @@ function CodeBlockView({ node, updateAttributes, ctxRef }: ReactNodeViewProps & 
             aria-label={tr(ctx.lang, "复制代码", "Copy code")}
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => {
-              void navigator.clipboard?.writeText(code).then(() => {
-                setCopied(true);
-                window.setTimeout(() => setCopied(false), 1400);
-              });
+              void (async () => {
+                if (!navigator.clipboard?.writeText) {
+                  ctx.onToast(
+                    tr(ctx.lang, "无法访问剪贴板，请手动复制", "Clipboard unavailable; copy manually"),
+                    "error",
+                  );
+                  return;
+                }
+                try {
+                  await navigator.clipboard.writeText(code);
+                  setCopied(true);
+                  if (copiedTimerRef.current !== null) {
+                    window.clearTimeout(copiedTimerRef.current);
+                  }
+                  copiedTimerRef.current = window.setTimeout(() => setCopied(false), 1400);
+                } catch {
+                  ctx.onToast(
+                    tr(ctx.lang, "无法访问剪贴板，请手动复制", "Clipboard unavailable; copy manually"),
+                    "error",
+                  );
+                }
+              })();
             }}
           >
             {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}

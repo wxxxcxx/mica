@@ -98,6 +98,7 @@ import {
   insertParagraphAfter,
   moveBlock,
   replaceBlockWithMarkdown,
+  revalidateBlock,
   selectBlock,
   type BlockRef,
 } from "./blockops";
@@ -302,6 +303,14 @@ export function TiptapEditor(props: TiptapEditorProps) {
   const [moveTo, setMoveTo] = useState<BlockRef | null>(null);
   const [moveQuery, setMoveQuery] = useState("");
   const longPressRef = useRef<{ timer: number; x: number; y: number } | null>(null);
+  const contextTriggerRef = useRef<HTMLDivElement>(null);
+  useEffect(
+    () => () => {
+      if (longPressRef.current) window.clearTimeout(longPressRef.current.timer);
+      longPressRef.current = null;
+    },
+    [],
+  );
 
   const ctxRef = useRef<EditorCtx>(null as unknown as EditorCtx);
   ctxRef.current = {
@@ -348,12 +357,21 @@ export function TiptapEditor(props: TiptapEditorProps) {
           class: "tiptap-doc",
           spellcheck: String(props.prefs.spellcheck),
         },
-        handlePaste: (_view, event) => {
+        handlePaste: (view, event) => {
           const text = event.clipboardData?.getData("text/plain") ?? "";
           if (!text || !editor) return false;
+          // Never hijack paste inside a code block: TSV/Markdown there
+          // is literal code text.
+          const { $from } = view.state.selection;
+          for (let depth = $from.depth; depth > 0; depth -= 1) {
+            if ($from.node(depth).type.name === "codeBlock") return false;
+          }
           if (text.includes("\t") && text.trim().includes("\n")) {
             const rows = text.trim().split(/\r?\n/).map((line) => line.split("\t"));
-            const width = Math.max(...rows.map((row) => row.length));
+            const width = rows[0].length;
+            // Only a rectangular TSV grid is a table; ragged tabbed
+            // text (code, logs) pastes as-is.
+            if (width < 2 || rows.some((row) => row.length !== width)) return false;
             const cell = (value: string) => value.replace(/\|/g, "\\|").trim() || " ";
             const head = `| ${Array.from({ length: width }, (_, i) => cell(rows[0][i] ?? "")).join(" | ")} |`;
             const sep = `| ${Array.from({ length: width }, () => "---").join(" | ")} |`;
@@ -405,6 +423,7 @@ export function TiptapEditor(props: TiptapEditorProps) {
       setSourceEdit({ block, draft: blockMarkdown(editor, block) }),
     onConvertToPage: (block) => {
       void (async () => {
+        let createdPath: string | null = null;
         try {
           const markdown = blockMarkdown(editor, block);
           const firstLine = markdown.split("\n")[0].replace(/^#+\s*/, "").trim();
@@ -412,19 +431,54 @@ export function TiptapEditor(props: TiptapEditorProps) {
             title: firstLine.slice(0, 60) || tr(props.lang, "未命名", "Untitled"),
             body: `${markdown}\n`,
           });
+          createdPath = created.path;
+          // The block may have moved or been edited while the request
+          // was in flight; replacing at the stale pos would destroy a
+          // different block. Roll the new page back instead.
+          const fresh = revalidateBlock(editor, block);
+          if (!fresh) {
+            await apiClient.deleteNote(created.path).catch(() => undefined);
+            props.onToast(
+              tr(
+                props.lang,
+                "块已变化，已取消转换（新建页面已删除）",
+                "Block changed; conversion cancelled and the new page removed",
+              ),
+              "error",
+            );
+            return;
+          }
           const stem = (created.path.split("/").pop() ?? created.path).replace(/\.md$/i, "");
+          const stemTaken = propsRef.current.allNotes.some(
+            (note) =>
+              note.path !== created.path &&
+              (note.path.split("/").pop() ?? "").replace(/\.md$/i, "").toLowerCase() ===
+                stem.toLowerCase(),
+          );
+          const target = stemTaken ? created.path.replace(/\.md$/i, "") : stem;
           editor.view.dispatch(
             editor.state.tr.replaceWith(
-              block.pos,
-              block.pos + block.node.nodeSize,
+              fresh.pos,
+              fresh.pos + fresh.node.nodeSize,
               editor.schema.nodes.paragraph.create(null, [
-                editor.schema.nodes.wikiLink.create({ target: stem, heading: null, alias: null }),
+                editor.schema.nodes.wikiLink.create({ target, heading: null, alias: null }),
               ]),
             ),
           );
           props.onToast(tr(props.lang, "已转换为页面", "Turned into page"), "success");
         } catch (err) {
-          props.onToast(err instanceof Error ? err.message : "Failed", "error");
+          props.onToast(
+            createdPath
+              ? tr(
+                  props.lang,
+                  `转换失败，新建页面保留在 ${createdPath}`,
+                  `Conversion failed; new page kept at ${createdPath}`,
+                )
+              : err instanceof Error
+                ? err.message
+                : "Failed",
+            "error",
+          );
         }
       })();
     },
@@ -451,20 +505,34 @@ export function TiptapEditor(props: TiptapEditorProps) {
       onPointerDown={(event) => {
         if (event.pointerType !== "touch") return;
         const { clientX: x, clientY: y } = event;
+        if (longPressRef.current) window.clearTimeout(longPressRef.current.timer);
         longPressRef.current = {
           x,
           y,
           timer: window.setTimeout(() => {
+            longPressRef.current = null;
             const block = blockFromCoords(x, y);
             if (block) {
               selectBlock(editor, block.pos);
               setContextBlock(block);
-              wrapRef.current?.dispatchEvent(
-                new MouseEvent("contextmenu", { bubbles: true, clientX: x, clientY: y }),
+              // Dispatch on the ContextMenu trigger itself: Radix
+              // listens there, and an event on the wrapper only
+              // bubbles away from the trigger, never reaching it.
+              contextTriggerRef.current?.dispatchEvent(
+                new MouseEvent("contextmenu", {
+                  bubbles: true,
+                  cancelable: true,
+                  clientX: x,
+                  clientY: y,
+                }),
               );
             }
           }, 550),
         };
+      }}
+      onPointerLeave={() => {
+        if (longPressRef.current) window.clearTimeout(longPressRef.current.timer);
+        longPressRef.current = null;
       }}
       onPointerMove={(event) => {
         const press = longPressRef.current;
@@ -484,10 +552,12 @@ export function TiptapEditor(props: TiptapEditorProps) {
     >
       <DragHandle
         editor={editor}
-        nested
         className="mica-drag-handle"
         onNodeChange={({ node, pos }) => {
-          setHoverBlock(node ? { pos, node: node as never } : null);
+          // No `nested`: the handle, its drag, and the block menu all
+          // operate on the same top-level block. Normalise defensively
+          // so a nested pos can never leak into blockops.
+          setHoverBlock(node ? blockAt(editor, pos) : null);
         }}
       >
         <span className="mica-handle-tools">
@@ -555,7 +625,7 @@ export function TiptapEditor(props: TiptapEditorProps) {
 
       <ContextMenu>
         <ContextMenuTrigger asChild>
-          <div>
+          <div ref={contextTriggerRef}>
             <EditorContent editor={editor} />
           </div>
         </ContextMenuTrigger>
@@ -601,10 +671,17 @@ export function TiptapEditor(props: TiptapEditorProps) {
               type="button"
               className="btn btn-primary"
               onClick={() => {
-                if (sourceEdit) {
-                  replaceBlockWithMarkdown(editor, sourceEdit.block, sourceEdit.draft);
+                if (!sourceEdit) return;
+                if (replaceBlockWithMarkdown(editor, sourceEdit.block, sourceEdit.draft)) {
+                  setSourceEdit(null);
+                } else {
+                  // Keep the dialog (and the draft) instead of silently
+                  // discarding it when the block changed underneath.
+                  props.onToast(
+                    tr(props.lang, "块已变化，未应用源码编辑", "Block changed; source edit not applied"),
+                    "error",
+                  );
                 }
-                setSourceEdit(null);
               }}
             >
               {tr(props.lang, "确定", "Done")}
@@ -645,17 +722,67 @@ export function TiptapEditor(props: TiptapEditorProps) {
                   type="button"
                   onClick={() => {
                     if (!moveTo) return;
-                    const markdown = blockMarkdown(editor, moveTo);
-                    void apiClient
-                      .patchNote(note.path, { append: `\n${markdown}\n` })
-                      .then(() => {
-                        deleteBlock(editor, moveTo);
+                    const captured = moveTo;
+                    void (async () => {
+                      const fresh = revalidateBlock(editor, captured);
+                      if (!fresh) {
                         setMoveTo(null);
-                        props.onToast(tr(props.lang, "已移动", "Moved"), "success");
-                      })
-                      .catch((err: unknown) =>
-                        props.onToast(err instanceof Error ? err.message : "Failed", "error"),
-                      );
+                        props.onToast(
+                          tr(props.lang, "块已变化，已取消移动", "Block changed; move cancelled"),
+                          "error",
+                        );
+                        return;
+                      }
+                      const markdown = blockMarkdown(editor, fresh);
+                      const appended = `\n${markdown}\n`;
+                      try {
+                        await apiClient.patchNote(note.path, { append: appended });
+                      } catch (err) {
+                        props.onToast(err instanceof Error ? err.message : "Failed", "error");
+                        return;
+                      }
+                      // Re-check after the await: if the block changed
+                      // meanwhile, deleting it would lose the new text
+                      // while a copy already landed in the target.
+                      // Roll the appended copy back instead.
+                      if (!deleteBlock(editor, fresh)) {
+                        let rolledBack = false;
+                        try {
+                          const detail = await apiClient.note(note.path);
+                          if (detail.content.endsWith(appended)) {
+                            const restored = detail.content.slice(
+                              0,
+                              detail.content.length - appended.length,
+                            );
+                            await apiClient.patchNote(note.path, {
+                              body: stripFrontmatter(restored),
+                              expected_hash: detail.content_hash,
+                            });
+                            rolledBack = true;
+                          }
+                        } catch {
+                          rolledBack = false;
+                        }
+                        setMoveTo(null);
+                        props.onToast(
+                          rolledBack
+                            ? tr(
+                                props.lang,
+                                "块已变化，已取消移动并回滚目标笔记",
+                                "Block changed; move cancelled and target rolled back",
+                              )
+                            : tr(
+                                props.lang,
+                                `块已变化，副本已追加到 ${note.path}，请手动处理`,
+                                `Block changed; a copy was appended to ${note.path}, please reconcile manually`,
+                              ),
+                          "error",
+                        );
+                        return;
+                      }
+                      setMoveTo(null);
+                      props.onToast(tr(props.lang, "已移动", "Moved"), "success");
+                    })();
                   }}
                 >
                   <span>{note.title}</span>
