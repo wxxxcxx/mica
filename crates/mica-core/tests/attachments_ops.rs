@@ -5,8 +5,9 @@ use std::fs;
 use std::path::Path;
 
 use mica_core::{
-    MicaError, NoteId, VaultConfig, VaultIndex, VaultStore, delete_attachment, list_attachments,
-    list_orphan_attachments, read_asset_bytes, save_attachment,
+    MicaError, NoteId, VaultConfig, VaultIndex, VaultStore, cleanup_orphan_attachments,
+    delete_attachment, list_attachments, list_orphan_attachments, read_asset_bytes,
+    save_attachment, trash_note,
 };
 use tempfile::TempDir;
 
@@ -340,4 +341,179 @@ fn save_rejects_symlinked_attachments_dir_without_creating_outside() {
     let err = save_attachment(&store, &config, Some("x.png"), Some("image/png"), b"x").unwrap_err();
     assert!(matches!(err, MicaError::PathOutsideVault(_)), "{err}");
     assert!(!outside.path().join("assets").exists());
+}
+
+fn open_vault_with_config(root: &Path, config: &VaultConfig) -> (VaultStore, VaultIndex) {
+    let store = VaultStore::new(root, config).unwrap();
+    let (index, _) = VaultIndex::build(&store, config.search.tokenizer).unwrap();
+    (store, index)
+}
+
+#[test]
+fn cleanup_preserves_asset_referenced_only_by_template() {
+    let dir = TempDir::new().unwrap();
+    let root = dir.path();
+    write_file(root, "assets/template-only.png", "png");
+    write_file(root, "assets/orphan.png", "orphan");
+    write_file(
+        root,
+        "templates/card.md",
+        "# Card\n\n![[assets/template-only.png]]\n",
+    );
+    let (store, index) = open_vault(root);
+    let config = VaultConfig::default();
+
+    let report = cleanup_orphan_attachments(&store, &index, &config).unwrap();
+    assert_eq!(report.removed, vec!["assets/orphan.png".to_owned()]);
+    assert!(root.join("assets/template-only.png").is_file());
+    assert!(!root.join("assets/orphan.png").exists());
+}
+
+#[test]
+fn cleanup_preserves_asset_referenced_only_by_ignored_note() {
+    let dir = TempDir::new().unwrap();
+    let root = dir.path();
+    let config = VaultConfig {
+        ignore: vec!["ignored".to_owned()],
+        ..VaultConfig::default()
+    };
+    write_file(root, "assets/ignored-only.png", "png");
+    write_file(root, "assets/orphan.png", "orphan");
+    write_file(
+        root,
+        "ignored/draft.md",
+        "# Draft\n\n![pic](assets/ignored-only.png)\n",
+    );
+    let (store, index) = open_vault_with_config(root, &config);
+
+    let report = cleanup_orphan_attachments(&store, &index, &config).unwrap();
+    assert_eq!(report.removed, vec!["assets/orphan.png".to_owned()]);
+    assert!(root.join("assets/ignored-only.png").is_file());
+    assert!(!root.join("assets/orphan.png").exists());
+}
+
+#[test]
+fn cleanup_preserves_asset_referenced_only_by_trashed_note() {
+    let dir = TempDir::new().unwrap();
+    let root = dir.path();
+    write_file(root, "assets/trashed-only.png", "png");
+    write_file(root, "assets/orphan.png", "orphan");
+    write_file(
+        root,
+        "notes/trashed.md",
+        "# Trashed\n\n![[../assets/trashed-only.png]]\n",
+    );
+    let (store, mut index) = open_vault(root);
+    let config = VaultConfig::default();
+    trash_note(&store, &mut index, &note_id("notes/trashed.md")).unwrap();
+    assert!(!root.join("notes/trashed.md").exists());
+
+    let report = cleanup_orphan_attachments(&store, &index, &config).unwrap();
+    assert_eq!(report.removed, vec!["assets/orphan.png".to_owned()]);
+    assert!(root.join("assets/trashed-only.png").is_file());
+    assert!(!root.join("assets/orphan.png").exists());
+}
+
+#[test]
+fn cleanup_preserves_asset_referenced_only_by_hidden_note() {
+    let dir = TempDir::new().unwrap();
+    let root = dir.path();
+    write_file(root, "assets/hidden-only.png", "png");
+    write_file(root, "assets/orphan.png", "orphan");
+    write_file(
+        root,
+        ".hidden/secret.md",
+        "# Secret\n\n![[assets/hidden-only.png]]\n",
+    );
+    let (store, index) = open_vault(root);
+    let config = VaultConfig::default();
+
+    let report = cleanup_orphan_attachments(&store, &index, &config).unwrap();
+    assert_eq!(report.removed, vec!["assets/orphan.png".to_owned()]);
+    assert!(root.join("assets/hidden-only.png").is_file());
+    assert!(!root.join("assets/orphan.png").exists());
+}
+
+#[test]
+fn cleanup_preserves_template_and_ignored_cover_and_icon_assets() {
+    let dir = TempDir::new().unwrap();
+    let root = dir.path();
+    let config = VaultConfig {
+        ignore: vec!["ignored".to_owned()],
+        ..VaultConfig::default()
+    };
+    write_file(root, "assets/template-cover.png", "cover");
+    write_file(root, "assets/template-icon.png", "icon");
+    write_file(root, "assets/ignored-cover.png", "cover");
+    write_file(root, "assets/ignored-icon.png", "icon");
+    write_file(root, "assets/orphan.png", "orphan");
+    write_file(
+        root,
+        "templates/card.md",
+        "---\ncover: assets/template-cover.png\nicon: assets/template-icon.png\n---\n# Card\n",
+    );
+    write_file(
+        root,
+        "ignored/draft.md",
+        "---\ncover: assets/ignored-cover.png\nicon: assets/ignored-icon.png\n---\n# Draft\n",
+    );
+    let (store, index) = open_vault_with_config(root, &config);
+
+    let report = cleanup_orphan_attachments(&store, &index, &config).unwrap();
+    assert_eq!(report.removed, vec!["assets/orphan.png".to_owned()]);
+    for kept in [
+        "assets/template-cover.png",
+        "assets/template-icon.png",
+        "assets/ignored-cover.png",
+        "assets/ignored-icon.png",
+    ] {
+        assert!(root.join(kept).is_file(), "missing {kept}");
+    }
+    assert!(!root.join("assets/orphan.png").exists());
+}
+
+#[test]
+fn cleanup_preserves_markdown_link_reference_in_template() {
+    let dir = TempDir::new().unwrap();
+    let root = dir.path();
+    write_file(root, "assets/manual.pdf", "pdf");
+    write_file(
+        root,
+        "templates/card.md",
+        "# Card\n\n[manual](assets/manual.pdf)\n",
+    );
+    let (store, index) = open_vault(root);
+    let config = VaultConfig::default();
+
+    let report = cleanup_orphan_attachments(&store, &index, &config).unwrap();
+    assert!(report.removed.is_empty(), "{report:?}");
+    assert!(root.join("assets/manual.pdf").is_file());
+}
+
+#[test]
+fn cleanup_aborts_without_deleting_when_scanned_note_cannot_be_read_or_parsed() {
+    let dir = TempDir::new().unwrap();
+    let root = dir.path();
+    write_file(root, "assets/orphan.png", "orphan");
+    write_file(
+        root,
+        "templates/bad.md",
+        "---\n- just\n- a list\n---\nBody\n",
+    );
+    let (store, index) = open_vault(root);
+    let config = VaultConfig::default();
+
+    let err = cleanup_orphan_attachments(&store, &index, &config).unwrap_err();
+    assert!(matches!(err, MicaError::InvalidOperation(_)), "{err}");
+    assert!(root.join("assets/orphan.png").is_file());
+
+    let dir2 = TempDir::new().unwrap();
+    let root2 = dir2.path();
+    write_file(root2, "assets/orphan.png", "orphan");
+    fs::create_dir_all(root2.join(".hidden")).unwrap();
+    fs::write(root2.join(".hidden/unreadable.md"), [0xff, 0xfe]).unwrap();
+    let (store2, index2) = open_vault(root2);
+    let err = cleanup_orphan_attachments(&store2, &index2, &config).unwrap_err();
+    assert!(matches!(err, MicaError::Io { .. }), "{err}");
+    assert!(root2.join("assets/orphan.png").is_file());
 }

@@ -51,6 +51,24 @@ pub(crate) fn subtract_spans(run: Span, excluded: &[Span]) -> Vec<Span> {
     out
 }
 
+/// Extract raw destinations of Markdown links (not images) in document order.
+///
+/// Used by full-vault attachment reference scans so links to non-Markdown
+/// assets are not lost by note-link filtering.
+pub(crate) fn extract_markdown_link_targets(content: &str) -> Vec<String> {
+    use pulldown_cmark::{Event, Options, Parser, Tag};
+
+    let extraction = extract_frontmatter(content);
+    let options =
+        Options::ENABLE_TASKLISTS | Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH;
+    Parser::new_ext(extraction.body, options)
+        .filter_map(|event| match event {
+            Event::Start(Tag::Link { dest_url, .. }) => Some(dest_url.to_string()),
+            _ => None,
+        })
+        .collect()
+}
+
 /// Parse a complete note from raw content, applying title and timestamp fallbacks.
 pub fn parse_note(
     id: NoteId,
