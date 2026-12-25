@@ -25,6 +25,7 @@ const ENV_ATTACHMENTS_PASTE_IMAGE: &str = "MICA_ATTACHMENTS_PASTE_IMAGE";
 const ENV_TEMPLATES_DIR: &str = "MICA_TEMPLATES_DIR";
 const ENV_HISTORY_REMOTE: &str = "MICA_HISTORY_REMOTE";
 const ENV_HISTORY_AUTO_PUSH: &str = "MICA_HISTORY_AUTO_PUSH";
+const ENV_HISTORY_AUTO_COMMIT: &str = "MICA_HISTORY_AUTO_COMMIT";
 
 /// Where an effective configuration value came from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -78,6 +79,7 @@ pub struct ResolvedTemplatesConfig {
 pub struct ResolvedHistoryConfig {
     pub remote: ConfigField<Option<String>>,
     pub auto_push: ConfigField<bool>,
+    pub auto_commit: ConfigField<bool>,
 }
 
 /// Effective vault configuration with per-field origin metadata.
@@ -154,6 +156,7 @@ pub struct TemplatesConfigPatch {
 pub struct HistoryConfigPatch {
     pub remote: Option<String>,
     pub auto_push: Option<bool>,
+    pub auto_commit: Option<bool>,
 }
 
 /// Which keys are explicitly present in `.mica.toml` on disk.
@@ -171,6 +174,7 @@ struct FileKeys {
     templates_dir: bool,
     history_remote: bool,
     history_auto_push: bool,
+    history_auto_commit: bool,
 }
 
 impl FileKeys {
@@ -206,6 +210,7 @@ impl FileKeys {
             templates_dir: has_nested("templates", "dir"),
             history_remote: has_nested("history", "remote"),
             history_auto_push: has_nested("history", "auto_push"),
+            history_auto_commit: has_nested("history", "auto_commit"),
         })
     }
 }
@@ -362,6 +367,15 @@ pub fn resolve_vault_config(
         keys.history_auto_push,
         defaults.history.auto_push,
     )?;
+    let history_auto_commit = resolve_field(
+        None,
+        ENV_HISTORY_AUTO_COMMIT,
+        &env_lookup,
+        |raw| parse_env_bool(ENV_HISTORY_AUTO_COMMIT, &raw),
+        file.history.auto_commit,
+        keys.history_auto_commit,
+        defaults.history.auto_commit,
+    )?;
 
     let config = VaultConfig {
         frontmatter_format: frontmatter_format.value,
@@ -385,6 +399,7 @@ pub fn resolve_vault_config(
         history: HistoryConfig {
             remote: history_remote.value.clone(),
             auto_push: history_auto_push.value,
+            auto_commit: history_auto_commit.value,
         },
     };
     config.validate(vault_root)?;
@@ -412,6 +427,7 @@ pub fn resolve_vault_config(
         history: ResolvedHistoryConfig {
             remote: history_remote,
             auto_push: history_auto_push,
+            auto_commit: history_auto_commit,
         },
     };
     Ok((config, resolved))

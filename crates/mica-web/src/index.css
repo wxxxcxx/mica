@@ -830,3 +830,5 @@ html[data-theme="dark"] .inline-tag { color: #b3a1ff; }
   .tpl-editor-grid { min-height: 0; }
   .tpl-editor-pane, .tpl-preview-pane { min-height: 0; }
 }
+.history-settings-status { display: flex; flex-direction: column; gap: 4px; margin: 2px 0 8px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--muted); font-size: 11.5px; color: var(--muted-foreground); }
+.history-settings-status span { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }

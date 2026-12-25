@@ -77,6 +77,7 @@ Precedence: **CLI flags > Environment variables (`MICA_*`) > `.mica.toml` > Buil
 | `templates.dir` | `"templates"` | `MICA_TEMPLATES_DIR` | Markdown templates directory (excluded from Index/graph) |
 | `history.remote` | `null` | `MICA_HISTORY_REMOTE` | Optional git remote name for auto-push |
 | `history.auto_push` | `false` | `MICA_HISTORY_AUTO_PUSH` | Opt-in push after auto-commit (`true`/`false`) |
+| `history.auto_commit` | `true` | `MICA_HISTORY_AUTO_COMMIT` | Whether the serve daemon automatically records versions after edits pause (`true`/`false`) |
 
 ### Instance Authentication (Never on Disk)
 

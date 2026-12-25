@@ -247,7 +247,7 @@ like `rust/async` are supported. `--dry-run` returns a `TagOpPlan` (`op`, `from`
   ignored with a startup warning and must be deleted manually). `.mica.toml` stays vault config
   (`frontmatter_format`, `ignore`, `search.*` including `search.attachments`,
   `naming.template`, `attachments.*`,
-  `templates.dir`, `history.*`) and `GET /api/config` never returns secrets. Prefer
+  `templates.dir`, `history.remote`, `history.auto_push`, `history.auto_commit`) and `GET /api/config` never returns secrets. Prefer
   `MICA_API_TOKEN` / `MICA_USERNAME` / `MICA_NICKNAME` / `MICA_PASSWORD` (or the legacy
   `MICA_AUTH_*` aliases) over CLI flags when launching the server so secrets do not land in
   shell history or the process list.

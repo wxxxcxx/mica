@@ -19,7 +19,7 @@ import {
   ArrowLeft,
 } from "lucide-react";
 import { apiClient } from "@/lib/api";
-import type { AuthMe, IndexStatus, ResolvedConfig } from "@/lib/types";
+import type { AuthMe, HistoryStatus, IndexStatus, ResolvedConfig } from "@/lib/types";
 import type { Lang } from "@/lib/i18n";
 import { tr } from "@/lib/i18n";
 import {
@@ -44,6 +44,9 @@ type VaultDraft = {
   searchAttachments: boolean;
   attachmentsDir: string;
   pasteImage: boolean;
+  historyRemote: string;
+  historyAutoPush: boolean;
+  historyAutoCommit: boolean;
 };
 
 export function SettingsView({
@@ -84,7 +87,13 @@ export function SettingsView({
     searchAttachments: false,
     attachmentsDir: "assets/",
     pasteImage: true,
+    historyRemote: "",
+    historyAutoPush: false,
+    historyAutoCommit: true,
   });
+  const [historyStatus, setHistoryStatus] = useState<HistoryStatus | null>(null);
+  const [historyLoading, setHistoryLoading] = useState(true);
+  const [historyInitializing, setHistoryInitializing] = useState(false);
   const [configError, setConfigError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [emptyTrashConfirm, setEmptyTrashConfirm] = useState(false);
@@ -109,6 +118,9 @@ export function SettingsView({
           searchAttachments: resolved.search.attachments.value,
           attachmentsDir: resolved.attachments.dir.value,
           pasteImage: resolved.attachments.paste_image.value,
+          historyRemote: resolved.history.remote.value ?? "",
+          historyAutoPush: resolved.history.auto_push.value,
+          historyAutoCommit: resolved.history.auto_commit.value,
         });
         setConfigError(null);
       })
@@ -118,6 +130,19 @@ export function SettingsView({
     return () => {
       cancelled = true;
     };
+  }, []);
+
+  const loadHistoryStatus = () => {
+    setHistoryLoading(true);
+    void apiClient
+      .historyStatus()
+      .then(setHistoryStatus)
+      .catch(() => setHistoryStatus(null))
+      .finally(() => setHistoryLoading(false));
+  };
+
+  useEffect(() => {
+    loadHistoryStatus();
   }, []);
 
   useEffect(() => {
@@ -186,6 +211,9 @@ export function SettingsView({
     if (draft.searchAttachments !== config.search.attachments.value) keys.push("searchAttachments");
     if (draft.attachmentsDir.trim() !== config.attachments.dir.value) keys.push("attachmentsDir");
     if (draft.pasteImage !== config.attachments.paste_image.value) keys.push("pasteImage");
+    if (draft.historyRemote.trim() !== (config.history.remote.value ?? "")) keys.push("historyRemote");
+    if (draft.historyAutoPush !== config.history.auto_push.value) keys.push("historyAutoPush");
+    if (draft.historyAutoCommit !== config.history.auto_commit.value) keys.push("historyAutoCommit");
     return keys;
   }, [config, draft]);
 
@@ -211,6 +239,17 @@ export function SettingsView({
           ...(dirtyKeys.includes("pasteImage") ? { paste_image: draft.pasteImage } : {}),
         };
       }
+      if (
+        dirtyKeys.includes("historyRemote") ||
+        dirtyKeys.includes("historyAutoPush") ||
+        dirtyKeys.includes("historyAutoCommit")
+      ) {
+        patch.history = {
+          ...(dirtyKeys.includes("historyRemote") ? { remote: draft.historyRemote.trim() } : {}),
+          ...(dirtyKeys.includes("historyAutoPush") ? { auto_push: draft.historyAutoPush } : {}),
+          ...(dirtyKeys.includes("historyAutoCommit") ? { auto_commit: draft.historyAutoCommit } : {}),
+        };
+      }
       const resolved = await apiClient.patchConfig(patch);
       setConfig(resolved);
       setDraft({
@@ -219,6 +258,9 @@ export function SettingsView({
         searchAttachments: resolved.search.attachments.value,
         attachmentsDir: resolved.attachments.dir.value,
         pasteImage: resolved.attachments.paste_image.value,
+        historyRemote: resolved.history.remote.value ?? "",
+        historyAutoPush: resolved.history.auto_push.value,
+        historyAutoCommit: resolved.history.auto_commit.value,
       });
       onToast(tr(lang, "设置已保存", "Settings saved"), "success");
     } catch (err) {
@@ -811,14 +853,115 @@ export function SettingsView({
                   <Paperclip className="size-3.5" /> {tr(lang, "打开附件管理", "Open attachments")}
                 </button>
               </SettingRow>
-              <h4 className="setting-subhead">
-                {tr(lang, "版本历史", "Version history")} <span className="scope-badge">{tr(lang, "即将推出", "Coming soon")}</span>
-              </h4>
+              <h4 className="setting-subhead">{tr(lang, "版本历史", "Version history")}</h4>
+              <SettingRow
+                title={tr(lang, "版本历史状态", "History status")}
+                desc={
+                  historyStatus?.enabled
+                    ? tr(lang, "版本历史已开启，笔记的旧版本可随时查看和恢复。", "Version history is enabled; older note versions can be viewed and restored anytime.")
+                    : historyStatus && !historyStatus.git_available
+                      ? tr(lang, "当前环境未找到 Git，无法开启版本历史。", "Git was not found in this environment, so history cannot be enabled.")
+                      : tr(lang, "开启后会在笔记库中初始化 Git 仓库，并记录之后的版本。", "Enabling initializes a Git repository in the vault and records versions from then on.")
+                }
+              >
+                <div className="flex items-center gap-2 flex-wrap justify-end">
+                  <span className={cn("badge", historyStatus?.enabled ? "green" : "amber")}>
+                    {historyLoading
+                      ? tr(lang, "检查中…", "Checking…")
+                      : historyStatus?.enabled
+                        ? tr(lang, "已开启", "Enabled")
+                        : tr(lang, "未开启", "Disabled")}
+                  </span>
+                  {!historyStatus?.enabled && (
+                    <button
+                      type="button"
+                      className="btn btn-primary"
+                      disabled={historyLoading || historyInitializing || historyStatus?.git_available === false}
+                      onClick={() => {
+                        setHistoryInitializing(true);
+                        void apiClient
+                          .historyInit()
+                          .then((next) => {
+                            setHistoryStatus(next);
+                            onRefresh();
+                            onToast(tr(lang, "版本历史已开启", "Version history enabled"), "success");
+                          })
+                          .catch((err) => onToast(err instanceof Error ? err.message : "Could not enable version history", "error"))
+                          .finally(() => setHistoryInitializing(false));
+                      }}
+                    >
+                      {historyInitializing
+                        ? tr(lang, "正在开启…", "Enabling…")
+                        : tr(lang, "开启版本历史", "Enable version history")}
+                    </button>
+                  )}
+                </div>
+              </SettingRow>
+              {historyStatus?.enabled && (
+                <div className="history-settings-status">
+                  <span>
+                    {tr(lang, "自动提交", "Auto commit")}：
+                    {historyStatus.last_auto_commit_at
+                      ? formatDateTime(historyStatus.last_auto_commit_at, prefs)
+                      : tr(lang, "尚无记录", "Not yet")}
+                  </span>
+                  <span>{tr(lang, "未提交修改", "Uncommitted")}：{historyStatus.dirty_files}</span>
+                  {historyStatus.last_push_error && (
+                    <span className="text-[var(--destructive)]">
+                      {tr(lang, "上次推送失败", "Last push failed")}：{historyStatus.last_push_error}
+                    </span>
+                  )}
+                  {historyStatus.warnings.map((warning) => (
+                    <span key={warning} className="text-[#b45309]">
+                      <AlertTriangle className="size-3 inline" /> {warning}
+                    </span>
+                  ))}
+                </div>
+              )}
               <SettingRow
                 title={tr(lang, "自动记版本", "Automatic versions")}
-                desc={tr(lang, "开启版本历史后，停止编辑 5 分钟自动记一个版本。", "Once enabled, a version is recorded 5 minutes after you stop editing.")}
+                desc={tr(lang, "开启后，serve 常驻运行时停止编辑约 5 分钟会自动记一个版本；关闭后仅保留手动提交与恢复前的自动记录。", "When on, the running server records a version about 5 minutes after edits pause; when off, only manual commits and pre-restore snapshots are recorded.")}
               >
-                <span className="setting-value">{tr(lang, "即将推出", "Coming soon")}</span>
+                <div className="flex items-center gap-2">
+                  {sourceBadge(config?.history.auto_commit.source, config?.history.auto_commit.env_var)}
+                  <Switch
+                    checked={draft.historyAutoCommit}
+                    disabled={!config || overrideDisabled(config.history.auto_commit.source)}
+                    onChange={(value) => setDraft({ ...draft, historyAutoCommit: value })}
+                    label={tr(lang, "自动记版本", "Automatic versions")}
+                  />
+                </div>
+              </SettingRow>
+              <SettingRow
+                title={tr(lang, "远端备份地址", "Remote backup address")}
+                desc={tr(lang, "可选。填写 Git 远端名称或地址后，可开启自动备份；留空则只保留本地版本历史。", "Optional Git remote name or URL. Leave blank to keep local history only.")}
+              >
+                <div className="flex items-center gap-2">
+                  {sourceBadge(config?.history.remote.source, config?.history.remote.env_var)}
+                  <input
+                    className="setting-input mono"
+                    value={draft.historyRemote}
+                    disabled={!config || overrideDisabled(config.history.remote.source)}
+                    onChange={(e) => setDraft({ ...draft, historyRemote: e.target.value })}
+                    placeholder={tr(lang, "origin 或 git@example.com:notes.git", "origin or git@example.com:notes.git")}
+                    aria-label={tr(lang, "远端备份地址", "Remote backup address")}
+                    spellCheck={false}
+                  />
+                </div>
+              </SettingRow>
+              <SettingRow
+                title={tr(lang, "自动备份", "Automatic backup")}
+                desc={tr(lang, "默认关闭。开启后每个新版本会自动推送到远端；推送失败不会阻塞本地提交，并会在状态中提示。", "Off by default. When on, each new version is pushed to the remote; push failures never block local commits and are reported in status.")}
+              >
+                <div className="flex items-center gap-2">
+                  {sourceBadge(config?.history.auto_push.source, config?.history.auto_push.env_var)}
+                  <Switch
+                    checked={draft.historyAutoPush}
+                    disabled={!config || overrideDisabled(config.history.auto_push.source)}
+                    onChange={(value) => setDraft({ ...draft, historyAutoPush: value })}
+                    label={tr(lang, "自动备份", "Automatic backup")}
+                  />
+                </div>
               </SettingRow>
               <h4 className="setting-subhead">{tr(lang, "账号", "Account")}</h4>
               <SettingRow
@@ -935,6 +1078,9 @@ export function SettingsView({
                   searchAttachments: config.search.attachments.value,
                   attachmentsDir: config.attachments.dir.value,
                   pasteImage: config.attachments.paste_image.value,
+                  historyRemote: config.history.remote.value ?? "",
+                  historyAutoPush: config.history.auto_push.value,
+                  historyAutoCommit: config.history.auto_commit.value,
                 });
               }}
             >

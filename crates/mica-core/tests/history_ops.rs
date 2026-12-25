@@ -235,6 +235,7 @@ fn auto_push_failure_is_reported_and_bare_remote_succeeds() {
         history: HistoryConfig {
             remote: Some(dir.path().join("missing-remote.git").display().to_string()),
             auto_push: true,
+            auto_commit: true,
         },
         ..VaultConfig::default()
     };
@@ -264,6 +265,7 @@ fn auto_push_failure_is_reported_and_bare_remote_succeeds() {
         history: HistoryConfig {
             remote: Some(bare_str),
             auto_push: true,
+            auto_commit: true,
         },
         ..VaultConfig::default()
     };
@@ -286,11 +288,14 @@ fn config_env_and_patch_handle_history_section() {
     let (config, resolved) = resolve_vault_config(root, &cli, |key| match key {
         "MICA_HISTORY_REMOTE" => Some("  origin  ".to_owned()),
         "MICA_HISTORY_AUTO_PUSH" => Some("1".to_owned()),
+        "MICA_HISTORY_AUTO_COMMIT" => Some("false".to_owned()),
         _ => None,
     })
     .unwrap();
     assert_eq!(config.history.remote.as_deref(), Some("origin"));
     assert!(config.history.auto_push);
+    assert!(!config.history.auto_commit);
+    assert_eq!(resolved.history.auto_commit.source, ConfigSource::Env);
     assert_eq!(resolved.history.remote.source, ConfigSource::Env);
     assert_eq!(
         resolved.history.remote.env_var.as_deref(),
@@ -305,11 +310,13 @@ fn config_env_and_patch_handle_history_section() {
     let (config, _) = resolve_vault_config(root, &cli, |key| match key {
         "MICA_HISTORY_REMOTE" => Some("   ".to_owned()),
         "MICA_HISTORY_AUTO_PUSH" => Some("false".to_owned()),
+        "MICA_HISTORY_AUTO_COMMIT" => Some("true".to_owned()),
         _ => None,
     })
     .unwrap();
     assert!(config.history.remote.is_none());
     assert!(!config.history.auto_push);
+    assert!(config.history.auto_commit);
 
     let err = resolve_vault_config(root, &cli, |key| match key {
         "MICA_HISTORY_AUTO_PUSH" => Some("maybe".to_owned()),
@@ -322,28 +329,33 @@ fn config_env_and_patch_handle_history_section() {
         history: Some(HistoryConfigPatch {
             remote: Some("upstream".to_owned()),
             auto_push: Some(true),
+            auto_commit: Some(false),
         }),
         ..VaultConfigPatch::default()
     };
     let (config, resolved) = apply_config_patch(root, &cli, no_env, &patch).unwrap();
     assert_eq!(config.history.remote.as_deref(), Some("upstream"));
     assert!(config.history.auto_push);
+    assert!(!config.history.auto_commit);
     assert_eq!(resolved.history.remote.source, ConfigSource::File);
     let raw = fs::read_to_string(root.join(CONFIG_FILE_NAME)).unwrap();
     assert!(raw.contains("[history]"));
     assert!(raw.contains("remote = \"upstream\""));
     assert!(raw.contains("auto_push = true"));
+    assert!(raw.contains("auto_commit = false"));
 
     let clear = VaultConfigPatch {
         history: Some(HistoryConfigPatch {
             remote: Some(String::new()),
             auto_push: Some(false),
+            auto_commit: Some(true),
         }),
         ..VaultConfigPatch::default()
     };
     let (config, resolved) = apply_config_patch(root, &cli, no_env, &clear).unwrap();
     assert!(config.history.remote.is_none());
     assert!(!config.history.auto_push);
+    assert!(config.history.auto_commit);
     assert_eq!(resolved.history.remote.source, ConfigSource::Default);
     let raw = fs::read_to_string(root.join(CONFIG_FILE_NAME)).unwrap_or_default();
     assert!(!raw.contains("[history]"));

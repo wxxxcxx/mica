@@ -318,11 +318,17 @@ fn spawn_auto_commit_task(
             }
             let task_vault = Arc::clone(&vault);
             let result = tokio::task::spawn_blocking(move || {
-                task_vault.with_write(|store, _, config| auto_commit_vault(store.root(), config))
+                task_vault.with_write(|store, _, config| {
+                    if !config.history.auto_commit {
+                        return Ok(None);
+                    }
+                    auto_commit_vault(store.root(), config).map(Some)
+                })
             })
             .await;
             match result {
-                Ok(Ok(outcome)) => record_auto_commit(&runtime, &outcome),
+                Ok(Ok(Some(outcome))) => record_auto_commit(&runtime, &outcome),
+                Ok(Ok(None)) => {}
                 Ok(Err(err)) => eprintln!("mica: auto-commit failed: {err}"),
                 Err(err) => eprintln!("mica: auto-commit task failed: {err}"),
             }

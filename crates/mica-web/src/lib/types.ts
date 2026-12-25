@@ -123,6 +123,7 @@ export type ResolvedConfig = {
   history: {
     remote: ConfigField<string | null>;
     auto_push: ConfigField<boolean>;
+    auto_commit: ConfigField<boolean>;
   };
 };
 

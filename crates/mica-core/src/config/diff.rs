@@ -110,6 +110,9 @@ fn check_conflicts(
         if history.auto_push.is_some() {
             reject_override("history.auto_push", &current.history.auto_push)?;
         }
+        if history.auto_commit.is_some() {
+            reject_override("history.auto_commit", &current.history.auto_commit)?;
+        }
     }
     Ok(())
 }
@@ -185,6 +188,9 @@ fn apply_patch_to_config(
         }
         if let Some(auto_push) = history.auto_push {
             config.history.auto_push = auto_push;
+        }
+        if let Some(auto_commit) = history.auto_commit {
+            config.history.auto_commit = auto_commit;
         }
     }
     Ok(())
@@ -268,6 +274,13 @@ fn write_diff(doc: &mut DocumentMut, file: &VaultConfig) {
 
     set_section_string(root, "history", "remote", file.history.remote.as_deref());
     set_section_bool(root, "history", "auto_push", file.history.auto_push);
+    set_section_bool_optional(
+        root,
+        "history",
+        "auto_commit",
+        (file.history.auto_commit != defaults.history.auto_commit)
+            .then_some(file.history.auto_commit),
+    );
 }
 
 fn set_section_string(

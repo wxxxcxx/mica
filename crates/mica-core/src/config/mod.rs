@@ -134,11 +134,23 @@ impl TemplatesConfig {
 }
 
 /// Version history settings backed by system `git`.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct HistoryConfig {
     pub remote: Option<String>,
     pub auto_push: bool,
+    /// Whether the serve daemon automatically records versions after edits.
+    pub auto_commit: bool,
+}
+
+impl Default for HistoryConfig {
+    fn default() -> Self {
+        Self {
+            remote: None,
+            auto_push: false,
+            auto_commit: true,
+        }
+    }
 }
 
 /// Vault-wide configuration persisted in `.mica.toml`.

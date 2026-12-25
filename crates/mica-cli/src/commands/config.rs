@@ -216,6 +216,12 @@ fn apply_assignment(
                 .get_or_insert_with(HistoryConfigPatch::default)
                 .auto_push = Some(parse_bool(key, value)?);
         }
+        "history.auto_commit" => {
+            patch
+                .history
+                .get_or_insert_with(HistoryConfigPatch::default)
+                .auto_commit = Some(parse_bool(key, value)?);
+        }
         other => {
             return Err(CommandError::failure(format!(
                 "unknown config key: {other}"
