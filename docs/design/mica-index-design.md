@@ -1,6 +1,6 @@
-# mica 索引设计：内存索引 + 全量重建 + 增量维护
+# Mica 索引设计：内存索引 + 全量重建 + 增量维护
 
-> 参考实现：IWE（iwe-org/iwe，Apache-2.0）。本文档是给实现 Agent 的任务说明，照此改造 mica 的索引层。
+> 参考实现：IWE（iwe-org/iwe，Apache-2.0）。本文档是给实现 Agent 的任务说明，照此改造 Mica 的索引层。
 
 ## 核心原则
 

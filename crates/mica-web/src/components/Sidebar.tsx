@@ -123,7 +123,7 @@ export function Sidebar({
     };
   }, [updateSbBlur, notes, tags, folders]);
   const [showAllTags, setShowAllTags] = useState(false);
-  const displayName = auth.nickname || auth.username || "mica";
+  const displayName = auth.nickname || auth.username || "Mica";
   const visibleTags = showAllTags ? tags : tags.slice(0, 12);
   const maxCount = Math.max(1, ...tags.map((tag) => tag.count));
   const favorites = notes.filter((note) => note.favorite).slice(0, 6);
@@ -147,7 +147,7 @@ export function Sidebar({
         <div className="sb-top">
           <button type="button" className="brand" onClick={() => onNavigate("home")}>
             <img className="logo" src="/favicon.svg" alt="" aria-hidden="true" />
-            <span className="brand-name">mica</span>
+            <span className="brand-name">Mica</span>
           </button>
           <div className="sb-top-actions">
             <IconButton title={tr(lang, "收起侧边栏", "Hide sidebar")} onClick={onCollapse} className="desktop-only">

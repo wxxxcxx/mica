@@ -1,4 +1,4 @@
-# mica 斜杠菜单与移动端块操作实现计划（Notion 方案）
+# Mica 斜杠菜单与移动端块操作实现计划（Notion 方案）
 
 依据：docs/design/ui-design.html 规格页（最新同步版）。只做 Markdown 能表达的块；扩展组为纯文本扩展，落盘可往返，不标「即将推出」。
 

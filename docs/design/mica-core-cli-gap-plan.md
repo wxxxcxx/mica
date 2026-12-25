@@ -1,4 +1,4 @@
-# mica core / CLI 功能缺口清单与实现方案
+# Mica core / CLI 功能缺口清单与实现方案
 
 > 对照 UI 设计稿（space `mica-bi-ji-ui-she-ji-gao`）与仓库 wxxxcxx/mica 现状（2026-12-25 00:02 核查，HEAD `7618dc3`）。
 > **M5 内存索引已实现**：rusqlite 已移除，Rayon 并行扫描 + tantivy 内存 BM25 + arc-swap 原子切换，LiveVault 常驻增量维护，`POST /api/reindex` 与 `mica reindex` 已有，Web 面板有 Reindex 按钮。
@@ -61,9 +61,9 @@
 - 现状：无；设计稿已补入口与界面。
 - 方案：复用 Git + 自动提交。`GET /api/note/<path>/history` 读 `git log`，`GET .../history/:rev` 读旧版本，恢复走写回为新编辑（两段确认）。
 - 无 Git：版本历史页显示「未开启」，提供「开启版本历史」按钮，用户点击后才 `git init` 并首次提交，不自动 init。
-- 附件过滤：附件默认不进 Git；mica 生成/追加 `.gitignore` 排除附件目录（`assets/`）与 `.mica/`，只跟踪 Markdown 与 `.mica.toml`；不覆盖已有 `.gitignore`，只追加缺失行。
+- 附件过滤：附件默认不进 Git；Mica 生成/追加 `.gitignore` 排除附件目录（`assets/`）与 `.mica/`，只跟踪 Markdown 与 `.mica.toml`；不覆盖已有 `.gitignore`，只追加缺失行。
 - 自动提交：仅 serve 常驻模式；文件变更静默 5 分钟 debounce 后提交整个库的 Markdown 变更（含外部编辑器修改）；消息自动生成（`mica: <时间>, N files changed`）；作者 `mica <mica@localhost>` 与用户提交区分；仓库处于 merge/rebase 等中间状态时跳过本轮；CLI 一次性命令不提交。
-- 可选远端推送：配置 `history.remote` + `history.auto_push`（默认关）；认证走系统 git 凭据（SSH key/credential helper），mica 不存密码；push 失败不阻塞本地提交，界面提示上次推送失败并下轮重试；远端冲突不自动 merge，提示用户手动处理。
+- 可选远端推送：配置 `history.remote` + `history.auto_push`（默认关）；认证走系统 git 凭据（SSH key/credential helper），Mica 不存密码；push 失败不阻塞本地提交，界面提示上次推送失败并下轮重试；远端冲突不自动 merge，提示用户手动处理。
 
 ### 9. 封面/图标约定
 - 现状：frontmatter extra 兜底。

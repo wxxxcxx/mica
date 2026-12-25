@@ -690,7 +690,7 @@ export default function App() {
   if (authLoading) {
     return (
       <div className="boot-screen">
-        <img className="logo" src="/favicon.svg" alt="mica" />
+        <img className="logo" src="/favicon.svg" alt="Mica" />
         <p>{tr(lang, "正在打开笔记库…", "Opening your vault…")}</p>
       </div>
     );
@@ -821,7 +821,7 @@ export default function App() {
               <HomeView
                 lang={lang}
                 prefs={prefs}
-                nickname={auth?.nickname || auth?.username || "mica"}
+                nickname={auth?.nickname || auth?.username || "Mica"}
                 notes={notes}
                 tags={tags}
                 inboxCount={inboxCount}

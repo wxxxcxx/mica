@@ -102,7 +102,7 @@ export function Topbar({
   onLogout: () => void;
 }) {
   const [avatarOpen, setAvatarOpen] = useState(false);
-  const displayName = auth?.nickname || auth?.username || "mica";
+  const displayName = auth?.nickname || auth?.username || "Mica";
   const initial = (displayName[0] ?? "M").toUpperCase();
   const viewLabels: Record<ViewName, [string, string]> = {
     home: ["主页", "Home"],

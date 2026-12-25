@@ -368,7 +368,7 @@ export function SettingsView({
               <h4 className="setting-subhead">{tr(lang, "启动与新建", "Startup & creation")}</h4>
               <SettingRow
                 title={tr(lang, "启动时打开", "Open on startup")}
-                desc={tr(lang, "打开 mica 时先看到什么。", "What to show when mica opens.")}
+                desc={tr(lang, "打开 Mica 时先看到什么。", "What to show when Mica opens.")}
               >
                 <Segmented
                   label={tr(lang, "启动时打开", "Open on startup")}
@@ -1121,7 +1121,7 @@ export function SettingsView({
           {tab === "about" && (
             <section className="settings-panel">
               <h3 className="setting-group-title">{tr(lang, "关于", "About")}</h3>
-              <h4 className="setting-subhead">{tr(lang, "关于 mica", "About mica")}</h4>
+              <h4 className="setting-subhead">{tr(lang, "关于 Mica", "About Mica")}</h4>
               <SettingRow
                 title={tr(lang, "版本", "Version")}
                 desc={tr(lang, "为一个人准备的笔记：文件就是普通 Markdown，随时能带走。", "A note-taking space for one person: plain Markdown files you can take anywhere.")}

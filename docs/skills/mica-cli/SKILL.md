@@ -255,7 +255,7 @@ like `rust/async` are supported. `--dry-run` returns a `TagOpPlan` (`op`, `from`
 - Auto-push trust gate: if `history.auto_push` or `history.remote` comes from `.mica/config.toml`,
   mica does not push unless the deployment environment confirms with
   `MICA_HISTORY_AUTO_PUSH=1` (`true` also works; `false`/`0` disables pushing). Without
-  confirmation mica only commits locally and reports the reason in `push_error`/history status;
+  confirmation Mica only commits locally and reports the reason in `push_error`/history status;
   `GET /api/config` keeps the requested `history.auto_push` value and source and exposes
   `auto_push_blocked_reason` when blocked. Env/CLI-sourced push settings work directly.
 - Git subprocesses run without inherited `MICA_*` environment variables (so hooks and helpers
