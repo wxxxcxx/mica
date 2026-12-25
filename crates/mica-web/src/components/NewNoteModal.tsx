@@ -274,7 +274,17 @@ export function NewNoteModal({
                                 {heading[2]}
                               </p>
                             );
-                          return <p key={i}>{line}</p>;
+                          const parts = line.split("{{cursor}}");
+                          return (
+                            <p key={i}>
+                              {parts.map((part, partIndex) => (
+                                <span key={partIndex}>
+                                  {part}
+                                  {partIndex < parts.length - 1 && <span className="tpl-caret" aria-hidden="true" />}
+                                </span>
+                              ))}
+                            </p>
+                          );
                         })
                     ) : (
                       <p className="tpl-pv-blank">

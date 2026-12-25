@@ -298,6 +298,25 @@ export function EditorView({
   const [errorNonce, setErrorNonce] = useState(0);
   const [selectionMenu, setSelectionMenu] = useState<SelectionMenu | null>(null);
   const [selLinkMode, setSelLinkMode] = useState(false);
+  // sel-out exit: keep the last toolbar mounted briefly while it fades.
+  const [selClosing, setSelClosing] = useState<{ menu: SelectionMenu; linkMode: boolean } | null>(null);
+  const selLastRef = useRef<{ menu: SelectionMenu; linkMode: boolean } | null>(null);
+  useEffect(() => {
+    if (selectionMenu) {
+      selLastRef.current = { menu: selectionMenu, linkMode: selLinkMode };
+      setSelClosing(null);
+      return;
+    }
+    if (!selLastRef.current || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    setSelClosing(selLastRef.current);
+    const timer = window.setTimeout(() => {
+      selLastRef.current = null;
+      setSelClosing(null);
+    }, 160);
+    return () => window.clearTimeout(timer);
+  }, [selectionMenu, selLinkMode]);
+  const selRender = selectionMenu ?? selClosing?.menu ?? null;
+  const selRenderLink = selectionMenu ? selLinkMode : (selClosing?.linkMode ?? false);
   const [selLinkUrl, setSelLinkUrl] = useState("");
   const selMenuRef = useRef<SelectionMenu | null>(null);
   selMenuRef.current = selectionMenu;
@@ -3484,6 +3503,8 @@ export function EditorView({
         <div
           className="source-symbolbar"
           role="toolbar"
+          inert={!selectionMenu}
+          aria-hidden={!selectionMenu}
           aria-label={tr(lang, "Markdown 符号", "Markdown symbols")}
           style={{ bottom: symbolBarBottom }}
         >
@@ -3544,18 +3565,18 @@ export function EditorView({
         />
       )}
 
-      {selectionMenu && (
+      {selRender && (
         <BodyPortal>
         <div
-          className={cn("sel-toolbar", "open", selectionMenu.below && "below", selLinkMode && "link-mode")}
-          style={{ left: selectionMenu.x, top: selectionMenu.y }}
+          className={cn("sel-toolbar", "open", selRender.below && "below", selRenderLink && "link-mode", !selectionMenu && "closing")}
+          style={{ left: selRender.x, top: selRender.y }}
           role="toolbar"
           aria-label={tr(lang, "选中文本格式", "Selection formatting")}
           onMouseDown={(event) => {
             if (!(event.target as Element).closest("input")) event.preventDefault();
           }}
         >
-          {selLinkMode ? (
+          {selRenderLink ? (
             <>
               <Link className="size-3.5 sel-link-ic" style={{ "--i": 0 } as React.CSSProperties} />
               <input
@@ -3600,8 +3621,8 @@ export function EditorView({
                   type="button"
                   title={label}
                   aria-label={label}
-                  aria-pressed={selectionMenu.active[format]}
-                  className={cn(selectionMenu.active[format] && "on")}
+                  aria-pressed={selRender.active[format]}
+                  className={cn(selRender.active[format] && "on")}
                   style={{ "--i": index } as React.CSSProperties}
                   onClick={() => toggleSelFormat(format, open, close)}
                 >
@@ -3613,8 +3634,8 @@ export function EditorView({
                 type="button"
                 title={tr(lang, "链接", "Link")}
                 aria-label={tr(lang, "链接", "Link")}
-                aria-pressed={selectionMenu.active.link}
-                className={cn(selectionMenu.active.link && "on")}
+                aria-pressed={selRender.active.link}
+                className={cn(selRender.active.link && "on")}
                 style={{ "--i": 5 } as React.CSSProperties}
                 onClick={() => toggleSelFormat("link", "[", "]()")}
               >
@@ -3624,8 +3645,8 @@ export function EditorView({
                 type="button"
                 title={tr(lang, "双链", "Wiki link")}
                 aria-label={tr(lang, "双链", "Wiki link")}
-                aria-pressed={selectionMenu.active.wikilink}
-                className={cn(selectionMenu.active.wikilink && "on")}
+                aria-pressed={selRender.active.wikilink}
+                className={cn(selRender.active.wikilink && "on")}
                 style={{ "--i": 6 } as React.CSSProperties}
                 onClick={() => toggleSelFormat("wikilink", "[[", "]]")}
               >
@@ -3635,8 +3656,8 @@ export function EditorView({
                 type="button"
                 title={tr(lang, "高亮", "Highlight")}
                 aria-label={tr(lang, "高亮", "Highlight")}
-                aria-pressed={selectionMenu.active.highlight}
-                className={cn(selectionMenu.active.highlight && "on")}
+                aria-pressed={selRender.active.highlight}
+                className={cn(selRender.active.highlight && "on")}
                 style={{ "--i": 7 } as React.CSSProperties}
                 onClick={() => toggleSelFormat("highlight", "==", "==")}
               >
