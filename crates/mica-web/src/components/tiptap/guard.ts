@@ -3,7 +3,7 @@
 // ADR 0019 / docs/design/tiptap-migration.md §4.2-4.3: frontmatter must never
 // enter the editor (it would be destroyed), and bodies containing constructs
 // that @tiptap/markdown corrupts (footnotes, raw HTML, <details>, <u>,
-// bold-wrapped wikilinks, single-tilde subscripts, `=400x` image sizing)
+// bold-wrapped wikilinks, single-tilde subscripts)
 // are guarded into full-source mode until the user explicitly opts in.
 // The save path itself is unchanged: EditorView PATCHes only the body and
 // the core write transaction reattaches frontmatter verbatim (CAS via
@@ -93,12 +93,6 @@ const GUARD_RULES: { id: string; zh: string; en: string; pattern: RegExp }[] = [
     zh: "粗体双链",
     en: "bold-wrapped wikilinks",
     pattern: /\*\*\[\[[^\]]+\]\]\*\*/,
-  },
-  {
-    id: "image-size-suffix",
-    zh: "图片 =400x 尺寸后缀",
-    en: "=400x image sizing",
-    pattern: /!\[[^\]]*\]\([^)]*=\d+x\s*\)/,
   },
   {
     id: "single-tilde",

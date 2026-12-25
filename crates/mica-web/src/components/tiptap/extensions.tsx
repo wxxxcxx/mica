@@ -25,6 +25,9 @@ import { encodePath } from "@/lib/api";
 import { tr, type Lang } from "@/lib/i18n";
 import { CALLOUT_TYPES, isRemoteUrl } from "@/lib/blockTools";
 import { CALLOUT_STYLES } from "../ExtensionBlocks";
+import { EmojiPicker } from "../EmojiPicker";
+import { ExternalLink, File as FileIcon } from "lucide-react";
+import { fileKindLabel, formatBytes, joinCalloutEmoji, splitCalloutEmoji } from "./missing";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -35,6 +38,9 @@ import type { AttachmentInfo, NoteSummary } from "@/lib/types";
 
 export type EditorCtx = {
   lang: Lang;
+  notePath: string;
+  templates: { name: string; description?: string }[];
+  loadTemplateContent: (name: string) => Promise<string | null>;
   allNotes: NoteSummary[];
   attachments: AttachmentInfo[];
   onWiki: (target: string, embed: boolean) => void;
@@ -151,18 +157,113 @@ export function makeWikiLink(ctxRef: CtxRef) {
 }
 
 // --------------------------------------------------------------- WikiEmbed
+/** Caption / replace / download / full-screen tools shared by wiki-embed
+ *  and Markdown images (replication doc §10). Overlay only. */
+export function ImageTools({
+  ctx,
+  src,
+  onCaption,
+  onReplace,
+}: {
+  ctx: EditorCtx;
+  src: string;
+  onCaption: () => void;
+  onReplace: (path: string) => void;
+}) {
+  const fileRef = useRef<HTMLInputElement>(null);
+  return (
+    <span className="mica-image-tools" contentEditable={false}>
+      <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={onCaption}>
+        {tr(ctx.lang, "图注", "Caption")}
+      </button>
+      <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => fileRef.current?.click()}>
+        {tr(ctx.lang, "替换", "Replace")}
+      </button>
+      <a href={assetUrl(src)} download onMouseDown={(e) => e.stopPropagation()}>
+        {tr(ctx.lang, "下载", "Download")}
+      </a>
+      <button
+        type="button"
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={() => window.open(assetUrl(src), "_blank", "noopener,noreferrer")}
+      >
+        {tr(ctx.lang, "全屏", "Full screen")}
+      </button>
+      <input
+        ref={fileRef}
+        type="file"
+        accept="image/*"
+        hidden
+        aria-label={tr(ctx.lang, "替换图片", "Replace image")}
+        onChange={(event) => {
+          const file = event.target.files?.[0];
+          if (!file) return;
+          void ctx.uploadFiles([file]).then((paths) => {
+            if (paths[0]) onReplace(paths[0]);
+          });
+        }}
+      />
+    </span>
+  );
+}
+
+export function CaptionInput({
+  ctx,
+  value,
+  onSave,
+  onCancel,
+}: {
+  ctx: EditorCtx;
+  value: string;
+  onSave: (caption: string) => void;
+  onCancel: () => void;
+}) {
+  return (
+    <input
+      autoFocus
+      className="mica-caption-input"
+      defaultValue={value}
+      aria-label={tr(ctx.lang, "图注", "Caption")}
+      onBlur={(event) => onSave(event.target.value.trim())}
+      onKeyDown={(event) => {
+        if (event.key === "Enter") (event.target as HTMLInputElement).blur();
+        if (event.key === "Escape") onCancel();
+        event.stopPropagation();
+      }}
+      onMouseDown={(event) => event.stopPropagation()}
+    />
+  );
+}
+
 function WikiEmbedView({ node, ctxRef, updateAttributes, selected }: ReactNodeViewProps & { ctxRef: CtxRef }) {
+  const ctx = ctxRef.current;
   const target = String(node.attrs.target ?? "");
   const caption = String(node.attrs.caption ?? "");
   const width = node.attrs.width as number | null;
+  const [editingCaption, setEditingCaption] = useState(false);
   if (IMAGE_EXT.test(target)) {
     return (
       <NodeViewWrapper as="span" className="mica-embed-image" data-selected={selected || undefined}>
         <span className="mica-embed-frame" style={width ? { width: `${width}px` } : undefined}>
           <img src={assetUrl(target)} alt={caption || target} draggable={false} />
           <EmbedResizeHandles width={width} onResize={(next) => updateAttributes({ width: next })} />
+          <ImageTools
+            ctx={ctx}
+            src={target}
+            onCaption={() => setEditingCaption(true)}
+            onReplace={(path) => updateAttributes({ target: path })}
+          />
         </span>
-        {caption && <span className="mica-embed-caption">{caption}</span>}
+        {editingCaption ? (
+          <CaptionInput
+            ctx={ctx}
+            value={caption}
+            onSave={(next) => { updateAttributes({ caption: next }); setEditingCaption(false); }}
+            onCancel={() => setEditingCaption(false)}
+          />
+        ) : (
+          caption && <span className="mica-embed-caption">{caption}</span>
+        )}
       </NodeViewWrapper>
     );
   }
@@ -260,6 +361,32 @@ function WikiEmbedMedia({ node, ctxRef }: { node: ReactNodeViewProps["node"]; ct
           {label}
         </button>
         <span className="mica-embed-note-body">{preview}</span>
+      </NodeViewWrapper>
+    );
+  }
+  if (/\.[a-z0-9]+$/i.test(target)) {
+    // File block card (doc §10): attachment link rendered as a card;
+    // Markdown stays the plain ![[file]] embed.
+    const attachment = ctx.attachments.find((entry) => entry.path === target);
+    return (
+      <NodeViewWrapper as="span" className="mica-file-card-wrap">
+        <a
+          className="mica-file-card"
+          href={assetUrl(target)}
+          download
+          contentEditable={false}
+          onMouseDown={(event) => event.stopPropagation()}
+          title={target}
+        >
+          <span className="mica-file-card-icon" aria-hidden="true"><FileIcon className="size-5" /></span>
+          <span className="mica-file-card-body">
+            <span className="mica-file-card-name">{label}</span>
+            <span className="mica-file-card-meta">
+              {fileKindLabel(target)}
+              {attachment ? ` · ${formatBytes(attachment.size)}` : ""}
+            </span>
+          </span>
+        </a>
       </NodeViewWrapper>
     );
   }
@@ -373,22 +500,24 @@ export function makeWikiEmbed(ctxRef: CtxRef) {
 function CalloutView({ node, updateAttributes, ctxRef }: ReactNodeViewProps & { ctxRef: CtxRef }) {
   const ctx = ctxRef.current;
   const kind = String(node.attrs.kind ?? "NOTE").toLowerCase();
+  const emoji = String(node.attrs.emoji ?? "");
+  const [menuOpen, setMenuOpen] = useState(false);
   const style = CALLOUT_STYLES[kind] ?? { icon: "💡", tone: "note", zh: kind, en: kind };
   return (
     <NodeViewWrapper className={`callout callout-${style.tone} mica-callout`}>
-      <DropdownMenu>
+      <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
         <DropdownMenuTrigger asChild>
           <button
             type="button"
             className="ci callout-icon-btn"
             contentEditable={false}
-            title={tr(ctx.lang, "切换 Callout 类型", "Change callout type")}
-            aria-label={tr(ctx.lang, "切换 Callout 类型", "Change callout type")}
+            title={tr(ctx.lang, "切换 Callout 类型 / 图标", "Change callout type / icon")}
+            aria-label={tr(ctx.lang, "切换 Callout 类型 / 图标", "Change callout type / icon")}
           >
-            {style.icon}
+            {emoji || style.icon}
           </button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="start">
+        <DropdownMenuContent align="start" className="mica-callout-menu">
           {CALLOUT_TYPES.map((type) => (
             <DropdownMenuItem
               key={type}
@@ -400,6 +529,14 @@ function CalloutView({ node, updateAttributes, ctxRef }: ReactNodeViewProps & { 
               <span className="callout-type-id">{type}</span>
             </DropdownMenuItem>
           ))}
+          <div className="mica-callout-emoji" onKeyDown={(event) => event.stopPropagation()}>
+            <EmojiPicker
+              lang={ctx.lang}
+              value={emoji}
+              onPick={(picked) => { updateAttributes({ emoji: picked }); setMenuOpen(false); }}
+              onRemove={() => { updateAttributes({ emoji: "" }); setMenuOpen(false); }}
+            />
+          </div>
         </DropdownMenuContent>
       </DropdownMenu>
       <div className="callout-content">
@@ -426,7 +563,12 @@ export function makeCallout(ctxRef: CtxRef) {
     defining: true,
     priority: 1000,
     addAttributes() {
-      return { kind: { default: "NOTE" }, title: { default: "" }, inlineBody: { default: false } };
+      return {
+        kind: { default: "NOTE" },
+        title: { default: "" },
+        inlineBody: { default: false },
+        emoji: { default: "" },
+      };
     },
     parseHTML() {
       return [{ tag: 'div[data-type="callout"]' }];
@@ -452,7 +594,7 @@ export function makeCallout(ctxRef: CtxRef) {
         const match = /^>[ \t]?\[!([A-Za-z][\w-]*)\][ \t]*([^\n]*)(?:\n((?:>[^\n]*(?:\n|$))*))?/.exec(src);
         if (!match) return undefined;
         const kind = match[1];
-        const rest = match[2].trim();
+        const { emoji, rest } = splitCalloutEmoji(match[2].trim());
         const bodyRaw = (match[3] ?? "")
           .split("\n")
           .map((line) => line.replace(/^>[ \t]?/, ""))
@@ -467,6 +609,7 @@ export function makeCallout(ctxRef: CtxRef) {
           raw: match[0].replace(/\n$/, ""),
           kind,
           title,
+          emoji,
           inlineBody,
           tokens: body ? lexer.blockTokens(`${body}\n`) : [],
         };
@@ -476,12 +619,12 @@ export function makeCallout(ctxRef: CtxRef) {
       const content = helpers.parseChildren(token.tokens ?? []);
       return {
         type: "callout",
-        attrs: { kind: token.kind, title: token.title, inlineBody: token.inlineBody },
+        attrs: { kind: token.kind, title: token.title, emoji: token.emoji ?? "", inlineBody: token.inlineBody },
         content: content.length ? content : [{ type: "paragraph" }],
       };
     },
     renderMarkdown(node, helpers) {
-      const { kind, title, inlineBody } = node.attrs ?? {};
+      const { kind, title, inlineBody, emoji } = node.attrs ?? {};
       const body = helpers.renderChildren(node.content ?? [], "\n\n").replace(/\n+$/, "");
       const singleLine =
         inlineBody &&
@@ -489,8 +632,12 @@ export function makeCallout(ctxRef: CtxRef) {
         (node.content ?? []).length === 1 &&
         node.content?.[0].type === "paragraph" &&
         !body.includes("\n");
-      if (singleLine) return `> [!${kind}]${body ? ` ${body}` : ""}`;
-      const header = `> [!${kind}]${title ? ` ${title}` : ""}`;
+      if (singleLine) {
+        const head = joinCalloutEmoji(String(emoji ?? ""), body);
+        return `> [!${kind}]${head ? ` ${head}` : ""}`;
+      }
+      const head = joinCalloutEmoji(String(emoji ?? ""), String(title ?? ""));
+      const header = `> [!${kind}]${head ? ` ${head}` : ""}`;
       if (!body) return header;
       const quoted = body
         .split("\n")
@@ -702,60 +849,26 @@ function MdImageView({
   const ctx = ctxRef.current;
   const src = String(node.attrs.src ?? "");
   const alt = String(node.attrs.alt ?? "");
+  const width = node.attrs.width ? Number(node.attrs.width) : null;
   const [editingCaption, setEditingCaption] = useState(false);
-  const fileRef = useRef<HTMLInputElement>(null);
   return (
     <NodeViewWrapper as="span" className="mica-embed-image" data-selected={selected || undefined}>
-      <span className="mica-embed-frame">
+      <span className="mica-embed-frame" style={width ? { width: `${width}px` } : undefined}>
         <img src={assetUrl(src)} alt={alt} draggable={false} />
-        <span className="mica-image-tools" contentEditable={false}>
-          <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => setEditingCaption(true)}>
-            {tr(ctx.lang, "图注", "Caption")}
-          </button>
-          <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => fileRef.current?.click()}>
-            {tr(ctx.lang, "替换", "Replace")}
-          </button>
-          <a href={assetUrl(src)} download onMouseDown={(e) => e.stopPropagation()}>
-            {tr(ctx.lang, "下载", "Download")}
-          </a>
-          <button
-            type="button"
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() => window.open(assetUrl(src), "_blank", "noopener,noreferrer")}
-          >
-            {tr(ctx.lang, "全屏", "Full screen")}
-          </button>
-        </span>
-        <input
-          ref={fileRef}
-          type="file"
-          accept="image/*"
-          hidden
-          onChange={(event) => {
-            const file = event.target.files?.[0];
-            if (!file) return;
-            void ctx.uploadFiles([file]).then((paths) => {
-              if (paths[0]) updateAttributes({ src: paths[0] });
-            });
-          }}
+        <EmbedResizeHandles width={width} onResize={(next) => updateAttributes({ width: next })} />
+        <ImageTools
+          ctx={ctx}
+          src={src}
+          onCaption={() => setEditingCaption(true)}
+          onReplace={(path) => updateAttributes({ src: path })}
         />
       </span>
       {editingCaption ? (
-        <input
-          autoFocus
-          className="mica-caption-input"
-          defaultValue={alt}
-          aria-label={tr(ctx.lang, "图注", "Caption")}
-          onBlur={(event) => {
-            updateAttributes({ alt: event.target.value.trim() });
-            setEditingCaption(false);
-          }}
-          onKeyDown={(event) => {
-            if (event.key === "Enter") (event.target as HTMLInputElement).blur();
-            if (event.key === "Escape") setEditingCaption(false);
-            event.stopPropagation();
-          }}
-          onMouseDown={(event) => event.stopPropagation()}
+        <CaptionInput
+          ctx={ctx}
+          value={alt}
+          onSave={(next) => { updateAttributes({ alt: next }); setEditingCaption(false); }}
+          onCancel={() => setEditingCaption(false)}
         />
       ) : (
         alt && <span className="mica-embed-caption">{alt}</span>
@@ -766,15 +879,217 @@ function MdImageView({
 
 export function makeMicaImage(ctxRef: CtxRef) {
   return Image.extend({
-  addNodeView() {
-    return ReactNodeViewRenderer((props) => <MdImageView {...props} ctxRef={ctxRef} />);
-  },
-  renderMarkdown(node) {
-    const src = angleDest(String(node.attrs?.src ?? ""));
-    const alt = String(node.attrs?.alt ?? "");
-    const title = String(node.attrs?.title ?? "").replace(/["\\]/g, "\\$&");
-    return title ? `![${alt}](${src} "${title}")` : `![${alt}](${src})`;
-  },
+    addAttributes() {
+      return {
+        ...this.parent?.(),
+        // Markdown width convention `![alt](src =400x)` (doc §10).
+        width: {
+          default: null,
+          parseHTML: (element: HTMLElement) => {
+            const value = element.getAttribute("width");
+            return value ? Number(value) : null;
+          },
+          renderHTML: (attributes: Record<string, unknown>) =>
+            attributes.width ? { width: attributes.width } : {},
+        },
+      };
+    },
+    addNodeView() {
+      return ReactNodeViewRenderer((props) => <MdImageView {...props} ctxRef={ctxRef} />);
+    },
+    markdownTokenizer: {
+      name: "image",
+      level: "inline",
+      start: (src: string) => src.indexOf("!["),
+      tokenize(src: string) {
+        const match =
+          /^!\[([^\]]*)\]\((<[^>]+>|[^\s)]+)\s+=(\d{2,4})x(?:\s+"([^"]*)")?\)/.exec(src);
+        if (!match) return undefined;
+        return {
+          type: "image",
+          raw: match[0],
+          text: match[1],
+          href: match[2].replace(/^<|>$/g, ""),
+          width: Number(match[3]),
+          title: match[4] ?? null,
+        };
+      },
+    },
+    parseMarkdown(token, helpers) {
+      const t = token as unknown as Record<string, unknown>;
+      return helpers.createNode("image", {
+        src: t.href as string,
+        title: (t.title as string | null) ?? null,
+        alt: (t.text as string) ?? "",
+        width: (t.width as number | null) ?? null,
+      });
+    },
+    renderMarkdown(node) {
+      const src = angleDest(String(node.attrs?.src ?? ""));
+      const alt = String(node.attrs?.alt ?? "");
+      const title = String(node.attrs?.title ?? "").replace(/["\\]/g, "\\$&");
+      const width = node.attrs?.width ? ` =${Number(node.attrs.width)}x` : "";
+      return title ? `![${alt}](${src}${width} "${title}")` : `![${alt}](${src}${width})`;
+    },
+  });
+}
+
+// ---------------------------------------------------------------- link card
+function LinkCardView({ node, updateAttributes, ctxRef }: ReactNodeViewProps & { ctxRef: CtxRef }) {
+  const ctx = ctxRef.current;
+  const url = String(node.attrs.url ?? "");
+  const title = String(node.attrs.title ?? "");
+  const [editing, setEditing] = useState(false);
+  let domain = url;
+  try { domain = new URL(url).hostname.replace(/^www\./, ""); } catch { /* keep raw */ }
+  return (
+    <NodeViewWrapper className="mica-link-card-wrap">
+      <span className="link-card" contentEditable={false}>
+        <span className="link-card-avatar" aria-hidden="true">{domain.slice(0, 1).toUpperCase()}</span>
+        <span className="link-card-body">
+          <span className="link-card-title">{title || domain}</span>
+          <span className="link-card-domain">{domain}</span>
+        </span>
+        <span className="mica-link-card-tools">
+          <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => setEditing((v) => !v)}>
+            {tr(ctx.lang, "编辑", "Edit")}
+          </button>
+          <a href={url} target="_blank" rel="noopener noreferrer" aria-label={tr(ctx.lang, "打开链接", "Open link")}>
+            <ExternalLink className="size-4 link-card-open" aria-hidden="true" />
+          </a>
+        </span>
+      </span>
+      {editing && (
+        <span className="mica-link-card-edit" contentEditable={false}>
+          <input
+            defaultValue={title}
+            placeholder={tr(ctx.lang, "标题", "Title")}
+            aria-label={tr(ctx.lang, "链接标题", "Link title")}
+            onBlur={(e) => updateAttributes({ title: e.target.value.trim(), bare: false })}
+            onKeyDown={(e) => e.stopPropagation()}
+            onMouseDown={(e) => e.stopPropagation()}
+          />
+          <input
+            defaultValue={url}
+            placeholder="https://…"
+            aria-label="URL"
+            onBlur={(e) => { const v = e.target.value.trim(); if (/^https?:\/\//i.test(v)) updateAttributes({ url: v }); }}
+            onKeyDown={(e) => e.stopPropagation()}
+            onMouseDown={(e) => e.stopPropagation()}
+          />
+        </span>
+      )}
+    </NodeViewWrapper>
+  );
+}
+
+export function makeLinkCard(ctxRef: CtxRef) {
+  return Node.create({
+    name: "linkCard",
+    group: "block",
+    atom: true,
+    priority: 900,
+    addAttributes() {
+      return { url: { default: "" }, title: { default: "" }, bare: { default: false } };
+    },
+    parseHTML() { return [{ tag: 'div[data-type="link-card"]' }]; },
+    renderHTML({ node, HTMLAttributes }) {
+      return ["div", mergeAttributes(HTMLAttributes, { "data-type": "link-card" }),
+        String(node.attrs.title || node.attrs.url)];
+    },
+    addNodeView() {
+      return ReactNodeViewRenderer((props) => <LinkCardView {...props} ctxRef={ctxRef} />);
+    },
+    markdownTokenizer: {
+      name: "linkCard",
+      level: "block",
+      start: (src: string) => src.search(/^(?:\[[^\]\n]+\]\(https?:\/\/|https?:\/\/)/m),
+      tokenize(src: string) {
+        const link = /^\[([^\]\n*_`]+)\]\((https?:\/\/[^)\s]+)\)[ \t]*(?:\n|$)/.exec(src);
+        if (link) {
+          return { type: "linkCard", raw: link[0].replace(/\n$/, ""), title: link[1].trim(), url: link[2], bare: false };
+        }
+        const bare = /^(https?:\/\/[^\s]+)[ \t]*(?:\n|$)/.exec(src);
+        if (bare) {
+          return { type: "linkCard", raw: bare[0].replace(/\n$/, ""), title: "", url: bare[1], bare: true };
+        }
+        return undefined;
+      },
+    },
+    parseMarkdown(token: Record<string, unknown>) {
+      return { type: "linkCard", attrs: { url: token.url, title: token.title, bare: token.bare } };
+    },
+    renderMarkdown(node) {
+      const { url, title, bare } = node.attrs ?? {};
+      return bare || !title ? String(url ?? "") : `[${title}](${url})`;
+    },
+  });
+}
+
+// ---------------------------------------------------------------------- TOC
+function TocView({ editor, ctxRef }: ReactNodeViewProps & { ctxRef: CtxRef }) {
+  const ctx = ctxRef.current;
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    const update = () => setTick((v) => v + 1);
+    editor.on("transaction", update);
+    return () => { editor.off("transaction", update); };
+  }, [editor]);
+  const headings: { pos: number; level: number; text: string }[] = [];
+  editor.state.doc.forEach((child, offset) => {
+    if (child.type.name === "heading" && child.textContent.trim()) {
+      headings.push({ pos: offset, level: Number(child.attrs.level ?? 1), text: child.textContent.trim() });
+    }
+  });
+  return (
+    <NodeViewWrapper className="mica-toc" contentEditable={false}>
+      <div className="mica-toc-title">{tr(ctx.lang, "目录", "Table of contents")}</div>
+      {headings.length === 0 ? (
+        <div className="mica-toc-empty">{tr(ctx.lang, "暂无标题", "No headings yet")}</div>
+      ) : headings.map((heading) => (
+        <button
+          key={heading.pos}
+          type="button"
+          className="mica-toc-item"
+          style={{ paddingLeft: `${(heading.level - 1) * 16 + 6}px` }}
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => {
+            editor.chain().focus().setTextSelection(heading.pos + 1).run();
+            (editor.view.nodeDOM(heading.pos) as HTMLElement | null)?.scrollIntoView({ block: "center", behavior: "smooth" });
+          }}
+        >
+          {heading.text}
+        </button>
+      ))}
+    </NodeViewWrapper>
+  );
+}
+
+export function makeToc(ctxRef: CtxRef) {
+  return Node.create({
+    name: "tocBlock",
+    group: "block",
+    atom: true,
+    priority: 950,
+    parseHTML() { return [{ tag: 'div[data-type="toc"]' }]; },
+    renderHTML({ HTMLAttributes }) {
+      return ["div", mergeAttributes(HTMLAttributes, { "data-type": "toc" }), "[[toc]]"];
+    },
+    addNodeView() {
+      return ReactNodeViewRenderer((props) => <TocView {...props} ctxRef={ctxRef} />);
+    },
+    markdownTokenizer: {
+      name: "tocBlock",
+      level: "block",
+      start: (src: string) => src.search(/^\[\[toc\]\][ \t]*$/m),
+      tokenize(src: string) {
+        const match = /^\[\[toc\]\][ \t]*(?:\n|$)/.exec(src);
+        if (!match) return undefined;
+        return { type: "tocBlock", raw: match[0].replace(/\n$/, "") };
+      },
+    },
+    parseMarkdown() { return { type: "tocBlock" }; },
+    renderMarkdown() { return "[[toc]]"; },
   });
 }
 

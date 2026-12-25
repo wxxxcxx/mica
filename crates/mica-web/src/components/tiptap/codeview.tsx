@@ -9,13 +9,14 @@ import { NodeViewContent, NodeViewWrapper, ReactNodeViewRenderer, type ReactNode
 // This Tiptap version types NodeViewContent's `as` as "div" only; the
 // codeBlock contentDOM must be the <code> element inside <pre>.
 const CodeContent = NodeViewContent as React.ElementType;
-import { Check, Copy, Eye, WrapText } from "lucide-react";
+import { Type, Check, Copy, Eye, WrapText } from "lucide-react";
+import { isCaptionParagraph } from "./missing";
 import { tr } from "@/lib/i18n";
 import { CODE_LANGUAGES, loadCodeWrap, saveCodeWrap } from "@/lib/blockTools";
 import { MermaidBlock } from "../ExtensionBlocks";
 import type { CtxRef } from "./extensions";
 
-function CodeBlockView({ node, updateAttributes, ctxRef }: ReactNodeViewProps & { ctxRef: CtxRef }) {
+function CodeBlockView({ node, updateAttributes, editor, getPos, ctxRef }: ReactNodeViewProps & { ctxRef: CtxRef }) {
   const ctx = ctxRef.current;
   const rawLanguage = String(node.attrs.language ?? "");
   const [language, ...restParts] = rawLanguage.split(/\s+/);
@@ -26,7 +27,35 @@ function CodeBlockView({ node, updateAttributes, ctxRef }: ReactNodeViewProps & 
   const [copied, setCopied] = useState(false);
   const [langQuery, setLangQuery] = useState("");
   const [langOpen, setLangOpen] = useState(false);
+  const [captionOpen, setCaptionOpen] = useState(false);
   const code = node.textContent;
+  // Caption = italic paragraph directly below the code block (doc §9,
+  // approved: semantics are an ordinary paragraph, no fence suffix).
+  const captionNode = (() => {
+    const pos = typeof getPos === "function" ? getPos() : undefined;
+    if (pos === undefined) return null;
+    const after = pos + node.nodeSize;
+    const next = editor.state.doc.nodeAt(after);
+    return isCaptionParagraph(next) ? { pos: after, node: next as NonNullable<typeof next> } : null;
+  })();
+  const saveCaption = (text: string) => {
+    const pos = typeof getPos === "function" ? getPos() : undefined;
+    if (pos === undefined) return;
+    const after = pos + node.nodeSize;
+    const trimmed = text.trim();
+    const tr = editor.state.tr;
+    if (!trimmed) {
+      if (captionNode) tr.delete(captionNode.pos, captionNode.pos + captionNode.node.nodeSize);
+    } else {
+      const paragraph = editor.schema.nodes.paragraph.create(null, [
+        editor.schema.text(trimmed, [editor.schema.marks.italic.create()]),
+      ]);
+      if (captionNode) tr.replaceWith(captionNode.pos, captionNode.pos + captionNode.node.nodeSize, paragraph);
+      else tr.insert(after, paragraph);
+    }
+    editor.view.dispatch(tr);
+    setCaptionOpen(false);
+  };
 
   useEffect(() => {
     if (isMermaid) setPreview(true);
@@ -95,6 +124,17 @@ function CodeBlockView({ node, updateAttributes, ctxRef }: ReactNodeViewProps & 
           )}
           <button
             type="button"
+            title={tr(ctx.lang, "说明文字", "Caption")}
+            aria-label={tr(ctx.lang, "说明文字", "Caption")}
+            aria-pressed={Boolean(captionNode)}
+            className={captionNode ? "active" : undefined}
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => setCaptionOpen((value) => !value)}
+          >
+            <Type className="size-3.5" />
+          </button>
+          <button
+            type="button"
             title={tr(ctx.lang, "自动换行", "Wrap code")}
             aria-label={tr(ctx.lang, "自动换行", "Wrap code")}
             aria-pressed={wrap}
@@ -125,6 +165,23 @@ function CodeBlockView({ node, updateAttributes, ctxRef }: ReactNodeViewProps & 
           </button>
         </span>
       </div>
+      {captionOpen && (
+        <div className="mica-code-caption-edit" contentEditable={false}>
+          <input
+            autoFocus
+            defaultValue={captionNode?.node.textContent ?? ""}
+            placeholder={tr(ctx.lang, "说明文字（块下斜体行）", "Caption (italic line below)")}
+            aria-label={tr(ctx.lang, "说明文字", "Caption")}
+            onBlur={(event) => saveCaption(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") (event.target as HTMLInputElement).blur();
+              if (event.key === "Escape") setCaptionOpen(false);
+              event.stopPropagation();
+            }}
+            onMouseDown={(event) => event.stopPropagation()}
+          />
+        </div>
+      )}
       {isMermaid && preview ? (
         <div contentEditable={false} onDoubleClick={() => setPreview(false)}>
           <MermaidBlock

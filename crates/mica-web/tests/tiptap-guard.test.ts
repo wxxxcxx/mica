@@ -43,10 +43,10 @@ describe("corruption guard", () => {
     expect(ids).toContain("details");
     expect(ids).toContain("underline");
   });
-  test("bold wikilink and =400x hit", () => {
+  test("bold wikilink hits; =400x image width now round-trips", () => {
     const ids = scanGuard("**[[Note]]** ![a](x.png =400x)\n").map((h) => h.id);
     expect(ids).toContain("bold-wikilink");
-    expect(ids).toContain("image-size-suffix");
+    expect(ids).not.toContain("image-size-suffix");
   });
   test("<br> in tables and code examples do not hit", () => {
     expect(scanGuard("| a |\n| --- |\n| x<br>y |\n\n```html\n<div>raw</div>\n```\n\n`<span>`\n")).toEqual([]);

@@ -276,3 +276,73 @@
   .mica-mobile-toolbar button:active { background: var(--muted); }
   .mica-handle-tools { margin-left: -46px; }
 }
+
+/* Missing-features batch: fold, multi-select, cards, TOC, corner drag,
+   list tools, code caption. All tools are overlays (size stability);
+   only fold intentionally hides content (view state). */
+.mica-fold-hidden { display: none !important; }
+.mica-multi-selected { background: color-mix(in srgb, var(--primary, #888) 14%, transparent); border-radius: 6px; }
+.mica-fold-overlay, .mica-list-item-tools { position: absolute; inset: 0; pointer-events: none; z-index: 14; }
+.mica-fold-btn {
+  position: absolute; pointer-events: auto; display: flex; align-items: center; justify-content: center;
+  width: 18px; height: 22px; border: 0; border-radius: 4px; background: none;
+  color: var(--muted-foreground); cursor: pointer; padding: 0; opacity: 0;
+}
+.tiptap-wrap:hover .mica-fold-btn, .mica-fold-btn[aria-expanded="false"] { opacity: 1; }
+.mica-fold-btn:hover { background: var(--muted); color: var(--foreground); }
+.mica-list-item-tools { inset: auto; display: flex; gap: 2px; pointer-events: auto; }
+.mica-list-item-tools button {
+  display: inline-flex; width: 22px; height: 22px; align-items: center; justify-content: center;
+  border: 1px solid var(--border); border-radius: 5px; background: var(--background);
+  color: var(--muted-foreground); cursor: pointer; padding: 0;
+}
+.mica-list-item-tools button:hover { color: var(--foreground); background: var(--muted); }
+.mica-table-corner {
+  position: absolute; display: flex; align-items: center; justify-content: center;
+  width: 20px; height: 20px; border: 1px dashed var(--border-strong, var(--border));
+  border-radius: 6px; background: transparent; color: var(--muted-foreground);
+  cursor: nwse-resize; padding: 0; opacity: 0.55; touch-action: none;
+}
+.mica-table-corner:hover { opacity: 1; background: var(--muted); color: var(--foreground); }
+.mica-table-corner-preview {
+  position: absolute; font-size: 12px; color: var(--muted-foreground);
+  background: var(--background); border: 1px solid var(--border); border-radius: 5px; padding: 1px 6px;
+}
+.mica-link-card-wrap { margin: 6px 0; }
+.mica-link-card-wrap .link-card { display: flex; align-items: center; gap: 12px; }
+.mica-link-card-tools { margin-left: auto; display: flex; align-items: center; gap: 6px; flex: none; }
+.mica-link-card-tools button {
+  border: 1px solid var(--border); background: var(--background); color: inherit;
+  border-radius: 6px; padding: 3px 9px; font-size: 12px; cursor: pointer;
+}
+.mica-link-card-edit { display: flex; gap: 6px; margin-top: 6px; }
+.mica-link-card-edit input {
+  flex: 1; min-width: 0; border: 1px solid var(--border); border-radius: 6px;
+  padding: 5px 9px; background: var(--background); color: inherit; font: inherit; font-size: 13px;
+}
+.mica-file-card-wrap { display: block; margin: 6px 0; }
+.mica-file-card {
+  display: flex; align-items: center; gap: 12px; max-width: 420px;
+  border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px;
+  color: inherit; text-decoration: none; background: var(--background);
+}
+.mica-file-card:hover { border-color: var(--border-strong, var(--border)); background: var(--muted); }
+.mica-file-card-icon { flex: none; color: var(--muted-foreground); display: flex; }
+.mica-file-card-body { display: flex; flex-direction: column; min-width: 0; }
+.mica-file-card-name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mica-file-card-meta { font-size: 12.5px; color: var(--muted-foreground); }
+.mica-toc { border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px; margin: 6px 0; }
+.mica-toc-title { font-weight: 650; padding-bottom: 4px; }
+.mica-toc-empty { color: var(--muted-foreground); font-size: 13px; }
+.mica-toc-item {
+  display: block; width: 100%; border: 0; background: none; color: inherit; font: inherit;
+  text-align: left; padding: 2px 6px; border-radius: 5px; cursor: pointer;
+}
+.mica-toc-item:hover { background: var(--muted); }
+.mica-code-caption-edit { position: absolute; top: 34px; left: 10px; right: 10px; z-index: 4; }
+.mica-code-caption-edit input {
+  width: 100%; box-sizing: border-box; border: 1px solid var(--border); border-radius: 6px;
+  padding: 5px 9px; background: var(--background); color: inherit; font: inherit; font-size: 13px;
+}
+.mica-callout-menu { max-height: min(70vh, 560px); overflow-y: auto; }
+.mica-callout-emoji { border-top: 1px solid var(--border); margin-top: 4px; padding-top: 4px; }

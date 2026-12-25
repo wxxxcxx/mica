@@ -17,15 +17,25 @@ import {
   Eraser,
   FileCode2,
   Highlighter,
+  IndentDecrease,
+  IndentIncrease,
   Italic,
   Link as LinkIcon,
+  List,
+  ListOrdered,
   ListTodo,
   Plus,
+  Quote,
+  Redo2,
   Sigma,
   Strikethrough,
   Trash2,
   Type,
+  Undo2,
+  Unlink,
 } from "lucide-react";
+import { assetUrl } from "./extensions";
+import { loadCodeWrap, saveCodeWrap } from "@/lib/blockTools";
 import { tr, type Lang } from "@/lib/i18n";
 import { SLASH_ITEMS, filterSlashItems, slashGroupLabel, slashItemDesc, slashItemTitle, type SlashItemDef } from "@/lib/slash";
 import {
@@ -43,12 +53,21 @@ import {
   DropdownMenuSubTrigger,
 } from "../ui/dropdown-menu";
 import {
+  alignTableColumn,
   blockMarkdown,
+  clearTableColumn,
+  clearTableRow,
   currentBlock,
+  currentListItem,
   deleteBlock,
+  deleteListItem,
   duplicateBlock,
+  duplicateTableColumn,
+  duplicateTableRow,
+  imageInBlock,
   insertParagraphAfter,
   moveBlock,
+  tableAt,
   turnInto,
   type BlockRef,
   type TurnIntoId,
@@ -59,6 +78,9 @@ export type BlockMenuActions = {
   onSourceEdit: (block: BlockRef) => void;
   onConvertToPage: (block: BlockRef) => void;
   onMoveTo: (block: BlockRef) => void;
+  onOrderedStart: (block: BlockRef) => void;
+  onImageCaption: (pos: number, kind: "image" | "wikiEmbed", current: string) => void;
+  onReplaceImage: (pos: number, kind: "image" | "wikiEmbed") => void;
 };
 
 const TURN_INTO: { id: TurnIntoId; zh: string; en: string }[] = [
@@ -177,6 +199,120 @@ export function BlockMenuItems({
       <Item onSelect={() => void copyText(blockMarkdown(editor, block), ctx)}>
         {tr(ctx.lang, "复制为 Markdown", "Copy as Markdown")}
       </Item>
+      {block.node.type.name === "table" && (() => {
+        const selectCell = (row: number, col: number) => {
+          let pos = block.pos + 1;
+          block.node.forEach((rowNode, rowOffset, rowIndex) => {
+            if (rowIndex !== row) return;
+            rowNode.forEach((_cell, cellOffset, colIndex) => {
+              if (colIndex === col) pos = block.pos + 1 + rowOffset + 1 + cellOffset + 2;
+            });
+          });
+          editor.chain().focus().setTextSelection(pos).run();
+          return tableAt(editor);
+        };
+        const cur = tableAt(editor);
+        const row = cur && cur.pos === block.pos ? cur.row : 0;
+        const col = cur && cur.pos === block.pos ? cur.col : 0;
+        const tableRef = { pos: block.pos, node: block.node, row, col };
+        return (
+          <>
+            <Sep />
+            <Item onSelect={() => { selectCell(row, col); editor.chain().focus().addRowAfter().run(); }}>
+              {tr(ctx.lang, "表格：在下方插入行", "Table: insert row below")}
+            </Item>
+            <Item onSelect={() => { selectCell(row, col); editor.chain().focus().addColumnAfter().run(); }}>
+              {tr(ctx.lang, "表格：在右侧插入列", "Table: insert column right")}
+            </Item>
+            <Item onSelect={() => duplicateTableRow(editor, tableRef, row)}>{tr(ctx.lang, "表格：复制行", "Table: duplicate row")}</Item>
+            <Item onSelect={() => duplicateTableColumn(editor, tableRef, col)}>{tr(ctx.lang, "表格：复制列", "Table: duplicate column")}</Item>
+            <Item onSelect={() => clearTableRow(editor, tableRef, row)}>{tr(ctx.lang, "表格：清空行", "Table: clear row")}</Item>
+            <Item onSelect={() => clearTableColumn(editor, tableRef, col)}>{tr(ctx.lang, "表格：清空列", "Table: clear column")}</Item>
+            <Sub>
+              <SubTrigger>{tr(ctx.lang, "表格：列对齐", "Table: column alignment")}</SubTrigger>
+              <SubContent>
+                <Item onSelect={() => alignTableColumn(editor, tableRef, col, "left")}>{tr(ctx.lang, "左对齐", "Align left")}</Item>
+                <Item onSelect={() => alignTableColumn(editor, tableRef, col, "center")}>{tr(ctx.lang, "居中", "Align center")}</Item>
+                <Item onSelect={() => alignTableColumn(editor, tableRef, col, "right")}>{tr(ctx.lang, "右对齐", "Align right")}</Item>
+              </SubContent>
+            </Sub>
+            <Item className="text-destructive" onSelect={() => { selectCell(row, col); editor.chain().focus().deleteRow().run(); }}>
+              {tr(ctx.lang, "表格：删除行", "Table: delete row")}
+            </Item>
+            <Item className="text-destructive" onSelect={() => { selectCell(row, col); editor.chain().focus().deleteColumn().run(); }}>
+              {tr(ctx.lang, "表格：删除列", "Table: delete column")}
+            </Item>
+          </>
+        );
+      })()}
+      {block.node.type.name === "codeBlock" && (
+        <>
+          <Sep />
+          <Item onSelect={() => void copyText(block.node.textContent, ctx)}>
+            {tr(ctx.lang, "代码：复制代码", "Code: copy code")}
+          </Item>
+          <Item onSelect={() => { saveCodeWrap(!loadCodeWrap()); ctx.onToast(tr(ctx.lang, "换行偏好已切换（重新打开生效）", "Wrap preference toggled (applies on reopen)")); }}>
+            {tr(ctx.lang, "代码：切换自动换行", "Code: toggle wrap")}
+          </Item>
+          <Sub>
+            <SubTrigger>{tr(ctx.lang, "代码：语言", "Code: language")}</SubTrigger>
+            <SubContent>
+              {["text", "bash", "javascript", "typescript", "python", "rust", "go", "java", "json", "markdown", "mermaid", "sql", "yaml"].map((langId) => (
+                <Item
+                  key={langId}
+                  onSelect={() =>
+                    editor.view.dispatch(
+                      editor.state.tr.setNodeMarkup(block.pos, undefined, {
+                        ...block.node.attrs,
+                        language: langId === "text" ? "" : langId,
+                      }),
+                    )
+                  }
+                >
+                  {langId}
+                </Item>
+              ))}
+            </SubContent>
+          </Sub>
+        </>
+      )}
+      {(() => {
+        const image = imageInBlock(block);
+        if (!image) return null;
+        if (
+          image.kind === "wikiEmbed" &&
+          !/\.(png|jpe?g|gif|webp|svg|bmp|ico|avif)$/i.test(String(image.node.attrs.target ?? ""))
+        ) return null;
+        const src = String(image.kind === "image" ? image.node.attrs.src ?? "" : image.node.attrs.target ?? "");
+        const caption = String(image.kind === "image" ? image.node.attrs.alt ?? "" : image.node.attrs.caption ?? "");
+        return (
+          <>
+            <Sep />
+            <Item onSelect={() => actions.onImageCaption(image.pos, image.kind, caption)}>
+              {tr(ctx.lang, "图片：图注", "Image: caption")}
+            </Item>
+            <Item onSelect={() => actions.onReplaceImage(image.pos, image.kind)}>
+              {tr(ctx.lang, "图片：替换", "Image: replace")}
+            </Item>
+            <Item onSelect={() => {
+              const a = document.createElement("a");
+              a.href = assetUrl(src); a.download = ""; a.click();
+            }}>
+              {tr(ctx.lang, "图片：下载", "Image: download")}
+            </Item>
+            <Item onSelect={() => window.open(assetUrl(src), "_blank", "noopener,noreferrer")}>
+              {tr(ctx.lang, "图片：全屏", "Image: full screen")}
+            </Item>
+            <Item onSelect={() =>
+              editor.view.dispatch(
+                editor.state.tr.setNodeMarkup(image.pos, undefined, { ...image.node.attrs, width: null }),
+              )
+            }>
+              {tr(ctx.lang, "图片：恢复原始宽度", "Image: reset width")}
+            </Item>
+          </>
+        );
+      })()}
       {isList && (
         <>
           <Sep />
@@ -189,6 +325,20 @@ export function BlockMenuItems({
           >
             {tr(ctx.lang, "添加列表项", "Add list item")}
           </Item>
+          <Item
+            className="text-destructive"
+            onSelect={() => {
+              const item = currentListItem(editor);
+              if (item) deleteListItem(editor, item);
+            }}
+          >
+            {tr(ctx.lang, "删除当前列表项", "Delete current list item")}
+          </Item>
+          {block.node.type.name === "orderedList" && (
+            <Item onSelect={() => actions.onOrderedStart(block)}>
+              {tr(ctx.lang, "有序列表起始编号…", "Ordered list start number…")}
+            </Item>
+          )}
           <Item onSelect={() => editor.chain().focus().sinkListItem(
             block.node.type.name === "taskList" ? "taskItem" : "listItem",
           ).run()}>
@@ -279,6 +429,19 @@ export function SelectionToolbar({ editor, ctx }: { editor: Editor; ctx: EditorC
             event.stopPropagation();
           }}
         />
+        {editor.isActive("link") && (
+          <button
+            type="button"
+            className="mica-sel-wiki"
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => {
+              editor.chain().focus().extendMarkRange("link").unsetLink().run();
+              setLinkMode(false);
+            }}
+          >
+            {tr(ctx.lang, "移除链接", "Remove link")}
+          </button>
+        )}
         {wikiMatches.map((note) => {
           const stem = (note.path.split("/").pop() ?? "").replace(/\.md$/i, "");
           return (
@@ -322,10 +485,14 @@ export function SelectionToolbar({ editor, ctx }: { editor: Editor; ctx: EditorC
       {btn(tr(ctx.lang, "行内代码", "Inline code"), inCode, () => editor.chain().focus().toggleCode().run(), <Code className="size-4" />)}
       {!inCode && (
         <>
-          {btn(tr(ctx.lang, "链接", "Link"), editor.isActive("link"), () => {
+          {btn(tr(ctx.lang, "链接 (Cmd/Ctrl+K)", "Link (Cmd/Ctrl+K)"), editor.isActive("link"), () => {
             setLinkUrl(String(editor.getAttributes("link").href ?? ""));
             setLinkMode(true);
           }, <LinkIcon className="size-4" />)}
+          {editor.isActive("link") &&
+            btn(tr(ctx.lang, "移除链接", "Remove link"), false, () =>
+              editor.chain().focus().extendMarkRange("link").unsetLink().run(),
+            <Unlink className="size-4" />)}
           {btn(tr(ctx.lang, "行内公式", "Inline math"), false, () => {
             const { from, to } = editor.state.selection;
             const latex = editor.state.doc.textBetween(from, to) || "x^2";
@@ -340,10 +507,41 @@ export function SelectionToolbar({ editor, ctx }: { editor: Editor; ctx: EditorC
 }
 
 // ------------------------------------------------------------------- slash
-type SlashEntry = { item: SlashItemDef } | { action: "duplicate" | "delete"; zh: string; en: string };
+type SlashEntry =
+  | { item: SlashItemDef }
+  | { action: "duplicate" | "delete"; zh: string; en: string }
+  | { turn: TurnIntoId; zh: string; en: string }
+  | { insert: "toc" | "toggle" | "linkCard" | "file"; zh: string; en: string }
+  | { template: string; zh: string; en: string };
 
 function runSlash(editor: Editor, range: { from: number; to: number }, entry: SlashEntry, ctx: EditorCtx) {
   const chain = editor.chain().focus().deleteRange(range);
+  if ("turn" in entry) {
+    chain.run();
+    const block = currentBlock(editor);
+    if (block) turnInto(editor, block, entry.turn);
+    return;
+  }
+  if ("insert" in entry) {
+    if (entry.insert === "toc") chain.insertContent({ type: "tocBlock" }).run();
+    else if (entry.insert === "toggle") chain.setHeading({ level: 2 }).insertContent(tr(ctx.lang, "Toggle 标题", "Toggle heading")).run();
+    else if (entry.insert === "linkCard")
+      chain.insertContent({ type: "linkCard", attrs: { url: "https://example.com", title: "", bare: true } }).run();
+    else chain.insertContent("![[ ").run();
+    return;
+  }
+  if ("template" in entry) {
+    chain.run();
+    void ctx.loadTemplateContent(entry.template).then((content) => {
+      if (content === null) {
+        ctx.onToast(tr(ctx.lang, "模板读取失败", "Template failed to load"), "error");
+        return;
+      }
+      const body = content.replace(/^---\n[\s\S]*?\n---\n?/, "").trim();
+      if (body) editor.chain().focus().insertContent(body, { contentType: "markdown" }).run();
+    });
+    return;
+  }
   if ("action" in entry) {
     chain.run();
     const block = currentBlock(editor);
@@ -404,18 +602,18 @@ const SlashList = forwardRef<
   return (
     <div className="mica-suggestion mica-slash" role="listbox" ref={listRef}>
       {items.map((entry, index) => {
-        const group = "item" in entry ? entry.item.group : "action";
+        const group = "item" in entry ? entry.item.group : "turn" in entry ? "turn" : "template" in entry ? "template" : "action";
         const header = group !== lastGroup ? (
           <div className="mica-slash-group" key={`g-${group}`}>
-            {group === "action" ? tr(lang, "动作", "Actions") : slashGroupLabel(group as SlashItemDef["group"], lang)}
+            {group === "action" ? tr(lang, "动作", "Actions") : group === "turn" ? tr(lang, "转换为", "Turn into") : group === "template" ? tr(lang, "插入模板", "Insert template") : slashGroupLabel(group as SlashItemDef["group"], lang)}
           </div>
         ) : null;
         lastGroup = group;
         const label = "item" in entry ? slashItemTitle(entry.item, lang) : tr(lang, entry.zh, entry.en);
         const desc = "item" in entry ? slashItemDesc(entry.item, lang) : "";
-        const md = "item" in entry ? entry.item.md : "";
+        const md = "item" in entry ? entry.item.md : "turn" in entry ? "/turn" : "insert" in entry && entry.insert === "toc" ? "[[toc]]" : "";
         return (
-          <div key={"item" in entry ? entry.item.id : entry.action}>
+          <div key={"item" in entry ? entry.item.id : "turn" in entry ? `turn-${entry.turn}` : "template" in entry ? `tpl-${entry.template}` : "insert" in entry ? `ins-${entry.insert}` : entry.action}>
             {header}
             <button
               type="button"
@@ -454,13 +652,25 @@ export function makeSlash(ctxRef: { current: EditorCtx }) {
           startOfLine: true,
           allowSpaces: false,
           items: ({ query }) => {
-            const items: SlashEntry[] = filterSlashItems(query, ctxRef.current.lang).map((item) => ({ item }));
+            const ctx = ctxRef.current;
+            const items: SlashEntry[] = filterSlashItems(query, ctx.lang).map((item) => ({ item }));
             const q = query.toLowerCase();
-            if (!q || "duplicate".includes(q) || "复制".includes(q)) {
-              items.push({ action: "duplicate", zh: "复制当前块", en: "Duplicate block" });
+            const match = (...words: string[]) => !q || words.some((w) => w.toLowerCase().includes(q) || q.includes(w.toLowerCase()));
+            if (match("duplicate", "复制")) items.push({ action: "duplicate", zh: "复制当前块", en: "Duplicate block" });
+            if (match("delete", "删除")) items.push({ action: "delete", zh: "删除当前块", en: "Delete block" });
+            if (match("toc", "目录", "table of contents")) items.push({ insert: "toc", zh: "目录 (TOC)", en: "Table of contents" });
+            if (match("toggle", "折叠")) items.push({ insert: "toggle", zh: "Toggle 折叠标题", en: "Toggle heading" });
+            if (match("link", "链接卡片", "bookmark", "书签")) items.push({ insert: "linkCard", zh: "链接卡片", en: "Link card" });
+            if (match("file", "文件")) items.push({ insert: "file", zh: "文件块", en: "File block" });
+            if (q && match("turn", "转换为", "convert")) {
+              for (const entry of TURN_INTO) {
+                items.push({ turn: entry.id, zh: `转换为${entry.zh}`, en: `Turn into ${entry.en}` });
+              }
             }
-            if (!q || "delete".includes(q) || "删除".includes(q)) {
-              items.push({ action: "delete", zh: "删除当前块", en: "Delete block" });
+            for (const tpl of ctx.templates) {
+              if (q && match("template", "模板", tpl.name)) {
+                items.push({ template: tpl.name, zh: `插入模板：${tpl.name}`, en: `Insert template: ${tpl.name}` });
+              }
             }
             return items;
           },
@@ -537,7 +747,26 @@ export function MobileToolbar({ editor, ctx }: { editor: Editor; ctx: EditorCtx 
       {btn(tr(ctx.lang, "加粗", "Bold"), () => editor.chain().focus().toggleBold().run(), <Bold className="size-4" />)}
       {btn(tr(ctx.lang, "斜体", "Italic"), () => editor.chain().focus().toggleItalic().run(), <Italic className="size-4" />)}
       {btn(tr(ctx.lang, "行内代码", "Code"), () => editor.chain().focus().toggleCode().run(), <Code className="size-4" />)}
+      {btn(tr(ctx.lang, "删除线", "Strikethrough"), () => editor.chain().focus().toggleStrike().run(), <Strikethrough className="size-4" />)}
+      {btn(tr(ctx.lang, "高亮", "Highlight"), () => editor.chain().focus().toggleHighlight().run(), <Highlighter className="size-4" />)}
+      {btn(tr(ctx.lang, "链接", "Link"), () => window.dispatchEvent(new CustomEvent("mica:link-editor")), <LinkIcon className="size-4" />)}
+      {editor.isActive("link") && btn(tr(ctx.lang, "移除链接", "Remove link"), () => editor.chain().focus().extendMarkRange("link").unsetLink().run(), <Unlink className="size-4" />)}
+      {btn(tr(ctx.lang, "清除格式", "Clear format"), () => editor.chain().focus().unsetAllMarks().run(), <Eraser className="size-4" />)}
+      {btn(tr(ctx.lang, "标题", "Heading"), () => editor.chain().focus().toggleHeading({ level: 2 }).run(), <Type className="size-4" />)}
+      {btn(tr(ctx.lang, "引用", "Quote"), () => editor.chain().focus().toggleBlockquote().run(), <Quote className="size-4" />)}
+      {btn(tr(ctx.lang, "无序列表", "Bulleted list"), () => editor.chain().focus().toggleBulletList().run(), <List className="size-4" />)}
+      {btn(tr(ctx.lang, "有序列表", "Numbered list"), () => editor.chain().focus().toggleOrderedList().run(), <ListOrdered className="size-4" />)}
       {btn(tr(ctx.lang, "待办", "To-do"), () => editor.chain().focus().toggleTaskList().run(), <ListTodo className="size-4" />)}
+      {btn(tr(ctx.lang, "缩进", "Indent"), () => {
+        const item = editor.isActive("taskItem") ? "taskItem" : "listItem";
+        editor.chain().focus().sinkListItem(item).run();
+      }, <IndentIncrease className="size-4" />)}
+      {btn(tr(ctx.lang, "取消缩进", "Outdent"), () => {
+        const item = editor.isActive("taskItem") ? "taskItem" : "listItem";
+        editor.chain().focus().liftListItem(item).run();
+      }, <IndentDecrease className="size-4" />)}
+      {btn(tr(ctx.lang, "撤销", "Undo"), () => editor.chain().focus().undo().run(), <Undo2 className="size-4" />)}
+      {btn(tr(ctx.lang, "重做", "Redo"), () => editor.chain().focus().redo().run(), <Redo2 className="size-4" />)}
       {btn(tr(ctx.lang, "双链", "Wiki link"), () => insert("[[ "), <LinkIcon className="size-4" />)}
       {btn(tr(ctx.lang, "标签", "Tag"), () => insert("#"), <Type className="size-4" />)}
       {["|", "`", "$", ">", "-", "[[", "]]"].map((symbol) => (
