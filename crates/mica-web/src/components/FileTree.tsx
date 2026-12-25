@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  ChevronDown,
   ChevronRight,
   FilePlus2,
   FileText,
@@ -149,6 +148,8 @@ export function FileTree({
   const lastPointer = useRef({ x: 0, y: 0 });
   const suppressClick = useRef(false);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const sbPblurTopRef = useRef<HTMLDivElement>(null);
+  const sbPblurBotRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     // Expand newly discovered folders without collapsing what the user closed.
@@ -448,7 +449,19 @@ export function FileTree({
         </div>
       </div>
 
-      <div ref={scrollRef} className={cn("tree-scroll", dragActive && "dragging")}>
+      <div className="sb-scroll-wrap">
+        <div ref={sbPblurTopRef} className="pblur top" aria-hidden="true" />
+        <div ref={sbPblurBotRef} className="pblur bot" aria-hidden="true" />
+        <div
+          ref={scrollRef}
+          className={cn("tree-scroll", dragActive && "dragging")}
+          onScroll={(event) => {
+            const el = event.currentTarget;
+            const max = el.scrollHeight - el.clientHeight;
+            sbPblurTopRef.current?.classList.toggle("on", el.scrollTop > 6);
+            sbPblurBotRef.current?.classList.toggle("on", max > 6 && el.scrollTop < max - 6);
+          }}
+        >
         {tree.dirs.map((dir) => (
           <TreeDir
             key={dir.path}
@@ -500,6 +513,7 @@ export function FileTree({
         {tree.dirs.length === 0 && tree.notes.length === 0 && (
           <p className="tree-empty">{tr(lang, "还没有笔记", "No notes yet")}</p>
         )}
+        </div>
       </div>
 
       {dragPreview && (
@@ -834,6 +848,21 @@ function TreeDir({
   onDuplicate: (path: string) => void;
 }) {
   const isOpen = expanded.has(node.path);
+  // Keep children mounted while the height animates closed, then unmount.
+  const [childrenMounted, setChildrenMounted] = useState(isOpen);
+  const [animOpen, setAnimOpen] = useState(isOpen);
+  useEffect(() => {
+    if (isOpen) {
+      setChildrenMounted(true);
+      // Mount closed first, then open next frame so the height transitions.
+      const raf = requestAnimationFrame(() => setAnimOpen(true));
+      return () => cancelAnimationFrame(raf);
+    }
+    setAnimOpen(false);
+    if (!childrenMounted) return;
+    const timer = window.setTimeout(() => setChildrenMounted(false), 260);
+    return () => window.clearTimeout(timer);
+  }, [isOpen, childrenMounted]);
   const menuOpen = menuPath === `dir:${node.path}`;
   const icon = folderIcons[node.path];
   return (
@@ -845,8 +874,8 @@ function TreeDir({
         onPointerDown={(event) => startDragProps.onPointerDown(event, node.path, true)}
         onClickCapture={startDragProps.onClickCapture}
       >
-        <button type="button" className="tree-twist" onClick={() => onToggle(node.path)} aria-label={isOpen ? "Collapse" : "Expand"}>
-          {isOpen ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />}
+        <button type="button" className={cn("tree-twist", isOpen && "open")} onClick={() => onToggle(node.path)} aria-label={isOpen ? "Collapse" : "Expand"} aria-expanded={isOpen}>
+          <ChevronRight className="size-3.5" />
         </button>
         <button type="button" className="tree-label" onClick={() => onToggle(node.path)}>
           {icon ? <span className="folder-icon">{icon}</span> : isOpen ? <FolderOpen className="size-4" /> : <Folder className="size-4" />}
@@ -881,8 +910,9 @@ function TreeDir({
           </div>
         </div>
       </div>
-      {isOpen && (
-        <div>
+      {childrenMounted && (
+        <div className={cn("tree-children", animOpen && "open")} aria-hidden={!isOpen}>
+          <div className="tree-children-inner">
           {node.dirs.map((child) => (
             <TreeDir
               key={child.path}
@@ -931,6 +961,7 @@ function TreeDir({
               onDuplicate={onDuplicate}
             />
           ))}
+          </div>
         </div>
       )}
     </div>

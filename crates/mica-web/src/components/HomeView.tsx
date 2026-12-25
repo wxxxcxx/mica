@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useNumberTicker } from "@/lib/motion";
 import { Activity, ArrowRight, Clock, Hash, HeartPulse, Inbox, Link2, PenLine, StickyNote, Tag, FilePlus2 } from "lucide-react";
 import type { ActivityEvent, AuditReport, InboxItem, NoteSummary, TagMetadata } from "@/lib/types";
 import type { Lang } from "@/lib/i18n";
@@ -131,7 +132,7 @@ export function HomeView({
           placeholder={tr(lang, "快速捕获：写一句话，回车放进收件箱…", "Quick capture: jot a line and press Enter for the inbox…")}
           aria-label={tr(lang, "快速捕获", "Quick capture")}
         />
-        <button type="button" className="btn btn-primary" onClick={() => void capture()} disabled={capturing || !quick.trim()}>
+        <button type="button" className="btn btn-primary" onClick={() => void capture()} disabled={capturing || !quick.trim()} aria-busy={capturing || undefined}>
           {capturing ? tr(lang, "捕获中…", "Capturing…") : tr(lang, "捕获", "Capture")}
         </button>
       </div>
@@ -232,7 +233,8 @@ export function HomeView({
               <button
                 key={`${event.note_id}-${event.kind}-${event.timestamp}-${index}`}
                 type="button"
-                className="activity-item"
+                className="activity-item al-item"
+                style={{ "--i": index } as React.CSSProperties}
                 onClick={() => onOpenNote(event.note_id)}
               >
                 <span className={cn("activity-dot", event.kind === "created" ? "created" : "updated")} />
@@ -264,11 +266,12 @@ function StatCard({
   label: string;
   tone: "green" | "teal" | "violet" | "amber";
 }) {
+  const display = useNumberTicker(value);
   return (
     <div className="stat-card">
       <div className={cn("stat-icon", tone)}>{icon}</div>
       <div>
-        <div className="stat-num">{value}</div>
+        <div className="stat-num">{display.toLocaleString()}</div>
         <div className="stat-label">{label}</div>
       </div>
     </div>

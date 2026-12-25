@@ -236,7 +236,7 @@ export function Sidebar({
           </div>
         </div>
 
-        <div className="index-card">
+        <div className={cn("index-card", (reindexing || indexStatus?.rebuilding) && "syncing beam")}>
           <div className="index-card-head">
             <span className={cn("dot-live", reindexing && "busy", indexStatus?.needs_rebuild && "warn")} />
             <span className="font-semibold">
@@ -248,7 +248,7 @@ export function Sidebar({
             </span>
             <span className="mono index-count">{indexStatus?.note_count ?? notes.length}</span>
           </div>
-          <div className="progress">
+          <div className="progress" data-loading={reindexing || indexStatus?.rebuilding ? "true" : undefined}>
             <i style={{ width: reindexing || indexStatus?.rebuilding ? "65%" : indexStatus?.needs_rebuild ? "35%" : "100%" }} />
           </div>
           <div className="index-card-foot">
@@ -257,7 +257,7 @@ export function Sidebar({
                 ? `${tr(lang, "上次重建", "Last rebuilt")} ${formatDateTime(indexStatus.last_rebuilt_at, prefs)}`
                 : tr(lang, "尚未获取索引状态", "Index status unavailable")}
             </span>
-            <button type="button" className="sync-btn" onClick={onReindex} disabled={reindexing}>
+            <button type="button" className={cn("sync-btn", reindexing && "syncing")} onClick={onReindex} disabled={reindexing} aria-busy={reindexing || undefined}>
               <RefreshCw className={cn("size-3.5", reindexing && "animate-spin")} />
               {reindexing ? tr(lang, "重建中…", "Rebuilding…") : tr(lang, "重建索引", "Rebuild")}
             </button>

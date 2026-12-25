@@ -37,7 +37,8 @@ import { tr } from "@/lib/i18n";
 import type { Prefs } from "@/lib/prefs";
 import { formatBytes, formatDateTime, formatDisplay } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { ConfirmModal, Modal } from "./ui";
+import { ConfirmModal, Lens, Modal, Segmented } from "./ui";
+import { confettiFromElement, useNumberTicker } from "@/lib/motion";
 
 export function InboxView({
   lang,
@@ -60,6 +61,23 @@ export function InboxView({
   const [deleteItem, setDeleteItem] = useState<string | null>(null);
   const [archivedView, setArchivedView] = useState(false);
   const [loading, setLoading] = useState(true);
+  const emptyRef = useRef<HTMLDivElement>(null);
+  const prevTotalRef = useRef<number | null>(null);
+
+  // Confetti once when the last active capture leaves the inbox
+  // (archive / delete / promote), never on an initially empty load.
+  useEffect(() => {
+    if (loading) return;
+    if (archivedView) {
+      prevTotalRef.current = null;
+      return;
+    }
+    const total = groups.reduce((sum, group) => sum + group.items.length, 0);
+    if (prevTotalRef.current !== null && prevTotalRef.current > 0 && total === 0) {
+      confettiFromElement(emptyRef.current);
+    }
+    prevTotalRef.current = total;
+  }, [groups, loading, archivedView]);
 
   const load = (archived = archivedView) => {
     setLoading(true);
@@ -119,7 +137,7 @@ export function InboxView({
       </div>}
       {loading && <p className="muted-text mt-4">{tr(lang, "加载中…", "Loading…")}</p>}
       {!loading && groups.length === 0 && (
-        <div className="empty-state small">
+        <div ref={emptyRef} className="empty-state small">
           <div className="empty-icon">📥</div>
           <h3>{archivedView ? tr(lang, "没有已归档的捕获", "No archived captures") : tr(lang, "收件箱是空的", "Inbox is empty")}</h3>
           <p>{archivedView ? tr(lang, "归档后的捕获会保留在这里，可随时移回收件箱。", "Archived captures stay here and can be moved back anytime.") : tr(lang, "快速捕获的想法会出现在这里。", "Quick captures will show up here.")}</p>
@@ -599,19 +617,21 @@ export function HealthView({
 }
 
 function HealthStat({ label, value, warn }: { label: string; value: number; warn?: boolean }) {
+  const display = useNumberTicker(value);
   return (
     <div className={cn("stat-card", warn && "warn")}>
-      <div className="stat-num">{value}</div>
+      <div className="stat-num">{display.toLocaleString()}</div>
       <div className="stat-label">{label}</div>
     </div>
   );
 }
 
 function HealthSection({ title, count, children }: { title: string; count: number; children: React.ReactNode }) {
+  const display = useNumberTicker(count);
   if (count === 0) return null;
   return (
     <section className="health-section">
-      <h2>{title} <span className="cnt">{count}</span></h2>
+      <h2>{title} <span className="cnt">{display.toLocaleString()}</span></h2>
       <div className="health-list">{children}</div>
     </section>
   );
@@ -792,7 +812,7 @@ export function AttachmentsView({
       >
         {previewItem && (
           <div className="attachment-preview">
-            <img src={`/api/asset/${encodePath(previewItem.path)}`} alt={previewItem.path} />
+            <Lens className="preview-lens" src={`/api/asset/${encodePath(previewItem.path)}`} alt={previewItem.path} />
             <p className="muted-text mt-2">
               {previewItem.kind} · {formatBytes(previewItem.size)}
               {previewItem.modified ? ` · ${formatDateTime(previewItem.modified, prefs)}` : ""}
@@ -969,14 +989,16 @@ export function TemplatesView({
             </div>
           </div>
           <div className="utility-actions">
-            <div className="seg-control tpl-mobile-toggle">
-              <button type="button" className={mobileTab === "edit" ? "active" : undefined} onClick={() => setMobileTab("edit")}>
-                {tr(lang, "编辑", "Edit")}
-              </button>
-              <button type="button" className={mobileTab === "preview" ? "active" : undefined} onClick={() => setMobileTab("preview")}>
-                {tr(lang, "预览", "Preview")}
-              </button>
-            </div>
+            <Segmented
+              className="tpl-mobile-toggle"
+              label={tr(lang, "编辑或预览", "Edit or preview")}
+              value={mobileTab}
+              onChange={setMobileTab}
+              options={[
+                { value: "edit", label: tr(lang, "编辑", "Edit") },
+                { value: "preview", label: tr(lang, "预览", "Preview") },
+              ]}
+            />
             <button type="button" className="btn btn-outline" onClick={() => setEditing(null)}>
               {tr(lang, "取消", "Cancel")}
             </button>
@@ -1486,14 +1508,15 @@ export function GraphView({
   return (
     <div className="graph-view">
       <div className="graph-toolbar">
-        <div className="seg-control">
-          <button type="button" className={scope === "local" ? "active" : undefined} onClick={() => setScope("local")}>
-            {tr(lang, "局部图谱", "Local graph")}
-          </button>
-          <button type="button" className={scope === "global" ? "active" : undefined} onClick={() => setScope("global")}>
-            {tr(lang, "全局图谱", "Global graph")}
-          </button>
-        </div>
+        <Segmented
+          label={tr(lang, "图谱范围", "Graph scope")}
+          value={scope}
+          onChange={setScope}
+          options={[
+            { value: "local", label: tr(lang, "局部图谱", "Local graph") },
+            { value: "global", label: tr(lang, "全局图谱", "Global graph") },
+          ]}
+        />
         <div className="graph-tools">
           {scope === "local" ? (
             <>
