@@ -1,13 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowDown,
+  AtSign,
   ArrowUp,
   Bold,
   CheckSquare,
   ChevronRight,
+  Clock,
   Code,
   Copy,
   FileCode2,
+  FileText,
   Heading2,
   History,
   ImagePlus,
@@ -15,6 +18,7 @@ import {
   Link,
   SlidersHorizontal,
   Table2,
+  Tag,
   Trash2,
   Type,
   X,
@@ -25,6 +29,7 @@ import type { Lang } from "@/lib/i18n";
 import { tr } from "@/lib/i18n";
 import type { Prefs } from "@/lib/prefs";
 import { matchesShortcut } from "@/lib/prefs";
+import { formatDate, formatDateTime, formatDisplay } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { IconButton, Modal } from "./ui";
 import { SlashMenu, type SlashMenuPosition } from "./SlashMenu";
@@ -2552,48 +2557,50 @@ export function EditorView({
               aria-label={tr(lang, "标题", "Title")}
             />
           </div>
+          <button
+            type="button"
+            className="props-toggle"
+            aria-expanded={propsOpen}
+            aria-controls="page-props"
+            onClick={() => setPropsOpen((v) => !v)}
+          >
+            <SlidersHorizontal className="size-3.5" />
+            <span>{tr(lang, "属性 · 别名 / 标签 / 源文件", "Properties · aliases / tags / source")}</span>
+            <ChevronRight className="size-3.5 props-toggle-chev" />
+          </button>
           {propsOpen && (
-            <div className="props">
+            <div className="props" id="page-props">
               <div className="prop-row">
-                <span className="prop-label">{tr(lang, "标签", "Tags")}</span>
+                <span className="prop-label">
+                  <AtSign className="size-3.5" />
+                  {tr(lang, "别名", "Aliases")}
+                </span>
                 <div className="prop-values">
-                  {tags.map((tag) => (
-                    <span key={tag} className="tag-chip">
-                      #{tag}
-                      <button type="button" onClick={() => setTags((list) => list.filter((item) => item !== tag))} aria-label={tr(lang, "移除标签", "Remove tag")}>
-                        <X className="size-3" />
-                      </button>
-                    </span>
-                  ))}
-                  <input
-                    className="prop-input"
-                    value={tagInput}
-                    onChange={(e) => setTagInput(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter" && tagInput.trim()) {
-                        e.preventDefault();
-                        const value = tagInput.trim().replace(/^#/, "");
-                        if (value && !tags.includes(value)) setTags((list) => [...list, value]);
-                        setTagInput("");
-                      }
-                    }}
-                    placeholder={tr(lang, "添加标签", "Add tag")}
-                  />
-                </div>
-              </div>
-              <div className="prop-row">
-                <span className="prop-label">{tr(lang, "别名", "Aliases")}</span>
-                <div className="prop-values">
+                  {aliases.length === 0 && (
+                    <span className="prop-empty">{tr(lang, "暂无别名", "No aliases")}</span>
+                  )}
                   {aliases.map((alias) => (
                     <span key={alias} className="tag-chip alias-chip">
-                      {alias}
+                      <button
+                        type="button"
+                        className="alias-copy"
+                        title={tr(lang, `点击复制双链 [[${alias}]]`, `Copy [[${alias}]]`)}
+                        onClick={() => {
+                          void navigator.clipboard?.writeText(`[[${alias}]]`).then(
+                            () => onToast(tr(lang, "别名双链已复制", "Alias link copied"), "success"),
+                            () => onToast(tr(lang, "无法访问剪贴板", "Clipboard unavailable"), "error"),
+                          );
+                        }}
+                      >
+                        {alias}
+                      </button>
                       <button type="button" onClick={() => setAliases((list) => list.filter((item) => item !== alias))} aria-label={tr(lang, "移除别名", "Remove alias")}>
                         <X className="size-3" />
                       </button>
                     </span>
                   ))}
                   <input
-                    className="prop-input"
+                    className="prop-input prop-add"
                     value={aliasInput}
                     onChange={(e) => setAliasInput(e.target.value)}
                     onKeyDown={(e) => {
@@ -2604,34 +2611,86 @@ export function EditorView({
                         setAliasInput("");
                       }
                     }}
-                    placeholder={tr(lang, "添加别名", "Add alias")}
+                    placeholder={tr(lang, "+ 添加别名", "+ Add alias")}
+                    aria-label={tr(lang, "添加别名", "Add alias")}
                   />
                 </div>
               </div>
               <div className="prop-row">
-                <span className="prop-label">{tr(lang, "封面", "Cover")}</span>
-                <input
-                  className="prop-input wide"
-                  value={cover}
-                  onChange={(e) => setCover(e.target.value)}
-                  placeholder={tr(lang, "附件路径或图片链接", "Attachment path or image URL")}
-                />
+                <span className="prop-label">
+                  <Tag className="size-3.5" />
+                  {tr(lang, "标签", "Tags")}
+                </span>
+                <div className="prop-values">
+                  {tags.map((tag) => (
+                    <span key={tag} className="tag-chip">
+                      <button type="button" className="alias-copy" onClick={() => onOpenTag(tag)}>
+                        #{tag}
+                      </button>
+                      <button type="button" onClick={() => setTags((list) => list.filter((item) => item !== tag))} aria-label={tr(lang, "移除标签", "Remove tag")}>
+                        <X className="size-3" />
+                      </button>
+                    </span>
+                  ))}
+                  <input
+                    className="prop-input prop-add"
+                    value={tagInput}
+                    onChange={(e) => setTagInput(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" && tagInput.trim()) {
+                        e.preventDefault();
+                        const value = tagInput.trim().replace(/^#/, "");
+                        if (value && !tags.includes(value)) setTags((list) => [...list, value]);
+                        setTagInput("");
+                      }
+                    }}
+                    placeholder={tr(lang, "+ 添加", "+ Add")}
+                    aria-label={tr(lang, "添加标签", "Add tag")}
+                  />
+                </div>
               </div>
               <div className="prop-row">
-                <span className="prop-label">{tr(lang, "图标", "Icon")}</span>
-                <input
-                  className="prop-input"
-                  value={icon}
-                  onChange={(e) => setIcon(e.target.value)}
-                  placeholder="🪨"
-                  maxLength={16}
-                />
-                <span className="prop-label ml-4">{tr(lang, "文件", "File")}</span>
-                <span className="mono prop-path">{note.path}</span>
+                <span className="prop-label">
+                  <FileText className="size-3.5" />
+                  {tr(lang, "源文件", "Source file")}
+                </span>
+                <div className="prop-values">
+                  <span className="mono prop-path">{note.path}</span>
+                  <button
+                    type="button"
+                    className="prop-copy"
+                    title={tr(lang, "复制路径", "Copy path")}
+                    aria-label={tr(lang, "复制路径", "Copy path")}
+                    onClick={() => {
+                      void navigator.clipboard?.writeText(note.path).then(
+                        () => onToast(tr(lang, "已复制源文件路径", "Source path copied"), "success"),
+                        () => onToast(tr(lang, "无法访问剪贴板", "Clipboard unavailable"), "error"),
+                      );
+                    }}
+                  >
+                    <Copy className="size-3.5" />
+                  </button>
+                </div>
+              </div>
+              <div className="prop-row">
+                <span className="prop-label">
+                  <Clock className="size-3.5" />
+                  {tr(lang, "更新时间", "Updated")}
+                </span>
+                <div className="prop-values">
+                  <span
+                    className="prop-time"
+                    title={`created ${note.created ?? ""} · updated ${note.updated ?? ""}`}
+                  >
+                    {formatDisplay(note.updated, prefs)}（{formatDateTime(note.updated, prefs)}）
+                    {" · "}
+                    {tr(lang, "创建于", "Created")} {formatDate(note.created, prefs)}
+                  </span>
+                </div>
               </div>
             </div>
           )}
-
+          <div className="props-sep" aria-hidden="true" />
           {sourceMode ? (
             <textarea
               ref={sourceRef}
