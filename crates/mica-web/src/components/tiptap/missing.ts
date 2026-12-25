@@ -188,22 +188,6 @@ export function makeMultiExtension() {
 }
 
 // ------------------------------------------------------------- misc pure
-/** Corner-drag table resize: pixel delta -> target row/col counts. */
-export function tableResizeTarget(
-  rows: number,
-  cols: number,
-  dx: number,
-  dy: number,
-  colWidth: number,
-  rowHeight: number,
-): { rows: number; cols: number } {
-  const clamp = (value: number) => Math.min(50, Math.max(1, value));
-  return {
-    cols: clamp(cols + Math.round(dx / Math.max(24, colWidth))),
-    rows: clamp(rows + Math.round(dy / Math.max(18, rowHeight))),
-  };
-}
-
 /** Nearest top-level block boundary at or before `pos` (Alt-drag restore). */
 export function topLevelBoundary(doc: PMNode, pos: number): number {
   let boundary = 0;

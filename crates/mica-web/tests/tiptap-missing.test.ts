@@ -10,7 +10,6 @@ import {
   foldedRanges,
   joinCalloutEmoji,
   splitCalloutEmoji,
-  tableResizeTarget,
 } from "../src/components/tiptap/missing";
 
 const ctxRef = {
@@ -84,11 +83,6 @@ describe("missing-features round-trip", () => {
 });
 
 describe("pure helpers", () => {
-  test("table corner resize target", () => {
-    expect(tableResizeTarget(3, 3, 90, 40, 80, 36)).toEqual({ rows: 4, cols: 4 });
-    expect(tableResizeTarget(3, 3, -500, -500, 80, 36)).toEqual({ rows: 1, cols: 1 });
-    expect(tableResizeTarget(3, 3, 10, 5, 80, 36)).toEqual({ rows: 3, cols: 3 });
-  });
   test("callout emoji split/join", () => {
     expect(splitCalloutEmoji("💡 Title")).toEqual({ emoji: "💡", rest: "Title" });
     expect(splitCalloutEmoji("Title")).toEqual({ emoji: "", rest: "Title" });

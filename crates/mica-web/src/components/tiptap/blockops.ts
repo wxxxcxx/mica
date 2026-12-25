@@ -330,25 +330,6 @@ export function insertParagraphAfter(editor: Editor, captured: BlockRef, before 
   return true;
 }
 
-/** Corner-drag resize: grow with empty cells / shrink by truncation. */
-export function resizeTable(editor: Editor, table: TableRef, rows: number, cols: number) {
-  const grid = tableGrid(table.node);
-  const emptyCell = (header: boolean) =>
-    (header ? editor.schema.nodes.tableHeader : editor.schema.nodes.tableCell).create(
-      null,
-      editor.schema.nodes.paragraph.create(),
-    );
-  const next: PMNode[][] = [];
-  for (let r = 0; r < rows; r += 1) {
-    const row: PMNode[] = [];
-    for (let c = 0; c < cols; c += 1) {
-      row.push(grid[r]?.[c] ?? emptyCell(r === 0));
-    }
-    next.push(row);
-  }
-  replaceTable(editor, table, next);
-}
-
 export type ListItemRef = {
   pos: number;
   node: PMNode;

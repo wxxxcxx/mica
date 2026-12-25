@@ -31,7 +31,13 @@
 }
 .tiptap-doc pre code { background: none; padding: 0; font-size: inherit; }
 .tiptap-doc img { max-width: 100%; border-radius: 8px; }
-.tiptap-doc table { width: 100%; border-collapse: collapse; font-size: 14px; margin: 10px 0; }
+.tiptap-doc table { width: 100%; border-collapse: collapse; font-size: 14px; margin: 0; }
+/* The table wrapper reserves the vertical room its overlay controls
+   need: column handles reach 11px above the table, and the add-row bar
+   plus the corner button take 10px below it — so the bottom margin keeps
+   them clear of the next block. */
+.tiptap-doc .tableWrapper { margin: 16px 0 26px; }
+.tiptap-doc .tableWrapper:first-child { margin-top: 10px; }
 .tiptap-doc th, .tiptap-doc td { border: 1px solid var(--border); padding: 8px 14px; vertical-align: top; min-width: 60px; }
 .tiptap-doc th { text-align: left; font-weight: 550; color: var(--muted-foreground); font-size: 12.5px; }
 .tiptap-doc td > p, .tiptap-doc th > p { padding: 0; }
@@ -273,13 +279,57 @@
   color: var(--muted-foreground); cursor: pointer; padding: 0;
 }
 .mica-list-item-tools button:hover { color: var(--foreground); background: var(--muted); }
+/* Matches the 10px add-row / add-column bars and sits at their
+   intersection; z-index keeps it above those bars in the overlapping
+   corner so the resize drag is reachable. */
 .mica-table-corner {
-  position: absolute; display: flex; align-items: center; justify-content: center;
-  width: 16px; height: 16px; border: 1px dashed var(--border-strong, var(--border));
-  border-radius: 5px; background: transparent; color: var(--muted-foreground);
+  position: absolute; z-index: 1;
+  display: flex; align-items: center; justify-content: center;
+  width: 10px; height: 10px; border: 1px dashed var(--border-strong, var(--border));
+  border-radius: 3px; background: transparent; color: var(--muted-foreground);
   cursor: nwse-resize; padding: 0; opacity: 0.55; touch-action: none;
 }
+.mica-table-corner svg { pointer-events: none; }
 .mica-table-corner:hover { opacity: 1; background: var(--muted); color: var(--foreground); }
+/* Fullscreen table viewer: the table is cloned into a fixed overlay so
+   the full table fits the viewport regardless of the editor column. */
+.mica-table-fullscreen {
+  position: fixed; inset: 0; z-index: 200;
+  display: flex; align-items: center; justify-content: center;
+  padding: 48px 40px;
+  background: color-mix(in srgb, var(--background) 94%, transparent);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+.mica-table-fullscreen-inner {
+  width: 100%; height: 100%;
+  overflow: auto;
+  background: var(--background);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 20px 24px;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.42);
+}
+.mica-table-fullscreen-close {
+  position: absolute; top: 16px; right: 16px;
+  display: flex; align-items: center; justify-content: center;
+  width: 34px; height: 34px; border-radius: 8px;
+  border: 1px solid var(--border); background: var(--background);
+  color: var(--muted-foreground); cursor: pointer; padding: 0;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+.mica-table-fullscreen-close:hover { background: var(--muted); color: var(--foreground); }
+.mica-table-fullscreen-table {
+  width: 100% !important;
+  border-collapse: collapse; font-size: 15px;
+}
+.mica-table-fullscreen-table th,
+.mica-table-fullscreen-table td {
+  border: 1px solid var(--border); padding: 10px 16px; vertical-align: top;
+  min-width: 96px;
+}
+.mica-table-fullscreen-table th { text-align: left; font-weight: 600; color: var(--muted-foreground); }
+.mica-table-fullscreen-table p { margin: 0; }
 .mica-table-corner-preview {
   position: absolute; font-size: 12px; color: var(--muted-foreground);
   background: var(--background); border: 1px solid var(--border); border-radius: 5px; padding: 1px 6px;

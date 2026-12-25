@@ -3,8 +3,7 @@
 // layout space, so the table never shifts when handles appear.
 import { useEffect, useRef, useState } from "react";
 import type { Editor } from "@tiptap/core";
-import { GripHorizontal, GripVertical, Maximize2, Plus } from "lucide-react";
-import { tableResizeTarget } from "./missing";
+import { GripHorizontal, GripVertical, Maximize2, Plus, X } from "lucide-react";
 import { tr } from "@/lib/i18n";
 import {
   DropdownMenu,
@@ -21,13 +20,13 @@ import {
   duplicateTableRow,
   moveTableColumn,
   moveTableRow,
-  resizeTable,
   tableAt,
   type TableRef,
 } from "./blockops";
 import type { EditorCtx } from "./extensions";
 import { Button } from "../ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip";
+import { BodyPortal } from "../ui";
 
 type Geometry = {
   table: TableRef;
@@ -78,10 +77,40 @@ export function TableOverlay({
   ctx: EditorCtx;
   wrapRef: React.RefObject<HTMLDivElement | null>;
 }) {
-  const [, setTick] = useState(0);
+  const [tick, setTick] = useState(0);
   const dragCleanupRef = useRef<(() => void) | null>(null);
-  useEffect(() => () => dragCleanupRef.current?.(), []);
-  const [cornerPreview, setCornerPreview] = useState<{ rows: number; cols: number } | null>(null);
+  const [fullscreen, setFullscreen] = useState(false);
+  const fullscreenHostRef = useRef<HTMLDivElement>(null);
+
+  // Esc closes the fullscreen table view.
+  useEffect(() => {
+    if (!fullscreen) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setFullscreen(false);
+      }
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [fullscreen]);
+
+  // Mirror the live table into the fullscreen overlay. Re-cloned on every
+  // editor transaction (tick) so edits made before toggling stay cached.
+  useEffect(() => {
+    if (!fullscreen) return;
+    const host = fullscreenHostRef.current;
+    if (!host) return;
+    const table = tableAt(editor);
+    if (!table) return;
+    const dom = editor.view.nodeDOM(table.pos) as HTMLElement | null;
+    const tableEl = dom?.tagName === "TABLE" ? dom : dom?.querySelector("table");
+    if (!tableEl) return;
+    const clone = tableEl.cloneNode(true) as HTMLElement;
+    clone.removeAttribute("style");
+    clone.className = "mica-table-fullscreen-table";
+    host.replaceChildren(clone);
+  }, [fullscreen, editor, tick]);
   // Only the handle for the row and column under the pointer is shown
   // (Notion-style); the pointer near the border lines counts as hover
   // so the handle can be reached once it appears.
@@ -189,63 +218,47 @@ export function TableOverlay({
     editor.chain().focus().setTextSelection(pos).run();
   };
 
-  const cornerDrag = (event: React.PointerEvent) => {
-    if (event.button !== 0) return;
-    event.preventDefault();
-    const startX = event.clientX;
-    const startY = event.clientY;
-    const colWidth = geo.cols[geo.cols.length - 1]?.width ?? 80;
-    const rowHeight = geo.rows[geo.rows.length - 1]?.height ?? 36;
-    const target = (moveEvent: PointerEvent) =>
-      tableResizeTarget(
-        geo.rows.length,
-        geo.cols.length,
-        moveEvent.clientX - startX,
-        moveEvent.clientY - startY,
-        colWidth,
-        rowHeight,
-      );
-    const move = (moveEvent: PointerEvent) => setCornerPreview(target(moveEvent));
-    const up = (upEvent: PointerEvent) => {
-      window.removeEventListener("pointermove", move);
-      window.removeEventListener("pointerup", up);
-      const next = target(upEvent);
-      setCornerPreview(null);
-      if (next.rows !== geo.rows.length || next.cols !== geo.cols.length) {
-        resizeTable(editor, table, next.rows, next.cols);
-      }
-    };
-    window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", up);
-  };
-
   return (
     <div className="mica-table-overlay" aria-hidden={false}>
-      {/* bottom-right corner: drag to add/remove rows+columns (doc §8).
-          Anchored to the corner so it fits inside the table's own 10px
-          vertical margin and never reaches the next block. */}
+      {/* add column (right) / add row (bottom) bars: sit in the table's
+          own margin (10px) instead of projecting over the next block.
+          The corner button sits exactly at their intersection, sized
+          like the bars so all three line up. */}
       <button
         type="button"
         className="mica-table-corner"
-        style={{ left: geo.left + geo.width - 8, top: geo.top + geo.height - 8 }}
-        title={tr(ctx.lang, "拖拽增删行列", "Drag to add/remove rows and columns")}
-        aria-label={tr(ctx.lang, "拖拽增删行列", "Drag to add/remove rows and columns")}
-        onPointerDown={cornerDrag}
+        style={{ left: geo.left + geo.width, top: geo.top + geo.height }}
+        title={tr(ctx.lang, "全屏查看表格", "View table full screen")}
+        aria-label={tr(ctx.lang, "全屏查看表格", "View table full screen")}
         onMouseDown={(event) => event.preventDefault()}
+        onClick={() => setFullscreen(true)}
       >
-        <Maximize2 className="size-3" />
+        <Maximize2 className="size-2" />
       </button>
-      {cornerPreview && (
-        <span
-          className="mica-table-corner-preview mono"
-          style={{ left: geo.left + geo.width - 78, top: geo.top + geo.height - 26 }}
-          aria-live="polite"
-        >
-          {cornerPreview.rows} × {cornerPreview.cols}
-        </span>
+      {fullscreen && (
+        <BodyPortal>
+          <div
+            className="mica-table-fullscreen"
+            role="dialog"
+            aria-modal="true"
+            aria-label={tr(ctx.lang, "全屏表格", "Table full screen")}
+            onMouseDown={(event) => {
+              if (event.target === event.currentTarget) setFullscreen(false);
+            }}
+          >
+            <button
+              type="button"
+              className="mica-table-fullscreen-close"
+              aria-label={tr(ctx.lang, "关闭全屏", "Close full screen")}
+              title={tr(ctx.lang, "关闭全屏", "Close full screen")}
+              onClick={() => setFullscreen(false)}
+            >
+              <X className="size-4" />
+            </button>
+            <div className="mica-table-fullscreen-inner" ref={fullscreenHostRef} />
+          </div>
+        </BodyPortal>
       )}
-      {/* add column (right) / add row (bottom) bars: sit in the table's
-          own margin (10px) instead of projecting over the next block. */}
       <Tooltip>
         <TooltipTrigger asChild>
       <Button
