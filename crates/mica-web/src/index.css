@@ -232,6 +232,10 @@ kbd {
 .topbar-banner.error { border-color: rgba(224, 62, 62, 0.4); background: rgba(224, 62, 62, 0.08); color: var(--destructive); }
 .main-area { flex: 1; min-height: 0; display: flex; }
 .main-scroll { flex: 1; min-width: 0; overflow-y: auto; }
+/* Search page owns the only scroller (its result body); the shell must
+   not scroll underneath it or reserve tabbar padding for it. */
+.main-scroll.no-scroll { overflow: hidden; }
+.main-scroll.has-tabbar.no-scroll { padding-bottom: 0; }
 
 /* Right panel */
 .right-panel { width: 286px; flex: none; border-left: 1px solid var(--border); background: var(--background); display: flex; flex-direction: column; min-height: 0; }
@@ -1247,5 +1251,5 @@ html[data-theme="dark"] .callout-danger { background: rgba(224, 62, 62, 0.12); }
 @media (max-width: 767px) {
   .search-page { height: 100%; }
   .search-page-head { padding: 8px 12px 0; }
-  .search-page-body { padding-left: 12px; padding-right: 12px; }
+  .search-page-body { padding-left: 12px; padding-right: 12px; padding-bottom: calc(84px + max(env(safe-area-inset-bottom, 0px), 0px)); }
 }

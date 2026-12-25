@@ -36,7 +36,7 @@ import { Modal, Toasts, type ToastMessage } from "@/components/ui";
 import { TagsView } from "@/components/TagsView";
 import { HistoryModal } from "@/components/HistoryModal";
 import { FilesView } from "@/components/FilesView";
-import { SearchPage } from "@/components/SearchPage";
+import { SearchPage, type SearchScope } from "@/components/SearchPage";
 import { Home, Inbox, Folder, Plus, Search } from "lucide-react";
 
 type HistoryEntry = { view: ViewName; selected: string | null; dir: string | null; scroll: number };
@@ -66,6 +66,9 @@ export default function App() {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [paletteSeed, setPaletteSeed] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
+  const [searchScope, setSearchScope] = useState<SearchScope>("all");
+  const [searchAutoFocus, setSearchAutoFocus] = useState(false);
+  const searchScrollRef = useRef(0);
   const [rightOpen, setRightOpen] = useState(() => typeof window === "undefined" || window.innerWidth > 1024);
   const [historyPath, setHistoryPath] = useState<string | null>(null);
   const [mobileSidebar, setMobileSidebar] = useState(false);
@@ -360,6 +363,7 @@ export default function App() {
   const goBack = useCallback(() => {
     void (async () => {
       if (!(await flushEditor())) return;
+      setSearchAutoFocus(false);
       if (historyIndex > 0) {
         const entry = history[historyIndex - 1];
         setHistory(stampScroll(history));
@@ -379,6 +383,7 @@ export default function App() {
     if (historyIndex >= history.length - 1) return;
     void (async () => {
       if (!(await flushEditor())) return;
+      setSearchAutoFocus(false);
       const entry = history[historyIndex + 1];
       setHistory(stampScroll(history));
       setHistoryIndex(historyIndex + 1);
@@ -433,6 +438,7 @@ export default function App() {
     (tag: string) => {
       const phone = typeof window !== "undefined" && window.matchMedia("(max-width: 767px)").matches;
       if (phone) {
+        setSearchAutoFocus(false);
         setSearchQuery(`#${tag}`);
         if (view !== "search") navigate("search");
         return;
@@ -668,7 +674,7 @@ export default function App() {
         />
 
         <div className="main-area">
-          <main ref={mainScrollRef} className={cn("main-scroll", isPrimaryView && "has-tabbar")}>
+          <main ref={mainScrollRef} className={cn("main-scroll", isPrimaryView && "has-tabbar", view === "search" && "no-scroll")}>
             {view === "home" && (
               <HomeView
                 lang={lang}
@@ -733,6 +739,13 @@ export default function App() {
                 tags={tags}
                 query={searchQuery}
                 onQueryChange={setSearchQuery}
+                scope={searchScope}
+                onScopeChange={setSearchScope}
+                autoFocus={searchAutoFocus}
+                initialScroll={searchScrollRef.current}
+                onScrollChange={(top) => {
+                  searchScrollRef.current = top;
+                }}
                 onBack={goBack}
                 onOpenNote={openNote}
                 onNavigate={navigate}
@@ -996,6 +1009,9 @@ export default function App() {
             onClick={() => {
               if (view !== "search") {
                 setSearchQuery("");
+                setSearchScope("all");
+                searchScrollRef.current = 0;
+                setSearchAutoFocus(true);
                 navigate("search");
               }
             }}
