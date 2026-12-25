@@ -754,7 +754,12 @@ export function SimpleBlockEditor({
       <div className="simple-editor" {...wrapperProps}>
         <div
           ref={textRef}
-          className={cn("simple-editable", `simple-${kind}`, text === "" && "ed-empty")}
+          className={cn(
+            "simple-editable",
+            `simple-${kind}`,
+            kind === "heading" && `simple-h${Math.min(6, Math.max(1, heading.trim().length))}`,
+            text === "" && "ed-empty",
+          )}
           data-ph={placeholderFor(kind, heading, lang)}
           contentEditable
           suppressContentEditableWarning

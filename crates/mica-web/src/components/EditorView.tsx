@@ -458,8 +458,9 @@ export function EditorView({
     const isEditorField = (el: Element | null) => {
       if (!el || !el.closest(".editor-view")) return false;
       if (el.closest(".modal-overlay, .cmd-overlay")) return false;
-      if (el.closest(".title-input, .page-icon-input, .props, .editor-toolbar")) return false;
-      if (el.matches(".simple-editable, .blk-src-ta, .source-editor")) return true;
+      if (el.closest(".sel-toolbar")) return el.matches("input");
+      if (el.closest(".page-icon-input, .props, .editor-toolbar")) return false;
+      if (el.matches(".title-input, .simple-editable, .blk-src-ta, .source-editor")) return true;
       return Boolean(el.closest(".new-block-editor") && el.matches("textarea"));
     };
     let timer: number | null = null;
@@ -2781,6 +2782,13 @@ export function EditorView({
               className="title-input"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.nativeEvent.isComposing && !sourceMode) {
+                  e.preventDefault();
+                  setNewBlockAt(blocks.length - 1);
+                  setFocusRequest({ target: "new", start: newBlock.length, end: newBlock.length });
+                }
+              }}
               placeholder={tr(lang, "无标题", "Untitled")}
               aria-label={tr(lang, "标题", "Title")}
             />
