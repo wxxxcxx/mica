@@ -45,7 +45,7 @@ export const EMOJI_CATEGORIES: EmojiCategory[] = [
   { zh: "符号", en: "Symbols", emojis: ["🔴", "🟠", "🟡", "🟢", "🔵", "🟣", "⚫", "⚪", "🔺", "🔷", "💠", "♻️", "⚠️", "❓", "❗", "➕", "✔️", "✖️", "🔄", "⏰"] },
 ];
 
-export const ALL_EMOJIS: string[] = EMOJI_CATEGORIES.flatMap((category) => category.emojis);
+const ALL_EMOJIS: string[] = EMOJI_CATEGORIES.flatMap((category) => category.emojis);
 
 export function randomEmoji(): string {
   return ALL_EMOJIS[Math.floor(Math.random() * ALL_EMOJIS.length)];

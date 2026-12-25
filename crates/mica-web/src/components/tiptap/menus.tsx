@@ -38,7 +38,7 @@ import {
 import { assetUrl } from "./extensions";
 import { loadCodeWrap, saveCodeWrap } from "@/lib/blockTools";
 import { tr, type Lang } from "@/lib/i18n";
-import { SLASH_ITEMS, filterSlashItems, slashGroupLabel, slashItemDesc, slashItemTitle, type SlashItemDef } from "@/lib/slash";
+import { filterSlashItems, slashGroupLabel, slashItemDesc, slashItemTitle, type SlashItemDef } from "@/lib/slash";
 import {
   ContextMenuItem,
   ContextMenuSeparator,
@@ -977,4 +977,3 @@ export function MobileToolbar({ editor, ctx }: { editor: Editor; ctx: EditorCtx 
   );
 }
 
-export { SLASH_ITEMS };

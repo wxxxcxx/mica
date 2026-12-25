@@ -167,7 +167,7 @@ export function makeWikiLink(ctxRef: CtxRef) {
 // --------------------------------------------------------------- WikiEmbed
 /** Caption / replace / download / full-screen tools shared by wiki-embed
  *  and Markdown images (replication doc §10). Overlay only. */
-export function ImageTools({
+function ImageTools({
   ctx,
   src,
   onCaption,
@@ -236,7 +236,7 @@ export function ImageTools({
   );
 }
 
-export function CaptionInput({
+function CaptionInput({
   ctx,
   value,
   onSave,
@@ -301,7 +301,7 @@ function WikiEmbedView({ node, ctxRef, updateAttributes, selected }: ReactNodeVi
 
 /** Side handles that write the Obsidian `|width` convention. Overlay only:
  *  they never affect layout (size-stability constraint). */
-export function EmbedResizeHandles({
+function EmbedResizeHandles({
   width,
   onResize,
 }: {

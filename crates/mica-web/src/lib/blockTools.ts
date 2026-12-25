@@ -3,7 +3,7 @@
 // and remote-URL detection. (The legacy source-fragment transforms
 // that used to live here were removed with the legacy editor.)
 
-export const CODE_WRAP_STORAGE_KEY = "mica:code-wrap";
+const CODE_WRAP_STORAGE_KEY = "mica:code-wrap";
 
 export function loadCodeWrap(): boolean {
   try {
@@ -38,8 +38,6 @@ export const CALLOUT_TYPES = [
   "note", "info", "tip", "success", "important", "warning", "caution",
   "danger", "quote",
 ] as const;
-
-export type CalloutType = (typeof CALLOUT_TYPES)[number];
 
 export const CALLOUT_STYLES: Record<string, { icon: string; tone: string; zh: string; en: string }> = {
   note: { icon: "💡", tone: "note", zh: "提示", en: "Note" },

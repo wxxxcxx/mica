@@ -1,10 +1,6 @@
 import type { Prefs } from "./prefs";
 
-export function pad2(n: number): string {
-  return n < 10 ? `0${n}` : String(n);
-}
-
-export function effectiveTimeZone(prefs: Prefs): string {
+function effectiveTimeZone(prefs: Prefs): string {
   if (prefs.timezone !== "system") return prefs.timezone;
   try {
     return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
@@ -56,7 +52,7 @@ export function formatDateTime(value: string | null | undefined, prefs: Prefs): 
   }
 }
 
-export function relativeAgo(value: string | null | undefined, prefs: Prefs): string {
+function relativeAgo(value: string | null | undefined, prefs: Prefs): string {
   if (!value) return "—";
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value;

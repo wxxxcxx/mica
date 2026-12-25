@@ -15,7 +15,7 @@ export type SlashItemDef = {
   kwEn: string;
 };
 
-export const SLASH_GROUP_ORDER: SlashGroupId[] = ["basic", "list", "insert", "extended"];
+const SLASH_GROUP_ORDER: SlashGroupId[] = ["basic", "list", "insert", "extended"];
 
 export function slashGroupLabel(group: SlashGroupId, lang: Lang): string {
   switch (group) {
