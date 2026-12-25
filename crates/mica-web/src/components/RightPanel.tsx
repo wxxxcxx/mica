@@ -308,7 +308,7 @@ export function RightPanel({
               )}
             </div>
             <button type="button" className="btn btn-outline w-full mt-3" onClick={onOpenGraphPage}>
-              <Network className="size-3.5" /> {tr(lang, "打开局部图谱", "Open local graph")}
+              <Network className="size-3.5" /> {tr(lang, "打开全局图谱", "Open global graph")}
             </button>
           </>
         )}

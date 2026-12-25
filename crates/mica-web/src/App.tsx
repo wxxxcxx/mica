@@ -1023,8 +1023,6 @@ export default function App() {
             {view === "graph" && (
               <GraphView
                 lang={lang}
-                notes={notes}
-                selected={selected}
                 onOpenNote={openNote}
                 onOpenTag={openTagSearch}
                 onToast={toast}

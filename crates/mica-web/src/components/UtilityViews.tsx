@@ -26,7 +26,6 @@ import type {
   AttachmentInfo,
   AuditReport,
   InboxGroup,
-  NoteSummary,
   TemplateDetail,
   TemplateInfo,
   TrashEntry,
@@ -1292,21 +1291,15 @@ export function TemplatesView({
 
 export function GraphView({
   lang,
-  notes,
-  selected,
   onOpenNote,
   onOpenTag,
   onToast,
 }: {
   lang: Lang;
-  notes: NoteSummary[];
-  selected: string | null;
   onOpenNote: (path: string) => void;
   onOpenTag: (tag: string) => void;
   onToast: (text: string, tone?: "info" | "error" | "success") => void;
 }) {
-  const center = selected && notes.some((note) => note.path === selected) ? selected : notes[0]?.path ?? null;
-  const [scope, setScope] = useState<"local" | "global">("local");
   const [graph, setGraph] = useState<VaultGraph | null>(null);
   const [loading, setLoading] = useState(false);
   const [layoutTick, setLayoutTick] = useState(0);
@@ -1324,22 +1317,14 @@ export function GraphView({
   hoverRef.current = hoverId;
 
   const load = () => {
-    if (scope === "local" && !center) {
-      setGraph(null);
-      return;
-    }
     setLoading(true);
     void apiClient
-      .graph({
-        scope,
-        center: scope === "local" ? (center ?? undefined) : undefined,
-        depth: scope === "local" ? 1 : undefined,
-      })
+      .graph({ scope: "global" })
       .then(setGraph)
       .catch((err) => onToast(err instanceof Error ? err.message : "Graph unavailable", "error"))
       .finally(() => setLoading(false));
   };
-  useEffect(load, [center, scope]);
+  useEffect(load, []);
 
   // Initialize layout whenever graph/layout changes.
   useEffect(() => {
@@ -1349,14 +1334,9 @@ export function GraphView({
       return;
     }
     const next: Record<string, { x: number; y: number; vx: number; vy: number }> = {};
-    const anchor = scope === "local" ? center : null;
-    const others = graph.nodes.filter((node) => node.id !== anchor);
-    if (anchor) {
-      next[anchor] = { x: 420, y: 280, vx: 0, vy: 0 };
-    }
-    others.forEach((node, index) => {
-      const angle = (Math.PI * 2 * index) / Math.max(1, others.length);
-      const ring = scope === "global" ? 90 + (index % 4) * 50 : 120 + (index % 3) * 45;
+    graph.nodes.forEach((node, index) => {
+      const angle = (Math.PI * 2 * index) / Math.max(1, graph.nodes.length);
+      const ring = 90 + (index % 4) * 50;
       next[node.id] = {
         x: 420 + Math.cos(angle) * ring,
         y: 280 + Math.sin(angle) * ring * 0.8,
@@ -1372,7 +1352,7 @@ export function GraphView({
     setPositions(snapshot);
     setTransform({ x: 0, y: 0, k: 1 });
     alphaRef.current = 1;
-  }, [graph, center, scope, layoutTick]);
+  }, [graph, layoutTick]);
 
   // Force simulation loop: repulsion + edge springs + gentle centering.
   useEffect(() => {
@@ -1440,10 +1420,6 @@ export function GraphView({
         force[node.id].y += (centerY - p.y) * 0.0045;
         p.vx = (p.vx + force[node.id].x * alpha) * 0.86;
         p.vy = (p.vy + force[node.id].y * alpha) * 0.86;
-        if (scope === "local" && node.id === center && !dragRef.current) {
-          p.vx += (centerX - p.x) * 0.08;
-          p.vy += (centerY - p.y) * 0.08;
-        }
         p.x += p.vx;
         p.y += p.vy;
       }
@@ -1458,7 +1434,7 @@ export function GraphView({
     };
     raf = requestAnimationFrame(step);
     return () => cancelAnimationFrame(raf);
-  }, [graph, center, scope]);
+  }, [graph]);
 
   const hoverNeighbors = useMemo(() => {
     const set = new Set<string>();
@@ -1522,34 +1498,11 @@ export function GraphView({
     event.currentTarget.releasePointerCapture?.(event.pointerId);
   }
 
-  if (scope === "local" && !center) {
-    return (
-      <div className="utility">
-        <div className="empty-state">
-          <div className="empty-icon">🕸️</div>
-          <h3>{tr(lang, "还没有可显示的图谱", "No graph to show yet")}</h3>
-          <p>{tr(lang, "先创建一篇笔记。", "Create a note first.")}</p>
-        </div>
-      </div>
-    );
-  }
-
   return (
     <div className="graph-view">
       <div className="graph-toolbar">
-        <Segmented
-          label={tr(lang, "图谱范围", "Graph scope")}
-          value={scope}
-          onChange={setScope}
-          options={[
-            { value: "local", label: tr(lang, "局部图谱", "Local graph") },
-            { value: "global", label: tr(lang, "全局图谱", "Global graph") },
-          ]}
-        />
         <div className="graph-tools">
-          {scope === "global" && (
-            <span className="muted-text">{tr(lang, "全部笔记与标签 · 全部深度", "All notes and tags · full depth")}</span>
-          )}
+          <span className="muted-text">{tr(lang, "全部笔记与标签 · 全部深度", "All notes and tags · full depth")}</span>
           <button type="button" className="btn btn-outline btn-xs" onClick={() => setLayoutTick((v) => v + 1)}>
             <RefreshCw className="size-3.5" /> {tr(lang, "重新布局", "Relayout")}
           </button>
@@ -1573,7 +1526,7 @@ export function GraphView({
             ref={svgRef}
             viewBox="0 0 840 560"
             role="img"
-            aria-label={tr(lang, scope === "global" ? "全局图谱" : "局部图谱", scope === "global" ? "Global graph" : "Local graph")}
+            aria-label={tr(lang, "全局图谱", "Global graph")}
             onPointerMove={onPointerMove}
             onPointerUp={onPointerUp}
             onPointerLeave={onPointerUp}
@@ -1617,10 +1570,9 @@ export function GraphView({
               {graph.nodes.map((node) => {
                 const pos = positions[node.id];
                 if (!pos) return null;
-                const isCenter = scope === "local" && node.id === center;
                 const isTag = node.kind === "tag" || node.id.startsWith("#");
                 const degree = graph.edges.filter((edge) => edge.source === node.id || edge.target === node.id).length;
-                const radius = isCenter ? 15 : isTag ? 8 : Math.min(11, 5.5 + degree * 1.2);
+                const radius = isTag ? 8 : Math.min(11, 5.5 + degree * 1.2);
                 const dim = hoverId && !hoverNeighbors.has(node.id);
                 return (
                   <g
@@ -1640,15 +1592,13 @@ export function GraphView({
                     <circle
                       r={radius}
                       fill={
-                        isCenter
-                          ? "var(--brand1)"
-                          : isTag
-                            ? "var(--brand3)"
-                            : node.resolved
-                              ? "var(--brand2)"
-                              : "var(--muted-foreground)"
+                        isTag
+                          ? "var(--brand3)"
+                          : node.resolved
+                            ? "var(--brand2)"
+                            : "var(--muted-foreground)"
                       }
-                      stroke={isCenter ? "var(--card)" : "transparent"}
+                      stroke="transparent"
                       strokeWidth={2}
                     />
                     <text y={radius + 15} textAnchor="middle">{node.title}</text>
@@ -1666,7 +1616,6 @@ export function GraphView({
         )}
       </div>
       <div className="graph-legend">
-        <span><i style={{ background: "var(--brand1)" }} /> {tr(lang, "当前笔记", "Current note")}</span>
         <span><i style={{ background: "var(--brand2)" }} /> {tr(lang, "已解析链接", "Resolved link")}</span>
         <span><i style={{ background: "var(--muted-foreground)" }} /> {tr(lang, "未解析", "Unresolved")}</span>
         <span><i style={{ background: "var(--brand3)" }} /> {tr(lang, "标签", "Tag")}</span>
