@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   Home,
   Inbox,
@@ -96,6 +96,8 @@ export function Sidebar({
   onToast: (text: string, tone?: "info" | "error" | "success") => void;
 }) {
   const [userMenu, setUserMenu] = useState(false);
+  const sbPblurTopRef = useRef<HTMLDivElement>(null);
+  const sbPblurBotRef = useRef<HTMLDivElement>(null);
   const [showAllTags, setShowAllTags] = useState(false);
   const displayName = auth.nickname || auth.username || "mica";
   const visibleTags = showAllTags ? tags : tags.slice(0, 12);
@@ -136,6 +138,18 @@ export function Sidebar({
           <kbd>⌘K</kbd>
         </button>
 
+        <div className="sb-scroll-wrap">
+          <div ref={sbPblurTopRef} className="pblur top" aria-hidden="true" />
+          <div ref={sbPblurBotRef} className="pblur bot" aria-hidden="true" />
+          <div
+            className="sb-scroll"
+            onScroll={(event) => {
+              const el = event.currentTarget;
+              const max = el.scrollHeight - el.clientHeight;
+              sbPblurTopRef.current?.classList.toggle("on", el.scrollTop > 6);
+              sbPblurBotRef.current?.classList.toggle("on", max > 6 && el.scrollTop < max - 6);
+            }}
+          >
         <nav className="main-nav" aria-label={tr(lang, "主导航", "Main navigation")}>
           {navItems.map((item) => (
             <button
@@ -233,6 +247,9 @@ export function Sidebar({
             {tags.length === 0 && (
               <span className="muted-text">{tr(lang, "还没有标签", "No tags yet")}</span>
             )}
+          </div>
+        </div>
+
           </div>
         </div>
 
