@@ -92,6 +92,7 @@ pub fn capture_inbox_note_at(
     req: &InboxCaptureRequest,
     now: SystemTime,
 ) -> Result<InboxItem, MicaError> {
+    let _lock = store.lock_writes()?;
     if req.text.trim().is_empty() {
         return Err(MicaError::InvalidOperation(
             "inbox capture text must not be empty".to_string(),
@@ -248,6 +249,7 @@ pub fn promote_inbox_note(
     raw_id: &str,
     req: &InboxPromoteRequest,
 ) -> Result<InboxPromoteReport, MicaError> {
+    let _lock = store.lock_writes()?;
     let stem = normalize_inbox_stem(raw_id)?;
     let from = NoteId::new(format!("{INBOX_DIR}/{stem}.md"))?;
     let folder = req

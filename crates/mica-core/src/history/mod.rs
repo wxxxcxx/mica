@@ -7,7 +7,7 @@ mod scope;
 use std::io::Read;
 use std::path::Path;
 use std::process::{Command, Output, Stdio};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use serde::{Deserialize, Serialize};
 
@@ -237,33 +237,44 @@ pub fn restore_note_revision(
     id: &NoteId,
     rev: &str,
 ) -> Result<HistoryRestoreReport, MicaError> {
-    let _lock = crate::store::lock_vault_root(store.root())?;
-    let content = read_note_revision(store, id, rev)?.content;
-    let mut pre_restore_commit = None;
-    if note_has_uncommitted_changes(store.root(), id)? {
-        let (config, _) = crate::config::resolve_vault_config_from_env(
-            store.root(),
-            &crate::config::ConfigOverrides::default(),
-        )?;
-        let outcome = auto_commit_vault(store.root(), &config)?;
-        if outcome.committed {
-            pre_restore_commit = outcome.rev;
-        } else if outcome.skipped_reason.as_deref() != Some("clean") {
-            return Err(MicaError::InvalidOperation(format!(
-                "cannot restore {}: uncommitted changes were not committed ({})",
-                id.as_str(),
-                outcome.skipped_reason.unwrap_or_default()
-            )));
+    let mut push_remote = None;
+    let report = {
+        let _lock = crate::store::lock_vault_root(store.root())?;
+        let content = read_note_revision(store, id, rev)?.content;
+        let mut pre_restore_commit = None;
+        if note_has_uncommitted_changes(store.root(), id)? {
+            let (config, _) = crate::config::resolve_vault_config_from_env(
+                store.root(),
+                &crate::config::ConfigOverrides::default(),
+            )?;
+            let outcome =
+                auto_commit::auto_commit_vault_local_at(store.root(), &config, SystemTime::now())?;
+            if outcome.committed {
+                pre_restore_commit = outcome.rev;
+                if config.history.auto_push {
+                    push_remote = config.history.remote.clone();
+                }
+            } else if outcome.skipped_reason.as_deref() != Some("clean") {
+                return Err(MicaError::InvalidOperation(format!(
+                    "cannot restore {}: uncommitted changes were not committed ({})",
+                    id.as_str(),
+                    outcome.skipped_reason.unwrap_or_default()
+                )));
+            }
         }
+        store.write_note_atomic(id, &content)?;
+        index.upsert_note(store, id)?;
+        HistoryRestoreReport {
+            path: id.clone(),
+            rev: rev.to_owned(),
+            restored: true,
+            pre_restore_commit,
+        }
+    };
+    if let Some(remote) = push_remote {
+        let _ = push_vault_remote(store.root(), &remote);
     }
-    store.write_note_atomic(id, &content)?;
-    index.upsert_note(store, id)?;
-    Ok(HistoryRestoreReport {
-        path: id.clone(),
-        rev: rev.to_owned(),
-        restored: true,
-        pre_restore_commit,
-    })
+    Ok(report)
 }
 
 fn note_has_uncommitted_changes(vault_root: &Path, id: &NoteId) -> Result<bool, MicaError> {

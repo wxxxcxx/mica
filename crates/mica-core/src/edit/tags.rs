@@ -250,6 +250,7 @@ fn execute_op(
     config: &VaultConfig,
     spec: &OpSpec,
 ) -> Result<TagOpReport, MicaError> {
+    let _lock = store.lock_writes()?;
     index.sync(store)?;
     let mut pending = Vec::new();
     for id in candidate_ids(index, spec) {

@@ -140,6 +140,7 @@ pub fn move_folder(
     from: &str,
     to: &str,
 ) -> Result<MoveReport, MicaError> {
+    let _lock = store.lock_writes()?;
     index.sync(store)?;
     let plan = plan_move_folder(index, store, from, to)?;
     if !plan.ambiguous_blockers.is_empty() {
@@ -220,6 +221,7 @@ pub fn move_entry(
     from: &str,
     to: &str,
 ) -> Result<MoveReport, MicaError> {
+    let _lock = store.lock_writes()?;
     if store.existing_folder(from).is_some() {
         return move_folder(store, index, from, to);
     }

@@ -21,6 +21,8 @@ pub fn link_mention(
     source_id: &NoteId,
     span: Span,
 ) -> Result<LinkMentionReport, MicaError> {
+    let _lock = store.lock_writes()?;
+    index.sync(store)?;
     let target = index
         .get_note(target_id)
         .ok_or_else(|| MicaError::NoteNotFound(target_id.clone()))?;

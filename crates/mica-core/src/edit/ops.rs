@@ -76,6 +76,7 @@ pub fn create_note_with_cursor_outcome_at(
     options: &CreateNoteOptions,
     now: SystemTime,
 ) -> Result<WriteOutcome<(NoteSummary, Option<usize>)>, MicaError> {
+    let _lock = store.lock_writes()?;
     let created = system_time_to_iso8601(now);
     let offset = match options.tz_offset_minutes {
         Some(offset) => {
@@ -247,6 +248,7 @@ pub fn apply_note_edits_with_body(
     append: Option<&str>,
     expected_hash: Option<&str>,
 ) -> Result<WriteOutcome<NoteEditResult>, MicaError> {
+    let _lock = store.lock_writes()?;
     let original = store.read_existing_note(id)?;
     if let Some(expected) = expected_hash {
         let current = VaultStore::hash_content(&original);

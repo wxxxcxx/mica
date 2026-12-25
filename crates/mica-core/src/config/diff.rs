@@ -24,8 +24,8 @@ pub fn apply_config_patch(
     env_lookup: impl Fn(&str) -> Option<String>,
     patch: &VaultConfigPatch,
 ) -> Result<(VaultConfig, super::ResolvedVaultConfig), MicaError> {
-    let (file, rendered) = plan_config_patch(vault_root, cli, &env_lookup, patch)?;
     let _lock = crate::store::lock_vault_root(vault_root)?;
+    let (file, rendered) = plan_config_patch(vault_root, cli, &env_lookup, patch)?;
     persist_config_rendered(vault_root, &rendered)?;
     if vault_root.join(".git").exists() {
         crate::history::sync_mica_gitignore(vault_root, &file.attachments.dir)?;

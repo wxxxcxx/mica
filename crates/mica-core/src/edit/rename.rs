@@ -125,6 +125,7 @@ pub(crate) fn rename_note_with_patch(
     to: &NoteId,
     target_patch: Option<(&VaultConfig, &FrontmatterPatch)>,
 ) -> Result<RenameReport, MicaError> {
+    let _lock = store.lock_writes()?;
     index.sync(store)?;
     let plan = plan_rename(index, store, from, to)?;
     if !plan.ambiguous_blockers.is_empty() {

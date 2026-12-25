@@ -43,6 +43,7 @@ pub fn create_template(
     content: Option<&str>,
     description: Option<&str>,
 ) -> Result<TemplateInfo, MicaError> {
+    let _lock = store.lock_writes()?;
     let normalized = files::validate_template_name(name)?;
     let dir = templates_dir(config)?;
     store.special_dir_path(&dir)?;
@@ -69,6 +70,7 @@ pub fn update_template(
     content: &str,
     description: Option<&str>,
 ) -> Result<TemplateDetail, MicaError> {
+    let _lock = store.lock_writes()?;
     let (entry, _) = files::load_template(store, config, name)?;
     let id = NoteId::new(entry.rel_path.clone())?;
     let dir = templates_dir(config)?;
@@ -92,6 +94,7 @@ pub fn copy_template(
     source_name: &str,
     target_name: &str,
 ) -> Result<TemplateInfo, MicaError> {
+    let _lock = store.lock_writes()?;
     let (_entry, content) = files::load_template(store, config, source_name)?;
     create_template(store, config, target_name, Some(&content), None)
 }
@@ -103,6 +106,7 @@ pub fn save_note_as_template(
     from_note: &NoteId,
     template_name: &str,
 ) -> Result<TemplateInfo, MicaError> {
+    let _lock = store.lock_writes()?;
     let normalized = files::validate_template_name(template_name)?;
     let content = store.read_existing_note(from_note)?;
     let extraction = extract_frontmatter(&content);

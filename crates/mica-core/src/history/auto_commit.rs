@@ -34,6 +34,7 @@ pub fn mark_auto_commit_pending(vault_root: &Path) -> Result<(), MicaError> {
 
 /// Record an explicit time as the pending auto-commit baseline.
 pub fn mark_auto_commit_pending_at(vault_root: &Path, now: SystemTime) -> Result<(), MicaError> {
+    let _lock = crate::store::lock_vault_root(vault_root)?;
     let path = pending_path(vault_root)?;
     let parent = path
         .parent()
@@ -96,6 +97,7 @@ pub fn pending_auto_commit_since(vault_root: &Path) -> Result<Option<SystemTime>
 
 /// Remove the pending marker if present.
 pub fn clear_auto_commit_pending(vault_root: &Path) -> Result<(), MicaError> {
+    let _lock = crate::store::lock_vault_root(vault_root)?;
     let path = pending_path(vault_root)?;
     match fs::remove_file(&path) {
         Ok(()) => Ok(()),
@@ -145,6 +147,7 @@ fn due_auto_commit_local(
     if !vault_root.join(".git").exists() {
         return Ok(None);
     }
+    let _lock = crate::store::lock_vault_root(vault_root)?;
     if !config.history.auto_commit {
         clear_auto_commit_pending(vault_root)?;
         return Ok(Some(skipped("disabled")));
@@ -201,7 +204,7 @@ pub fn auto_commit_vault_at(
     Ok(outcome)
 }
 
-fn auto_commit_vault_local_at(
+pub(super) fn auto_commit_vault_local_at(
     vault_root: &Path,
     config: &VaultConfig,
     now: SystemTime,
