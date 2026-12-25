@@ -33,23 +33,14 @@ export function parseCallout(block: string, lang: Lang): CalloutInfo | null {
   const rest = first[2].trim();
   const style = CALLOUT_STYLES[kind] ?? { icon: "💡", tone: "note", zh: kind, en: kind };
   const continuation = lines.slice(1).map((line) => line.replace(/^>\s?/, "").trim()).filter(Boolean);
-  const defaultTitle = tr(lang, style.zh, style.en);
+  void lang;
+  // Title is inline and optional: never synthesize a default title.
+  // A first-line rest only counts as title when body lines follow;
+  // otherwise it is the body itself.
   if (continuation.length > 0) {
-    return {
-      kind,
-      title: rest || defaultTitle,
-      body: continuation,
-      icon: style.icon,
-      tone: style.tone,
-    };
+    return { kind, title: rest, body: continuation, icon: style.icon, tone: style.tone };
   }
-  return {
-    kind,
-    title: defaultTitle,
-    body: rest ? [rest] : [],
-    icon: style.icon,
-    tone: style.tone,
-  };
+  return { kind, title: "", body: rest ? [rest] : [], icon: style.icon, tone: style.tone };
 }
 
 export function CalloutBlock({
@@ -58,23 +49,36 @@ export function CalloutBlock({
   onDoubleClick,
   onWiki,
   onTag,
+  isWikiResolved,
 }: {
   block: string;
   lang: Lang;
   onDoubleClick: () => void;
   onWiki: (target: string, embed: boolean) => void;
   onTag: (tag: string) => void;
+  isWikiResolved?: (target: string) => boolean;
 }) {
   const info = parseCallout(block, lang);
   if (!info) return null;
-  const handlers: InlineHandlers = { onWiki, onTag };
+  const handlers: InlineHandlers = { onWiki, onTag, isWikiResolved };
   return (
     <div className={cn("callout", `callout-${info.tone}`)} onDoubleClick={onDoubleClick}>
       <span className="ci">{info.icon}</span>
       <div className="callout-content">
-        <strong className="callout-title">{info.title}</strong>
+        {info.body.length === 0 && info.title && (
+          <p>
+            <strong className="callout-title">{info.title}</strong>
+          </p>
+        )}
         {info.body.map((line, index) => (
-          <p key={index}>{renderInline(line, handlers, `callout-${index}`)}</p>
+          <p key={index}>
+            {index === 0 && info.title && (
+              <>
+                <strong className="callout-title">{info.title}</strong>{" "}
+              </>
+            )}
+            {renderInline(line, handlers, `callout-${index}`)}
+          </p>
         ))}
       </div>
     </div>

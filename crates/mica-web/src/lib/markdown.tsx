@@ -92,6 +92,7 @@ export function taskCountBefore(blocks: string[], blockIndex: number): number {
 export type InlineHandlers = {
   onWiki?: (target: string, embed: boolean) => void;
   onTag?: (tag: string) => void;
+  isWikiResolved?: (target: string) => boolean;
 };
 
 function wikiTarget(raw: string): { target: string; alias?: string } {
@@ -150,8 +151,15 @@ export function renderInline(text: string, handlers: InlineHandlers, keyPrefix =
           );
         }
       } else {
+        const unresolved = handlers.isWikiResolved ? !handlers.isWikiResolved(target) : false;
         out.push(
-          <button key={key} type="button" className="wikilink" onClick={() => handlers.onWiki?.(target, false)}>
+          <button
+            key={key}
+            type="button"
+            className={unresolved ? "wikilink unresolved" : "wikilink"}
+            title={unresolved ? target : undefined}
+            onClick={() => handlers.onWiki?.(target, false)}
+          >
             {label}
           </button>,
         );

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   ArrowDown,
   AtSign,
@@ -2387,6 +2387,20 @@ export function EditorView({
     </div>
   );
 
+  const wikiTargets = useMemo(() => {
+    const set = new Set<string>();
+    for (const item of allNotes) {
+      set.add(item.title.toLowerCase());
+      set.add(item.path.replace(/\.md$/i, "").toLowerCase());
+      set.add((item.path.split("/").pop() ?? "").replace(/\.md$/i, "").toLowerCase());
+      for (const alias of item.aliases ?? []) set.add(alias.toLowerCase());
+    }
+    return set;
+  }, [allNotes]);
+  const isWikiResolved = useCallback(
+    (target: string) => wikiTargets.has(target.trim().toLowerCase()),
+    [wikiTargets],
+  );
   const hasCover = prefs.showCover && cover.trim() !== "";
   const coverEditor = coverEditOpen && (
     <div className="cover-edit" role="dialog" aria-label={tr(lang, "封面", "Cover")}>
@@ -2910,6 +2924,7 @@ export function EditorView({
                         onDoubleClick={() => enterBlockEdit(index)}
                         onWiki={onWiki}
                         onTag={onOpenTag}
+                        isWikiResolved={isWikiResolved}
                         onToggleTask={toggleTask}
                         onToast={onToast}
                         onChangeBlock={(updated) => replaceBlock(index, updated)}
@@ -3268,6 +3283,68 @@ export function EditorView({
   );
 }
 
+const CODE_KEYWORDS = new Set([
+  "abstract", "as", "async", "await", "break", "case", "catch", "class", "const", "continue",
+  "crate", "def", "default", "defer", "delete", "do", "else", "enum", "export", "extends",
+  "false", "finally", "fn", "for", "from", "func", "function", "go", "if", "impl", "import",
+  "in", "instanceof", "interface", "internal", "is", "let", "loop", "match", "mod", "mut",
+  "new", "nil", "none", "null", "of", "package", "pass", "private", "protected", "pub",
+  "public", "raise", "return", "select", "self", "static", "struct", "super", "switch",
+  "this", "throw", "trait", "true", "try", "type", "typeof", "unsafe", "use", "var",
+  "virtual", "void", "where", "while", "with", "yield",
+]);
+
+const CODE_EXTENSIONS: Record<string, string> = {
+  rust: "rs", python: "py", javascript: "js", typescript: "ts", tsx: "tsx", jsx: "jsx",
+  json: "json", bash: "sh", sh: "sh", shell: "sh", sql: "sql", html: "html", css: "css",
+  markdown: "md", md: "md", yaml: "yaml", yml: "yml", toml: "toml", go: "go", java: "java",
+  c: "c", cpp: "cpp", text: "txt", "": "txt",
+};
+
+/** Minimal syntax highlighting: comments, strings, keywords, numbers, types, calls. */
+function renderCodeTokens(code: string, langName: string): ReactNode[] {
+  const langKey = langName.toLowerCase();
+  const hashComment = ["python", "bash", "sh", "shell", "yaml", "yml", "toml", "ruby", "perl", "r"].includes(langKey);
+  const commentPattern = hashComment
+    ? "(#[^\\n]*)"
+    : langKey === "sql" || langKey === "lua"
+      ? "(--[^\\n]*)"
+      : langKey === "html" || langKey === "xml"
+        ? "(<!--[\\s\\S]*?-->)"
+        : "(\\/\\*[\\s\\S]*?\\*\\/|\\/\\/[^\\n]*)";
+  const pattern = new RegExp(
+    `${commentPattern}|("(?:\\\\.|[^"\\\\\\n])*"|'(?:\\\\.|[^'\\\\\\n])*'|\`(?:\\\\.|[^\`\\\\])*\`)|(\\b\\d[\\d_]*(?:\\.\\d+)?\\b)|([A-Za-z_$][\\w$]*)`,
+    "g",
+  );
+  const out: ReactNode[] = [];
+  let last = 0;
+  let match: RegExpExecArray | null;
+  let index = 0;
+  while ((match = pattern.exec(code)) !== null) {
+    if (match.index > last) out.push(code.slice(last, match.index));
+    const token = match[0];
+    const key = `tok-${index++}`;
+    if (match[1]) {
+      out.push(<span key={key} className="tok-c">{token}</span>);
+    } else if (match[2]) {
+      out.push(<span key={key} className="tok-s">{token}</span>);
+    } else if (match[3]) {
+      out.push(<span key={key} className="tok-n">{token}</span>);
+    } else if (CODE_KEYWORDS.has(token)) {
+      out.push(<span key={key} className="tok-k">{token}</span>);
+    } else if (/^[A-Z]/.test(token)) {
+      out.push(<span key={key} className="tok-t">{token}</span>);
+    } else if (/^\s*\(/.test(code.slice(match.index + token.length))) {
+      out.push(<span key={key} className="tok-f">{token}</span>);
+    } else {
+      out.push(token);
+    }
+    last = match.index + token.length;
+  }
+  if (last < code.length) out.push(code.slice(last));
+  return out;
+}
+
 function splitTableRow(line: string): string[] {
   return line
     .trim()
@@ -3285,6 +3362,7 @@ function BlockContent({
   onDoubleClick,
   onWiki,
   onTag,
+  isWikiResolved,
   onToggleTask,
   onToast,
   onChangeBlock,
@@ -3296,13 +3374,14 @@ function BlockContent({
   onDoubleClick: () => void;
   onWiki: (target: string, embed: boolean) => void;
   onTag: (tag: string) => void;
+  isWikiResolved?: (target: string) => boolean;
   onToggleTask: (index: number, checked: boolean) => void;
   onToast: (text: string, tone?: "info" | "error" | "success") => void;
   onChangeBlock: (updated: string) => void;
 }) {
   const lines = block.split("\n");
   const first = lines[0] ?? "";
-  const handlers = { onWiki, onTag };
+  const handlers = { onWiki, onTag, isWikiResolved };
   if (/^\s*(?:---|\*\*\*|___)\s*$/.test(block)) {
     return <hr className="blk-divider" onDoubleClick={onDoubleClick} />;
   }
@@ -3314,6 +3393,7 @@ function BlockContent({
         onDoubleClick={onDoubleClick}
         onWiki={onWiki}
         onTag={onTag}
+        isWikiResolved={isWikiResolved}
       />
     );
   }
@@ -3326,32 +3406,48 @@ function BlockContent({
     /^\|?\s*:?-{3,}/.test((lines[1] ?? "").trim())
   ) {
     const header = splitTableRow(first);
+    const aligns = splitTableRow(lines[1] ?? "").map((cell) => {
+      const value = cell.trim();
+      if (value.startsWith(":") && value.endsWith(":")) return "center" as const;
+      if (value.endsWith(":")) return "right" as const;
+      return "left" as const;
+    });
     const bodyRows = lines
       .slice(2)
       .filter((line) => line.includes("|"))
       .map(splitTableRow);
     return (
       <div className="tbl-wrap" onDoubleClick={onDoubleClick}>
-        <table className="md-table">
-          <thead>
-            <tr>
-              {header.map((cell, index) => (
-                <th key={index}>{renderInline(cell, handlers, `th-${blockIndex}-${index}`)}</th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {bodyRows.map((row, rowIndex) => (
-              <tr key={rowIndex}>
-                {header.map((_, cellIndex) => (
-                  <td key={cellIndex}>
-                    {renderInline(row[cellIndex] ?? "", handlers, `td-${blockIndex}-${rowIndex}-${cellIndex}`)}
-                  </td>
+        <div className="tbl-head">
+          <Table2 className="size-4" />
+          <span>{tr(lang, "表格", "Table")}</span>
+          <span className="tbl-head-sp" />
+          <span className="badge">{tr(lang, "Markdown 表格", "Markdown table")}</span>
+        </div>
+        <div className="tbl-scroll">
+          <table className="md-table">
+            <thead>
+              <tr>
+                {header.map((cell, index) => (
+                  <th key={index} style={{ textAlign: aligns[index] ?? "left" }}>
+                    {renderInline(cell, handlers, `th-${blockIndex}-${index}`)}
+                  </th>
                 ))}
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {bodyRows.map((row, rowIndex) => (
+                <tr key={rowIndex}>
+                  {header.map((_, cellIndex) => (
+                    <td key={cellIndex} style={{ textAlign: aligns[cellIndex] ?? "left" }}>
+                      {renderInline(row[cellIndex] ?? "", handlers, `td-${blockIndex}-${rowIndex}-${cellIndex}`)}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </div>
     );
   }
@@ -3404,11 +3500,20 @@ function BlockContent({
     );
     return (
       <div className="code-block" onDoubleClick={onDoubleClick}>
-        <div className="code-block-head">
+        <div className="cb-head">
+          <span className="cb-dots" aria-hidden="true">
+            <i style={{ background: "#f87171" }} />
+            <i style={{ background: "#fbbf24" }} />
+            <i style={{ background: "#34d399" }} />
+          </span>
+          <span className="cb-fname">
+            snippet.{CODE_EXTENSIONS[langName.toLowerCase()] ?? (langName.toLowerCase() || "txt")}
+          </span>
           <select
-            className="code-lang-select mono"
+            className="code-lang-select badge violet"
             value={langName}
             aria-label={tr(lang, "代码语言", "Code language")}
+            title={tr(lang, "代码语言", "Code language")}
             onClick={(event) => event.stopPropagation()}
             onDoubleClick={(event) => event.stopPropagation()}
             onChange={(event) => {
@@ -3417,7 +3522,7 @@ function BlockContent({
               onChangeBlock(`${fence}${nextLang}\n${code}\n${fence}`);
             }}
           >
-            <option value="">{tr(lang, "纯文本", "Plain text")}</option>
+            <option value="">{tr(lang, "纯文本", "text")}</option>
             {languageOptions
               .filter((option) => option !== "")
               .map((option) => (
@@ -3426,9 +3531,12 @@ function BlockContent({
                 </option>
               ))}
           </select>
+          <span className="cb-sp" />
           <button
             type="button"
             className="code-copy-btn"
+            title={tr(lang, "复制代码", "Copy code")}
+            aria-label={tr(lang, "复制代码", "Copy code")}
             onClick={(event) => {
               event.stopPropagation();
               const pending = navigator.clipboard?.writeText(code);
@@ -3443,10 +3551,12 @@ function BlockContent({
             }}
             onDoubleClick={(event) => event.stopPropagation()}
           >
-            {tr(lang, "复制", "Copy")}
+            <Copy className="size-3.5" />
           </button>
         </div>
-        <pre><code>{code}</code></pre>
+        <pre>
+          <code>{renderCodeTokens(code, langName)}</code>
+        </pre>
       </div>
     );
   }
