@@ -9,9 +9,11 @@ import {
   Copy,
   FileCode2,
   Heading2,
+  History,
+  ImagePlus,
   Italic,
   Link,
-  Save,
+  SlidersHorizontal,
   Table2,
   Trash2,
   Type,
@@ -23,7 +25,6 @@ import type { Lang } from "@/lib/i18n";
 import { tr } from "@/lib/i18n";
 import type { Prefs } from "@/lib/prefs";
 import { matchesShortcut } from "@/lib/prefs";
-import { formatDateTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { IconButton, Modal } from "./ui";
 import { SlashMenu, type SlashMenuPosition } from "./SlashMenu";
@@ -217,6 +218,8 @@ export function EditorView({
   const [tags, setTags] = useState<string[]>(note.tags);
   const [aliases, setAliases] = useState<string[]>(note.aliases ?? []);
   const [tagInput, setTagInput] = useState("");
+  const [coverEditOpen, setCoverEditOpen] = useState(false);
+  const [coverDraft, setCoverDraft] = useState("");
   const [aliasInput, setAliasInput] = useState("");
   const [body, setBody] = useState(initialBody);
   const [baseline, setBaseline] = useState<SavedSnapshot>(() => snapshotFromNote(note));
@@ -246,6 +249,7 @@ export function EditorView({
   const [selectionMenu, setSelectionMenu] = useState<SelectionMenu | null>(null);
   const [completion, setCompletion] = useState<WikiCompletion | null>(null);
   const sourceRef = useRef<HTMLTextAreaElement>(null);
+  const titleInputRef = useRef<HTMLTextAreaElement>(null);
   const newBlockRef = useRef<HTMLTextAreaElement>(null);
   const slashAnchorElRef = useRef<HTMLElement | null>(null);
   const bodyRef = useRef(body);
@@ -411,10 +415,17 @@ export function EditorView({
   }, [isPhone]);
 
   useEffect(() => {
+    const el = titleInputRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${el.scrollHeight}px`;
+  }, [title]);
+
+  useEffect(() => {
     const isEditorField = (el: Element | null) => {
       if (!el || !el.closest(".editor-view")) return false;
       if (el.closest(".modal-overlay, .cmd-overlay")) return false;
-      if (el.closest(".title-input, .page-icon-input, .props, .editor-toolbar")) return false;
+      if (el.closest(".title-input, .page-icon-input, .props, .page-actions, .cover-edit")) return false;
       if (el.matches(".simple-editable, .blk-src-ta, .source-editor")) return true;
       return Boolean(el.closest(".new-block-editor") && el.matches("textarea"));
     };
@@ -2371,85 +2382,176 @@ export function EditorView({
     </div>
   );
 
+  const hasCover = prefs.showCover && cover.trim() !== "";
+  const coverEditor = coverEditOpen && (
+    <div className="cover-edit" role="dialog" aria-label={tr(lang, "封面", "Cover")}>
+      <input
+        className="cover-edit-input"
+        value={coverDraft}
+        autoFocus
+        onChange={(e) => setCoverDraft(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            setCover(coverDraft.trim());
+            setCoverEditOpen(false);
+          }
+          if (e.key === "Escape") setCoverEditOpen(false);
+        }}
+        placeholder={tr(lang, "附件路径或图片链接", "Attachment path or image URL")}
+        aria-label={tr(lang, "封面路径", "Cover path")}
+      />
+      {attachments.some((item) => item.kind === "image") && (
+        <div className="cover-edit-list">
+          {attachments
+            .filter((item) => item.kind === "image")
+            .slice(0, 8)
+            .map((item) => (
+              <button
+                key={item.path}
+                type="button"
+                className="cover-edit-item mono"
+                onClick={() => {
+                  setCover(item.path);
+                  setCoverEditOpen(false);
+                }}
+              >
+                {item.path}
+              </button>
+            ))}
+        </div>
+      )}
+      <div className="cover-edit-actions">
+        <button
+          type="button"
+          className="btn btn-primary btn-xs"
+          onClick={() => {
+            setCover(coverDraft.trim());
+            setCoverEditOpen(false);
+          }}
+        >
+          {tr(lang, "确定", "Apply")}
+        </button>
+        <button type="button" className="btn btn-ghost btn-xs" onClick={() => setCoverEditOpen(false)}>
+          {tr(lang, "取消", "Cancel")}
+        </button>
+      </div>
+    </div>
+  );
+
   return (
     <div className="editor-view">
-      <div className="editor-toolbar">
-        <div className="editor-meta">
-          <span>{tr(lang, "创建", "Created")} {formatDateTime(note.created, prefs)}</span>
-          <span>{tr(lang, "更新", "Updated")} {formatDateTime(note.updated, prefs)}</span>
-        </div>
-        <div className="editor-toolbar-actions">
-          <button type="button" className="btn btn-ghost btn-xs" onClick={() => setPropsOpen((v) => !v)}>
-            {tr(lang, "属性", "Properties")}
+      <div className={cn("page-actions", (dirty || sourceMode || saveState === "error") && "pinned")}>
+        <button
+          type="button"
+          className={cn("btn btn-ghost btn-xs", propsOpen && "active")}
+          onClick={() => setPropsOpen((v) => !v)}
+          aria-expanded={propsOpen}
+        >
+          <SlidersHorizontal className="size-3.5" />
+          {tr(lang, "属性", "Properties")}
+        </button>
+        <button type="button" className="btn btn-ghost btn-xs" onClick={onOpenHistory}>
+          <History className="size-3.5" />
+          {tr(lang, "历史", "History")}
+        </button>
+        <button
+          type="button"
+          className={cn("btn btn-ghost btn-xs", sourceMode && "active")}
+          onClick={() => {
+            commitPendingSourceDraft();
+            setSourceMode((v) => {
+              const next = !v;
+              if (next) {
+                finishSimpleSession();
+                setEditingBlock(null);
+                setSourceEditingBlock(null);
+                setNewBlockAt(null);
+                setSelectedBlock(null);
+                setActionConvertOpen(false);
+                closeSlash();
+              }
+              return next;
+            });
+          }}
+        >
+          <FileCode2 className="size-3.5" />
+          {sourceMode ? tr(lang, "块编辑", "Blocks") : tr(lang, "源码模式", "Source")}
+        </button>
+        {saveState === "error" && !conflict && (
+          <button type="button" className="btn btn-outline btn-xs save-retry" onClick={() => void save()}>
+            {tr(lang, "重试保存", "Retry save")}
           </button>
-          <button type="button" className="btn btn-ghost btn-xs" onClick={onOpenHistory}>
-            {tr(lang, "历史", "History")}
-          </button>
-          <button
-            type="button"
-            className={cn("btn btn-ghost btn-xs", sourceMode && "active")}
-            onClick={() => {
-              commitPendingSourceDraft();
-              setSourceMode((v) => {
-                const next = !v;
-                if (next) {
-                  finishSimpleSession();
-                  setEditingBlock(null);
-                  setSourceEditingBlock(null);
-                  setNewBlockAt(null);
-                  setSelectedBlock(null);
-                  setActionConvertOpen(false);
-                  closeSlash();
-                }
-                return next;
-              });
-            }}
-          >
-            <FileCode2 className="size-3.5" />
-            {sourceMode ? tr(lang, "块编辑", "Blocks") : tr(lang, "源码模式", "Source")}
-          </button>
-          {saveState === "error" && !conflict && (
-            <button type="button" className="btn btn-outline btn-xs save-retry" onClick={() => void save()}>
-              {tr(lang, "重试保存", "Retry save")}
-            </button>
-          )}
-          <button type="button" className="btn btn-primary btn-xs" onClick={() => void save()} disabled={!dirty || saveState === "saving"}>
-            <Save className="size-3.5" /> {tr(lang, "保存", "Save")}
-          </button>
-        </div>
+        )}
       </div>
 
       <div className="editor-scroll" ref={editorScrollRef}>
-        <article className="editor-page" style={{ maxWidth: prefs.pageWidth === "narrow" ? 680 : prefs.pageWidth === "wide" ? 920 : 780 }}>
-          {prefs.showCover && cover && (
-            <div className="cover">
-              <img src={coverSrc} alt="" onError={(e) => ((e.target as HTMLImageElement).style.display = "none")} />
-              <div className="cover-actions">
-                <button type="button" className="btn btn-xs" onClick={() => setCover("")}>
-                  {tr(lang, "移除封面", "Remove cover")}
-                </button>
-              </div>
+        {hasCover && (
+          <div className="cover">
+            <img src={coverSrc} alt="" onError={(e) => ((e.target as HTMLImageElement).style.display = "none")} />
+            <div className="cover-actions">
+              <button
+                type="button"
+                className="btn btn-xs"
+                onClick={() => {
+                  setCoverDraft(cover);
+                  setCoverEditOpen((v) => !v);
+                }}
+              >
+                {tr(lang, "更换封面", "Change cover")}
+              </button>
+              <button type="button" className="btn btn-xs" onClick={() => setCover("")}>
+                {tr(lang, "移除", "Remove")}
+              </button>
+            </div>
+            {coverEditor}
+          </div>
+        )}
+        <article
+          className={cn("editor-page", hasCover && "has-cover")}
+          style={{ maxWidth: prefs.pageWidth === "narrow" ? 680 : prefs.pageWidth === "wide" ? 920 : 780 }}
+        >
+          {!hasCover && prefs.showCover && (
+            <div className="cover-add-wrap">
+              <button
+                type="button"
+                className="btn btn-ghost btn-xs cover-add"
+                onClick={() => {
+                  setCoverDraft(cover);
+                  setCoverEditOpen((v) => !v);
+                }}
+              >
+                <ImagePlus className="size-3.5" />
+                {tr(lang, "添加封面", "Add cover")}
+              </button>
+              {coverEditor}
             </div>
           )}
 
           <div className="editor-head">
-            <input
-              className="page-icon-input"
-              value={icon}
-              onChange={(e) => setIcon(e.target.value)}
-              placeholder="🪨"
-              aria-label={tr(lang, "页面图标", "Page icon")}
-              maxLength={8}
-            />
-            <input
+            <div className="page-icon">
+              <input
+                className="page-icon-input"
+                value={icon}
+                onChange={(e) => setIcon(e.target.value)}
+                placeholder="🪨"
+                aria-label={tr(lang, "页面图标", "Page icon")}
+                maxLength={8}
+              />
+            </div>
+            <textarea
+              ref={titleInputRef}
               className="title-input"
               value={title}
-              onChange={(e) => setTitle(e.target.value)}
+              rows={1}
+              onChange={(e) => setTitle(e.target.value.replace(/\n/g, ""))}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") e.preventDefault();
+              }}
               placeholder={tr(lang, "无标题", "Untitled")}
               aria-label={tr(lang, "标题", "Title")}
             />
           </div>
-
           {propsOpen && (
             <div className="props">
               <div className="prop-row">
