@@ -5,7 +5,13 @@ import {
   ArrowUp,
   Bold,
   CheckSquare,
+  ChevronDown,
   ChevronRight,
+  ClipboardPaste,
+  Eraser,
+  Scissors,
+  Sigma,
+  Unlink,
   Clock,
   Code,
   Copy,
@@ -37,13 +43,20 @@ import { cn } from "@/lib/utils";
 import { AnchoredPortal, BodyPortal, IconButton, Modal } from "./ui";
 import { Badge } from "./ui/badge";
 import { Checkbox } from "./ui/checkbox";
-import { Separator } from "./ui/separator";
 import { SlashMenu, type SlashMenuPosition } from "./SlashMenu";
 import { EmojiPicker } from "./EmojiPicker";
 import { COVER_PRESETS, coverPresetOf, randomCoverPreset } from "@/lib/presets";
 import { CalloutBlock, MathBlock, MermaidBlock } from "./ExtensionBlocks";
 import { SourceEditor } from "./SourceEditor";
 import { SimpleBlockEditor } from "./SimpleBlockEditor";
+import { BlockShell, type BlockMenuEntry } from "./block-editor/BlockShell";
+import {
+  clearInlineFormat,
+  foldKey,
+  foldOccurrences,
+  loadFolded,
+  saveFolded,
+} from "@/lib/blockOps";
 import {
   SLASH_ITEMS,
   filterSlashItems,
@@ -71,12 +84,12 @@ import {
 } from "@/lib/blocks";
 import type { SaveState } from "./Topbar";
 
-type SelFormat = "bold" | "italic" | "strike" | "code" | "link" | "wikilink" | "highlight";
+type SelFormat = "bold" | "italic" | "strike" | "code" | "link" | "wikilink" | "highlight" | "math";
 type SelectionMenu = {
   x: number;
   y: number;
   below: boolean;
-  target: "source" | "simple" | "new";
+  target: "simple" | "new";
   start: number;
   end: number;
   line?: number;
@@ -102,6 +115,9 @@ function detectSelActive(before: string, text: string, after: string): Record<Se
     link: !wikilink && before.endsWith("[") && /^\]\([^)]*\)/.test(after),
     wikilink,
     highlight: (before.endsWith("==") && after.startsWith("==")) || inner("==", "=="),
+    math:
+      (before.endsWith("$") && !before.endsWith("$$") && after.startsWith("$") && !after.startsWith("$$")) ||
+      (inner("$", "$") && !inner("$$", "$$")),
   };
 }
 type WikiCompletion = {
@@ -166,8 +182,19 @@ type TouchStart = {
 type TouchDragState = {
   fromIndex: number;
   pointerId: number;
+  startX: number;
+  startY: number;
   lastX: number;
   lastY: number;
+  moved: boolean;
+};
+
+type BlockMenuContext = {
+  index: number;
+  /** Selected text captured when the menu opened; null = whole block. */
+  text: string | null;
+  simple?: { line?: number; start: number; end: number };
+  source?: { start: number; end: number };
 };
 
 function snapshotFromNote(note: NoteDetail): SavedSnapshot {
@@ -226,6 +253,7 @@ const BLOCK_CONVERT_TYPES: { id: string; zh: string; en: string }[] = [
   { id: "todo", zh: "任务", en: "To-do" },
   { id: "quote", zh: "引用", en: "Quote" },
   { id: "callout", zh: "Callout", en: "Callout" },
+  { id: "code", zh: "代码块", en: "Code block" },
 ];
 
 export function EditorView({
@@ -290,7 +318,6 @@ export function EditorView({
   const [newBlockAt, setNewBlockAt] = useState<number | null>(null);
   const [newBlock, setNewBlock] = useState("");
   const [blockMenu, setBlockMenu] = useState<number | null>(null);
-  const [blockConvertOpen, setBlockConvertOpen] = useState(false);
   const [slashMenu, setSlashMenu] = useState<SlashState | null>(null);
   const [slashPos, setSlashPos] = useState<SlashMenuPosition | null>(null);
   const [focusRequest, setFocusRequest] = useState<FocusRequest | null>(null);
@@ -364,7 +391,8 @@ export function EditorView({
   const activeSourceRef = useRef<HTMLTextAreaElement | null>(null);
   const simpleInsertSeqRef = useRef(0);
   const editorScrollRef = useRef<HTMLDivElement>(null);
-  const dragRef = useRef<{ fromIndex: number; startY: number; moved: boolean; lastX: number; lastY: number } | null>(null);
+  const dragRef = useRef<{ fromIndex: number; startY: number; moved: boolean; lastX: number; lastY: number; copy: boolean } | null>(null);
+  const menuContextRef = useRef<BlockMenuContext | null>(null);
   const dropRef = useRef<DropIndicator | null>(null);
   const suppressBlockClick = useRef(false);
   const [propsOpen, setPropsOpen] = useState(() =>
@@ -377,6 +405,22 @@ export function EditorView({
     typeof window === "undefined" ? false : window.matchMedia("(max-width: 767px)").matches,
   );
   const [selectedBlock, setSelectedBlock] = useState<number | null>(null);
+  const [selectedRange, setSelectedRange] = useState<{ anchor: number; focus: number } | null>(null);
+  const [folded, setFolded] = useState<Set<string>>(() => loadFolded(note.path));
+  useEffect(() => {
+    setFolded(loadFolded(note.path));
+    setSelectedBlock(null);
+    setSelectedRange(null);
+  }, [note.path]);
+  function toggleFold(key: string) {
+    setFolded((current) => {
+      const next = new Set(current);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      saveFolded(note.path, next);
+      return next;
+    });
+  }
   const [actionConvertOpen, setActionConvertOpen] = useState(false);
   const [touchDrag, setTouchDrag] = useState<{ fromIndex: number; x: number; y: number } | null>(null);
   const touchStartRef = useRef<TouchStart | null>(null);
@@ -1121,10 +1165,19 @@ export function EditorView({
       }, 80);
       if (!indicator) return;
       const from = drag.fromIndex;
+      const parsed = parseBlocks(bodyRef.current);
+      if (drag.copy) {
+        const insertPos = indicator.position === "before" ? indicator.index : indicator.index + 1;
+        if (!parsed[from]) return;
+        applyDiscreteBody(insertBlocksPreserving(bodyRef.current, parsed, insertPos, [parsed[from].source]));
+        setEditingBlock(null);
+        onToast(tr(lang, "块已复制", "Block duplicated"), "success");
+        return;
+      }
       let target = indicator.position === "before" ? indicator.index : indicator.index + 1;
       if (from < target) target -= 1;
       if (target === from) return;
-      applyDiscreteBody(moveBlockPreserving(bodyRef.current, parseBlocks(bodyRef.current), from, target));
+      applyDiscreteBody(moveBlockPreserving(bodyRef.current, parsed, from, target));
       setEditingBlock(null);
       onToast(tr(lang, "块顺序已更新", "Block order updated"), "success");
     };
@@ -1177,7 +1230,20 @@ export function EditorView({
 
   function clearBlockSelection() {
     setSelectedBlock(null);
+    setSelectedRange(null);
     setActionConvertOpen(false);
+  }
+
+  function selectBlock(index: number, extend = false) {
+    setSelectedBlock(index);
+    setSelectedRange((current) =>
+      extend && current ? { anchor: current.anchor, focus: index } : { anchor: index, focus: index },
+    );
+    requestAnimationFrame(() => {
+      editorScrollRef.current
+        ?.querySelector<HTMLElement>(`[data-block-row="${index}"]`)
+        ?.focus({ preventScroll: true });
+    });
   }
 
   function selectBlockForMobile(index: number) {
@@ -1499,8 +1565,11 @@ export function EditorView({
       touchDragRef.current = {
         fromIndex: index,
         pointerId: event.pointerId,
+        startX: start.startX,
+        startY: start.startY,
         lastX: start.startX,
         lastY: start.startY,
+        moved: false,
       };
       setTouchDrag({ fromIndex: index, x: start.startX, y: start.startY });
       if (navigator.vibrate) navigator.vibrate(10);
@@ -1531,6 +1600,9 @@ export function EditorView({
       if (drag) {
         if (event.pointerId !== drag.pointerId) return;
         event.preventDefault();
+        if (Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY) > 10) {
+          drag.moved = true;
+        }
         drag.lastX = event.clientX;
         drag.lastY = event.clientY;
         setTouchDrag((current) => (current ? { ...current, x: event.clientX, y: event.clientY } : current));
@@ -1561,6 +1633,23 @@ export function EditorView({
       const indicator = dropRef.current;
       dropRef.current = null;
       setDropIndicator(null);
+      if (!drag.moved) {
+        // Long-press without moving: same block menu as desktop right-click.
+        setSelectedBlock(drag.fromIndex);
+        const row = editorScrollRef.current?.querySelector<HTMLElement>(
+          `[data-block-row="${drag.fromIndex}"]`,
+        );
+        row?.dispatchEvent(
+          new MouseEvent("contextmenu", {
+            bubbles: true,
+            cancelable: true,
+            clientX: drag.startX,
+            clientY: drag.startY,
+            button: 2,
+          }),
+        );
+        return;
+      }
       if (indicator) {
         const nextIndex = applyDrop(drag.fromIndex, indicator);
         setSelectedBlock(nextIndex);
@@ -1627,13 +1716,13 @@ export function EditorView({
   }, [touchDrag !== null]);
 
   useEffect(() => {
-    if (!isNarrow || selectedBlock === null) return;
+    if (selectedBlock === null) return;
     const onPointer = (event: PointerEvent) => {
       const target = event.target as Element | null;
       if (!target?.closest) return;
       if (
         target.closest(
-          ".block-row, .block-actionbar, .block-convert-popover, .slash-pop, .dropdown, .modal-overlay, .completion-menu, .sel-toolbar, .touch-block-ghost, .editor-mobile-toolbar",
+          ".block-row, .block-actionbar, .block-convert-popover, .slash-pop, .dropdown, .modal-overlay, .completion-menu, .sel-toolbar, .touch-block-ghost, .editor-mobile-toolbar, [data-slot^='context-menu']",
         )
       ) {
         return;
@@ -1649,7 +1738,7 @@ export function EditorView({
       window.removeEventListener("pointerdown", onPointer);
       window.removeEventListener("keydown", onKey);
     };
-  }, [isNarrow, selectedBlock]);
+  }, [selectedBlock]);
 
   function updateDropIndicator(clientX: number, clientY: number) {
     const container = editorScrollRef.current;
@@ -1695,10 +1784,10 @@ export function EditorView({
       moved: false,
       lastX: event.clientX,
       lastY: event.clientY,
+      copy: event.altKey,
     };
     setDraggingBlock(index);
     setBlockMenu(null);
-    setBlockConvertOpen(false);
   }
 
   function handleNewBlockInput(value: string) {
@@ -1895,7 +1984,6 @@ export function EditorView({
     finishSimpleSession();
     applyDiscreteBody(moveBlockPreserving(bodyRef.current, parsed, index, target));
     setBlockMenu(null);
-    setBlockConvertOpen(false);
     if (editingBlock === index) setEditingBlock(target);
     if (sourceEditingBlock === index) {
       setSourceEditingBlock(target);
@@ -1912,7 +2000,6 @@ export function EditorView({
       insertBlocksPreserving(bodyRef.current, parsed, index + 1, [parsed[index].source]),
     );
     setBlockMenu(null);
-    setBlockConvertOpen(false);
     onToast(tr(lang, "块已复制", "Block duplicated"), "success");
   }
 
@@ -1928,7 +2015,6 @@ export function EditorView({
       sourceEditingBlockRef.current = null;
     }
     setBlockMenu(null);
-    setBlockConvertOpen(false);
     onToast(tr(lang, "块已删除", "Block deleted"), "success");
   }
 
@@ -1966,7 +2052,6 @@ export function EditorView({
   function copyBlockText(index: number) {
     const text = blockPlainText(blocks[index] ?? "");
     setBlockMenu(null);
-    setBlockConvertOpen(false);
     const pending = navigator.clipboard?.writeText(text);
     if (!pending) {
       onToast(tr(lang, "无法访问剪贴板", "Clipboard unavailable"), "error");
@@ -1977,6 +2062,337 @@ export function EditorView({
       () => onToast(tr(lang, "无法访问剪贴板", "Clipboard unavailable"), "error"),
     );
   }
+
+
+  /* ---- Block menu (right-click / long-press / grip, design §4) ---- */
+
+  function writeClipboard(text: string, doneMessage: string) {
+    const pending = navigator.clipboard?.writeText(text);
+    if (!pending) {
+      onToast(tr(lang, "无法访问剪贴板，请用快捷键复制", "Clipboard unavailable; use the keyboard shortcut"), "error");
+      return;
+    }
+    void pending.then(
+      () => onToast(doneMessage, "success"),
+      () => onToast(tr(lang, "无法访问剪贴板，请用快捷键复制", "Clipboard unavailable; use the keyboard shortcut"), "error"),
+    );
+  }
+
+  /** Snapshot the selection the menu should act on, before it opens. */
+  function captureMenuContext(index: number) {
+    let context: BlockMenuContext = { index, text: null };
+    const sourceTextarea = activeSourceRef.current;
+    if (
+      sourceEditingBlock === index &&
+      sourceTextarea &&
+      sourceTextarea.selectionStart !== sourceTextarea.selectionEnd
+    ) {
+      const start = sourceTextarea.selectionStart;
+      const end = sourceTextarea.selectionEnd;
+      context = {
+        index,
+        text: sourceTextarea.value.slice(start, end),
+        source: { start, end },
+      };
+    } else {
+      const selection = window.getSelection();
+      if (selection && !selection.isCollapsed && selection.rangeCount > 0) {
+        const range = selection.getRangeAt(0);
+        const row = editorScrollRef.current?.querySelector<HTMLElement>(
+          `[data-block-row="${index}"]`,
+        );
+        if (row?.contains(range.startContainer) && row.contains(range.endContainer)) {
+          context = { index, text: selection.toString() };
+          const startEl =
+            range.startContainer.nodeType === 1
+              ? (range.startContainer as Element)
+              : range.startContainer.parentElement;
+          const editable = startEl?.closest<HTMLElement>(".simple-editable");
+          if (editable && editingBlock === index && editable.contains(range.endContainer)) {
+            const pre = document.createRange();
+            pre.selectNodeContents(editable);
+            pre.setEnd(range.startContainer, range.startOffset);
+            const start = pre.toString().length;
+            context.simple = {
+              line:
+                editable.dataset.line === undefined
+                  ? undefined
+                  : Number(editable.dataset.line),
+              start,
+              end: start + context.text!.length,
+            };
+          }
+        }
+      }
+    }
+    menuContextRef.current = context;
+  }
+
+  function menuContextFor(index: number): BlockMenuContext {
+    const context = menuContextRef.current;
+    return context && context.index === index ? context : { index, text: null };
+  }
+
+  function replaceMenuSelection(context: BlockMenuContext, replacement: string): boolean {
+    if (context.simple) {
+      simpleInsertSeqRef.current += 1;
+      setSimpleInsertRequest({
+        text: replacement,
+        start: context.simple.start,
+        end: context.simple.end,
+        line: context.simple.line,
+        seq: simpleInsertSeqRef.current,
+        selectStart: context.simple.start + replacement.length,
+      });
+      return true;
+    }
+    if (context.source) {
+      const value = sourceDraftRef.current;
+      const next =
+        value.slice(0, context.source.start) + replacement + value.slice(context.source.end);
+      sourceDraftRef.current = next;
+      setSourceDraft(next);
+      return true;
+    }
+    return false;
+  }
+
+  function copyFromMenu(index: number) {
+    const context = menuContextFor(index);
+    const text = context.text ?? parseBlocks(bodyRef.current)[index]?.source ?? "";
+    writeClipboard(
+      text,
+      context.text
+        ? tr(lang, "已复制选中文本", "Selection copied")
+        : tr(lang, "块 Markdown 已复制", "Block Markdown copied"),
+    );
+  }
+
+  function cutFromMenu(index: number) {
+    const context = menuContextFor(index);
+    copyFromMenu(index);
+    if (context.text !== null && replaceMenuSelection(context, "")) return;
+    deleteBlock(index);
+  }
+
+  async function pasteFromMenu(index: number) {
+    const context = menuContextFor(index);
+    let text = "";
+    try {
+      text = (await navigator.clipboard?.readText()) ?? "";
+    } catch {
+      text = "";
+    }
+    if (!text) {
+      onToast(
+        tr(lang, "无法读取剪贴板，请用 Ctrl/Cmd+V 粘贴", "Cannot read clipboard; paste with Ctrl/Cmd+V"),
+        "error",
+      );
+      return;
+    }
+    if (context.text !== null && replaceMenuSelection(context, text)) return;
+    const sources = parsePastedText(text);
+    if (sources.length === 0) return;
+    commitPendingSourceDraft();
+    finishSimpleSession();
+    const parsed = parseBlocks(bodyRef.current);
+    applyDiscreteBody(insertBlocksPreserving(bodyRef.current, parsed, index + 1, sources));
+    onToast(tr(lang, "已粘贴为块", "Pasted as blocks"), "success");
+  }
+
+  function blockMenuEntries(index: number): BlockMenuEntry[] {
+    const meta = parsedBlocks[index];
+    const context = menuContextFor(index);
+    const hasSelection = context.text !== null;
+    const convertible =
+      meta && !(isStructuralKind(meta.kind) && meta.kind !== "callout") && meta.kind !== "divider";
+    const entries: BlockMenuEntry[] = [
+      {
+        type: "item",
+        id: "cut",
+        label: hasSelection ? tr(lang, "剪切选中文本", "Cut selection") : tr(lang, "剪切块", "Cut block"),
+        icon: <Scissors className="size-3.5" />,
+        shortcut: "⌘X",
+        onSelect: () => cutFromMenu(index),
+      },
+      {
+        type: "item",
+        id: "copy",
+        label: hasSelection
+          ? tr(lang, "复制选中文本", "Copy selection")
+          : tr(lang, "复制块 Markdown", "Copy block Markdown"),
+        icon: <Copy className="size-3.5" />,
+        shortcut: "⌘C",
+        onSelect: () => copyFromMenu(index),
+      },
+      {
+        type: "item",
+        id: "paste",
+        label: hasSelection ? tr(lang, "粘贴替换选中", "Paste over selection") : tr(lang, "粘贴为块", "Paste as blocks"),
+        icon: <ClipboardPaste className="size-3.5" />,
+        shortcut: "⌘V",
+        onSelect: () => void pasteFromMenu(index),
+      },
+      { type: "separator", id: "sep-convert" },
+      {
+        type: "submenu",
+        id: "turn-into",
+        label: tr(lang, "转换为", "Turn into"),
+        icon: <Type className="size-3.5" />,
+        disabled: !convertible,
+        entries: BLOCK_CONVERT_TYPES.map((type) => ({
+          type: "item" as const,
+          id: `turn-${type.id}`,
+          label: tr(lang, type.zh, type.en),
+          disabled: blockTypeOf(blocks[index] ?? "") === type.id,
+          onSelect: () => convertBlock(index, type.id),
+        })),
+      },
+      sourceEditingBlock === index
+        ? {
+            type: "item",
+            id: "source-done",
+            label: tr(lang, "完成源码编辑", "Finish source edit"),
+            icon: <FileCode2 className="size-3.5" />,
+            onSelect: () => commitSourceEdit(),
+          }
+        : {
+            type: "item",
+            id: "source",
+            label: tr(lang, "源码编辑", "Edit source"),
+            icon: <FileCode2 className="size-3.5" />,
+            onSelect: () => enterSourceEdit(index),
+          },
+      { type: "separator", id: "sep-move" },
+      {
+        type: "item",
+        id: "move-up",
+        label: tr(lang, "上移一块", "Move up"),
+        icon: <ArrowUp className="size-3.5" />,
+        shortcut: "⌘⇧↑",
+        disabled: index === 0,
+        onSelect: () => moveBlock(index, -1),
+      },
+      {
+        type: "item",
+        id: "move-down",
+        label: tr(lang, "下移一块", "Move down"),
+        icon: <ArrowDown className="size-3.5" />,
+        shortcut: "⌘⇧↓",
+        disabled: index >= blocks.length - 1,
+        onSelect: () => moveBlock(index, 1),
+      },
+      {
+        type: "item",
+        id: "duplicate",
+        label: tr(lang, "复制一份", "Duplicate"),
+        icon: <Copy className="size-3.5" />,
+        shortcut: "⌘D",
+        onSelect: () => duplicateBlock(index),
+      },
+      {
+        type: "item",
+        id: "copy-text",
+        label: tr(lang, "复制块纯文本", "Copy block text"),
+        icon: <Link className="size-3.5" />,
+        onSelect: () => copyBlockText(index),
+      },
+      { type: "separator", id: "sep-delete" },
+      {
+        type: "item",
+        id: "delete",
+        label: tr(lang, "删除块", "Delete block"),
+        icon: <Trash2 className="size-3.5" />,
+        danger: true,
+        onSelect: () => {
+          deleteBlock(index);
+          clearBlockSelection();
+        },
+      },
+    ];
+    return entries;
+  }
+
+  /* Block-selection keyboard mode (§3): Esc selects a block (handled where
+   * editing ends), arrows move, Shift+arrows extend, Enter edits,
+   * Delete deletes, Cmd/Ctrl+D duplicates, Cmd/Ctrl+Shift+arrows move,
+   * Cmd/Ctrl+A widens to all blocks, Cmd/Ctrl+C/X copy/cut Markdown. */
+  useEffect(() => {
+    if (selectedBlock === null || editingBlock !== null || sourceEditingBlock !== null || sourceMode) {
+      return;
+    }
+    const onKey = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (
+        target?.closest?.(
+          "input, textarea, [contenteditable='true'], .modal-overlay, .cmd-overlay, [data-slot='context-menu-content']",
+        )
+      ) {
+        return;
+      }
+      const range = selectedRange ?? { anchor: selectedBlock, focus: selectedBlock };
+      const lo = Math.min(range.anchor, range.focus);
+      const hi = Math.max(range.anchor, range.focus);
+      const mod = event.metaKey || event.ctrlKey;
+      if (event.key === "Escape") {
+        event.preventDefault();
+        clearBlockSelection();
+      } else if (event.key === "ArrowUp" || event.key === "ArrowDown") {
+        const delta = event.key === "ArrowUp" ? -1 : 1;
+        event.preventDefault();
+        if (mod && event.shiftKey) {
+          moveBlock(selectedBlock, delta);
+          const targetIndex = Math.max(0, Math.min(blocks.length - 1, selectedBlock + delta));
+          selectBlock(targetIndex);
+        } else {
+          const next = Math.max(0, Math.min(blocks.length - 1, selectedBlock + delta));
+          selectBlock(next, event.shiftKey);
+        }
+      } else if (event.key === "Enter") {
+        event.preventDefault();
+        clearBlockSelection();
+        enterBlockEdit(selectedBlock);
+      } else if (event.key === "Delete" || event.key === "Backspace") {
+        event.preventDefault();
+        let nextBody = bodyRef.current;
+        for (let i = hi; i >= lo; i -= 1) {
+          const meta = parseBlocks(nextBody)[i];
+          if (meta) nextBody = removeBlockLines(nextBody, meta);
+        }
+        applyDiscreteBody(nextBody);
+        clearBlockSelection();
+        onToast(tr(lang, "块已删除", "Block deleted"), "success");
+      } else if (mod && event.key.toLowerCase() === "d") {
+        event.preventDefault();
+        const parsed = parseBlocks(bodyRef.current);
+        const sources = parsed.slice(lo, hi + 1).map((block) => block.source);
+        applyDiscreteBody(insertBlocksPreserving(bodyRef.current, parsed, hi + 1, sources));
+        selectBlock(hi + sources.length);
+        onToast(tr(lang, "块已复制", "Block duplicated"), "success");
+      } else if (mod && event.key.toLowerCase() === "a") {
+        event.preventDefault();
+        setSelectedRange({ anchor: 0, focus: blocks.length - 1 });
+        setSelectedBlock(blocks.length - 1);
+      } else if (mod && (event.key.toLowerCase() === "c" || event.key.toLowerCase() === "x")) {
+        event.preventDefault();
+        const parsed = parseBlocks(bodyRef.current);
+        const text = parsed.slice(lo, hi + 1).map((block) => block.source).join("\n\n");
+        writeClipboard(text, tr(lang, "块 Markdown 已复制", "Block Markdown copied"));
+        if (event.key.toLowerCase() === "x") {
+          let nextBody = bodyRef.current;
+          for (let i = hi; i >= lo; i -= 1) {
+            const meta = parseBlocks(nextBody)[i];
+            if (meta) nextBody = removeBlockLines(nextBody, meta);
+          }
+          applyDiscreteBody(nextBody);
+          clearBlockSelection();
+        }
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedBlock, selectedRange, editingBlock, sourceEditingBlock, sourceMode, blocks.length, lang]);
 
   function blockTypeOf(block: string): string {
     const first = block.split("\n")[0] ?? "";
@@ -2017,6 +2433,10 @@ export function EditorView({
     commitPendingSourceDraft();
     const meta = parseBlocks(bodyRef.current)[index];
     if (!meta) return;
+    // Structural blocks (table/code/mermaid/math/divider) have no lossless
+    // plain-text content to re-wrap; converting them would guess semantics.
+    if (isStructuralKind(meta.kind) && meta.kind !== "callout") return;
+    if (meta.kind === "divider") return;
     finishSimpleSession();
     const content = stripBlockMarkers(meta.source);
     const lines = content.split("\n");
@@ -2028,6 +2448,7 @@ export function EditorView({
     else if (type === "ol") updated = lines.map((line, i) => `${i + 1}. ${line}`).join("\n");
     else if (type === "todo") updated = lines.map((line) => `- [ ] ${line}`).join("\n");
     else if (type === "quote") updated = lines.map((line) => `> ${line}`).join("\n");
+    else if (type === "code") updated = "```\n" + content + "\n```";
     else if (type === "callout") {
       updated = [lines[0] ? `> [!note] ${lines[0]}` : "> [!note] ", ...lines.slice(1).map((line) => `> ${line}`)].join("\n");
     } else updated = content;
@@ -2035,8 +2456,7 @@ export function EditorView({
     applyDiscreteBody(next);
     sessionBeforeRef.current = null;
     setBlockMenu(null);
-    setBlockConvertOpen(false);
-    if (type === "callout") {
+    if (type === "callout" || type === "code") {
       setEditingBlock(null);
       setSelectedBlock(null);
       setSourceEditingBlock(index);
@@ -2056,10 +2476,21 @@ export function EditorView({
     onToast(tr(lang, "块类型已转换", "Block type changed"), "success");
   }
 
+  function openNewBlockBefore(index: number) {
+    commitPendingSourceDraft();
+    setBlockMenu(null);
+    finishSimpleSession();
+    setEditingBlock(null);
+    setSourceEditingBlock(null);
+    setNewBlockAt(index - 1);
+    setNewBlock("");
+    openSlash("new", "");
+    setFocusRequest({ target: "new", start: 0, end: 0 });
+  }
+
   function openNewBlockAfter(index: number) {
     commitPendingSourceDraft();
     setBlockMenu(null);
-    setBlockConvertOpen(false);
     finishSimpleSession();
     setEditingBlock(null);
     setSourceEditingBlock(null);
@@ -2072,7 +2503,6 @@ export function EditorView({
   function openNewBlockAtEnd() {
     commitPendingSourceDraft();
     setBlockMenu(null);
-    setBlockConvertOpen(false);
     finishSimpleSession();
     setEditingBlock(null);
     setSourceEditingBlock(null);
@@ -2145,9 +2575,9 @@ export function EditorView({
     return { x, y: below ? rect.bottom : rect.top, below };
   }
 
-  function trackTextareaSelection(target: "source" | "new", event?: React.MouseEvent | React.KeyboardEvent) {
+  function trackTextareaSelection(target: "new", event?: React.MouseEvent | React.KeyboardEvent) {
     if (selLinkModeRef.current) return;
-    const textarea = target === "source" ? sourceRef.current : newBlockRef.current;
+    const textarea = newBlockRef.current;
     if (!textarea) return;
     const start = textarea.selectionStart;
     const end = textarea.selectionEnd;
@@ -2184,6 +2614,10 @@ export function EditorView({
         : range.startContainer.parentElement;
     const editable = startEl?.closest<HTMLElement>(".simple-editable");
     if (!editable || !editable.contains(range.endContainer)) return null;
+    // §5.1 scope: only regions marked inline-formatable pop the menu.
+    if (editable.closest("[data-selection-scope]")?.getAttribute("data-selection-scope") !== "inline") {
+      return null;
+    }
     const text = range.toString();
     if (!text.trim()) return null;
     const pre = document.createRange();
@@ -2293,12 +2727,11 @@ export function EditorView({
       });
       return;
     }
-    const textarea = menu.target === "source" ? sourceRef.current : newBlockRef.current;
+    const textarea = newBlockRef.current;
     if (!textarea) return;
     const value = textarea.value;
     const next = `${value.slice(0, rangeStart)}${replacement}${value.slice(rangeEnd)}`;
-    if (menu.target === "source") applyDiscreteBody(next);
-    else setNewBlock(next);
+    setNewBlock(next);
     const before = next.slice(0, selectStart);
     const selected = next.slice(selectStart, selectEnd);
     const after = next.slice(selectEnd);
@@ -2355,6 +2788,26 @@ export function EditorView({
     }
   }
 
+  function clearSelFormat() {
+    const menu = selectionMenu;
+    if (!menu) return;
+    const cleaned = clearInlineFormat(menu.text);
+    applySelReplacement(menu, menu.start, menu.end, cleaned, menu.start, menu.start + cleaned.length);
+  }
+
+  function removeSelLink() {
+    const menu = selectionMenu;
+    if (!menu || !menu.active.link) return;
+    applySelReplacement(
+      menu,
+      menu.start - 1,
+      menu.end + menu.linkAfterLen,
+      menu.text,
+      menu.start - 1,
+      menu.end - 1,
+    );
+  }
+
   function restoreSelFocus(menu: SelectionMenu) {
     if (menu.target === "simple") {
       const editable = selEditableRef.current;
@@ -2391,7 +2844,7 @@ export function EditorView({
       }
       return;
     }
-    const textarea = menu.target === "source" ? sourceRef.current : newBlockRef.current;
+    const textarea = newBlockRef.current;
     if (textarea) {
       textarea.focus();
       textarea.setSelectionRange(menu.start, menu.end);
@@ -2861,6 +3314,58 @@ export function EditorView({
     </AnchoredPortal>
   );
 
+  // Toggle-heading fold (§6): view state only; blocks under a folded
+  // heading (until the next heading of the same or higher level) hide.
+  const headingFoldKeys = (() => {
+    const items = parsedBlocks.map((block) => {
+      if (block.kind !== "heading") return { level: -1, text: "" };
+      const match = block.source.match(/^(#{1,6})\s+(.*)$/);
+      return { level: match ? match[1].length : 1, text: match?.[2] ?? block.source };
+    });
+    const occurrences = foldOccurrences(items);
+    return items.map((item, i) =>
+      item.level > 0 ? `h:${foldKey(item.level, item.text, occurrences[i])}` : null,
+    );
+  })();
+  const foldHidden = (() => {
+    const hidden = new Set<number>();
+    let foldLevel: number | null = null;
+    parsedBlocks.forEach((block, i) => {
+      if (block.kind === "heading") {
+        const level = (block.source.match(/^(#{1,6})\s/)?.[1].length ?? 1) as number;
+        if (foldLevel !== null && level <= foldLevel) foldLevel = null;
+        if (foldLevel !== null) {
+          hidden.add(i);
+          return;
+        }
+        const key = headingFoldKeys[i];
+        if (key && folded.has(key)) foldLevel = level;
+        return;
+      }
+      if (foldLevel !== null) hidden.add(i);
+    });
+    return hidden;
+  })();
+  const headingHasSection = parsedBlocks.map((block, i) => {
+    if (block.kind !== "heading") return false;
+    const level = block.source.match(/^(#{1,6})\s/)?.[1].length ?? 1;
+    for (let j = i + 1; j < parsedBlocks.length; j += 1) {
+      const later = parsedBlocks[j];
+      if (
+        later.kind === "heading" &&
+        (later.source.match(/^(#{1,6})\s/)?.[1].length ?? 1) <= level
+      ) {
+        return false;
+      }
+      return true;
+    }
+    return false;
+  });
+  const inSelectedRange = (index: number) =>
+    selectedRange !== null &&
+    index >= Math.min(selectedRange.anchor, selectedRange.focus) &&
+    index <= Math.max(selectedRange.anchor, selectedRange.focus);
+
   return (
     <div className="editor-view">
       <div className={cn("page-actions", (dirty || sourceMode || saveState === "error") && "pinned")}>
@@ -3160,159 +3665,78 @@ export function EditorView({
               className="source-editor"
               value={body}
               onChange={(e) => setBody(e.target.value)}
-              onMouseUp={(e) => {
-                detectCompletion("source", e);
-                trackTextareaSelection("source", e);
-              }}
-              onKeyUp={(e) => {
-                detectCompletion("source", e);
-                trackTextareaSelection("source", e);
-              }}
-              onSelect={() => trackTextareaSelection("source")}
+              onMouseUp={(e) => detectCompletion("source", e)}
+              onKeyUp={(e) => detectCompletion("source", e)}
               spellCheck={prefs.spellcheck}
               aria-label={tr(lang, "Markdown 源码", "Markdown source")}
             />
           ) : (
             <div className="blocks">
               {newBlockAt === -1 && newBlockEditor}
-              {blocks.map((block, index) => (
+              {blocks.map((block, index) => {
+                const meta = parsedBlocks[index];
+                const headingKey = headingFoldKeys[index];
+                const headingFolded = Boolean(headingKey && folded.has(headingKey));
+                const hasFoldableHeading = headingHasSection[index];
+                return (
                 <div key={`${note.path}-${index}`}>
-                  <div
-                    data-block-row={index}
-                    className={cn(
-                      "block-row",
-                      parsedBlocks[index] && isStructuralKind(parsedBlocks[index].kind) && "struct",
-                      editingBlock === index && "editing",
-                      sourceEditingBlock === index && "src-editing",
-                      blockMenu === index && "menu-open",
-                      draggingBlock === index && "dragging",
-                      selectedBlock === index && "selected",
-                      touchDrag?.fromIndex === index && "touch-dragging",
-                      dropIndicator?.index === index && dropIndicator.position === "before" && "drop-before",
-                      dropIndicator?.index === index && dropIndicator.position === "after" && "drop-after",
-                    )}
-                    onClick={(event) => handleBlockClick(event, index)}
-                    onPointerDown={(event) => handleBlockPointerDown(event, index)}
-                    onContextMenu={(event) => {
-                      if (isNarrow && editingBlock !== index) event.preventDefault();
+                  <BlockShell
+                    index={index}
+                    kind={meta?.kind ?? "paragraph"}
+                    lang={lang}
+                    showHandle={!isNarrow}
+                    state={{
+                      editing: editingBlock === index,
+                      sourceEditing: sourceEditingBlock === index,
+                      selected: selectedBlock === index || inSelectedRange(index),
+                      dragging: draggingBlock === index,
+                      touchDragging: touchDrag?.fromIndex === index,
+                      dropBefore: dropIndicator?.index === index && dropIndicator.position === "before",
+                      dropAfter: dropIndicator?.index === index && dropIndicator.position === "after",
+                      menuOpen: blockMenu === index,
+                      hidden: foldHidden.has(index) && editingBlock !== index && sourceEditingBlock !== index,
                     }}
-                  >
-                    {!isNarrow && <div className="block-handle">
-                      <button
-                        type="button"
-                        className="handle-btn"
-                        title={tr(lang, "在下方添加块", "Add block below")}
-                        onClick={() => openNewBlockAfter(index)}
-                      >
-                        +
-                      </button>
-                      <button
-                        type="button"
-                        className="handle-btn grip-btn"
-                        title={tr(lang, "拖拽排序 / 点击打开块菜单", "Drag to reorder / click for block menu")}
-                        onPointerDown={(event) => startBlockDrag(event, index)}
-                        onPointerUp={() => {
-                          const drag = dragRef.current;
-                          if (drag && !drag.moved) {
-                            dragRef.current = null;
-                            dropRef.current = null;
-                            setDraggingBlock(null);
-                            setDropIndicator(null);
-                          }
-                        }}
-                        onClick={() => {
-                          if (suppressBlockClick.current) return;
-                          setBlockMenu(blockMenu === index ? null : index);
-                          setBlockConvertOpen(false);
-                        }}
-                      >
-                        ⠿
-                      </button>
-                      {blockMenu === index && (
-                        <AnchoredPortal
-                          className="block-menu-anchor"
-                          align="start"
-                          alignOffset={40}
-                          gap={2}
-                          onAnchorLost={() => setBlockMenu(null)}
+                    sourceChip={
+                      meta && isStructuralKind(meta.kind) && sourceEditingBlock !== index
+                        ? tr(lang, "源码编辑", "Edit source")
+                        : null
+                    }
+                    overlay={
+                      hasFoldableHeading && headingKey ? (
+                        <button
+                          type="button"
+                          className="block-fold-btn"
+                          aria-expanded={!headingFolded}
+                          aria-label={tr(lang, headingFolded ? "展开标题下内容" : "折叠标题下内容", headingFolded ? "Expand section" : "Collapse section")}
+                          title={tr(lang, headingFolded ? "展开" : "折叠", headingFolded ? "Expand" : "Collapse")}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            toggleFold(headingKey);
+                          }}
+                          onPointerDown={(event) => event.stopPropagation()}
                         >
-                          <div className="dropdown block-menu" role="menu">
-                            <button
-                              type="button"
-                              className="menu-item"
-                              onMouseEnter={() => setBlockConvertOpen(true)}
-                              onClick={() => setBlockConvertOpen((v) => !v)}
-                            >
-                              <span>{tr(lang, "转换类型", "Turn into")}</span>
-                              <ChevronRight className="size-3.5 ml-auto" />
-                            </button>
-                            {parsedBlocks[index] && isStructuralKind(parsedBlocks[index].kind) && (
-                              <button
-                                type="button"
-                                className="menu-item"
-                                onClick={() => {
-                                  setBlockMenu(null);
-                                  setBlockConvertOpen(false);
-                                  enterSourceEdit(index);
-                                }}
-                              >
-                                <FileCode2 className="size-3.5" /> {tr(lang, "编辑原文", "Edit source")}
-                              </button>
-                            )}
-                            <Separator className="menu-sep" />
-                            <button
-                              type="button"
-                              className="menu-item"
-                              disabled={index === 0}
-                              onClick={() => moveBlock(index, -1)}
-                            >
-                              {tr(lang, "上移一块", "Move up")}
-                            </button>
-                            <button
-                              type="button"
-                              className="menu-item"
-                              disabled={index === blocks.length - 1}
-                              onClick={() => moveBlock(index, 1)}
-                            >
-                              {tr(lang, "下移一块", "Move down")}
-                            </button>
-                            <button type="button" className="menu-item" onClick={() => duplicateBlock(index)}>
-                              <Copy className="size-3.5" /> {tr(lang, "复制此块", "Duplicate block")}
-                            </button>
-                            <button type="button" className="menu-item" onClick={() => copyBlockText(index)}>
-                              <Link className="size-3.5" /> {tr(lang, "复制块文本", "Copy block text")}
-                            </button>
-                            <Separator className="menu-sep" />
-                            <button type="button" className="menu-item danger" onClick={() => deleteBlock(index)}>
-                              <Trash2 className="size-3.5" /> {tr(lang, "删除此块", "Delete block")}
-                            </button>
-                          </div>
-                          {blockConvertOpen && (
-                            <div className="dropdown block-submenu" role="menu">
-                              <div className="pop-label">{tr(lang, "转换为", "Turn into")}</div>
-                              {BLOCK_CONVERT_TYPES.map((type) => {
-                                const current = blockTypeOf(block) === type.id;
-                                return (
-                                  <button
-                                    key={type.id}
-                                    type="button"
-                                    className="menu-item"
-                                    disabled={current}
-                                    onClick={() => convertBlock(index, type.id)}
-                                  >
-                                    <span>{tr(lang, type.zh, type.en)}</span>
-                                    {current && <Badge variant="secondary" className="badge ml-auto">{tr(lang, "当前", "Current")}</Badge>}
-                                  </button>
-                                );
-                              })}
-                            </div>
-                          )}
-                        </AnchoredPortal>
-                      )}
-                    </div>}
-                    {parsedBlocks[index] && isStructuralKind(parsedBlocks[index].kind) && sourceEditingBlock !== index && (
-                      <span className="blk-src-chip">{tr(lang, "编辑原文", "Edit source")}</span>
-                    )}
+                          {headingFolded ? <ChevronRight className="size-3.5" /> : <ChevronDown className="size-3.5" />}
+                        </button>
+                      ) : undefined
+                    }
+                    menuEntries={blockMenuEntries(index)}
+                    onAddBlock={(above) => (above ? openNewBlockBefore(index) : openNewBlockAfter(index))}
+                    onGripPointerDown={(event) => startBlockDrag(event, index)}
+                    onGripPointerUp={() => {
+                      const drag = dragRef.current;
+                      if (drag && !drag.moved) {
+                        dragRef.current = null;
+                        dropRef.current = null;
+                        setDraggingBlock(null);
+                        setDropIndicator(null);
+                      }
+                    }}
+                    suppressGripClick={() => suppressBlockClick.current}
+                    onMenuContext={() => captureMenuContext(index)}
+                    onMenuOpenChange={(open) => setBlockMenu(open ? index : null)}
+                    onRowClick={(event) => handleBlockClick(event, index)}
+                    onRowPointerDown={(event) => handleBlockPointerDown(event, index)}
+                  >
                     {sourceEditingBlock === index ? (
                       <SourceEditor
                         key={`src-${note.path}-${index}-${sourceSessionKey}`}
@@ -3320,23 +3744,26 @@ export function EditorView({
                         onChange={setSourceDraft}
                         onCommit={commitSourceEdit}
                         lang={lang}
-                        kind={parsedBlocks[index]?.kind}
+                        kind={meta?.kind}
                         initialSelection={sourceSelection}
                         showHeader
-                        minHeight={parsedBlocks[index]?.kind === "table" ? 120 : 96}
+                        minHeight={meta?.kind === "table" ? 120 : 96}
                         onTextarea={(el) => {
                           activeSourceRef.current = el;
                         }}
                         insertRequest={sourceInsertRequest}
                         onDeleteBlock={() => deleteCurrentSimpleBlock(index)}
                       />
-                    ) : editingBlock === index && parsedBlocks[index] && simpleKindOf(parsedBlocks[index].kind) ? (
+                    ) : editingBlock === index && meta && simpleKindOf(meta.kind) ? (
                       <SimpleBlockEditor
                         key={`simple-${note.path}-${index}-${simpleSessionKey}`}
                         block={block}
-                        kind={simpleKindOf(parsedBlocks[index].kind) as SimpleKind}
+                        kind={simpleKindOf(meta.kind) as SimpleKind}
                         lang={lang}
                         prefs={prefs}
+                        notePath={note.path}
+                        folded={folded}
+                        onToggleFold={toggleFold}
                         initialFocus={simpleInitialFocus}
                         canMergePrev={index > 0 && Boolean(simpleKindOf(parsedBlocks[index - 1].kind))}
                         onChangeSource={(source) => handleSimpleChangeSource(index, source)}
@@ -3364,6 +3791,12 @@ export function EditorView({
                             finishSimpleEdit();
                           }
                         }}
+                        onEscape={() => {
+                          if (editingBlockRef.current === index && simpleSessionRef.current === simpleSessionKey) {
+                            finishSimpleEdit();
+                            selectBlock(index);
+                          }
+                        }}
                         onConvertStructural={(source, selection) => {
                           finishSimpleSession();
                           replaceBlockWithSource(index, source, selection);
@@ -3377,6 +3810,8 @@ export function EditorView({
                         blockIndex={index}
                         blocks={blocks}
                         lang={lang}
+                        folded={folded}
+                        onToggleFold={toggleFold}
                         onDoubleClick={() => enterBlockEdit(index)}
                         onWiki={onWiki}
                         onTag={onOpenTag}
@@ -3386,10 +3821,11 @@ export function EditorView({
                         onChangeBlock={(updated) => replaceBlock(index, updated)}
                       />
                     )}
-                  </div>
+                  </BlockShell>
                   {newBlockAt === index && newBlockEditor}
                 </div>
-              ))}
+                );
+              })}
 
               {endNewBlock && renderNewBlockEditor(true)}
             </div>
@@ -3409,7 +3845,7 @@ export function EditorView({
         </article>
       </div>
 
-      {isNarrow && selectedBlock !== null && editingBlock === null && sourceEditingBlock === null && !touchDrag && (
+      {isNarrow && selectedBlock !== null && editingBlock === null && sourceEditingBlock === null && !touchDrag && blockMenu === null && (
         <BodyPortal>
         <div className="block-actionbar" role="toolbar" aria-label={tr(lang, "块操作", "Block actions")}>
           <button
@@ -3420,20 +3856,18 @@ export function EditorView({
             <Type className="size-4" />
             <span>{tr(lang, "转换类型", "Convert")}</span>
           </button>
-          {parsedBlocks[selectedBlock] && isStructuralKind(parsedBlocks[selectedBlock].kind) && (
-            <button
-              type="button"
-              onClick={() => {
-                const index = selectedBlock;
-                setSelectedBlock(null);
-                setActionConvertOpen(false);
-                enterSourceEdit(index);
-              }}
-            >
-              <FileCode2 className="size-4" />
-              <span>{tr(lang, "编辑原文", "Edit source")}</span>
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={() => {
+              const index = selectedBlock;
+              setSelectedBlock(null);
+              setActionConvertOpen(false);
+              enterSourceEdit(index);
+            }}
+          >
+            <FileCode2 className="size-4" />
+            <span>{tr(lang, "源码编辑", "Edit source")}</span>
+          </button>
           <button
             type="button"
             disabled={selectedBlock === 0}
@@ -3563,8 +3997,6 @@ export function EditorView({
         <div
           className="source-symbolbar"
           role="toolbar"
-          inert={!selectionMenu}
-          aria-hidden={!selectionMenu}
           aria-label={tr(lang, "Markdown 符号", "Markdown symbols")}
           style={{ bottom: symbolBarBottom }}
         >
@@ -3666,6 +4098,28 @@ export function EditorView({
                 <X className="size-3.5" />
               </button>
             </>
+          ) : selRender.active.code ? (
+            <>
+              <button
+                type="button"
+                title={tr(lang, "复制", "Copy")}
+                aria-label={tr(lang, "复制", "Copy")}
+                style={{ "--i": 0 } as React.CSSProperties}
+                onClick={() => writeClipboard(selRender.text, tr(lang, "已复制选中文本", "Selection copied"))}
+              >
+                <Copy className="size-3.5" />
+              </button>
+              <button
+                type="button"
+                title={tr(lang, "移除行内代码", "Remove inline code")}
+                aria-label={tr(lang, "移除行内代码", "Remove inline code")}
+                className="on"
+                style={{ "--i": 1 } as React.CSSProperties}
+                onClick={() => toggleSelFormat("code", "`", "`")}
+              >
+                <Code className="size-3.5" />
+              </button>
+            </>
           ) : (
             <>
               {(
@@ -3722,6 +4176,38 @@ export function EditorView({
                 onClick={() => toggleSelFormat("highlight", "==", "==")}
               >
                 <Highlighter className="size-3.5" />
+              </button>
+              <button
+                type="button"
+                title={tr(lang, "行内公式", "Inline math")}
+                aria-label={tr(lang, "行内公式", "Inline math")}
+                aria-pressed={selRender.active.math}
+                className={cn(selRender.active.math && "on")}
+                style={{ "--i": 8 } as React.CSSProperties}
+                onClick={() => toggleSelFormat("math", "$", "$")}
+              >
+                <Sigma className="size-3.5" />
+              </button>
+              {selRender.active.link && (
+                <button
+                  type="button"
+                  title={tr(lang, "移除链接", "Remove link")}
+                  aria-label={tr(lang, "移除链接", "Remove link")}
+                  style={{ "--i": 9 } as React.CSSProperties}
+                  onClick={removeSelLink}
+                >
+                  <Unlink className="size-3.5" />
+                </button>
+              )}
+              <span className="sel-sep" style={{ "--i": 10 } as React.CSSProperties} />
+              <button
+                type="button"
+                title={tr(lang, "清除格式", "Clear formatting")}
+                aria-label={tr(lang, "清除格式", "Clear formatting")}
+                style={{ "--i": 11 } as React.CSSProperties}
+                onClick={clearSelFormat}
+              >
+                <Eraser className="size-3.5" />
               </button>
             </>
           )}
@@ -3920,6 +4406,8 @@ function BlockContent({
   onToggleTask,
   onToast,
   onChangeBlock,
+  folded,
+  onToggleFold,
 }: {
   block: string;
   blockIndex: number;
@@ -3932,10 +4420,51 @@ function BlockContent({
   onToggleTask: (index: number, checked: boolean) => void;
   onToast: (text: string, tone?: "info" | "error" | "success") => void;
   onChangeBlock: (updated: string) => void;
+  folded: Set<string>;
+  onToggleFold: (key: string) => void;
 }) {
   const lines = block.split("\n");
   const first = lines[0] ?? "";
   const handlers = { onWiki, onTag, isWikiResolved };
+  // List fold view state (§7), keyed like the list editor so reading and
+  // editing share the same folded items.
+  const listFold = (items: { level: number; text: string }[]) => {
+    const occurrences = foldOccurrences(items);
+    const keys = items.map((item, i) => `l:${foldKey(item.level, item.text, occurrences[i])}`);
+    const hasChildren = items.map(
+      (item, i) => i + 1 < items.length && items[i + 1].level > item.level,
+    );
+    const hidden = new Set<number>();
+    let foldLevel: number | null = null;
+    items.forEach((item, i) => {
+      if (foldLevel !== null && item.level <= foldLevel) foldLevel = null;
+      if (foldLevel !== null) {
+        hidden.add(i);
+        return;
+      }
+      if (hasChildren[i] && folded.has(keys[i])) foldLevel = item.level;
+    });
+    return { keys, hasChildren, hidden };
+  };
+  const foldButton = (key: string) => {
+    const isFolded = folded.has(key);
+    return (
+      <button
+        type="button"
+        className="list-fold-btn"
+        aria-expanded={!isFolded}
+        aria-label={tr(lang, isFolded ? "展开子项" : "折叠子项", isFolded ? "Expand children" : "Collapse children")}
+        onClick={(event) => {
+          event.stopPropagation();
+          onToggleFold(key);
+        }}
+        onDoubleClick={(event) => event.stopPropagation()}
+        onPointerDown={(event) => event.stopPropagation()}
+      >
+        {isFolded ? <ChevronRight className="size-3.5" /> : <ChevronDown className="size-3.5" />}
+      </button>
+    );
+  };
   if (/^\s*(?:---|\*\*\*|___)\s*$/.test(block)) {
     return <hr className="blk-divider" onDoubleClick={onDoubleClick} />;
   }
@@ -4126,11 +4655,20 @@ function BlockContent({
   if (lines.some((line) => isTaskLine(line))) {
     const baseIndex = taskCountBefore(blocks, blockIndex);
     let taskOffset = 0;
+    const fold = listFold(
+      lines.map((line) => {
+        const task = isTaskLine(line);
+        return task
+          ? { level: task.level, text: task.text }
+          : { level: indentLevel(line), text: line.trim() };
+      }),
+    );
     return (
       <div className="blk-tasks" onDoubleClick={onDoubleClick}>
         {lines.map((line, i) => {
           const task = isTaskLine(line);
           if (!task) {
+            if (fold.hidden.has(i)) return null;
             return (
               <p key={i} style={{ marginLeft: indentLevel(line) * 24 }}>
                 {renderInline(line.trim(), handlers, `t-${blockIndex}-${i}`)}
@@ -4139,6 +4677,7 @@ function BlockContent({
           }
           const taskIndex = baseIndex + taskOffset;
           taskOffset += 1;
+          if (fold.hidden.has(i)) return null;
           return (
             <div
               key={i}
@@ -4146,6 +4685,7 @@ function BlockContent({
               data-level={task.level}
               style={{ marginLeft: task.level * 24 }}
             >
+              {fold.hasChildren[i] && foldButton(fold.keys[i])}
               <Checkbox
                 className={cn("task-box", task.checked && "done")}
                 checked={task.checked}
@@ -4162,9 +4702,16 @@ function BlockContent({
     );
   }
   if (/^\s*[-*+]\s+/.test(first) || /^\s*\d+\.\s+/.test(first)) {
+    const fold = listFold(
+      lines.map((line) => ({
+        level: indentLevel(line),
+        text: line.replace(/^\s*(?:[-*+]|\d+\.)\s+(?:\[[ xX]\]\s+)?/, ""),
+      })),
+    );
     return (
       <ul className="blk-list" onDoubleClick={onDoubleClick}>
         {lines.map((line, i) => {
+          if (fold.hidden.has(i)) return null;
           const ordered = /^\s*\d+\.\s+/.test(line);
           const level = indentLevel(line);
           const text = line.replace(/^\s*(?:[-*+]|\d+\.)\s+/, "");
@@ -4175,6 +4722,7 @@ function BlockContent({
               data-level={level}
               style={{ marginLeft: level * 24 }}
             >
+              {fold.hasChildren[i] && foldButton(fold.keys[i])}
               {renderInline(text, handlers, `l-${blockIndex}-${i}`)}
             </li>
           );

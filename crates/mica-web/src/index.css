@@ -2234,3 +2234,56 @@ html[data-magicui-theme-vt="active"]::view-transition-new(root) { clip-path: var
 .emoji-picker-custom:focus { border-color: var(--link); box-shadow: 0 0 0 3px var(--ring); }
 @media (prefers-reduced-motion: reduce) { .cover-preset, .emoji-picker-item { transition: none; } .cover-preset:hover, .emoji-picker-item:hover { transform: none; } }
 .mc-cover { width: calc(100% + 26px); height: 52px; margin: -13px -13px 9px; object-fit: cover; border-radius: 11px 11px 0 0; display: block; }
+
+/* Batch 1: Notion block editor base template (BlockShell) + list tools.
+   All chrome is absolutely positioned: hover/menu/fold affordances never
+   change a block's box, so edit/read/selected sizes stay identical. */
+.block-row > :not(.block-handle):not(.blk-src-chip):not(.block-fold-btn) { flex: 1; min-width: 0; }
+.block-row:focus-within .block-handle, .block-row.selected .block-handle { opacity: 1; }
+.block-row.selected {
+  background: color-mix(in srgb, var(--link) 7%, transparent);
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--link) 50%, transparent);
+  outline: none;
+}
+.block-fold-hidden { display: none !important; }
+.block-fold-btn {
+  position: absolute; left: -24px; top: 8px; width: 20px; height: 20px;
+  display: grid; place-items: center; border-radius: 4px;
+  color: var(--muted-foreground); opacity: 0; transition: opacity 0.15s; z-index: 6;
+}
+.block-row:hover .block-fold-btn, .block-row:focus-within .block-fold-btn,
+.block-fold-btn[aria-expanded="false"] { opacity: 1; }
+.block-fold-btn:hover { background: var(--sidebar-active); color: var(--foreground); }
+[data-slot="context-menu-content"], [data-slot="context-menu-sub-content"] { z-index: 120; }
+
+.simple-list-line, .blk-list li, .task-line { position: relative; }
+.list-fold-hidden { display: none !important; }
+.list-fold-btn {
+  position: absolute; left: -21px; top: 3px; width: 18px; height: 18px;
+  display: grid; place-items: center; border-radius: 4px;
+  color: var(--muted-foreground); opacity: 0; transition: opacity 0.15s; z-index: 5;
+}
+.simple-list-line:hover .list-fold-btn, .simple-list-line:focus-within .list-fold-btn,
+.blk-list li:hover .list-fold-btn, .task-line:hover .list-fold-btn,
+.list-fold-btn[aria-expanded="false"] { opacity: 1; }
+.list-fold-btn:hover { background: var(--sidebar-active); color: var(--foreground); }
+.list-item-tools {
+  position: absolute; right: 0; top: 0; z-index: 7;
+  display: flex; gap: 1px; padding: 1px;
+  background: var(--popover); border: 1px solid var(--border);
+  border-radius: 6px; box-shadow: var(--shadow-sm);
+  opacity: 0; pointer-events: none; transition: opacity 0.12s;
+}
+.simple-list-line:hover .list-item-tools, .simple-list-line:focus-within .list-item-tools {
+  opacity: 1; pointer-events: auto;
+}
+.list-item-tools button {
+  width: 22px; height: 22px; min-height: 22px; display: grid; place-items: center;
+  border-radius: 4px; color: var(--muted-foreground);
+}
+.list-item-tools button:hover { background: var(--sidebar-active); color: var(--foreground); }
+.list-item-tools button.danger:hover { color: var(--destructive); }
+@media (hover: none) {
+  .list-fold-btn { opacity: 0.55; }
+  .block-fold-btn { opacity: 0.55; left: -6px; }
+}
