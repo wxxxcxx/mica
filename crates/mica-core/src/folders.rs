@@ -36,7 +36,7 @@ pub struct FolderInfo {
 fn load_icons(store: &VaultStore) -> Result<BTreeMap<String, String>, MicaError> {
     let config = VaultConfig::load(store.root())?;
     let mut icons = config.folders;
-    let legacy_path = store.root().join(LEGACY_ICONS_FILE);
+    let legacy_path = crate::internal::internal_file_path(store.root(), LEGACY_ICONS_FILE)?;
     match fs::read_to_string(&legacy_path) {
         Ok(raw) => {
             let parsed: IconsFile = toml::from_str(&raw).map_err(|err| MicaError::Config {

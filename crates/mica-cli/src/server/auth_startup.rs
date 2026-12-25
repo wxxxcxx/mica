@@ -16,12 +16,22 @@ pub(crate) fn warn_startup(root: &Path, args: &ServeArgs, config: &AuthConfig) {
         );
     }
     let legacy = root.join(LEGACY_AUTH_FILE);
-    if legacy.is_file() {
-        eprintln!(
-            "mica: warning: ignoring legacy {}; credentials are read only from CLI flags and \
-             environment variables. Move them to MICA_API_TOKEN / MICA_PASSWORD (or MICA_AUTH_*) and delete the file.",
-            legacy.display()
-        );
+    match mica_core::internal_file_path(root, LEGACY_AUTH_FILE) {
+        Ok(path) if path.is_file() => {
+            eprintln!(
+                "mica: warning: ignoring legacy {}; credentials are read only from CLI flags and \
+                 environment variables. Move them to MICA_API_TOKEN / MICA_PASSWORD (or \
+                 MICA_AUTH_*) and delete the file.",
+                path.display()
+            );
+        }
+        Ok(_) => {}
+        Err(err) => {
+            eprintln!(
+                "mica: warning: refusing to inspect legacy {}: {err}",
+                legacy.display()
+            );
+        }
     }
     if config.password_ignored() {
         eprintln!(

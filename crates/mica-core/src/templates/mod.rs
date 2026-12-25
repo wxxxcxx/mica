@@ -132,7 +132,7 @@ pub fn list_templates_with_diagnostics(
         diagnostics.sort_by(|left, right| left.path.cmp(&right.path));
         return Ok((templates, diagnostics));
     };
-    let counts = usage::load_counts(store).unwrap_or_default();
+    let counts = usage::load_counts_lenient(store)?;
     for entry in scan.entries {
         match files::read_entry(base, &entry, &entry.name) {
             Ok(content) => {
@@ -185,10 +185,8 @@ pub fn get_template(
             message: format!("malformed template frontmatter: {}", diagnostic.message),
         })
         .collect();
-    let use_count = usage::load_counts(store)
-        .ok()
-        .and_then(|counts| counts.get(&entry.name).copied())
-        .unwrap_or(0);
+    let counts = usage::load_counts_lenient(store)?;
+    let use_count = counts.get(&entry.name).copied().unwrap_or(0);
     let info = template_info_from_content(&entry.name, &entry.rel_path, &content, use_count);
     Ok(TemplateDetail {
         info,

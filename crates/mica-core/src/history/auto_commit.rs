@@ -17,8 +17,8 @@ pub const AUTO_COMMIT_PENDING_FILE: &str = ".mica/auto-commit.pending";
 /// Default quiet period before pending changes are committed.
 pub const AUTO_COMMIT_DEBOUNCE_SECS: u64 = 300;
 
-fn pending_path(vault_root: &Path) -> std::path::PathBuf {
-    vault_root.join(AUTO_COMMIT_PENDING_FILE)
+fn pending_path(vault_root: &Path) -> Result<std::path::PathBuf, MicaError> {
+    crate::internal::internal_file_path(vault_root, AUTO_COMMIT_PENDING_FILE)
 }
 
 fn system_time_secs(time: SystemTime) -> u64 {
@@ -34,7 +34,7 @@ pub fn mark_auto_commit_pending(vault_root: &Path) -> Result<(), MicaError> {
 
 /// Record an explicit time as the pending auto-commit baseline.
 pub fn mark_auto_commit_pending_at(vault_root: &Path, now: SystemTime) -> Result<(), MicaError> {
-    let path = pending_path(vault_root);
+    let path = pending_path(vault_root)?;
     let parent = path
         .parent()
         .ok_or_else(|| MicaError::InvalidOperation("invalid pending marker path".to_owned()))?;
@@ -81,7 +81,7 @@ pub fn notify_vault_write(vault_root: &Path) -> Result<(), MicaError> {
 
 /// Read the pending marker timestamp, if any.
 pub fn pending_auto_commit_since(vault_root: &Path) -> Result<Option<SystemTime>, MicaError> {
-    let path = pending_path(vault_root);
+    let path = pending_path(vault_root)?;
     let raw = match fs::read_to_string(&path) {
         Ok(raw) => raw,
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(None),
@@ -96,7 +96,7 @@ pub fn pending_auto_commit_since(vault_root: &Path) -> Result<Option<SystemTime>
 
 /// Remove the pending marker if present.
 pub fn clear_auto_commit_pending(vault_root: &Path) -> Result<(), MicaError> {
-    let path = pending_path(vault_root);
+    let path = pending_path(vault_root)?;
     match fs::remove_file(&path) {
         Ok(()) => Ok(()),
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(()),

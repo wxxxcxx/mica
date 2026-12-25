@@ -11,6 +11,7 @@ pub mod folders;
 pub mod history;
 pub mod inbox;
 pub mod index;
+pub mod internal;
 pub mod model;
 pub mod parse;
 pub mod query;
@@ -71,6 +72,7 @@ pub use inbox::{
     list_inbox_groups, list_inbox_groups_with_config, promote_inbox_note, unarchive_inbox_note,
 };
 pub use index::{FileDiagnostic, IndexStatus, LiveVault, SyncReport, VaultIndex};
+pub use internal::{internal_dir_path, internal_file_path, internal_path};
 pub use model::{
     AssetKind, AssetRef, CodeBlock, Frontmatter, FrontmatterFormat, Heading, LinkKind,
     LinkOccurrence, NoteId, NoteTimestamps, ParsedNote, Span, TagOccurrence, TaskItem,

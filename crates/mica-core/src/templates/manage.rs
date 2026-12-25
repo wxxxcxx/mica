@@ -50,8 +50,8 @@ pub fn create_template(
     let id = NoteId::new(rel_path.clone())?;
     let base = content.unwrap_or("# {{title}}\n");
     let stored = apply_description(&id, base, description)?;
+    let counts = usage::load_counts_lenient(store)?;
     store.create_note_atomic(&id, &stored)?;
-    let counts = usage::load_counts(store).unwrap_or_default();
     let use_count = counts.get(&normalized).copied().unwrap_or(0);
     Ok(template_info_from_content(
         &normalized,
@@ -153,8 +153,8 @@ pub fn save_note_as_template(
     store.special_dir_path(&dir)?;
     let rel_path = format!("{dir}/{normalized}.md");
     let id = NoteId::new(rel_path.clone())?;
+    let counts = usage::load_counts_lenient(store)?;
     store.create_note_atomic(&id, &stored)?;
-    let counts = usage::load_counts(store).unwrap_or_default();
     let use_count = counts.get(&normalized).copied().unwrap_or(0);
     Ok(template_info_from_content(
         &normalized,

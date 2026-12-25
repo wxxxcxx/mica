@@ -44,7 +44,14 @@ pub(crate) fn lock_vault_root_with_timeout(
     root: &Path,
     timeout: Duration,
 ) -> Result<VaultWriteLock, MicaError> {
-    let canonical = fs::canonicalize(root).unwrap_or_else(|_| root.to_path_buf());
+    let lock_path = crate::internal::internal_file_path(root, WRITE_LOCK_REL)?;
+    let lock_dir = lock_path
+        .parent()
+        .ok_or_else(|| MicaError::InvalidOperation("invalid write lock path".to_owned()))?;
+    let canonical = lock_dir
+        .parent()
+        .ok_or_else(|| MicaError::InvalidOperation("invalid write lock path".to_owned()))?
+        .to_path_buf();
     let already_held = HELD_LOCKS.with(|held| held.borrow().contains(&canonical));
     if already_held {
         return Ok(VaultWriteLock {
@@ -53,12 +60,10 @@ pub(crate) fn lock_vault_root_with_timeout(
             _file: None,
         });
     }
-    let lock_dir = canonical.join(".mica");
-    fs::create_dir_all(&lock_dir).map_err(|source| MicaError::Io {
-        path: lock_dir.clone(),
+    fs::create_dir_all(lock_dir).map_err(|source| MicaError::Io {
+        path: lock_dir.to_path_buf(),
         source,
     })?;
-    let lock_path = canonical.join(WRITE_LOCK_REL);
     let file = OpenOptions::new()
         .read(true)
         .write(true)
