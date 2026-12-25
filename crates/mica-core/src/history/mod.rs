@@ -43,7 +43,7 @@ pub struct HistoryStatus {
     pub last_auto_commit_at: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub last_push_error: Option<String>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[serde(default)]
     pub warnings: Vec<String>,
 }
 
@@ -441,6 +441,23 @@ fn porcelain_lines(vault_root: &Path) -> Result<Vec<String>, MicaError> {
 #[cfg(test)]
 mod git_command_tests {
     use super::*;
+
+    #[test]
+    fn history_status_always_serializes_empty_warnings() {
+        // The web client maps over warnings unconditionally; omitting the
+        // empty array crashed the history modal into a blank page.
+        let status = HistoryStatus {
+            enabled: false,
+            git_available: true,
+            dirty_files: 0,
+            in_progress_op: None,
+            last_auto_commit_at: None,
+            last_push_error: None,
+            warnings: Vec::new(),
+        };
+        let json = serde_json::to_value(&status).expect("serialize status");
+        assert_eq!(json["warnings"], serde_json::json!([]));
+    }
 
     #[test]
     fn git_command_disables_hooks_and_strips_mica_env() {

@@ -145,7 +145,7 @@ export function HistoryModal({
                 ? tr(lang, "开启后，停止编辑 5 分钟会自动记录一个版本；也可以随时查看和恢复旧版本。", "Once enabled, a version is recorded 5 minutes after you stop editing, and older versions can be restored.")
                 : tr(lang, "这台设备上没有找到 Git，无法开启版本历史。", "Git was not found on this machine, so history cannot be enabled.")}
             </p>
-            {status.warnings.map((warning) => (
+            {(status.warnings ?? []).map((warning) => (
               <p key={warning} className="history-warning"><AlertTriangle className="size-3.5" /> {warning}</p>
             ))}
             <div className="flex gap-2 justify-center mt-3">
@@ -187,9 +187,9 @@ export function HistoryModal({
                 </div>
               )}
             </div>
-            {status.warnings.length > 0 && (
+            {(status.warnings ?? []).length > 0 && (
               <div className="history-warnings">
-                {status.warnings.map((warning) => (
+                {(status.warnings ?? []).map((warning) => (
                   <div key={warning} className="history-warning"><AlertTriangle className="size-3.5" /> {warning}</div>
                 ))}
               </div>
