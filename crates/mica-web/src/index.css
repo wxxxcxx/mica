@@ -1971,9 +1971,14 @@ html[data-magicui-theme-vt="active"]::view-transition-new(root) { clip-path: var
 .floating-portal[data-placement="above"] { transform-origin: bottom center; }
 .block-menu-anchor.floating-portal { display: flex; flex-wrap: wrap; }
 .cover-edit.floating-portal { width: min(360px, calc(100vw - 32px)); }
-/* Keep the trigger row revealed while its portalled menu is open
-   (hover no longer reaches the row through the portal). */
-.tree-row:has(.floating-anchor-open) .tree-row-actions { display: flex; }
+/* Keep the trigger row revealed while its portalled menu is open.
+   Radix menus are modal: opening one sets body pointer-events:none,
+   so the row loses :hover/:focus-within and .tree-row-actions would
+   collapse to display:none, shrinking the menu anchor to 0x0 at the
+   viewport origin and sending the menu to the top-left corner. */
+.tree-row:has(.floating-anchor-open) .tree-row-actions,
+.tree-row:has([data-slot="dropdown-menu-trigger"][data-state="open"]) .tree-row-actions,
+.tree-row:has(button[aria-expanded="true"]) .tree-row-actions { display: flex; }
 .cover:has(.floating-anchor-open) .cover-actions { opacity: 1; }
 /* Editor floating layers stay under modal/command palette. */
 .slash-pop, .completion-menu, .sel-toolbar, .source-symbolbar { z-index: 98; }
