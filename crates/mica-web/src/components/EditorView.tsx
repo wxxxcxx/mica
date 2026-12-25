@@ -1,18 +1,24 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   ArrowDown,
+  AtSign,
   ArrowUp,
   Bold,
   CheckSquare,
   ChevronRight,
+  Clock,
   Code,
   Copy,
   FileCode2,
+  FileText,
   Heading2,
+  History,
+  ImagePlus,
   Italic,
   Link,
-  Save,
+  SlidersHorizontal,
   Table2,
+  Tag,
   Trash2,
   Type,
   X,
@@ -23,7 +29,7 @@ import type { Lang } from "@/lib/i18n";
 import { tr } from "@/lib/i18n";
 import type { Prefs } from "@/lib/prefs";
 import { matchesShortcut } from "@/lib/prefs";
-import { formatDateTime } from "@/lib/format";
+import { formatDate, formatDateTime, formatDisplay } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { IconButton, Modal } from "./ui";
 import { SlashMenu, type SlashMenuPosition } from "./SlashMenu";
@@ -217,6 +223,8 @@ export function EditorView({
   const [tags, setTags] = useState<string[]>(note.tags);
   const [aliases, setAliases] = useState<string[]>(note.aliases ?? []);
   const [tagInput, setTagInput] = useState("");
+  const [coverEditOpen, setCoverEditOpen] = useState(false);
+  const [coverDraft, setCoverDraft] = useState("");
   const [aliasInput, setAliasInput] = useState("");
   const [body, setBody] = useState(initialBody);
   const [baseline, setBaseline] = useState<SavedSnapshot>(() => snapshotFromNote(note));
@@ -246,6 +254,7 @@ export function EditorView({
   const [selectionMenu, setSelectionMenu] = useState<SelectionMenu | null>(null);
   const [completion, setCompletion] = useState<WikiCompletion | null>(null);
   const sourceRef = useRef<HTMLTextAreaElement>(null);
+  const titleInputRef = useRef<HTMLTextAreaElement>(null);
   const newBlockRef = useRef<HTMLTextAreaElement>(null);
   const slashAnchorElRef = useRef<HTMLElement | null>(null);
   const bodyRef = useRef(body);
@@ -411,10 +420,17 @@ export function EditorView({
   }, [isPhone]);
 
   useEffect(() => {
+    const el = titleInputRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${el.scrollHeight}px`;
+  }, [title]);
+
+  useEffect(() => {
     const isEditorField = (el: Element | null) => {
       if (!el || !el.closest(".editor-view")) return false;
       if (el.closest(".modal-overlay, .cmd-overlay")) return false;
-      if (el.closest(".title-input, .page-icon-input, .props, .editor-toolbar")) return false;
+      if (el.closest(".title-input, .page-icon-input, .props, .page-actions, .cover-edit")) return false;
       if (el.matches(".simple-editable, .blk-src-ta, .source-editor")) return true;
       return Boolean(el.closest(".new-block-editor") && el.matches("textarea"));
     };
@@ -2371,127 +2387,234 @@ export function EditorView({
     </div>
   );
 
+  const wikiTargets = useMemo(() => {
+    const set = new Set<string>();
+    for (const item of allNotes) {
+      set.add(item.title.toLowerCase());
+      set.add(item.path.replace(/\.md$/i, "").toLowerCase());
+      set.add((item.path.split("/").pop() ?? "").replace(/\.md$/i, "").toLowerCase());
+      for (const alias of item.aliases ?? []) set.add(alias.toLowerCase());
+    }
+    return set;
+  }, [allNotes]);
+  const isWikiResolved = useCallback(
+    (target: string) => wikiTargets.has(target.trim().toLowerCase()),
+    [wikiTargets],
+  );
+  const hasCover = prefs.showCover && cover.trim() !== "";
+  const coverEditor = coverEditOpen && (
+    <div className="cover-edit" role="dialog" aria-label={tr(lang, "封面", "Cover")}>
+      <input
+        className="cover-edit-input"
+        value={coverDraft}
+        autoFocus
+        onChange={(e) => setCoverDraft(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            setCover(coverDraft.trim());
+            setCoverEditOpen(false);
+          }
+          if (e.key === "Escape") setCoverEditOpen(false);
+        }}
+        placeholder={tr(lang, "附件路径或图片链接", "Attachment path or image URL")}
+        aria-label={tr(lang, "封面路径", "Cover path")}
+      />
+      {attachments.some((item) => item.kind === "image") && (
+        <div className="cover-edit-list">
+          {attachments
+            .filter((item) => item.kind === "image")
+            .slice(0, 8)
+            .map((item) => (
+              <button
+                key={item.path}
+                type="button"
+                className="cover-edit-item mono"
+                onClick={() => {
+                  setCover(item.path);
+                  setCoverEditOpen(false);
+                }}
+              >
+                {item.path}
+              </button>
+            ))}
+        </div>
+      )}
+      <div className="cover-edit-actions">
+        <button
+          type="button"
+          className="btn btn-primary btn-xs"
+          onClick={() => {
+            setCover(coverDraft.trim());
+            setCoverEditOpen(false);
+          }}
+        >
+          {tr(lang, "确定", "Apply")}
+        </button>
+        <button type="button" className="btn btn-ghost btn-xs" onClick={() => setCoverEditOpen(false)}>
+          {tr(lang, "取消", "Cancel")}
+        </button>
+      </div>
+    </div>
+  );
+
   return (
     <div className="editor-view">
-      <div className="editor-toolbar">
-        <div className="editor-meta">
-          <span>{tr(lang, "创建", "Created")} {formatDateTime(note.created, prefs)}</span>
-          <span>{tr(lang, "更新", "Updated")} {formatDateTime(note.updated, prefs)}</span>
-        </div>
-        <div className="editor-toolbar-actions">
-          <button type="button" className="btn btn-ghost btn-xs" onClick={() => setPropsOpen((v) => !v)}>
-            {tr(lang, "属性", "Properties")}
+      <div className={cn("page-actions", (dirty || sourceMode || saveState === "error") && "pinned")}>
+        <button
+          type="button"
+          className={cn("btn btn-ghost btn-xs", propsOpen && "active")}
+          onClick={() => setPropsOpen((v) => !v)}
+          aria-expanded={propsOpen}
+        >
+          <SlidersHorizontal className="size-3.5" />
+          {tr(lang, "属性", "Properties")}
+        </button>
+        <button type="button" className="btn btn-ghost btn-xs" onClick={onOpenHistory}>
+          <History className="size-3.5" />
+          {tr(lang, "历史", "History")}
+        </button>
+        <button
+          type="button"
+          className={cn("btn btn-ghost btn-xs", sourceMode && "active")}
+          onClick={() => {
+            commitPendingSourceDraft();
+            setSourceMode((v) => {
+              const next = !v;
+              if (next) {
+                finishSimpleSession();
+                setEditingBlock(null);
+                setSourceEditingBlock(null);
+                setNewBlockAt(null);
+                setSelectedBlock(null);
+                setActionConvertOpen(false);
+                closeSlash();
+              }
+              return next;
+            });
+          }}
+        >
+          <FileCode2 className="size-3.5" />
+          {sourceMode ? tr(lang, "块编辑", "Blocks") : tr(lang, "源码模式", "Source")}
+        </button>
+        {saveState === "error" && !conflict && (
+          <button type="button" className="btn btn-outline btn-xs save-retry" onClick={() => void save()}>
+            {tr(lang, "重试保存", "Retry save")}
           </button>
-          <button type="button" className="btn btn-ghost btn-xs" onClick={onOpenHistory}>
-            {tr(lang, "历史", "History")}
-          </button>
-          <button
-            type="button"
-            className={cn("btn btn-ghost btn-xs", sourceMode && "active")}
-            onClick={() => {
-              commitPendingSourceDraft();
-              setSourceMode((v) => {
-                const next = !v;
-                if (next) {
-                  finishSimpleSession();
-                  setEditingBlock(null);
-                  setSourceEditingBlock(null);
-                  setNewBlockAt(null);
-                  setSelectedBlock(null);
-                  setActionConvertOpen(false);
-                  closeSlash();
-                }
-                return next;
-              });
-            }}
-          >
-            <FileCode2 className="size-3.5" />
-            {sourceMode ? tr(lang, "块编辑", "Blocks") : tr(lang, "源码模式", "Source")}
-          </button>
-          {saveState === "error" && !conflict && (
-            <button type="button" className="btn btn-outline btn-xs save-retry" onClick={() => void save()}>
-              {tr(lang, "重试保存", "Retry save")}
-            </button>
-          )}
-          <button type="button" className="btn btn-primary btn-xs" onClick={() => void save()} disabled={!dirty || saveState === "saving"}>
-            <Save className="size-3.5" /> {tr(lang, "保存", "Save")}
-          </button>
-        </div>
+        )}
       </div>
 
       <div className="editor-scroll" ref={editorScrollRef}>
-        <article className="editor-page" style={{ maxWidth: prefs.pageWidth === "narrow" ? 680 : prefs.pageWidth === "wide" ? 920 : 780 }}>
-          {prefs.showCover && cover && (
-            <div className="cover">
-              <img src={coverSrc} alt="" onError={(e) => ((e.target as HTMLImageElement).style.display = "none")} />
-              <div className="cover-actions">
-                <button type="button" className="btn btn-xs" onClick={() => setCover("")}>
-                  {tr(lang, "移除封面", "Remove cover")}
-                </button>
-              </div>
+        {hasCover && (
+          <div className="cover">
+            <img src={coverSrc} alt="" onError={(e) => ((e.target as HTMLImageElement).style.display = "none")} />
+            <div className="cover-actions">
+              <button
+                type="button"
+                className="btn btn-xs"
+                onClick={() => {
+                  setCoverDraft(cover);
+                  setCoverEditOpen((v) => !v);
+                }}
+              >
+                {tr(lang, "更换封面", "Change cover")}
+              </button>
+              <button type="button" className="btn btn-xs" onClick={() => setCover("")}>
+                {tr(lang, "移除", "Remove")}
+              </button>
+            </div>
+            {coverEditor}
+          </div>
+        )}
+        <article
+          className={cn("editor-page", hasCover && "has-cover")}
+          style={{ maxWidth: prefs.pageWidth === "narrow" ? 680 : prefs.pageWidth === "wide" ? 920 : 780 }}
+        >
+          {!hasCover && prefs.showCover && (
+            <div className="cover-add-wrap">
+              <button
+                type="button"
+                className="btn btn-ghost btn-xs cover-add"
+                onClick={() => {
+                  setCoverDraft(cover);
+                  setCoverEditOpen((v) => !v);
+                }}
+              >
+                <ImagePlus className="size-3.5" />
+                {tr(lang, "添加封面", "Add cover")}
+              </button>
+              {coverEditor}
             </div>
           )}
 
           <div className="editor-head">
-            <input
-              className="page-icon-input"
-              value={icon}
-              onChange={(e) => setIcon(e.target.value)}
-              placeholder="🪨"
-              aria-label={tr(lang, "页面图标", "Page icon")}
-              maxLength={8}
-            />
-            <input
+            <div className="page-icon">
+              <input
+                className="page-icon-input"
+                value={icon}
+                onChange={(e) => setIcon(e.target.value)}
+                placeholder="🪨"
+                aria-label={tr(lang, "页面图标", "Page icon")}
+                maxLength={8}
+              />
+            </div>
+            <textarea
+              ref={titleInputRef}
               className="title-input"
               value={title}
-              onChange={(e) => setTitle(e.target.value)}
+              rows={1}
+              onChange={(e) => setTitle(e.target.value.replace(/\n/g, ""))}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") e.preventDefault();
+              }}
               placeholder={tr(lang, "无标题", "Untitled")}
               aria-label={tr(lang, "标题", "Title")}
             />
           </div>
-
+          <button
+            type="button"
+            className="props-toggle"
+            aria-expanded={propsOpen}
+            aria-controls="page-props"
+            onClick={() => setPropsOpen((v) => !v)}
+          >
+            <SlidersHorizontal className="size-3.5" />
+            <span>{tr(lang, "属性 · 别名 / 标签 / 源文件", "Properties · aliases / tags / source")}</span>
+            <ChevronRight className="size-3.5 props-toggle-chev" />
+          </button>
           {propsOpen && (
-            <div className="props">
+            <div className="props" id="page-props">
               <div className="prop-row">
-                <span className="prop-label">{tr(lang, "标签", "Tags")}</span>
+                <span className="prop-label">
+                  <AtSign className="size-3.5" />
+                  {tr(lang, "别名", "Aliases")}
+                </span>
                 <div className="prop-values">
-                  {tags.map((tag) => (
-                    <span key={tag} className="tag-chip">
-                      #{tag}
-                      <button type="button" onClick={() => setTags((list) => list.filter((item) => item !== tag))} aria-label={tr(lang, "移除标签", "Remove tag")}>
-                        <X className="size-3" />
-                      </button>
-                    </span>
-                  ))}
-                  <input
-                    className="prop-input"
-                    value={tagInput}
-                    onChange={(e) => setTagInput(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter" && tagInput.trim()) {
-                        e.preventDefault();
-                        const value = tagInput.trim().replace(/^#/, "");
-                        if (value && !tags.includes(value)) setTags((list) => [...list, value]);
-                        setTagInput("");
-                      }
-                    }}
-                    placeholder={tr(lang, "添加标签", "Add tag")}
-                  />
-                </div>
-              </div>
-              <div className="prop-row">
-                <span className="prop-label">{tr(lang, "别名", "Aliases")}</span>
-                <div className="prop-values">
+                  {aliases.length === 0 && (
+                    <span className="prop-empty">{tr(lang, "暂无别名", "No aliases")}</span>
+                  )}
                   {aliases.map((alias) => (
                     <span key={alias} className="tag-chip alias-chip">
-                      {alias}
+                      <button
+                        type="button"
+                        className="alias-copy"
+                        title={tr(lang, `点击复制双链 [[${alias}]]`, `Copy [[${alias}]]`)}
+                        onClick={() => {
+                          void navigator.clipboard?.writeText(`[[${alias}]]`).then(
+                            () => onToast(tr(lang, "别名双链已复制", "Alias link copied"), "success"),
+                            () => onToast(tr(lang, "无法访问剪贴板", "Clipboard unavailable"), "error"),
+                          );
+                        }}
+                      >
+                        {alias}
+                      </button>
                       <button type="button" onClick={() => setAliases((list) => list.filter((item) => item !== alias))} aria-label={tr(lang, "移除别名", "Remove alias")}>
                         <X className="size-3" />
                       </button>
                     </span>
                   ))}
                   <input
-                    className="prop-input"
+                    className="prop-input prop-add"
                     value={aliasInput}
                     onChange={(e) => setAliasInput(e.target.value)}
                     onKeyDown={(e) => {
@@ -2502,34 +2625,86 @@ export function EditorView({
                         setAliasInput("");
                       }
                     }}
-                    placeholder={tr(lang, "添加别名", "Add alias")}
+                    placeholder={tr(lang, "+ 添加别名", "+ Add alias")}
+                    aria-label={tr(lang, "添加别名", "Add alias")}
                   />
                 </div>
               </div>
               <div className="prop-row">
-                <span className="prop-label">{tr(lang, "封面", "Cover")}</span>
-                <input
-                  className="prop-input wide"
-                  value={cover}
-                  onChange={(e) => setCover(e.target.value)}
-                  placeholder={tr(lang, "附件路径或图片链接", "Attachment path or image URL")}
-                />
+                <span className="prop-label">
+                  <Tag className="size-3.5" />
+                  {tr(lang, "标签", "Tags")}
+                </span>
+                <div className="prop-values">
+                  {tags.map((tag) => (
+                    <span key={tag} className="tag-chip">
+                      <button type="button" className="alias-copy" onClick={() => onOpenTag(tag)}>
+                        #{tag}
+                      </button>
+                      <button type="button" onClick={() => setTags((list) => list.filter((item) => item !== tag))} aria-label={tr(lang, "移除标签", "Remove tag")}>
+                        <X className="size-3" />
+                      </button>
+                    </span>
+                  ))}
+                  <input
+                    className="prop-input prop-add"
+                    value={tagInput}
+                    onChange={(e) => setTagInput(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" && tagInput.trim()) {
+                        e.preventDefault();
+                        const value = tagInput.trim().replace(/^#/, "");
+                        if (value && !tags.includes(value)) setTags((list) => [...list, value]);
+                        setTagInput("");
+                      }
+                    }}
+                    placeholder={tr(lang, "+ 添加", "+ Add")}
+                    aria-label={tr(lang, "添加标签", "Add tag")}
+                  />
+                </div>
               </div>
               <div className="prop-row">
-                <span className="prop-label">{tr(lang, "图标", "Icon")}</span>
-                <input
-                  className="prop-input"
-                  value={icon}
-                  onChange={(e) => setIcon(e.target.value)}
-                  placeholder="🪨"
-                  maxLength={16}
-                />
-                <span className="prop-label ml-4">{tr(lang, "文件", "File")}</span>
-                <span className="mono prop-path">{note.path}</span>
+                <span className="prop-label">
+                  <FileText className="size-3.5" />
+                  {tr(lang, "源文件", "Source file")}
+                </span>
+                <div className="prop-values">
+                  <span className="mono prop-path">{note.path}</span>
+                  <button
+                    type="button"
+                    className="prop-copy"
+                    title={tr(lang, "复制路径", "Copy path")}
+                    aria-label={tr(lang, "复制路径", "Copy path")}
+                    onClick={() => {
+                      void navigator.clipboard?.writeText(note.path).then(
+                        () => onToast(tr(lang, "已复制源文件路径", "Source path copied"), "success"),
+                        () => onToast(tr(lang, "无法访问剪贴板", "Clipboard unavailable"), "error"),
+                      );
+                    }}
+                  >
+                    <Copy className="size-3.5" />
+                  </button>
+                </div>
+              </div>
+              <div className="prop-row">
+                <span className="prop-label">
+                  <Clock className="size-3.5" />
+                  {tr(lang, "更新时间", "Updated")}
+                </span>
+                <div className="prop-values">
+                  <span
+                    className="prop-time"
+                    title={`created ${note.created ?? ""} · updated ${note.updated ?? ""}`}
+                  >
+                    {formatDisplay(note.updated, prefs)}（{formatDateTime(note.updated, prefs)}）
+                    {" · "}
+                    {tr(lang, "创建于", "Created")} {formatDate(note.created, prefs)}
+                  </span>
+                </div>
               </div>
             </div>
           )}
-
+          <div className="props-sep" aria-hidden="true" />
           {sourceMode ? (
             <textarea
               ref={sourceRef}
@@ -2749,6 +2924,7 @@ export function EditorView({
                         onDoubleClick={() => enterBlockEdit(index)}
                         onWiki={onWiki}
                         onTag={onOpenTag}
+                        isWikiResolved={isWikiResolved}
                         onToggleTask={toggleTask}
                         onToast={onToast}
                         onChangeBlock={(updated) => replaceBlock(index, updated)}
@@ -3107,6 +3283,68 @@ export function EditorView({
   );
 }
 
+const CODE_KEYWORDS = new Set([
+  "abstract", "as", "async", "await", "break", "case", "catch", "class", "const", "continue",
+  "crate", "def", "default", "defer", "delete", "do", "else", "enum", "export", "extends",
+  "false", "finally", "fn", "for", "from", "func", "function", "go", "if", "impl", "import",
+  "in", "instanceof", "interface", "internal", "is", "let", "loop", "match", "mod", "mut",
+  "new", "nil", "none", "null", "of", "package", "pass", "private", "protected", "pub",
+  "public", "raise", "return", "select", "self", "static", "struct", "super", "switch",
+  "this", "throw", "trait", "true", "try", "type", "typeof", "unsafe", "use", "var",
+  "virtual", "void", "where", "while", "with", "yield",
+]);
+
+const CODE_EXTENSIONS: Record<string, string> = {
+  rust: "rs", python: "py", javascript: "js", typescript: "ts", tsx: "tsx", jsx: "jsx",
+  json: "json", bash: "sh", sh: "sh", shell: "sh", sql: "sql", html: "html", css: "css",
+  markdown: "md", md: "md", yaml: "yaml", yml: "yml", toml: "toml", go: "go", java: "java",
+  c: "c", cpp: "cpp", text: "txt", "": "txt",
+};
+
+/** Minimal syntax highlighting: comments, strings, keywords, numbers, types, calls. */
+function renderCodeTokens(code: string, langName: string): ReactNode[] {
+  const langKey = langName.toLowerCase();
+  const hashComment = ["python", "bash", "sh", "shell", "yaml", "yml", "toml", "ruby", "perl", "r"].includes(langKey);
+  const commentPattern = hashComment
+    ? "(#[^\\n]*)"
+    : langKey === "sql" || langKey === "lua"
+      ? "(--[^\\n]*)"
+      : langKey === "html" || langKey === "xml"
+        ? "(<!--[\\s\\S]*?-->)"
+        : "(\\/\\*[\\s\\S]*?\\*\\/|\\/\\/[^\\n]*)";
+  const pattern = new RegExp(
+    `${commentPattern}|("(?:\\\\.|[^"\\\\\\n])*"|'(?:\\\\.|[^'\\\\\\n])*'|\`(?:\\\\.|[^\`\\\\])*\`)|(\\b\\d[\\d_]*(?:\\.\\d+)?\\b)|([A-Za-z_$][\\w$]*)`,
+    "g",
+  );
+  const out: ReactNode[] = [];
+  let last = 0;
+  let match: RegExpExecArray | null;
+  let index = 0;
+  while ((match = pattern.exec(code)) !== null) {
+    if (match.index > last) out.push(code.slice(last, match.index));
+    const token = match[0];
+    const key = `tok-${index++}`;
+    if (match[1]) {
+      out.push(<span key={key} className="tok-c">{token}</span>);
+    } else if (match[2]) {
+      out.push(<span key={key} className="tok-s">{token}</span>);
+    } else if (match[3]) {
+      out.push(<span key={key} className="tok-n">{token}</span>);
+    } else if (CODE_KEYWORDS.has(token)) {
+      out.push(<span key={key} className="tok-k">{token}</span>);
+    } else if (/^[A-Z]/.test(token)) {
+      out.push(<span key={key} className="tok-t">{token}</span>);
+    } else if (/^\s*\(/.test(code.slice(match.index + token.length))) {
+      out.push(<span key={key} className="tok-f">{token}</span>);
+    } else {
+      out.push(token);
+    }
+    last = match.index + token.length;
+  }
+  if (last < code.length) out.push(code.slice(last));
+  return out;
+}
+
 function splitTableRow(line: string): string[] {
   return line
     .trim()
@@ -3124,6 +3362,7 @@ function BlockContent({
   onDoubleClick,
   onWiki,
   onTag,
+  isWikiResolved,
   onToggleTask,
   onToast,
   onChangeBlock,
@@ -3135,13 +3374,14 @@ function BlockContent({
   onDoubleClick: () => void;
   onWiki: (target: string, embed: boolean) => void;
   onTag: (tag: string) => void;
+  isWikiResolved?: (target: string) => boolean;
   onToggleTask: (index: number, checked: boolean) => void;
   onToast: (text: string, tone?: "info" | "error" | "success") => void;
   onChangeBlock: (updated: string) => void;
 }) {
   const lines = block.split("\n");
   const first = lines[0] ?? "";
-  const handlers = { onWiki, onTag };
+  const handlers = { onWiki, onTag, isWikiResolved };
   if (/^\s*(?:---|\*\*\*|___)\s*$/.test(block)) {
     return <hr className="blk-divider" onDoubleClick={onDoubleClick} />;
   }
@@ -3153,6 +3393,7 @@ function BlockContent({
         onDoubleClick={onDoubleClick}
         onWiki={onWiki}
         onTag={onTag}
+        isWikiResolved={isWikiResolved}
       />
     );
   }
@@ -3165,32 +3406,48 @@ function BlockContent({
     /^\|?\s*:?-{3,}/.test((lines[1] ?? "").trim())
   ) {
     const header = splitTableRow(first);
+    const aligns = splitTableRow(lines[1] ?? "").map((cell) => {
+      const value = cell.trim();
+      if (value.startsWith(":") && value.endsWith(":")) return "center" as const;
+      if (value.endsWith(":")) return "right" as const;
+      return "left" as const;
+    });
     const bodyRows = lines
       .slice(2)
       .filter((line) => line.includes("|"))
       .map(splitTableRow);
     return (
       <div className="tbl-wrap" onDoubleClick={onDoubleClick}>
-        <table className="md-table">
-          <thead>
-            <tr>
-              {header.map((cell, index) => (
-                <th key={index}>{renderInline(cell, handlers, `th-${blockIndex}-${index}`)}</th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {bodyRows.map((row, rowIndex) => (
-              <tr key={rowIndex}>
-                {header.map((_, cellIndex) => (
-                  <td key={cellIndex}>
-                    {renderInline(row[cellIndex] ?? "", handlers, `td-${blockIndex}-${rowIndex}-${cellIndex}`)}
-                  </td>
+        <div className="tbl-head">
+          <Table2 className="size-4" />
+          <span>{tr(lang, "表格", "Table")}</span>
+          <span className="tbl-head-sp" />
+          <span className="badge">{tr(lang, "Markdown 表格", "Markdown table")}</span>
+        </div>
+        <div className="tbl-scroll">
+          <table className="md-table">
+            <thead>
+              <tr>
+                {header.map((cell, index) => (
+                  <th key={index} style={{ textAlign: aligns[index] ?? "left" }}>
+                    {renderInline(cell, handlers, `th-${blockIndex}-${index}`)}
+                  </th>
                 ))}
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {bodyRows.map((row, rowIndex) => (
+                <tr key={rowIndex}>
+                  {header.map((_, cellIndex) => (
+                    <td key={cellIndex} style={{ textAlign: aligns[cellIndex] ?? "left" }}>
+                      {renderInline(row[cellIndex] ?? "", handlers, `td-${blockIndex}-${rowIndex}-${cellIndex}`)}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </div>
     );
   }
@@ -3243,11 +3500,20 @@ function BlockContent({
     );
     return (
       <div className="code-block" onDoubleClick={onDoubleClick}>
-        <div className="code-block-head">
+        <div className="cb-head">
+          <span className="cb-dots" aria-hidden="true">
+            <i style={{ background: "#f87171" }} />
+            <i style={{ background: "#fbbf24" }} />
+            <i style={{ background: "#34d399" }} />
+          </span>
+          <span className="cb-fname">
+            snippet.{CODE_EXTENSIONS[langName.toLowerCase()] ?? (langName.toLowerCase() || "txt")}
+          </span>
           <select
-            className="code-lang-select mono"
+            className="code-lang-select badge violet"
             value={langName}
             aria-label={tr(lang, "代码语言", "Code language")}
+            title={tr(lang, "代码语言", "Code language")}
             onClick={(event) => event.stopPropagation()}
             onDoubleClick={(event) => event.stopPropagation()}
             onChange={(event) => {
@@ -3256,7 +3522,7 @@ function BlockContent({
               onChangeBlock(`${fence}${nextLang}\n${code}\n${fence}`);
             }}
           >
-            <option value="">{tr(lang, "纯文本", "Plain text")}</option>
+            <option value="">{tr(lang, "纯文本", "text")}</option>
             {languageOptions
               .filter((option) => option !== "")
               .map((option) => (
@@ -3265,9 +3531,12 @@ function BlockContent({
                 </option>
               ))}
           </select>
+          <span className="cb-sp" />
           <button
             type="button"
             className="code-copy-btn"
+            title={tr(lang, "复制代码", "Copy code")}
+            aria-label={tr(lang, "复制代码", "Copy code")}
             onClick={(event) => {
               event.stopPropagation();
               const pending = navigator.clipboard?.writeText(code);
@@ -3282,10 +3551,12 @@ function BlockContent({
             }}
             onDoubleClick={(event) => event.stopPropagation()}
           >
-            {tr(lang, "复制", "Copy")}
+            <Copy className="size-3.5" />
           </button>
         </div>
-        <pre><code>{code}</code></pre>
+        <pre>
+          <code>{renderCodeTokens(code, langName)}</code>
+        </pre>
       </div>
     );
   }

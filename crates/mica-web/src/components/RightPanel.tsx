@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { List, Link2, Network, Maximize2, Paperclip, Unlink } from "lucide-react";
+import { Link2, Network, Maximize2, Unlink } from "lucide-react";
 import { apiClient, encodePath } from "@/lib/api";
 import type { AttachmentInfo, NoteDetail, UnlinkedMention, VaultGraph } from "@/lib/types";
 import type { Lang } from "@/lib/i18n";
@@ -124,24 +124,27 @@ export function RightPanel({
   if (!note) return null;
 
   return (
-    <aside className="right-panel">
+    <>
+    <div className="rp-scrim" onClick={onClose} aria-hidden="true" />
+    <aside className="right-panel" aria-label={tr(lang, "右侧面板", "Right panel")}>
+      <div className="rp-grab" aria-hidden="true" />
       <div className="rp-tabs" role="tablist">
         <SlidingThumb deps={[tab, note.backlinks.length, noteAttachments.length]} />
-        <button type="button" className={cn(tab === "outline" && "active")} onClick={() => setTab("outline")}>
-          <List className="size-3.5" /> {tr(lang, "大纲", "Outline")}
+        <button type="button" role="tab" aria-selected={tab === "outline"} className={cn(tab === "outline" && "active")} onClick={() => setTab("outline")}>
+          {tr(lang, "大纲", "Outline")}
         </button>
-        <button type="button" className={cn(tab === "backlinks" && "active")} onClick={() => setTab("backlinks")}>
-          <Link2 className="size-3.5" /> {tr(lang, "反链", "Backlinks")}
+        <button type="button" role="tab" aria-selected={tab === "backlinks"} className={cn(tab === "backlinks" && "active")} onClick={() => setTab("backlinks")}>
+          {tr(lang, "反链", "Backlinks")}
           <span className="rp-count">{note.backlinks.length}</span>
         </button>
-        <button type="button" className={cn(tab === "attachments" && "active")} onClick={() => setTab("attachments")}>
-          <Paperclip className="size-3.5" /> {tr(lang, "附件", "Files")}
+        <button type="button" role="tab" aria-selected={tab === "graph"} className={cn(tab === "graph" && "active")} onClick={() => setTab("graph")}>
+          {tr(lang, "图谱", "Graph")}
+        </button>
+        <button type="button" role="tab" aria-selected={tab === "attachments"} className={cn(tab === "attachments" && "active")} onClick={() => setTab("attachments")}>
+          {tr(lang, "附件", "Files")}
           <span className="rp-count">{noteAttachments.length}</span>
         </button>
-        <button type="button" className={cn(tab === "graph" && "active")} onClick={() => setTab("graph")}>
-          <Network className="size-3.5" /> {tr(lang, "图谱", "Graph")}
-        </button>
-        <button type="button" className="rp-close" onClick={onClose} title={tr(lang, "关闭面板", "Close panel")}>
+        <button type="button" className="rp-close" onClick={onClose} title={tr(lang, "关闭面板", "Close panel")} aria-label={tr(lang, "关闭面板", "Close panel")}>
           ×
         </button>
       </div>
@@ -157,8 +160,7 @@ export function RightPanel({
                 <button
                   key={`${heading.span.start}-${index}`}
                   type="button"
-                  className="outline-item"
-                  style={{ paddingLeft: `${(heading.level - 1) * 12 + 8}px` }}
+                  className={cn("outline-item", heading.level >= 3 ? "l3" : heading.level === 2 && "l2")}
                   onClick={() => {
                     const element = document.querySelector(`[data-heading-index="${index}"]`);
                     element?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -324,5 +326,6 @@ export function RightPanel({
         )}
       </div>
     </aside>
+    </>
   );
 }

@@ -685,7 +685,11 @@ export function SimpleBlockEditor({
       <div className="simple-editor" {...wrapperProps}>
         <div
           ref={textRef}
-          className={cn("simple-editable", `simple-${kind}`)}
+          className={cn(
+            "simple-editable",
+            `simple-${kind}`,
+            kind === "heading" && `simple-heading-${Math.min(6, headingPrefix(block).trim().length)}`,
+          )}
           contentEditable
           suppressContentEditableWarning
           spellCheck={prefs.spellcheck}

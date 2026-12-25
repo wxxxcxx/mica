@@ -71,7 +71,7 @@ export default function App() {
   const [searchScope, setSearchScope] = useState<SearchScope>("all");
   const [searchAutoFocus, setSearchAutoFocus] = useState(false);
   const searchScrollRef = useRef(0);
-  const [rightOpen, setRightOpen] = useState(() => typeof window === "undefined" || window.innerWidth > 1024);
+  const [rightOpen, setRightOpen] = useState(() => typeof window === "undefined" || window.innerWidth > 1279);
   const [historyPath, setHistoryPath] = useState<string | null>(null);
   const [mobileSidebar, setMobileSidebar] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(true);
