@@ -35,7 +35,7 @@ fn config_get_and_set_include_new_switches() {
     assert_eq!(updated["search"]["aliases"]["source"], "file");
     assert_eq!(updated["search"]["tags"]["value"], false);
     assert_eq!(updated["attachments"]["paste_image"]["value"], false);
-    let raw = fs::read_to_string(dir.path().join(".mica.toml")).unwrap();
+    let raw = fs::read_to_string(dir.path().join(".mica/config.toml")).unwrap();
     assert!(raw.contains("aliases = false"), "{raw}");
     assert!(raw.contains("tags = false"), "{raw}");
     assert!(raw.contains("paste_image = false"), "{raw}");
@@ -86,14 +86,14 @@ fn attachments_upload_delete_and_cleanup_commands() {
         "--json",
     ]));
     assert_eq!(uploaded["files"].as_array().unwrap().len(), 2);
-    assert_eq!(uploaded["path"], "assets/one.png");
+    assert_eq!(uploaded["path"], "Assets/one.png");
 
     let listed = parse_json(&run(&["attachments", "list", root, "--json"]));
     let items = listed.as_array().unwrap();
     assert_eq!(items.len(), 2);
     let pdf = items
         .iter()
-        .find(|item| item["path"] == "assets/two.pdf")
+        .find(|item| item["path"] == "Assets/two.pdf")
         .unwrap();
     assert_eq!(pdf["kind"], "document");
     assert!(pdf["modified"].is_string());
@@ -101,7 +101,7 @@ fn attachments_upload_delete_and_cleanup_commands() {
     let deleted = parse_json(&run(&[
         "attachments",
         "delete",
-        "assets/one.png",
+        "Assets/one.png",
         root,
         "--json",
     ]));
@@ -114,8 +114,8 @@ fn attachments_upload_delete_and_cleanup_commands() {
         "--json",
     ]));
     assert_eq!(cleanup["removed_count"], 1);
-    assert_eq!(cleanup["removed"], json!(["assets/two.pdf"]));
-    assert!(!dir.path().join("assets/two.pdf").exists());
+    assert_eq!(cleanup["removed"], json!(["Assets/two.pdf"]));
+    assert!(!dir.path().join("Assets/two.pdf").exists());
 }
 
 #[test]

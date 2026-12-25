@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 use notify::{RecommendedWatcher, RecursiveMode};
 use notify_debouncer_mini::{DebounceEventResult, DebouncedEvent, Debouncer, new_debouncer};
 
-use crate::config::CONFIG_FILE_NAME;
+use crate::config::{CONFIG_FILE_NAME, LEGACY_CONFIG_FILE_NAME};
 use crate::error::MicaError;
 use crate::model::NoteId;
 use crate::store::VaultStore;
@@ -24,7 +24,7 @@ pub enum VaultWatchEvent {
     NoteRemoved(NoteId),
     /// A non-markdown path disappeared (for example a deleted folder); resync incrementally.
     PathRemoved(String),
-    /// A file under `attachments.dir` was created, modified, renamed or removed.
+    /// A file under `attachments.directory` was created, modified, renamed or removed.
     AttachmentChanged(String),
     ConfigChanged,
     RescanRequired,
@@ -156,14 +156,14 @@ fn classify_all(store: &VaultStore, abs_path: &Path) -> Vec<VaultWatchEvent> {
     if rel.as_os_str().is_empty() {
         return Vec::new();
     }
-    if rel == Path::new(CONFIG_FILE_NAME) {
+    if rel == Path::new(CONFIG_FILE_NAME) || rel == Path::new(LEGACY_CONFIG_FILE_NAME) {
         return vec![VaultWatchEvent::ConfigChanged];
     }
     if super::has_ignored_segment(rel) || store.is_ignored_rel(rel) || store.is_template_rel(rel) {
         return Vec::new();
     }
     let rel_text = rel.to_string_lossy().replace('\\', "/");
-    let attachments_dir = store.attachments_dir();
+    let attachments_dir = store.attachments_directory();
     let in_attachments =
         rel_text == attachments_dir || rel_text.starts_with(&format!("{attachments_dir}/"));
     let mut events = Vec::new();

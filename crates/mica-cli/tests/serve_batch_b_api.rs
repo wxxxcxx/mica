@@ -75,7 +75,7 @@ fn api_covers_new_switches_tags_rename_folders_tasks_and_templates() {
         "---\ntitle: Source\ntags: [project/sub]\nupdated: 2025-01-01T00:00:00Z\n---\n\nSee Old and New here.\n",
     );
     write_file(root, "docs/a.md", "# A\n");
-    write_file(root, "inbox/todo.md", "# Todo\n");
+    write_file(root, "Inbox/todo.md", "# Todo\n");
     write_file(root, "archive/todo.md", "# Existing\n");
     let server = TestServer::start(root);
 
@@ -108,7 +108,7 @@ fn api_covers_new_switches_tags_rename_folders_tasks_and_templates() {
 
     let (status, moved) = server.post(
         "/api/move",
-        json!({"from": "inbox/todo.md", "to": "archive"}),
+        json!({"from": "Inbox/todo.md", "to": "archive"}),
     );
     assert_eq!(status, 200, "{moved}");
     assert_eq!(moved["to"], "archive/todo-2.md");
@@ -189,7 +189,7 @@ fn api_covers_new_switches_tags_rename_folders_tasks_and_templates() {
 #[test]
 fn api_attachment_multipart_upload_metadata_and_orphan_cleanup() {
     let dir = TempDir::new().unwrap();
-    write_file(dir.path(), "note.md", "# Note\n\n![[assets/one.png]]\n");
+    write_file(dir.path(), "note.md", "# Note\n\n![[Assets/one.png]]\n");
     let server = TestServer::start(dir.path());
     let boundary = "----BatchBBoundary";
     let body = multipart_two_files(boundary);
@@ -203,21 +203,21 @@ fn api_attachment_multipart_upload_metadata_and_orphan_cleanup() {
     );
     assert_eq!(status, 201, "{}", String::from_utf8_lossy(&response));
     let uploaded: Value = serde_json::from_slice(&response).unwrap();
-    assert_eq!(uploaded["path"], "assets/one.png");
+    assert_eq!(uploaded["path"], "Assets/one.png");
     assert_eq!(uploaded["files"].as_array().unwrap().len(), 2);
-    assert_eq!(uploaded["files"][1]["path"], "assets/two.pdf");
+    assert_eq!(uploaded["files"][1]["path"], "Assets/two.pdf");
 
     let listed = server.json("/api/attachments");
     let items = listed.as_array().unwrap();
     let image = items
         .iter()
-        .find(|item| item["path"] == "assets/one.png")
+        .find(|item| item["path"] == "Assets/one.png")
         .unwrap();
     assert_eq!(image["kind"], "image");
     assert!(image["modified"].is_string());
     let pdf = items
         .iter()
-        .find(|item| item["path"] == "assets/two.pdf")
+        .find(|item| item["path"] == "Assets/two.pdf")
         .unwrap();
     assert_eq!(pdf["kind"], "document");
     assert_eq!(pdf["is_orphan"], true);
@@ -229,9 +229,9 @@ fn api_attachment_multipart_upload_metadata_and_orphan_cleanup() {
     );
     assert_eq!(status, 200, "{cleanup}");
     assert_eq!(cleanup["removed_count"], 1);
-    assert_eq!(cleanup["removed"], json!(["assets/two.pdf"]));
-    assert!(dir.path().join("assets/one.png").is_file());
-    assert!(!dir.path().join("assets/two.pdf").exists());
+    assert_eq!(cleanup["removed"], json!(["Assets/two.pdf"]));
+    assert!(dir.path().join("Assets/one.png").is_file());
+    assert!(!dir.path().join("Assets/two.pdf").exists());
 }
 
 #[test]

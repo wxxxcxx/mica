@@ -251,7 +251,7 @@ fn apply_config_patch_plans_under_write_lock() {
     assert_eq!(loaded.timezone, "UTC");
     assert_eq!(loaded.locale, "en");
     assert_eq!(loaded.folders.get("notes").map(String::as_str), Some("⭐"));
-    let raw = std::fs::read_to_string(root.join(".mica.toml")).unwrap();
+    let raw = std::fs::read_to_string(root.join(".mica/config.toml")).unwrap();
     assert!(raw.contains("locale = \"en\""), "{raw}");
     assert!(raw.contains("notes = \"⭐\""), "{raw}");
 }
@@ -266,12 +266,12 @@ fn folder_icon_legacy_migration_reads_config_under_write_lock() {
     for folder in ["legacy", "existing", "fresh"] {
         std::fs::create_dir_all(root.join(folder)).unwrap();
     }
+    std::fs::create_dir_all(root.join(".mica")).unwrap();
     std::fs::write(
         root.join(CONFIG_FILE_NAME),
         "timezone = \"UTC\"\n\n[folders]\nexisting = \"🔥\"\n",
     )
     .unwrap();
-    std::fs::create_dir_all(root.join(".mica")).unwrap();
     let legacy_path = root.join(".mica/folder-icons.toml");
     std::fs::write(&legacy_path, "[icons]\n\"legacy\" = \"📦\"\n").unwrap();
     let config = VaultConfig::load(root).unwrap();

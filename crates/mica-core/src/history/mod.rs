@@ -137,7 +137,7 @@ pub fn init_history(vault_root: &Path, config: &VaultConfig) -> Result<HistorySt
     } else {
         git_ok(vault_root, &["init", "-q"])?;
     }
-    sync_mica_gitignore(vault_root, &config.attachments.dir)?;
+    sync_mica_gitignore(vault_root, &config.attachments.directory)?;
     let staged = stage_allowed_paths(vault_root, true)?;
     if !staged.is_empty() {
         commit_paths(vault_root, "mica: initial commit", &staged)?;

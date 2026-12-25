@@ -1,4 +1,4 @@
-//! Public-API tests for vault config (`.mica.toml`) and the read-only vault store.
+//! Public-API tests for vault config (`.mica/config.toml`) and the read-only vault store.
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
 use std::fs;
@@ -55,11 +55,12 @@ fn config_round_trips_through_disk() {
             template: "{{date}}-{{slug}}".to_owned(),
         },
         attachments: mica_core::AttachmentsConfig {
-            dir: "files/".to_owned(),
+            directory: "files/".to_owned(),
             paste_image: true,
         },
-        templates: mica_core::TemplatesConfig {
-            dir: "templates/custom".to_owned(),
+        templates: mica_core::TemplatesConfig::default(),
+        inbox: mica_core::InboxConfig {
+            directory: "Capture".to_owned(),
         },
         history: mica_core::HistoryConfig::default(),
         folders: Default::default(),
@@ -71,6 +72,8 @@ fn config_round_trips_through_disk() {
     let raw = fs::read_to_string(&path).unwrap();
     assert!(raw.contains("frontmatter_format = \"toml\""));
     assert!(raw.contains("tokenizer = \"trigram\""));
+    assert!(raw.contains("directory = \"Capture\""));
+    assert!(!raw.contains("[templates]"));
 
     let loaded = VaultConfig::load(dir.path()).unwrap();
     assert_eq!(loaded, config);
@@ -347,7 +350,7 @@ fn config_save_is_atomic_and_leaves_no_temp_files() {
     let root = dir.path();
     let config = VaultConfig::default();
     let path = config.save(root).unwrap();
-    assert_eq!(path, root.join(".mica.toml"));
+    assert_eq!(path, root.join(".mica/config.toml"));
     assert!(
         fs::read_to_string(&path)
             .unwrap()
@@ -357,12 +360,7 @@ fn config_save_is_atomic_and_leaves_no_temp_files() {
         .unwrap()
         .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
         .collect();
-    assert!(
-        names
-            .iter()
-            .all(|name| name == ".mica.toml" || name == ".mica"),
-        "{names:?}"
-    );
+    assert!(names.iter().all(|name| name == ".mica"), "{names:?}");
     config.save(root).unwrap();
     assert_eq!(VaultConfig::load(root).unwrap(), config);
 }

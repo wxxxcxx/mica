@@ -26,13 +26,13 @@ cargo run -p mica-cli -- search "#rust" ./vault
 cargo run -p mica-cli -- serve ./vault
 ```
 
-No `.mica.toml` is required to start; saving settings in the web panel writes only non-default overrides to `.mica.toml`.
+No config file is required to start; saving settings in the web panel writes only non-default overrides to `.mica/config.toml`.
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-    Vault["Markdown Vault (.md, .mica.toml, assets/, templates/, .mica/trash/)"]
+    Vault["Markdown Vault (.md, Inbox/, Assets/, .mica/config.toml, .mica/templates/, .mica/trash/)"]
     Core["mica-core\nparse · in-memory Index (tantivy + graph) · LiveVault · edit/trash/attachments/inbox/templates/history"]
     CLI["mica CLI\nlocal direct OR --server remote forwarding"]
     Serve["mica serve (axum)\nHTTP API · single-user auth · rust-embed Web SPA"]
@@ -53,16 +53,16 @@ Core design decisions (full rationale in [`GLOSSARY.md`](./GLOSSARY.md) and [`do
 2. **Read-only Watcher (`ADR-0002`)** — external edits only update the in-memory Index; links are rewritten only by explicit `rename`/`mv` operations. Large batches (50+ files) or watcher errors set `needs_rebuild` in `GET /api/index` for manual `POST /api/reindex` rather than auto-rebuilding.
 3. **Format-preserving Atomic Writes (`ADR-0003`)** — writes patch byte spans atomically and refuse malformed frontmatter.
 4. **Refuse Ambiguous Renames (`ADR-0004`)** — note and folder moves abort with `409 Conflict` if any ambiguous link references a moved note.
-5. **Strict Config / Auth Separation (`ADR-0007`)** — `.mica.toml` is vault config (tracked by Git when history is enabled); `[auth]` credentials never enter `.mica.toml`.
+5. **Strict Config / Auth Separation (`ADR-0007`)** — `.mica/config.toml` is vault config (tracked by Git when history is enabled); `[auth]` credentials never enter it.
 6. **CLI over MCP (`ADR-0008`)** — local and remote agents share the same `mica` CLI (`--json`) and HTTP API instead of a separate MCP protocol layer.
-7. **Plain-File Templates (`ADR-0009`)** — templates under `templates.dir` use pure `{{var}}` substitution (no scripting) and stay out of the Index/graph while remaining visible in the folder tree.
+7. **Plain-File Templates (`ADR-0009`)** — templates live in the fixed `.mica/templates/` directory, use pure `{{var}}` substitution (no scripting), and stay out of the Index/graph/folder tree because `.mica/` is always hidden and never indexed.
 
 ## Configuration & Authentication
 
-### Vault Config (`.mica.toml`)
+### Vault Config (`.mica/config.toml`)
 
-Precedence: **CLI flags > Environment variables (`MICA_*`) > `.mica.toml` > Built-in defaults**.
-`GET /api/config` returns each field's effective value and provenance (`cli | env | file | default`); `PUT /api/config` writes only non-default values to `.mica.toml` and returns `409 Conflict` for fields overridden by env or CLI.
+Precedence: **CLI flags > Environment variables (`MICA_*`) > `.mica/config.toml` > Built-in defaults**.
+`GET /api/config` returns each field's effective value and provenance (`cli | env | file | default`); `PUT /api/config` writes only non-default values to `.mica/config.toml` and returns `409 Conflict` for fields overridden by env or CLI.
 
 | Key | Default | Environment Variable | Purpose |
 | --- | --- | --- | --- |
@@ -73,21 +73,42 @@ Precedence: **CLI flags > Environment variables (`MICA_*`) > `.mica.toml` > Buil
 | `search.tokenizer` | `"cjk_bigram"` | `MICA_SEARCH_TOKENIZER` | BM25 tokenizer (`cjk_bigram`, `trigram`, `unicode61`) |
 | `search.aliases` | `true` | `MICA_SEARCH_ALIASES` | Include note aliases in search matching |
 | `search.tags` | `true` | `MICA_SEARCH_TAGS` | Include note tags in search matching |
-| `search.attachments` | `false` | `MICA_SEARCH_ATTACHMENTS` | Include plain-text attachments under `attachments.dir` (≤1 MiB each; PDF extraction is not supported) |
+| `search.attachments` | `false` | `MICA_SEARCH_ATTACHMENTS` | Include plain-text attachments under `attachments.directory` (≤1 MiB each; PDF extraction is not supported) |
 | `naming.template` | `"{{slug}}"` | `MICA_NAMING_TEMPLATE` | Filename pattern for new notes (`{{slug}}`, `{{title}}`, `{{date}}`) |
-| `attachments.dir` | `"assets/"` | `MICA_ATTACHMENTS_DIR` | Managed attachment directory inside the vault |
+| `attachments.directory` | `"Assets"` | `MICA_ATTACHMENTS_DIRECTORY` (legacy `MICA_ATTACHMENTS_DIR` still read) | Managed attachment directory inside the vault (visible folder; renaming only affects future uploads) |
+| `inbox.directory` | `"Inbox"` | `MICA_INBOX_DIRECTORY` | Inbox capture directory inside the vault (visible folder; archive is `<inbox.directory>/archive`; renaming only affects future captures) |
+| `templates.directory` | `".mica/templates"` | — | Fixed, read-only: templates always live inside `.mica/` (hidden, never indexed); setting any other value is rejected |
 | `attachments.paste_image` | `true` | `MICA_ATTACHMENTS_PASTE_IMAGE` | Allow unnamed pasted images to be saved with timestamp names |
-| `templates.dir` | `"templates"` | `MICA_TEMPLATES_DIR` | Markdown templates directory (excluded from Index/graph) |
 | `history.remote` | `null` | `MICA_HISTORY_REMOTE` | Optional auto-push target: `https`/`http`/`ssh`/`git`/`git+ssh`/`ssh+git` URL, scp-like `[user@]host:path`, plain remote name, or local path; option-like values, `scheme::` transport helpers, unsupported schemes, protocol-relative values and whitespace are rejected |
-| `history.auto_push` | `false` | `MICA_HISTORY_AUTO_PUSH` | Opt-in push after auto-commit (`true`/`false`). If `history.auto_push` or `history.remote` comes from `.mica.toml`, pushing requires deployment confirmation via `MICA_HISTORY_AUTO_PUSH=1`; otherwise mica only commits locally and reports the blocked reason in history status / `auto_push_blocked_reason` |
+| `history.auto_push` | `false` | `MICA_HISTORY_AUTO_PUSH` | Opt-in push after auto-commit (`true`/`false`). If `history.auto_push` or `history.remote` comes from `.mica/config.toml`, pushing requires deployment confirmation via `MICA_HISTORY_AUTO_PUSH=1`; otherwise mica only commits locally and reports the blocked reason in history status / `auto_push_blocked_reason` |
 | `history.auto_commit` | `true` | `MICA_HISTORY_AUTO_COMMIT` | Core post-write hook records pending edits and commits after the 5-minute quiet period from CLI or serve (`true`/`false`) |
-| `folders` | `{}` | — | Folder path → icon table stored in `.mica.toml` (legacy `.mica/folder-icons.toml` migrates on read) |
+| `folders` | `{}` | — | Folder path → icon table stored in `.mica/config.toml` (legacy `.mica/folder-icons.toml` migrates on read) |
 
-**Version history auto-commit**: when Git history is initialized and `history.auto_commit` is on, core write hooks record a pending marker in `.mica/auto-commit.pending`. CLI one-shot commands do not block on the quiet period; the next CLI invocation or the serve daemon commits once 5 minutes have elapsed. Commit messages use the vault time zone (`mica: YYYY-MM-DD HH:MM, N files changed`), author `mica <mica@localhost>`, and skip in-progress Git operations until retry. Attachments and `.mica/` remain excluded from version history; Markdown, templates and `.mica.toml` (including `[folders]`) are tracked. For untrusted vaults, file-sourced `history.auto_push`/`history.remote` never trigger an automatic push unless the deployment environment explicitly confirms with `MICA_HISTORY_AUTO_PUSH=1` (or `true`); the effective config keeps the local commit enabled, suppresses the push, and surfaces the reason through `auto_push_blocked_reason` and `push_error`/history status. All git subprocesses clear inherited `MICA_*` environment variables (credentials such as `MICA_PASSWORD` and `MICA_API_TOKEN`), disable repository hooks and `core.fsmonitor`, disable `ext::` transports, and pass remote arguments after `--`.
+**Vault layout**: the vault root holds only notes plus the visible `Inbox/` and `Assets/`
+directories (both renameable via `inbox.directory` / `attachments.directory`; relative paths
+only, no `..`, no hidden segments, and the two must not overlap each other or `.mica/`).
+Everything system-owned lives in `.mica/`: `config.toml`, `templates/`, trash and runtime
+state. `.mica/` is always hidden from the folder tree and never indexed or searched; this
+cannot be configured off. Renaming `Inbox`/`Assets` in settings only affects future
+captures/uploads — existing files stay where they are.
+
+**Legacy migration**: opening an old vault migrates it automatically and idempotently —
+`.mica.toml` moves to `.mica/config.toml` (if both exist the new file wins and the legacy
+file is parked at `.mica/legacy-config.toml`, never overwritten; if that name is taken the
+legacy file stays in place and is ignored), `templates/` (or a legacy `[templates] dir`
+target) moves file-by-file into `.mica/templates/` (destination conflicts are never
+overwritten and are retried on the next open), and `inbox/`/`assets/` rename to
+`Inbox/`/`Assets/` unless explicitly configured or the new name already exists (both names
+existing keeps both). Markdown references to renamed directories are rewritten. Legacy
+`attachments.dir` is read and rewritten as `attachments.directory`; an explicitly
+configured lowercase `inbox`/`assets` is honored and not renamed. After migration a
+`templates/` folder created later is an ordinary visible folder.
+
+**Version history auto-commit**: when Git history is initialized and `history.auto_commit` is on, core write hooks record a pending marker in `.mica/auto-commit.pending`. CLI one-shot commands do not block on the quiet period; the next CLI invocation or the serve daemon commits once 5 minutes have elapsed. Commit messages use the vault time zone (`mica: YYYY-MM-DD HH:MM, N files changed`), author `mica <mica@localhost>`, and skip in-progress Git operations until retry. Attachments and `.mica/` state remain excluded from version history; Markdown notes, `.mica/templates/**` and `.mica/config.toml` (including `[folders]`) are tracked — the managed `.gitignore` block ignores `.mica/*` and precisely re-allows those two paths. For untrusted vaults, file-sourced `history.auto_push`/`history.remote` never trigger an automatic push unless the deployment environment explicitly confirms with `MICA_HISTORY_AUTO_PUSH=1` (or `true`); the effective config keeps the local commit enabled, suppresses the push, and surfaces the reason through `auto_push_blocked_reason` and `push_error`/history status. All git subprocesses clear inherited `MICA_*` environment variables (credentials such as `MICA_PASSWORD` and `MICA_API_TOKEN`), disable repository hooks and `core.fsmonitor`, disable `ext::` transports, and pass remote arguments after `--`.
 
 ### Instance Authentication (Never on Disk)
 
-Auth is single-user and optional on `127.0.0.1`. Binding a non-loopback `--host` (e.g. `0.0.0.0`) **requires** an API token or `mica serve` refuses to start. Credentials are read only from CLI flags and environment variables — never from `.mica.toml` or a vault file. Legacy `<vault>/.mica/auth.toml` files are ignored with a startup warning and must be deleted manually.
+Auth is single-user and optional on `127.0.0.1`. Binding a non-loopback `--host` (e.g. `0.0.0.0`) **requires** an API token or `mica serve` refuses to start. Credentials are read only from CLI flags and environment variables — never from `.mica/config.toml` or a vault file. Legacy `<vault>/.mica/auth.toml` files are ignored with a startup warning and must be deleted manually.
 
 **Reverse proxy / tunnels**: exposing the panel through a reverse proxy, Tailscale Serve, or cloudflared **requires** credentials (`MICA_API_TOKEN`, or `MICA_USERNAME` + `MICA_PASSWORD`). With auth disabled, any `/api/*` (and static panel) request carrying `X-Forwarded-For`, `X-Forwarded-Proto`, or `Forwarded` is rejected with `403`, and a non-loopback host in `MICA_ALLOWED_HOSTS` / `--allowed-hosts` makes `mica serve` refuse to start. `MICA_TRUST_PROXY=true` (or `1`) overrides both refusals and must be enabled only when the proxy layer itself authenticates requests; forwarding headers are never accepted as credentials. Direct loopback access without forwarding headers keeps working without auth.
 
@@ -103,7 +124,7 @@ Every command works locally against a vault directory by default, and switches t
 
 ```sh
 # Notes & templates (`create` is an alias for `new`)
-mica new "Sprint Plan" ./vault --template meeting --folder work --cover assets/banner.png --icon 📋 --json
+mica new "Sprint Plan" ./vault --template meeting --folder work --cover Assets/banner.png --icon 📋 --json
 mica favorite ./vault/plan.md ./vault --json
 mica list ./vault --favorite --json
 mica duplicate ./vault/plan.md ./vault --json
@@ -149,7 +170,7 @@ mica trash restore <id> ./vault
 mica trash purge <id> ./vault --json
 mica attachments list ./vault --json
 mica attachments upload photo.png ./vault --json
-mica attachments delete assets/photo.png ./vault --json
+mica attachments delete Assets/photo.png ./vault --json
 mica attachments cleanup-orphans ./vault --json
 
 # Config & version history
@@ -188,7 +209,7 @@ For the complete command reference, `--json` output schemas, and agent workflows
 
 ### Templates
 
-Templates are plain Markdown files under `templates/` (configurable via `templates.dir`). Supported `{{var}}` substitutions on creation (unknown variables are kept verbatim):
+Templates are plain Markdown files under the fixed `.mica/templates/` directory (not configurable). Supported `{{var}}` substitutions on creation (unknown variables are kept verbatim):
 
 - **Time**: `{{date}}`, `{{time}}`, `{{datetime}}`, `{{weekday}}`, `{{week}}` (ISO week), custom formats `{{date:YYYY/MM/DD}}` / `{{date:%Y-%m-%d}}`, and offsets `{{date:+1d}}`, `{{date:-1w}}`, `{{date:+1d:YYYY/MM/DD}}`. Dates use the vault `timezone` and weekday text uses the vault `locale`; explicit `--tz` / `--locale` (or API `tz_offset_minutes` / `locale`) override per request. Stored timestamps stay ISO 8601 UTC.
 - **Note**: `{{title}}`, `{{filename}}`, `{{folder}}`.
@@ -221,7 +242,7 @@ under `/api/mentions/...`. Earlier gap-plan notes sketched `/api/note/<path>/his
 paths above (no compatibility aliases are needed).
 
 **Favorites & folder metadata**: favorites live in note frontmatter as `favorite: true`; folder
-icons live in `.mica.toml` under `[folders]` (tracked by Git, migrated from legacy
+icons live in `.mica/config.toml` under `[folders]` (tracked by Git, migrated from legacy
 `.mica/folder-icons.toml` on read) and follow folder moves/deletes; dismissed health issues live
 in `.mica/health-dismissed.toml` and expire when the note content changes.
 

@@ -5,7 +5,7 @@ use std::time::SystemTime;
 
 use serde::{Deserialize, Serialize};
 
-use crate::config::VaultConfig;
+use crate::config::{DEFAULT_INBOX_DIRECTORY, LEGACY_INBOX_DIRECTORY, VaultConfig};
 use crate::edit::{
     CreateNoteOptions, FrontmatterPatch, MoveReport, create_note, move_entry,
     rename_note_with_patch,
@@ -16,11 +16,20 @@ use crate::model::NoteId;
 use crate::resolve::strip_md_suffix;
 use crate::store::{VaultStore, system_time_to_iso8601};
 
-/// Vault folder holding captured inbox notes.
-pub const INBOX_DIR: &str = "inbox";
+/// Default vault folder holding captured inbox notes (configurable via
+/// `[inbox] directory`; this constant is only the default).
+pub const INBOX_DIRECTORY: &str = DEFAULT_INBOX_DIRECTORY;
 
-/// Subfolder under `inbox/` holding archived captures.
-pub const INBOX_ARCHIVE_DIR: &str = "inbox/archive";
+/// Default archive subfolder under the inbox directory.
+pub const INBOX_ARCHIVE_DIRECTORY: &str = "Inbox/archive";
+
+fn inbox_directory(config: &VaultConfig) -> String {
+    config.inbox.normalized_directory()
+}
+
+fn inbox_archive_directory(config: &VaultConfig) -> String {
+    format!("{}/archive", inbox_directory(config))
+}
 
 const MAX_TITLE_CHARS: usize = 80;
 const MAX_COLLISION_ATTEMPTS: u32 = 1_000_000;
@@ -108,7 +117,7 @@ pub fn capture_inbox_note_at(
         } else {
             format!("{stamp}-{suffix}")
         };
-        let note_id = NoteId::new(format!("{INBOX_DIR}/{stem}.md"))?;
+        let note_id = NoteId::new(format!("{}/{stem}.md", inbox_directory(config)))?;
         let options = CreateNoteOptions {
             title: title.clone(),
             path: Some(note_id.clone()),
@@ -184,7 +193,7 @@ pub fn list_inbox_groups_with_config(
     index: &VaultIndex,
     config: &VaultConfig,
 ) -> Vec<InboxDateGroup> {
-    list_inbox_groups_in(index, INBOX_DIR, &config.timezone)
+    list_inbox_groups_in(index, &inbox_directory(config), &config.timezone)
 }
 
 /// Group archived inbox notes by calendar date in the default vault time zone.
@@ -198,7 +207,7 @@ pub fn list_archived_inbox_groups_with_config(
     index: &VaultIndex,
     config: &VaultConfig,
 ) -> Vec<InboxDateGroup> {
-    list_inbox_groups_in(index, INBOX_ARCHIVE_DIR, &config.timezone)
+    list_inbox_groups_in(index, &inbox_archive_directory(config), &config.timezone)
 }
 
 fn list_inbox_groups_in(index: &VaultIndex, folder: &str, timezone: &str) -> Vec<InboxDateGroup> {
@@ -240,7 +249,7 @@ fn list_inbox_groups_in(index: &VaultIndex, folder: &str, timezone: &str) -> Vec
         .collect()
 }
 
-/// Move an inbox note out of `inbox/`, keeping its timestamp filename and registering
+/// Move an inbox note out of the inbox directory, keeping its timestamp filename and registering
 /// the timestamp as an alias while rewriting links.
 pub fn promote_inbox_note(
     store: &VaultStore,
@@ -250,8 +259,9 @@ pub fn promote_inbox_note(
     req: &InboxPromoteRequest,
 ) -> Result<InboxPromoteReport, MicaError> {
     let _lock = store.lock_writes()?;
-    let stem = normalize_inbox_stem(raw_id)?;
-    let from = NoteId::new(format!("{INBOX_DIR}/{stem}.md"))?;
+    let directory = inbox_directory(config);
+    let stem = normalize_inbox_stem(raw_id, &directory)?;
+    let from = NoteId::new(format!("{directory}/{stem}.md"))?;
     let folder = req
         .folder
         .as_deref()
@@ -260,10 +270,10 @@ pub fn promote_inbox_note(
     let to = match folder {
         Some(raw_folder) => {
             let (normalized, _abs) = store.resolve_folder_path(raw_folder)?;
-            if normalized.eq_ignore_ascii_case(INBOX_DIR)
+            if normalized.eq_ignore_ascii_case(&directory)
                 || normalized
                     .to_ascii_lowercase()
-                    .starts_with(&format!("{INBOX_DIR}/"))
+                    .starts_with(&format!("{}/", directory.to_ascii_lowercase()))
             {
                 return Err(MicaError::InvalidOperation(format!(
                     "cannot promote into `{normalized}`"
@@ -288,37 +298,39 @@ pub fn promote_inbox_note(
     })
 }
 
-/// Move an active inbox capture into `inbox/archive/`, keeping its timestamp filename.
+/// Move an active inbox capture into `<inbox>/archive/`, keeping its timestamp filename.
 pub fn archive_inbox_note(
     store: &VaultStore,
     index: &mut VaultIndex,
     raw_id: &str,
 ) -> Result<MoveReport, MicaError> {
-    let stem = normalize_inbox_stem(raw_id)?;
-    let from = NoteId::new(format!("{INBOX_DIR}/{stem}.md"))?;
+    let directory = store.inbox_directory().to_owned();
+    let stem = normalize_inbox_stem(raw_id, &directory)?;
+    let from = NoteId::new(format!("{directory}/{stem}.md"))?;
     move_entry(
         store,
         index,
         from.as_str(),
-        &format!("{INBOX_ARCHIVE_DIR}/"),
+        &format!("{directory}/archive/"),
     )
 }
 
-/// Move an archived inbox capture back into `inbox/`, keeping its timestamp filename.
+/// Move an archived inbox capture back into the inbox directory, keeping its timestamp filename.
 pub fn unarchive_inbox_note(
     store: &VaultStore,
     index: &mut VaultIndex,
     raw_id: &str,
 ) -> Result<MoveReport, MicaError> {
-    let stem = normalize_archived_inbox_stem(raw_id)?;
-    let from = NoteId::new(format!("{INBOX_ARCHIVE_DIR}/{stem}.md"))?;
-    move_entry(store, index, from.as_str(), &format!("{INBOX_DIR}/"))
+    let directory = store.inbox_directory().to_owned();
+    let stem = normalize_archived_inbox_stem(raw_id, &directory)?;
+    let from = NoteId::new(format!("{directory}/archive/{stem}.md"))?;
+    move_entry(store, index, from.as_str(), &format!("{directory}/"))
 }
 
-fn normalize_archived_inbox_stem(raw_id: &str) -> Result<String, MicaError> {
+fn normalize_archived_inbox_stem(raw_id: &str, directory: &str) -> Result<String, MicaError> {
     let trimmed = raw_id.trim().replace('\\', "/");
-    let without_archive = strip_archive_prefix(&trimmed);
-    let without_inbox = strip_inbox_prefix(without_archive);
+    let without_archive = strip_archive_prefix(&trimmed, directory);
+    let without_inbox = strip_inbox_prefix(without_archive, directory);
     let stem = strip_md_suffix(without_inbox);
     let valid = !without_inbox.contains('/') && !stem.is_empty() && stem != "." && stem != "..";
     if !valid {
@@ -329,22 +341,30 @@ fn normalize_archived_inbox_stem(raw_id: &str) -> Result<String, MicaError> {
     Ok(stem.to_owned())
 }
 
-fn strip_archive_prefix(raw: &str) -> &str {
-    let boundary = INBOX_ARCHIVE_DIR.len();
+fn strip_archive_prefix<'a>(raw: &'a str, directory: &str) -> &'a str {
+    let archive = format!("{directory}/archive");
+    let legacy_archive = format!("{LEGACY_INBOX_DIRECTORY}/archive");
+    strip_prefix_case_insensitive(raw, &archive)
+        .or_else(|| strip_prefix_case_insensitive(raw, &legacy_archive))
+        .unwrap_or(raw)
+}
+
+fn strip_prefix_case_insensitive<'a>(raw: &'a str, prefix: &str) -> Option<&'a str> {
+    let boundary = prefix.len();
     if raw.len() > boundary
         && raw.is_char_boundary(boundary)
-        && raw[..boundary].eq_ignore_ascii_case(INBOX_ARCHIVE_DIR)
+        && raw[..boundary].eq_ignore_ascii_case(prefix)
         && raw[boundary..].starts_with('/')
     {
-        &raw[boundary + 1..]
+        Some(&raw[boundary + 1..])
     } else {
-        raw
+        None
     }
 }
 
-fn normalize_inbox_stem(raw_id: &str) -> Result<String, MicaError> {
+fn normalize_inbox_stem(raw_id: &str, directory: &str) -> Result<String, MicaError> {
     let trimmed = raw_id.trim().replace('\\', "/");
-    let without_prefix = strip_inbox_prefix(&trimmed);
+    let without_prefix = strip_inbox_prefix(&trimmed, directory);
     let stem = strip_md_suffix(without_prefix);
     let valid = !without_prefix.contains('/') && !stem.is_empty() && stem != "." && stem != "..";
     if !valid {
@@ -355,15 +375,9 @@ fn normalize_inbox_stem(raw_id: &str) -> Result<String, MicaError> {
     Ok(stem.to_owned())
 }
 
-fn strip_inbox_prefix(raw: &str) -> &str {
-    let boundary = INBOX_DIR.len();
-    if raw.len() > boundary
-        && raw.is_char_boundary(boundary)
-        && raw[..boundary].eq_ignore_ascii_case(INBOX_DIR)
-        && raw[boundary..].starts_with('/')
-    {
-        &raw[boundary + 1..]
-    } else {
-        raw
-    }
+fn strip_inbox_prefix<'a>(raw: &'a str, directory: &str) -> &'a str {
+    // Accept the configured directory and the legacy `inbox/` prefix.
+    strip_prefix_case_insensitive(raw, directory)
+        .or_else(|| strip_prefix_case_insensitive(raw, LEGACY_INBOX_DIRECTORY))
+        .unwrap_or(raw)
 }

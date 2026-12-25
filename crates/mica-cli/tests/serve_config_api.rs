@@ -27,9 +27,9 @@ fn get_config_returns_defaults_with_sources() {
     assert_eq!(config["search"]["tokenizer"]["source"], "default");
     assert_eq!(config["naming"]["template"]["value"], "{{slug}}");
     assert_eq!(config["naming"]["template"]["source"], "default");
-    assert_eq!(config["attachments"]["dir"]["value"], "assets/");
-    assert_eq!(config["attachments"]["dir"]["source"], "default");
-    assert!(config["attachments"]["dir"].get("env_var").is_none());
+    assert_eq!(config["attachments"]["directory"]["value"], "Assets");
+    assert_eq!(config["attachments"]["directory"]["source"], "default");
+    assert!(config["attachments"]["directory"].get("env_var").is_none());
 }
 
 #[test]
@@ -41,20 +41,20 @@ fn put_config_writes_only_diff_and_reloads_live_vault() {
     let (status, body) = put(
         &server,
         json!({
-            "attachments": {"dir": "files/"},
+            "attachments": {"directory": "files"},
             "search": {"tokenizer": "trigram"}
         }),
     );
     assert_eq!(status, 200, "{body}");
-    assert_eq!(body["attachments"]["dir"]["value"], "files/");
-    assert_eq!(body["attachments"]["dir"]["source"], "file");
+    assert_eq!(body["attachments"]["directory"]["value"], "files");
+    assert_eq!(body["attachments"]["directory"]["source"], "file");
     assert_eq!(body["search"]["tokenizer"]["value"], "trigram");
     assert_eq!(body["search"]["tokenizer"]["source"], "file");
     assert_eq!(body["naming"]["template"]["source"], "default");
 
     let raw = fs::read_to_string(dir.path().join(CONFIG_FILE_NAME)).unwrap();
     assert!(raw.contains("[attachments]"));
-    assert!(raw.contains("dir = \"files/\""));
+    assert!(raw.contains("directory = \"files\""));
     assert!(raw.contains("[search]"));
     assert!(raw.contains("tokenizer = \"trigram\""));
     assert!(!raw.contains("naming"));
@@ -62,18 +62,18 @@ fn put_config_writes_only_diff_and_reloads_live_vault() {
     assert!(!raw.contains("ignore"));
 
     let reloaded = server.json("/api/config");
-    assert_eq!(reloaded["attachments"]["dir"]["value"], "files/");
-    assert_eq!(reloaded["attachments"]["dir"]["source"], "file");
+    assert_eq!(reloaded["attachments"]["directory"]["value"], "files");
+    assert_eq!(reloaded["attachments"]["directory"]["source"], "file");
     // Live index stays healthy after the atomic reload.
     let index = server.json("/api/index");
     assert_eq!(index["note_count"], 1);
     assert_eq!(index["needs_rebuild"], false);
 
     // Restoring a default removes that key from disk.
-    let (status, body) = put(&server, json!({"attachments": {"dir": "assets/"}}));
+    let (status, body) = put(&server, json!({"attachments": {"directory": "Assets"}}));
     assert_eq!(status, 200, "{body}");
-    assert_eq!(body["attachments"]["dir"]["value"], "assets/");
-    assert_eq!(body["attachments"]["dir"]["source"], "default");
+    assert_eq!(body["attachments"]["directory"]["value"], "Assets");
+    assert_eq!(body["attachments"]["directory"]["source"], "default");
     let raw = fs::read_to_string(dir.path().join(CONFIG_FILE_NAME)).unwrap();
     assert!(!raw.contains("[attachments]"));
     assert!(raw.contains("[search]"));
@@ -90,9 +90,9 @@ fn put_config_rejects_unknown_fields_and_invalid_values() {
 
     let (status, _) = put(&server, json!({"auth": {"token": "x"}}));
     assert_eq!(status, 400);
-    let (status, _) = put(&server, json!({"attachments": {"dir": "../escape"}}));
+    let (status, _) = put(&server, json!({"attachments": {"directory": "../escape"}}));
     assert_eq!(status, 400);
-    let (status, _) = put(&server, json!({"attachments": {"dir": "/abs/path"}}));
+    let (status, _) = put(&server, json!({"attachments": {"directory": "/abs/path"}}));
     assert_eq!(status, 400);
     let (status, _) = put(&server, json!({"frontmatter_format": "xml"}));
     assert_eq!(status, 400);
@@ -120,10 +120,10 @@ fn env_override_reports_source_and_conflicts_on_put() {
     assert!(message.contains("MICA_SEARCH_TOKENIZER"), "{message}");
     assert!(!dir.path().join(CONFIG_FILE_NAME).exists());
 
-    let (status, body) = put(&server, json!({"attachments": {"dir": "files/"}}));
+    let (status, body) = put(&server, json!({"attachments": {"directory": "files"}}));
     assert_eq!(status, 200, "{body}");
-    assert_eq!(body["attachments"]["dir"]["value"], "files/");
-    assert_eq!(body["attachments"]["dir"]["source"], "file");
+    assert_eq!(body["attachments"]["directory"]["value"], "files");
+    assert_eq!(body["attachments"]["directory"]["source"], "file");
     assert_eq!(body["search"]["tokenizer"]["source"], "env");
 }
 
@@ -135,7 +135,7 @@ fn cli_and_serve_resolve_same_env_overrides_and_clean_remote() {
         ("MICA_TIMEZONE", "UTC"),
         ("MICA_LOCALE", "en"),
         ("MICA_ATTACHMENTS_DIR", "env-assets/"),
-        ("MICA_TEMPLATES_DIR", "env-templates"),
+        ("MICA_INBOX_DIRECTORY", "env-inbox"),
         ("MICA_HISTORY_AUTO_COMMIT", "false"),
         ("MICA_HISTORY_REMOTE", "https://example.com/repo.git"),
     ];
@@ -152,8 +152,9 @@ fn cli_and_serve_resolve_same_env_overrides_and_clean_remote() {
     assert_eq!(api["timezone"]["value"], "UTC");
     assert_eq!(api["timezone"]["source"], "env");
     assert_eq!(api["locale"]["value"], "en");
-    assert_eq!(api["attachments"]["dir"]["value"], "env-assets/");
-    assert_eq!(api["templates"]["dir"]["value"], "env-templates");
+    assert_eq!(api["attachments"]["directory"]["value"], "env-assets");
+    assert_eq!(api["templates"]["directory"]["value"], ".mica/templates");
+    assert_eq!(api["inbox"]["directory"]["value"], "env-inbox");
     assert_eq!(api["history"]["auto_commit"]["value"], false);
     assert_eq!(
         api["history"]["remote"]["value"],

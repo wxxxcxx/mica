@@ -4,7 +4,7 @@
 use std::fs;
 use std::path::Path;
 
-use mica_core::config::validate_attachments_dir;
+use mica_core::config::validate_attachments_directory;
 use mica_core::{
     AttachmentsConfig, CONFIG_FILE_NAME, ConfigOverrides, ConfigSource, FrontmatterFormat,
     LiveVault, MicaError, NamingConfigPatch, SearchConfigPatch, TokenizerKind, VaultConfig,
@@ -34,15 +34,15 @@ fn no_env(_: &str) -> Option<String> {
 }
 
 #[test]
-fn attachments_dir_defaults_and_round_trips() {
+fn attachments_directory_defaults_and_round_trips() {
     let dir = TempDir::new().unwrap();
     let config = VaultConfig::load(dir.path()).unwrap();
-    assert_eq!(config.attachments.dir, "assets/");
+    assert_eq!(config.attachments.directory, "Assets");
     assert_eq!(config.attachments, AttachmentsConfig::default());
 
     let custom = VaultConfig {
         attachments: AttachmentsConfig {
-            dir: "files/".to_owned(),
+            directory: "files/".to_owned(),
             paste_image: true,
         },
         ..VaultConfig::default()
@@ -52,21 +52,21 @@ fn attachments_dir_defaults_and_round_trips() {
 }
 
 #[test]
-fn invalid_attachments_dirs_are_rejected() {
+fn invalid_attachments_directories_are_rejected() {
     for dir in ["", "   ", "/abs/path", "../escape", ".mica/foo", ".git/foo"] {
-        let err = validate_attachments_dir(dir).unwrap_err();
+        let err = validate_attachments_directory(dir).unwrap_err();
         assert!(
             matches!(err, MicaError::InvalidOperation(_)),
             "dir {dir:?} -> {err:?}"
         );
     }
-    assert!(validate_attachments_dir("assets/").is_ok());
-    assert!(validate_attachments_dir("notes/assets").is_ok());
+    assert!(validate_attachments_directory("Assets/").is_ok());
+    assert!(validate_attachments_directory("notes/assets").is_ok());
 
     let dir = TempDir::new().unwrap();
     let config = VaultConfig {
         attachments: AttachmentsConfig {
-            dir: "../escape".to_owned(),
+            directory: "../escape".to_owned(),
             paste_image: true,
         },
         ..VaultConfig::default()
@@ -115,9 +115,9 @@ fn precedence_default_file_env_cli_with_sources() {
     assert_eq!(resolved.search.tokenizer.value, TokenizerKind::CjkBigram);
     assert_eq!(resolved.naming.template.source, ConfigSource::Default);
     assert_eq!(resolved.naming.template.value, "{{slug}}");
-    assert_eq!(resolved.attachments.dir.source, ConfigSource::Default);
-    assert_eq!(resolved.attachments.dir.value, "assets/");
-    assert!(resolved.attachments.dir.env_var.is_none());
+    assert_eq!(resolved.attachments.directory.source, ConfigSource::Default);
+    assert_eq!(resolved.attachments.directory.value, "Assets");
+    assert!(resolved.attachments.directory.env_var.is_none());
 
     // Explicit file keys are marked File even when equal to the default.
     write_file(
@@ -128,7 +128,7 @@ fn precedence_default_file_env_cli_with_sources() {
             "ignore = []\n",
             "[search]\ntokenizer = \"cjk_bigram\"\n",
             "[naming]\ntemplate = \"{{slug}}\"\n",
-            "[attachments]\ndir = \"assets/\"\n",
+            "[attachments]\ndir = \"Assets/\"\n",
         ),
     );
     let (_, resolved) = resolve_vault_config(dir.path(), &cli, no_env).unwrap();
@@ -136,7 +136,7 @@ fn precedence_default_file_env_cli_with_sources() {
     assert_eq!(resolved.ignore.source, ConfigSource::File);
     assert_eq!(resolved.search.tokenizer.source, ConfigSource::File);
     assert_eq!(resolved.naming.template.source, ConfigSource::File);
-    assert_eq!(resolved.attachments.dir.source, ConfigSource::File);
+    assert_eq!(resolved.attachments.directory.source, ConfigSource::File);
 
     write_file(
         dir.path(),
@@ -154,14 +154,14 @@ fn precedence_default_file_env_cli_with_sources() {
         ("MICA_IGNORE", " a , ,b "),
         ("MICA_SEARCH_TOKENIZER", "TRIGRAM"),
         ("MICA_NAMING_TEMPLATE", " env-{{slug}} "),
-        ("MICA_ATTACHMENTS_DIR", "env-assets/"),
+        ("MICA_ATTACHMENTS_DIR", "env-assets"),
     ]);
     let (config, resolved) = resolve_vault_config(dir.path(), &cli, env).unwrap();
     assert_eq!(config.frontmatter_format, FrontmatterFormat::Toml);
     assert_eq!(config.ignore, vec!["a".to_owned(), "b".to_owned()]);
     assert_eq!(config.search.tokenizer, TokenizerKind::Trigram);
     assert_eq!(config.naming.template, "env-{{slug}}");
-    assert_eq!(config.attachments.dir, "env-assets/");
+    assert_eq!(config.attachments.directory, "env-assets");
     assert_eq!(resolved.frontmatter_format.source, ConfigSource::Env);
     assert_eq!(
         resolved.frontmatter_format.env_var.as_deref(),
@@ -177,8 +177,8 @@ fn precedence_default_file_env_cli_with_sources() {
         Some("MICA_NAMING_TEMPLATE")
     );
     assert_eq!(
-        resolved.attachments.dir.env_var.as_deref(),
-        Some("MICA_ATTACHMENTS_DIR")
+        resolved.attachments.directory.env_var.as_deref(),
+        Some("MICA_ATTACHMENTS_DIRECTORY")
     );
 
     let cli = ConfigOverrides {
@@ -186,8 +186,8 @@ fn precedence_default_file_env_cli_with_sources() {
         ignore: Some(vec!["cli".to_owned()]),
         search_tokenizer: Some(TokenizerKind::Unicode61),
         naming_template: Some("cli-{{slug}}".to_owned()),
-        attachments_dir: Some("cli-assets/".to_owned()),
-        templates_dir: None,
+        attachments_directory: Some("cli-assets".to_owned()),
+        inbox_directory: None,
     };
     let env = env_lookup(&[
         ("MICA_FRONTMATTER_FORMAT", "toml"),
@@ -201,12 +201,12 @@ fn precedence_default_file_env_cli_with_sources() {
     assert_eq!(config.ignore, vec!["cli".to_owned()]);
     assert_eq!(config.search.tokenizer, TokenizerKind::Unicode61);
     assert_eq!(config.naming.template, "cli-{{slug}}");
-    assert_eq!(config.attachments.dir, "cli-assets/");
+    assert_eq!(config.attachments.directory, "cli-assets");
     assert_eq!(resolved.frontmatter_format.source, ConfigSource::Cli);
     assert_eq!(resolved.ignore.source, ConfigSource::Cli);
     assert_eq!(resolved.search.tokenizer.source, ConfigSource::Cli);
     assert_eq!(resolved.naming.template.source, ConfigSource::Cli);
-    assert_eq!(resolved.attachments.dir.source, ConfigSource::Cli);
+    assert_eq!(resolved.attachments.directory.source, ConfigSource::Cli);
     assert!(resolved.frontmatter_format.env_var.is_none());
 }
 
@@ -250,18 +250,18 @@ fn diff_write_only_changed_keys_and_removes_defaults() {
 
     let patch = VaultConfigPatch {
         attachments: Some(mica_core::AttachmentsConfigPatch {
-            dir: Some("files/".to_owned()),
+            directory: Some("files".to_owned()),
             ..Default::default()
         }),
         ..VaultConfigPatch::default()
     };
     let (config, resolved) = apply_config_patch(root, &cli, no_env, &patch).unwrap();
-    assert_eq!(config.attachments.dir, "files/");
-    assert_eq!(resolved.attachments.dir.source, ConfigSource::File);
+    assert_eq!(config.attachments.directory, "files");
+    assert_eq!(resolved.attachments.directory.source, ConfigSource::File);
     assert_eq!(resolved.search.tokenizer.source, ConfigSource::Default);
     let raw = fs::read_to_string(&config_path).unwrap();
     assert!(raw.contains("[attachments]"));
-    assert!(raw.contains("dir = \"files/\""));
+    assert!(raw.contains("directory = \"files\""));
     assert!(!raw.contains("search"));
     assert!(!raw.contains("naming"));
     assert!(!raw.contains("frontmatter_format"));
@@ -282,7 +282,7 @@ fn diff_write_only_changed_keys_and_removes_defaults() {
 
     let patch = VaultConfigPatch {
         attachments: Some(mica_core::AttachmentsConfigPatch {
-            dir: Some("assets/".to_owned()),
+            directory: Some("Assets".to_owned()),
             ..Default::default()
         }),
         ..VaultConfigPatch::default()
@@ -321,10 +321,11 @@ fn diff_write_supports_all_fields_and_removes_empty_file() {
             template: Some("{{date}}-{{slug}}".to_owned()),
         }),
         attachments: Some(mica_core::AttachmentsConfigPatch {
-            dir: Some("files/".to_owned()),
+            directory: Some("files".to_owned()),
             ..Default::default()
         }),
         templates: None,
+        inbox: None,
         history: None,
     };
     let (config, resolved) = apply_config_patch(root, &cli, no_env, &patch).unwrap();
@@ -332,7 +333,7 @@ fn diff_write_supports_all_fields_and_removes_empty_file() {
     assert_eq!(config.ignore.len(), 2);
     assert_eq!(config.search.tokenizer, TokenizerKind::Unicode61);
     assert_eq!(config.naming.template, "{{date}}-{{slug}}");
-    assert_eq!(config.attachments.dir, "files/");
+    assert_eq!(config.attachments.directory, "files");
     assert_eq!(resolved.frontmatter_format.source, ConfigSource::File);
 
     let reset = VaultConfigPatch {
@@ -348,10 +349,11 @@ fn diff_write_supports_all_fields_and_removes_empty_file() {
             template: Some("{{slug}}".to_owned()),
         }),
         attachments: Some(mica_core::AttachmentsConfigPatch {
-            dir: Some("assets/".to_owned()),
+            directory: Some("Assets".to_owned()),
             ..Default::default()
         }),
         templates: None,
+        inbox: None,
         history: None,
     };
     apply_config_patch(root, &cli, no_env, &reset).unwrap();
@@ -386,23 +388,23 @@ fn conflicts_reject_env_and_cli_overrides_without_touching_disk() {
     // Non-overridden field still succeeds.
     let patch = VaultConfigPatch {
         attachments: Some(mica_core::AttachmentsConfigPatch {
-            dir: Some("files/".to_owned()),
+            directory: Some("files".to_owned()),
             ..Default::default()
         }),
         ..VaultConfigPatch::default()
     };
     let (_, resolved) = apply_config_patch(root, &cli, &env, &patch).unwrap();
-    assert_eq!(resolved.attachments.dir.source, ConfigSource::File);
+    assert_eq!(resolved.attachments.directory.source, ConfigSource::File);
     assert_eq!(resolved.search.tokenizer.source, ConfigSource::Env);
     let before = fs::read_to_string(&config_path).unwrap();
 
     let cli = ConfigOverrides {
-        attachments_dir: Some("cli-assets/".to_owned()),
+        attachments_directory: Some("cli-assets".to_owned()),
         ..ConfigOverrides::default()
     };
     let patch = VaultConfigPatch {
         attachments: Some(mica_core::AttachmentsConfigPatch {
-            dir: Some("other/".to_owned()),
+            directory: Some("other/".to_owned()),
             ..Default::default()
         }),
         ..VaultConfigPatch::default()
@@ -410,7 +412,7 @@ fn conflicts_reject_env_and_cli_overrides_without_touching_disk() {
     let err = apply_config_patch(root, &cli, no_env, &patch).unwrap_err();
     match err {
         MicaError::ConfigConflict(message) => {
-            assert!(message.contains("attachments.dir"), "{message}");
+            assert!(message.contains("attachments.directory"), "{message}");
             assert!(message.contains("CLI"), "{message}");
         }
         other => panic!("expected ConfigConflict, got {other:?}"),
@@ -433,21 +435,21 @@ fn file_frontmatter_format_stays_strict_lowercase() {
 }
 
 #[test]
-fn patch_trims_attachments_dir_before_writing() {
+fn patch_trims_attachments_directory_before_writing() {
     let dir = TempDir::new().unwrap();
     let root = dir.path();
     let patch = VaultConfigPatch {
         attachments: Some(mica_core::AttachmentsConfigPatch {
-            dir: Some("  files/  ".to_owned()),
+            directory: Some("  files/  ".to_owned()),
             ..Default::default()
         }),
         ..VaultConfigPatch::default()
     };
     let (config, _) =
         apply_config_patch(root, &ConfigOverrides::default(), no_env, &patch).unwrap();
-    assert_eq!(config.attachments.dir, "files/");
+    assert_eq!(config.attachments.directory, "files");
     let raw = fs::read_to_string(root.join(CONFIG_FILE_NAME)).unwrap();
-    assert!(raw.contains("dir = \"files/\""));
+    assert!(raw.contains("directory = \"files\""));
 }
 
 #[test]
@@ -468,7 +470,7 @@ fn invalid_patch_values_leave_disk_untouched() {
         },
         VaultConfigPatch {
             attachments: Some(mica_core::AttachmentsConfigPatch {
-                dir: Some("../escape".to_owned()),
+                directory: Some("../escape".to_owned()),
                 ..Default::default()
             }),
             ..VaultConfigPatch::default()
@@ -506,7 +508,7 @@ fn live_vault_update_config_reloads_atomically() {
     let (vault, _) = LiveVault::open(root).unwrap();
     let resolved = vault.resolved_config().unwrap();
     assert_eq!(resolved.search.tokenizer.value, TokenizerKind::CjkBigram);
-    assert_eq!(resolved.attachments.dir.value, "assets/");
+    assert_eq!(resolved.attachments.directory.value, "Assets");
 
     let patch = VaultConfigPatch {
         search: Some(SearchConfigPatch {
@@ -514,17 +516,17 @@ fn live_vault_update_config_reloads_atomically() {
             ..Default::default()
         }),
         attachments: Some(mica_core::AttachmentsConfigPatch {
-            dir: Some("files/".to_owned()),
+            directory: Some("files".to_owned()),
             ..Default::default()
         }),
         ..VaultConfigPatch::default()
     };
     let resolved = vault.update_config(patch).unwrap();
     assert_eq!(resolved.search.tokenizer.source, ConfigSource::File);
-    assert_eq!(resolved.attachments.dir.value, "files/");
+    assert_eq!(resolved.attachments.directory.value, "files");
     let live = vault.config().unwrap();
     assert_eq!(live.search.tokenizer, TokenizerKind::Trigram);
-    assert_eq!(live.attachments.dir, "files/");
+    assert_eq!(live.attachments.directory, "files");
     assert!(root.join(CONFIG_FILE_NAME).exists());
 
     let reset = VaultConfigPatch {
@@ -533,7 +535,7 @@ fn live_vault_update_config_reloads_atomically() {
             ..Default::default()
         }),
         attachments: Some(mica_core::AttachmentsConfigPatch {
-            dir: Some("assets/".to_owned()),
+            directory: Some("Assets".to_owned()),
             ..Default::default()
         }),
         ..VaultConfigPatch::default()

@@ -115,21 +115,21 @@ fn list_and_get_templates_read_frontmatter_and_sort_names() {
     let dir = TempDir::new().unwrap();
     write_file(
         dir.path(),
-        "templates/zeta.md",
+        ".mica/templates/zeta.md",
         "---\ntags: [b]\nicon: 🚀\n---\n# Zeta\n",
     );
     write_file(
         dir.path(),
-        "templates/alpha.md",
+        ".mica/templates/alpha.md",
         "---\ntitle_format: \"{{date}} Daily\"\ntags: [a, b]\n---\n# Alpha\n",
     );
-    write_file(dir.path(), "templates/nested/deep.md", "# Deep\n");
+    write_file(dir.path(), ".mica/templates/nested/deep.md", "# Deep\n");
     let config = VaultConfig::default();
     let store = VaultStore::new(dir.path(), &config).unwrap();
     let templates = list_templates(&store, &config).unwrap();
     let names: Vec<&str> = templates.iter().map(|info| info.name.as_str()).collect();
     assert_eq!(names, vec!["alpha", "nested/deep", "zeta"]);
-    assert_eq!(templates[0].path, "templates/alpha.md");
+    assert_eq!(templates[0].path, ".mica/templates/alpha.md");
     assert_eq!(templates[0].title_format.as_deref(), Some("{{date}} Daily"));
     assert_eq!(templates[0].tags, vec!["a".to_owned(), "b".to_owned()]);
     assert_eq!(templates[2].icon.as_deref(), Some("🚀"));
@@ -151,7 +151,7 @@ fn render_template_merges_frontmatter_and_computes_cursor() {
     let dir = TempDir::new().unwrap();
     write_file(
         dir.path(),
-        "templates/daily.md",
+        ".mica/templates/daily.md",
         concat!(
             "---\n",
             "title_format: \"{{date:YYYY-MM-DD}} 日志\"\n",
@@ -243,7 +243,7 @@ fn render_template_merges_frontmatter_and_computes_cursor() {
 
     write_file(
         dir.path(),
-        "templates/plain.md",
+        ".mica/templates/plain.md",
         "No title format {{cursor}}\n",
     );
     let err = render_template(
@@ -270,7 +270,7 @@ fn templates_are_excluded_from_index_graph_search_and_audit() {
     write_file(dir.path(), "note.md", "# Note\n\nUnique body word.\n");
     write_file(
         dir.path(),
-        "templates/secret.md",
+        ".mica/templates/secret.md",
         "---\ntags: [hidden]\n---\n\n# Template\n\nzzunique template token\n",
     );
     let config = VaultConfig::default();
@@ -281,7 +281,7 @@ fn templates_are_excluded_from_index_graph_search_and_audit() {
     assert!(
         !index
             .notes()
-            .contains_key(&NoteId::new("templates/secret.md").unwrap())
+            .contains_key(&NoteId::new(".mica/templates/secret.md").unwrap())
     );
 
     let hits = search_notes(&index, Some(&store), "zzunique", &Default::default(), 10).unwrap();
@@ -291,28 +291,28 @@ fn templates_are_excluded_from_index_graph_search_and_audit() {
         graph
             .nodes
             .iter()
-            .all(|node| node.id != "templates/secret.md")
+            .all(|node| node.id != ".mica/templates/secret.md")
     );
     let report = audit_vault(&index, &store).unwrap();
     assert!(
         report
             .orphan_notes
             .iter()
-            .all(|id| id.as_str() != "templates/secret.md")
+            .all(|id| id.as_str() != ".mica/templates/secret.md")
     );
     let folders = store.list_folders().unwrap();
-    assert!(folders.contains(&"templates".to_owned()), "{folders:?}");
+    assert!(
+        !folders
+            .iter()
+            .any(|f| f == ".mica" || f.starts_with(".mica/")),
+        "{folders:?}"
+    );
 }
 
 #[test]
-fn custom_templates_dir_is_honored_and_save_strips_timestamps() {
+fn save_note_as_template_uses_fixed_directory_and_strips_timestamps() {
     let dir = TempDir::new().unwrap();
-    let config = VaultConfig {
-        templates: mica_core::TemplatesConfig {
-            dir: "meta/templates".to_owned(),
-        },
-        ..VaultConfig::default()
-    };
+    let config = VaultConfig::default();
     write_file(
         dir.path(),
         "note.md",
@@ -332,9 +332,9 @@ fn custom_templates_dir_is_honored_and_save_strips_timestamps() {
     let from = NoteId::new("note.md").unwrap();
     let info = save_note_as_template(&store, &config, &from, "saved").unwrap();
     assert_eq!(info.name, "saved");
-    assert_eq!(info.path, "meta/templates/saved.md");
+    assert_eq!(info.path, ".mica/templates/saved.md");
     assert_eq!(info.tags, vec!["src".to_owned()]);
-    let raw = fs::read_to_string(dir.path().join("meta/templates/saved.md")).unwrap();
+    let raw = fs::read_to_string(dir.path().join(".mica/templates/saved.md")).unwrap();
     assert!(!raw.contains("created"), "{raw}");
     assert!(!raw.contains("updated"), "{raw}");
     assert!(raw.contains("custom: keep"), "{raw}");
@@ -352,12 +352,12 @@ fn custom_templates_dir_is_honored_and_save_strips_timestamps() {
     assert!(
         !index
             .notes()
-            .contains_key(&NoteId::new("meta/templates/saved.md").unwrap())
+            .contains_key(&NoteId::new(".mica/templates/saved.md").unwrap())
     );
-    let template_id = NoteId::new("meta/templates/saved.md").unwrap();
+    let template_id = NoteId::new(".mica/templates/saved.md").unwrap();
     let report = trash_note(&store, &mut index, &template_id).unwrap();
-    assert_eq!(report.entry.original_path, "meta/templates/saved.md");
-    assert!(!dir.path().join("meta/templates/saved.md").exists());
+    assert_eq!(report.entry.original_path, ".mica/templates/saved.md");
+    assert!(!dir.path().join(".mica/templates/saved.md").exists());
 }
 
 #[test]
@@ -365,7 +365,7 @@ fn create_note_with_template_returns_cursor_and_writes_note() {
     let dir = TempDir::new().unwrap();
     write_file(
         dir.path(),
-        "templates/daily.md",
+        ".mica/templates/daily.md",
         "---\ntitle_format: \"Daily {{date}}\"\n---\n# {{title}}\n\n{{cursor}}body\n",
     );
     let config = VaultConfig::default();
@@ -397,8 +397,7 @@ fn create_note_with_template_returns_cursor_and_writes_note() {
 }
 
 #[test]
-fn templates_config_defaults_env_patch_and_validation() {
-    use mica_core::config::validate_templates_dir;
+fn templates_directory_is_fixed_and_not_configurable() {
     use mica_core::{
         ConfigOverrides, ConfigSource, TemplatesConfigPatch, VaultConfigPatch, apply_config_patch,
         resolve_vault_config,
@@ -406,44 +405,36 @@ fn templates_config_defaults_env_patch_and_validation() {
     let dir = TempDir::new().unwrap();
     let (config, resolved) =
         resolve_vault_config(dir.path(), &ConfigOverrides::default(), |_| None).unwrap();
-    assert_eq!(config.templates.dir, "templates");
-    assert_eq!(resolved.templates.dir.value, "templates");
-    assert_eq!(resolved.templates.dir.source, ConfigSource::Default);
+    assert_eq!(config.templates.directory, ".mica/templates");
+    assert_eq!(resolved.templates.directory.value, ".mica/templates");
+    assert_eq!(resolved.templates.directory.source, ConfigSource::Default);
+    assert_eq!(resolved.inbox.directory.value, "Inbox");
+    assert_eq!(resolved.attachments.directory.value, "Assets");
 
-    let (config, resolved) = resolve_vault_config(dir.path(), &ConfigOverrides::default(), |key| {
-        (key == "MICA_TEMPLATES_DIR").then(|| "meta/tpl/".to_owned())
+    // Legacy env pointing elsewhere is rejected after migration.
+    let err = resolve_vault_config(dir.path(), &ConfigOverrides::default(), |key| {
+        (key == "MICA_TEMPLATES_DIR").then(|| "meta/tpl".to_owned())
     })
-    .unwrap();
-    assert_eq!(config.templates.dir, "meta/tpl/");
-    assert_eq!(resolved.templates.dir.source, ConfigSource::Env);
-    assert_eq!(
-        resolved.templates.dir.env_var.as_deref(),
-        Some("MICA_TEMPLATES_DIR")
-    );
+    .unwrap_err();
+    assert!(matches!(err, MicaError::InvalidOperation(_)), "{err}");
 
-    for bad in ["", "   ", "/abs", "../escape", ".mica/x", ".git/x"] {
-        assert!(validate_templates_dir(bad).is_err(), "dir {bad:?}");
-    }
+    // Patching a non-fixed templates directory is rejected, nothing written.
     let patch = VaultConfigPatch {
         templates: Some(TemplatesConfigPatch {
-            dir: Some("meta/tpl/".to_owned()),
+            directory: Some("meta/tpl".to_owned()),
         }),
         ..VaultConfigPatch::default()
     };
-    let (patched, resolved) =
-        apply_config_patch(dir.path(), &ConfigOverrides::default(), |_| None, &patch).unwrap();
-    assert_eq!(patched.templates.dir, "meta/tpl/");
-    assert_eq!(resolved.templates.dir.source, ConfigSource::File);
-    let raw = fs::read_to_string(dir.path().join(".mica.toml")).unwrap();
-    assert!(raw.contains("[templates]"), "{raw}");
-    assert!(raw.contains("dir = \"meta/tpl/\""), "{raw}");
+    assert!(apply_config_patch(dir.path(), &ConfigOverrides::default(), |_| None, &patch).is_err());
+    assert!(!dir.path().join(".mica/config.toml").exists());
+    assert!(!dir.path().join(".mica.toml").exists());
 }
 
 #[test]
 fn list_templates_skips_unreadable_template_and_reports_diagnostic() {
     let dir = TempDir::new().unwrap();
-    write_file(dir.path(), "templates/good.md", "# Good\n");
-    std::fs::write(dir.path().join("templates/bad.md"), [0xff_u8, 0xfe]).unwrap();
+    write_file(dir.path(), ".mica/templates/good.md", "# Good\n");
+    std::fs::write(dir.path().join(".mica/templates/bad.md"), [0xff_u8, 0xfe]).unwrap();
     let config = VaultConfig::default();
     let store = VaultStore::new(dir.path(), &config).unwrap();
     let templates = list_templates(&store, &config).unwrap();
@@ -452,63 +443,61 @@ fn list_templates_skips_unreadable_template_and_reports_diagnostic() {
     let (templates, diagnostics) = list_templates_with_diagnostics(&store, &config).unwrap();
     assert_eq!(templates.len(), 1);
     assert_eq!(diagnostics.len(), 1);
-    assert_eq!(diagnostics[0].path, "templates/bad.md");
+    assert_eq!(diagnostics[0].path, ".mica/templates/bad.md");
     assert!(!diagnostics[0].message.is_empty());
 }
 
 #[test]
-fn notes_created_under_templates_folder_stay_out_of_index() {
+fn templates_stay_out_of_index_even_after_trash_restore() {
     let dir = TempDir::new().unwrap();
     let config = VaultConfig::default();
     let store = VaultStore::new(dir.path(), &config).unwrap();
+    let info =
+        mica_core::create_template(&store, &config, "template-note", Some("# T\n"), None).unwrap();
+    assert_eq!(info.path, ".mica/templates/template-note.md");
     let (mut index, _) = VaultIndex::build(&store, config.search.tokenizer).unwrap();
-    let options = CreateNoteOptions {
-        title: "Template Note".to_owned(),
-        folder: Some("templates".to_owned()),
-        ..CreateNoteOptions::default()
-    };
-    let summary = create_note(&store, &mut index, &config, &options).unwrap();
-    assert_eq!(summary.id.as_str(), "templates/template-note.md");
-    assert!(index.get_note(&summary.id).is_none());
+    let id = NoteId::new(&info.path).unwrap();
+    assert!(index.get_note(&id).is_none());
     let report = audit_vault(&index, &store).unwrap();
     assert_eq!(report.summary.total_notes, 0);
     assert!(report.orphan_notes.is_empty());
-    assert!(report.file_diagnostics.is_empty());
 
-    // Restoring a trashed template note also keeps it out of the index.
-    let trash = trash_note(&store, &mut index, &summary.id).unwrap();
+    let trash = trash_note(&store, &mut index, &id).unwrap();
     restore_trash_entry(&store, &mut index, &trash.entry.id).unwrap();
-    assert!(index.get_note(&summary.id).is_none());
+    assert!(index.get_note(&id).is_none());
+    assert!(
+        dir.path()
+            .join(".mica/templates/template-note.md")
+            .is_file()
+    );
 }
 
 #[test]
-fn templates_dir_validation_rejects_bypass_values() {
-    use mica_core::config::validate_templates_dir;
+fn templates_directory_patch_and_env_bypass_values_are_rejected() {
     use mica_core::{
         ConfigOverrides, TemplatesConfigPatch, VaultConfigPatch, apply_config_patch,
         resolve_vault_config,
     };
-    for bad in [".", "..\\outside", ".micaX", "a\\b", "notes//sub"] {
-        assert!(
-            validate_templates_dir(bad).is_err(),
-            "expected templates.dir rejection for {bad:?}"
-        );
-    }
     let dir = TempDir::new().unwrap();
-    let err = resolve_vault_config(dir.path(), &ConfigOverrides::default(), |key| {
-        (key == "MICA_TEMPLATES_DIR").then(|| "..\\outside".to_owned())
-    })
-    .unwrap_err();
-    assert!(matches!(err, MicaError::InvalidOperation(_)), "{err}");
-
-    let patch = VaultConfigPatch {
-        templates: Some(TemplatesConfigPatch {
-            dir: Some(".micaX".to_owned()),
-        }),
-        ..VaultConfigPatch::default()
-    };
-    assert!(apply_config_patch(dir.path(), &ConfigOverrides::default(), |_| None, &patch).is_err());
+    for bad in [".", "..\\outside", ".micaX", "templates", "meta/tpl"] {
+        let patch = VaultConfigPatch {
+            templates: Some(TemplatesConfigPatch {
+                directory: Some(bad.to_owned()),
+            }),
+            ..VaultConfigPatch::default()
+        };
+        assert!(
+            apply_config_patch(dir.path(), &ConfigOverrides::default(), |_| None, &patch).is_err(),
+            "patch {bad:?}"
+        );
+        let err = resolve_vault_config(dir.path(), &ConfigOverrides::default(), |key| {
+            (key == "MICA_TEMPLATES_DIRECTORY").then(|| bad.to_owned())
+        })
+        .unwrap_err();
+        assert!(matches!(err, MicaError::InvalidOperation(_)), "{err}");
+    }
     assert!(!dir.path().join(".mica.toml").exists());
+    assert!(!dir.path().join(".mica/config.toml").exists());
 }
 
 #[test]
@@ -520,7 +509,7 @@ fn template_rendering_uses_local_date_utc_timestamps_and_updated() {
     let dir = TempDir::new().unwrap();
     write_file(
         dir.path(),
-        "templates/dated.md",
+        ".mica/templates/dated.md",
         "---\ntitle_format: \"{{date}}\"\n---\n# {{title}}\n\n{{date}}\n",
     );
     let config = VaultConfig::default();
@@ -554,7 +543,7 @@ fn create_uses_date_baseline_final_folder_and_writes_updated() {
     let dir = TempDir::new().unwrap();
     write_file(
         dir.path(),
-        "templates/folder.md",
+        ".mica/templates/folder.md",
         "---\ntitle_format: \"{{date}}\"\n---\n# {{title}}\n\n{{folder}} {{date}}\n",
     );
     let config = VaultConfig::default();
@@ -584,7 +573,7 @@ fn frontmatter_variables_and_custom_date_modified_are_expanded_and_preserved() {
     let dir = TempDir::new().unwrap();
     write_file(
         dir.path(),
-        "templates/vars.md",
+        ".mica/templates/vars.md",
         concat!(
             "---\n",
             "tags: [\"tag-{{date}}\"]\n",
@@ -632,13 +621,13 @@ fn frontmatter_variables_and_custom_date_modified_are_expanded_and_preserved() {
 #[test]
 fn uppercase_md_extension_and_md_suffix_template_names_work() {
     let dir = TempDir::new().unwrap();
-    write_file(dir.path(), "templates/upper.MD", "# Upper\n");
+    write_file(dir.path(), ".mica/templates/upper.MD", "# Upper\n");
     let config = VaultConfig::default();
     let store = VaultStore::new(dir.path(), &config).unwrap();
     let templates = list_templates(&store, &config).unwrap();
     assert_eq!(templates.len(), 1);
     assert_eq!(templates[0].name, "upper");
-    assert_eq!(templates[0].path, "templates/upper.MD");
+    assert_eq!(templates[0].path, ".mica/templates/upper.MD");
     assert!(get_template(&store, &config, "upper").is_ok());
     assert!(get_template(&store, &config, "upper.md").is_ok());
     let ctx = TemplateContext {
@@ -664,10 +653,10 @@ fn malformed_template_frontmatter_is_diagnostic_and_create_errors() {
     let dir = TempDir::new().unwrap();
     write_file(
         dir.path(),
-        "templates/broken.md",
+        ".mica/templates/broken.md",
         "---\ntitle: [unclosed\n---\n# Body\n",
     );
-    write_file(dir.path(), "templates/good.md", "# Good\n");
+    write_file(dir.path(), ".mica/templates/good.md", "# Good\n");
     let config = VaultConfig::default();
     let store = VaultStore::new(dir.path(), &config).unwrap();
     let (templates, diagnostics) = list_templates_with_diagnostics(&store, &config).unwrap();
@@ -676,7 +665,7 @@ fn malformed_template_frontmatter_is_diagnostic_and_create_errors() {
     assert!(
         diagnostics
             .iter()
-            .any(|d| d.path == "templates/broken.md" && d.message.contains("frontmatter")),
+            .any(|d| d.path == ".mica/templates/broken.md" && d.message.contains("frontmatter")),
         "{diagnostics:?}"
     );
     let detail = get_template(&store, &config, "broken").unwrap();
@@ -718,7 +707,7 @@ fn variable_boundaries_and_tz_validation() {
     assert_eq!(expand("{{date:}}"), "{{date:}}");
     assert_eq!(expand("{{date:+999999999y}}"), "2124-12-25");
     let dir = TempDir::new().unwrap();
-    write_file(dir.path(), "templates/plain.md", "# {{title}}\n");
+    write_file(dir.path(), ".mica/templates/plain.md", "# {{title}}\n");
     let config = VaultConfig::default();
     let store = VaultStore::new(dir.path(), &config).unwrap();
     let (mut index, _) = VaultIndex::build(&store, config.search.tokenizer).unwrap();
@@ -743,15 +732,15 @@ fn template_symlinks_outside_and_loops_are_not_followed() {
     let outside = TempDir::new().unwrap();
     let secret = outside.path().join("secret.md");
     fs::write(&secret, "# Secret\n").unwrap();
-    write_file(dir.path(), "templates/good.md", "# Good\n");
-    fs::create_dir_all(dir.path().join("templates")).unwrap();
-    symlink(&secret, dir.path().join("templates/link.md")).unwrap();
+    write_file(dir.path(), ".mica/templates/good.md", "# Good\n");
+    fs::create_dir_all(dir.path().join(".mica/templates")).unwrap();
+    symlink(&secret, dir.path().join(".mica/templates/link.md")).unwrap();
     symlink(
-        dir.path().join("templates"),
-        dir.path().join("templates/loop"),
+        dir.path().join(".mica/templates"),
+        dir.path().join(".mica/templates/loop"),
     )
     .unwrap();
-    let large = dir.path().join("templates/large.md");
+    let large = dir.path().join(".mica/templates/large.md");
     fs::write(&large, "x".repeat(1024 * 1024 + 1)).unwrap();
     let config = VaultConfig::default();
     let store = VaultStore::new(dir.path(), &config).unwrap();
@@ -761,13 +750,13 @@ fn template_symlinks_outside_and_loops_are_not_followed() {
     assert!(
         diagnostics
             .iter()
-            .any(|d| d.path == "templates/link.md" && d.message.contains("symlink")),
+            .any(|d| d.path == ".mica/templates/link.md" && d.message.contains("symlink")),
         "{diagnostics:?}"
     );
     assert!(
         diagnostics
             .iter()
-            .any(|d| d.path == "templates/large.md" && d.message.contains("exceeds")),
+            .any(|d| d.path == ".mica/templates/large.md" && d.message.contains("exceeds")),
         "{diagnostics:?}"
     );
     assert!(get_template(&store, &config, "link").is_err());
@@ -778,16 +767,16 @@ fn template_symlinks_outside_and_loops_are_not_followed() {
 #[test]
 fn delete_template_moves_to_trash_and_lists_without_it() {
     let dir = TempDir::new().unwrap();
-    write_file(dir.path(), "templates/daily.md", "# Daily\n");
+    write_file(dir.path(), ".mica/templates/daily.md", "# Daily\n");
     let config = VaultConfig::default();
     let store = VaultStore::new(dir.path(), &config).unwrap();
     let (mut index, _) = VaultIndex::build(&store, config.search.tokenizer).unwrap();
     let report = delete_template(&store, &mut index, &config, "daily.md").unwrap();
-    assert_eq!(report.entry.original_path, "templates/daily.md");
+    assert_eq!(report.entry.original_path, ".mica/templates/daily.md");
     assert!(list_templates(&store, &config).unwrap().is_empty());
     let trash = mica_core::list_trash(&store).unwrap();
     assert_eq!(trash.len(), 1);
-    assert_eq!(trash[0].original_path, "templates/daily.md");
+    assert_eq!(trash[0].original_path, ".mica/templates/daily.md");
 }
 
 #[test]
@@ -795,7 +784,7 @@ fn cursor_offset_uses_utf16_code_units() {
     let dir = TempDir::new().unwrap();
     write_file(
         dir.path(),
-        "templates/emoji.md",
+        ".mica/templates/emoji.md",
         "# {{title}}\n\n😀{{cursor}}tail\n",
     );
     let config = VaultConfig::default();

@@ -44,7 +44,7 @@ pub(crate) fn attachment_search_docs(items: &[ScannedAttachment]) -> Vec<(NoteId
 pub(crate) fn scan_text_attachments(
     store: &VaultStore,
 ) -> Result<Vec<ScannedAttachment>, MicaError> {
-    let base = store.root().join(store.attachments_dir());
+    let base = store.root().join(store.attachments_directory());
     if !base.exists() {
         return Ok(Vec::new());
     }

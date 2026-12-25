@@ -44,7 +44,7 @@ fn save_preserves_names_adds_suffixes_and_handles_unnamed_pastes() {
         b"one",
     )
     .unwrap();
-    assert_eq!(first.path, "assets/photo.png");
+    assert_eq!(first.path, "Assets/photo.png");
     assert_eq!(first.filename, "photo.png");
     assert_eq!(first.size, 3);
     let second = save_attachment(
@@ -55,24 +55,24 @@ fn save_preserves_names_adds_suffixes_and_handles_unnamed_pastes() {
         b"two",
     )
     .unwrap();
-    assert_eq!(second.path, "assets/photo-2.png");
+    assert_eq!(second.path, "Assets/photo-2.png");
     assert_eq!(second.filename, "photo-2.png");
     let third = save_attachment(&store, &config, Some("photo.png"), None, b"three").unwrap();
-    assert_eq!(third.path, "assets/photo-3.png");
+    assert_eq!(third.path, "Assets/photo-3.png");
     assert_eq!(
-        fs::read(dir.path().join("assets/photo.png")).unwrap(),
+        fs::read(dir.path().join("Assets/photo.png")).unwrap(),
         b"one"
     );
     assert_eq!(
-        fs::read(dir.path().join("assets/photo-3.png")).unwrap(),
+        fs::read(dir.path().join("Assets/photo-3.png")).unwrap(),
         b"three"
     );
 
     // Extension-less collisions keep incrementing the bare stem.
     let bare = save_attachment(&store, &config, Some("README"), None, b"a").unwrap();
-    assert_eq!(bare.path, "assets/README");
+    assert_eq!(bare.path, "Assets/README");
     let bare2 = save_attachment(&store, &config, Some("README"), None, b"b").unwrap();
-    assert_eq!(bare2.path, "assets/README-2");
+    assert_eq!(bare2.path, "Assets/README-2");
 
     // Unnamed paste uploads derive a timestamped name from the content type.
     let paste = save_attachment(&store, &config, None, Some("image/png"), b"png").unwrap();
@@ -95,7 +95,7 @@ fn save_preserves_names_adds_suffixes_and_handles_unnamed_pastes() {
         "{}",
         paste.filename
     );
-    assert_eq!(paste.path, format!("assets/{}", paste.filename));
+    assert_eq!(paste.path, format!("Assets/{}", paste.filename));
     assert!(dir.path().join(&paste.path).is_file());
 
     let paste_pdf = save_attachment(
@@ -141,8 +141,8 @@ fn save_sanitizes_dangerous_filenames() {
     )
     .unwrap();
     assert_eq!(report.filename, "evilname.png");
-    assert_eq!(report.path, "assets/evilname.png");
-    assert!(dir.path().join("assets/evilname.png").is_file());
+    assert_eq!(report.path, "Assets/evilname.png");
+    assert!(dir.path().join("Assets/evilname.png").is_file());
 
     let windows = save_attachment(
         &store,
@@ -162,18 +162,18 @@ fn save_sanitizes_dangerous_filenames() {
 fn list_reports_references_orphans_and_resolves_encoded_paths() {
     let dir = TempDir::new().unwrap();
     let root = dir.path();
-    write_file(root, "assets/photo.png", "png");
-    write_file(root, "assets/my photo.png", "space");
-    write_file(root, "assets/orphan.png", "orphan");
+    write_file(root, "Assets/photo.png", "png");
+    write_file(root, "Assets/my photo.png", "space");
+    write_file(root, "Assets/orphan.png", "orphan");
     write_file(
         root,
         "notes/a.md",
-        "# A\n\n![[../assets/photo.png]]\n\n![ext](https://example.com/x.png)\n",
+        "# A\n\n![[../Assets/photo.png]]\n\n![ext](https://example.com/x.png)\n",
     );
     write_file(
         root,
         "index.md",
-        "# Index\n\n![spaced](assets/my%20photo.png)\n",
+        "# Index\n\n![spaced](Assets/my%20photo.png)\n",
     );
     let (store, index) = open_vault(root);
     let config = VaultConfig::default();
@@ -183,9 +183,9 @@ fn list_reports_references_orphans_and_resolves_encoded_paths() {
     assert_eq!(
         paths,
         vec![
-            "assets/my photo.png",
-            "assets/orphan.png",
-            "assets/photo.png"
+            "Assets/my photo.png",
+            "Assets/orphan.png",
+            "Assets/photo.png"
         ]
     );
     let spaced = &items[0];
@@ -201,7 +201,7 @@ fn list_reports_references_orphans_and_resolves_encoded_paths() {
 
     let orphans = list_orphan_attachments(&store, &index, &config).unwrap();
     assert_eq!(orphans.len(), 1);
-    assert_eq!(orphans[0].path, "assets/orphan.png");
+    assert_eq!(orphans[0].path, "Assets/orphan.png");
 
     // Missing attachments directory yields an empty list.
     let empty_dir = TempDir::new().unwrap();
@@ -217,7 +217,7 @@ fn list_reports_references_orphans_and_resolves_encoded_paths() {
 fn read_asset_bytes_blocks_traversal_hidden_paths_and_symlink_escapes() {
     let dir = TempDir::new().unwrap();
     let root = dir.path();
-    write_file(root, "assets/photo.png", "hello");
+    write_file(root, "Assets/photo.png", "hello");
     write_file(root, ".mica/secret.txt", "hidden");
     write_file(root, "notes/n.md", "# N\n");
 
@@ -225,13 +225,13 @@ fn read_asset_bytes_blocks_traversal_hidden_paths_and_symlink_escapes() {
     let outside_file = outside.path().join("outside.txt");
     fs::write(&outside_file, "outside").unwrap();
     #[cfg(unix)]
-    std::os::unix::fs::symlink(&outside_file, root.join("assets/escape.txt")).unwrap();
+    std::os::unix::fs::symlink(&outside_file, root.join("Assets/escape.txt")).unwrap();
 
     let config = VaultConfig::default();
     let store = VaultStore::new(root, &config).unwrap();
 
     assert_eq!(
-        read_asset_bytes(&store, &config, "assets/photo.png").unwrap(),
+        read_asset_bytes(&store, &config, "Assets/photo.png").unwrap(),
         b"hello"
     );
 
@@ -240,7 +240,7 @@ fn read_asset_bytes_blocks_traversal_hidden_paths_and_symlink_escapes() {
         matches!(traversal, MicaError::InvalidOperation(_)),
         "{traversal}"
     );
-    let nested = read_asset_bytes(&store, &config, "assets/../../outside.txt").unwrap_err();
+    let nested = read_asset_bytes(&store, &config, "Assets/../../outside.txt").unwrap_err();
     assert!(matches!(nested, MicaError::InvalidOperation(_)), "{nested}");
     let absolute = read_asset_bytes(&store, &config, "/etc/passwd").unwrap_err();
     assert!(
@@ -249,9 +249,9 @@ fn read_asset_bytes_blocks_traversal_hidden_paths_and_symlink_escapes() {
     );
     let hidden = read_asset_bytes(&store, &config, ".mica/secret.txt").unwrap_err();
     assert!(matches!(hidden, MicaError::InvalidOperation(_)), "{hidden}");
-    let missing = read_asset_bytes(&store, &config, "assets/missing.png").unwrap_err();
+    let missing = read_asset_bytes(&store, &config, "Assets/missing.png").unwrap_err();
     assert!(
-        matches!(&missing, MicaError::AttachmentNotFound(path) if path == "assets/missing.png"),
+        matches!(&missing, MicaError::AttachmentNotFound(path) if path == "Assets/missing.png"),
         "{missing}"
     );
     let outside_dir = read_asset_bytes(&store, &config, "notes/n.md").unwrap_err();
@@ -261,7 +261,7 @@ fn read_asset_bytes_blocks_traversal_hidden_paths_and_symlink_escapes() {
     );
     #[cfg(unix)]
     {
-        let escape = read_asset_bytes(&store, &config, "assets/escape.txt").unwrap_err();
+        let escape = read_asset_bytes(&store, &config, "Assets/escape.txt").unwrap_err();
         assert!(matches!(escape, MicaError::PathOutsideVault(_)), "{escape}");
     }
 }
@@ -270,35 +270,35 @@ fn read_asset_bytes_blocks_traversal_hidden_paths_and_symlink_escapes() {
 fn delete_protects_referenced_attachments_unless_forced() {
     let dir = TempDir::new().unwrap();
     let root = dir.path();
-    write_file(root, "assets/used.png", "used");
-    write_file(root, "assets/orphan.png", "orphan");
-    write_file(root, "assets/nested/used.png", "nested");
-    write_file(root, "note.md", "# Note\n\n![[assets/used.png]]\n");
+    write_file(root, "Assets/used.png", "used");
+    write_file(root, "Assets/orphan.png", "orphan");
+    write_file(root, "Assets/nested/used.png", "nested");
+    write_file(root, "note.md", "# Note\n\n![[Assets/used.png]]\n");
     write_file(root, "other/file.png", "other");
     let (store, index) = open_vault(root);
     let config = VaultConfig::default();
 
-    let orphan = delete_attachment(&store, &index, &config, "assets/orphan.png", false).unwrap();
-    assert_eq!(orphan.path, "assets/orphan.png");
+    let orphan = delete_attachment(&store, &index, &config, "Assets/orphan.png", false).unwrap();
+    assert_eq!(orphan.path, "Assets/orphan.png");
     assert!(orphan.deleted);
-    assert!(!root.join("assets/orphan.png").exists());
+    assert!(!root.join("Assets/orphan.png").exists());
 
-    let blocked = delete_attachment(&store, &index, &config, "assets/used.png", false).unwrap_err();
+    let blocked = delete_attachment(&store, &index, &config, "Assets/used.png", false).unwrap_err();
     match blocked {
         MicaError::AttachmentInUse {
             path,
             referenced_by,
         } => {
-            assert_eq!(path, "assets/used.png");
+            assert_eq!(path, "Assets/used.png");
             assert_eq!(referenced_by, vec![note_id("note.md")]);
         }
         other => panic!("expected AttachmentInUse, got {other}"),
     }
-    assert!(root.join("assets/used.png").is_file());
+    assert!(root.join("Assets/used.png").is_file());
 
-    let forced = delete_attachment(&store, &index, &config, "assets/used.png", true).unwrap();
+    let forced = delete_attachment(&store, &index, &config, "Assets/used.png", true).unwrap();
     assert!(forced.deleted);
-    assert!(!root.join("assets/used.png").exists());
+    assert!(!root.join("Assets/used.png").exists());
 
     let outside = delete_attachment(&store, &index, &config, "other/file.png", false).unwrap_err();
     assert!(
@@ -309,13 +309,13 @@ fn delete_protects_referenced_attachments_unless_forced() {
     let note = delete_attachment(&store, &index, &config, "note.md", true).unwrap_err();
     assert!(matches!(note, MicaError::InvalidOperation(_)), "{note}");
     let traversal =
-        delete_attachment(&store, &index, &config, "assets/../other/file.png", false).unwrap_err();
+        delete_attachment(&store, &index, &config, "Assets/../other/file.png", false).unwrap_err();
     assert!(
         matches!(traversal, MicaError::InvalidOperation(_)),
         "{traversal}"
     );
     let missing =
-        delete_attachment(&store, &index, &config, "assets/missing.png", false).unwrap_err();
+        delete_attachment(&store, &index, &config, "Assets/missing.png", false).unwrap_err();
     assert!(
         matches!(missing, MicaError::AttachmentNotFound(_)),
         "{missing}"
@@ -332,7 +332,7 @@ fn save_rejects_symlinked_attachments_dir_without_creating_outside() {
     symlink(outside.path(), dir.path().join("linked")).unwrap();
     let config = VaultConfig {
         attachments: mica_core::AttachmentsConfig {
-            dir: "linked/assets".to_owned(),
+            directory: "linked/assets".to_owned(),
             paste_image: true,
         },
         ..VaultConfig::default()
@@ -340,7 +340,7 @@ fn save_rejects_symlinked_attachments_dir_without_creating_outside() {
     let store = VaultStore::new(dir.path(), &config).unwrap();
     let err = save_attachment(&store, &config, Some("x.png"), Some("image/png"), b"x").unwrap_err();
     assert!(matches!(err, MicaError::PathOutsideVault(_)), "{err}");
-    assert!(!outside.path().join("assets").exists());
+    assert!(!outside.path().join("Assets").exists());
 }
 
 fn open_vault_with_config(root: &Path, config: &VaultConfig) -> (VaultStore, VaultIndex) {
@@ -353,20 +353,20 @@ fn open_vault_with_config(root: &Path, config: &VaultConfig) -> (VaultStore, Vau
 fn cleanup_preserves_asset_referenced_only_by_template() {
     let dir = TempDir::new().unwrap();
     let root = dir.path();
-    write_file(root, "assets/template-only.png", "png");
-    write_file(root, "assets/orphan.png", "orphan");
+    write_file(root, "Assets/template-only.png", "png");
+    write_file(root, "Assets/orphan.png", "orphan");
     write_file(
         root,
-        "templates/card.md",
-        "# Card\n\n![[assets/template-only.png]]\n",
+        ".mica/templates/card.md",
+        "# Card\n\n![[Assets/template-only.png]]\n",
     );
     let (store, index) = open_vault(root);
     let config = VaultConfig::default();
 
     let report = cleanup_orphan_attachments(&store, &index, &config).unwrap();
-    assert_eq!(report.removed, vec!["assets/orphan.png".to_owned()]);
-    assert!(root.join("assets/template-only.png").is_file());
-    assert!(!root.join("assets/orphan.png").exists());
+    assert_eq!(report.removed, vec!["Assets/orphan.png".to_owned()]);
+    assert!(root.join("Assets/template-only.png").is_file());
+    assert!(!root.join("Assets/orphan.png").exists());
 }
 
 #[test]
@@ -377,31 +377,31 @@ fn cleanup_preserves_asset_referenced_only_by_ignored_note() {
         ignore: vec!["ignored".to_owned()],
         ..VaultConfig::default()
     };
-    write_file(root, "assets/ignored-only.png", "png");
-    write_file(root, "assets/orphan.png", "orphan");
+    write_file(root, "Assets/ignored-only.png", "png");
+    write_file(root, "Assets/orphan.png", "orphan");
     write_file(
         root,
         "ignored/draft.md",
-        "# Draft\n\n![pic](assets/ignored-only.png)\n",
+        "# Draft\n\n![pic](Assets/ignored-only.png)\n",
     );
     let (store, index) = open_vault_with_config(root, &config);
 
     let report = cleanup_orphan_attachments(&store, &index, &config).unwrap();
-    assert_eq!(report.removed, vec!["assets/orphan.png".to_owned()]);
-    assert!(root.join("assets/ignored-only.png").is_file());
-    assert!(!root.join("assets/orphan.png").exists());
+    assert_eq!(report.removed, vec!["Assets/orphan.png".to_owned()]);
+    assert!(root.join("Assets/ignored-only.png").is_file());
+    assert!(!root.join("Assets/orphan.png").exists());
 }
 
 #[test]
 fn cleanup_preserves_asset_referenced_only_by_trashed_note() {
     let dir = TempDir::new().unwrap();
     let root = dir.path();
-    write_file(root, "assets/trashed-only.png", "png");
-    write_file(root, "assets/orphan.png", "orphan");
+    write_file(root, "Assets/trashed-only.png", "png");
+    write_file(root, "Assets/orphan.png", "orphan");
     write_file(
         root,
         "notes/trashed.md",
-        "# Trashed\n\n![[../assets/trashed-only.png]]\n",
+        "# Trashed\n\n![[../Assets/trashed-only.png]]\n",
     );
     let (store, mut index) = open_vault(root);
     let config = VaultConfig::default();
@@ -409,29 +409,29 @@ fn cleanup_preserves_asset_referenced_only_by_trashed_note() {
     assert!(!root.join("notes/trashed.md").exists());
 
     let report = cleanup_orphan_attachments(&store, &index, &config).unwrap();
-    assert_eq!(report.removed, vec!["assets/orphan.png".to_owned()]);
-    assert!(root.join("assets/trashed-only.png").is_file());
-    assert!(!root.join("assets/orphan.png").exists());
+    assert_eq!(report.removed, vec!["Assets/orphan.png".to_owned()]);
+    assert!(root.join("Assets/trashed-only.png").is_file());
+    assert!(!root.join("Assets/orphan.png").exists());
 }
 
 #[test]
 fn cleanup_preserves_asset_referenced_only_by_hidden_note() {
     let dir = TempDir::new().unwrap();
     let root = dir.path();
-    write_file(root, "assets/hidden-only.png", "png");
-    write_file(root, "assets/orphan.png", "orphan");
+    write_file(root, "Assets/hidden-only.png", "png");
+    write_file(root, "Assets/orphan.png", "orphan");
     write_file(
         root,
         ".hidden/secret.md",
-        "# Secret\n\n![[assets/hidden-only.png]]\n",
+        "# Secret\n\n![[Assets/hidden-only.png]]\n",
     );
     let (store, index) = open_vault(root);
     let config = VaultConfig::default();
 
     let report = cleanup_orphan_attachments(&store, &index, &config).unwrap();
-    assert_eq!(report.removed, vec!["assets/orphan.png".to_owned()]);
-    assert!(root.join("assets/hidden-only.png").is_file());
-    assert!(!root.join("assets/orphan.png").exists());
+    assert_eq!(report.removed, vec!["Assets/orphan.png".to_owned()]);
+    assert!(root.join("Assets/hidden-only.png").is_file());
+    assert!(!root.join("Assets/orphan.png").exists());
 }
 
 #[test]
@@ -442,62 +442,62 @@ fn cleanup_preserves_template_and_ignored_cover_and_icon_assets() {
         ignore: vec!["ignored".to_owned()],
         ..VaultConfig::default()
     };
-    write_file(root, "assets/template-cover.png", "cover");
-    write_file(root, "assets/template-icon.png", "icon");
-    write_file(root, "assets/ignored-cover.png", "cover");
-    write_file(root, "assets/ignored-icon.png", "icon");
-    write_file(root, "assets/orphan.png", "orphan");
+    write_file(root, "Assets/template-cover.png", "cover");
+    write_file(root, "Assets/template-icon.png", "icon");
+    write_file(root, "Assets/ignored-cover.png", "cover");
+    write_file(root, "Assets/ignored-icon.png", "icon");
+    write_file(root, "Assets/orphan.png", "orphan");
     write_file(
         root,
-        "templates/card.md",
-        "---\ncover: assets/template-cover.png\nicon: assets/template-icon.png\n---\n# Card\n",
+        ".mica/templates/card.md",
+        "---\ncover: Assets/template-cover.png\nicon: Assets/template-icon.png\n---\n# Card\n",
     );
     write_file(
         root,
         "ignored/draft.md",
-        "---\ncover: assets/ignored-cover.png\nicon: assets/ignored-icon.png\n---\n# Draft\n",
+        "---\ncover: Assets/ignored-cover.png\nicon: Assets/ignored-icon.png\n---\n# Draft\n",
     );
     let (store, index) = open_vault_with_config(root, &config);
 
     let report = cleanup_orphan_attachments(&store, &index, &config).unwrap();
-    assert_eq!(report.removed, vec!["assets/orphan.png".to_owned()]);
+    assert_eq!(report.removed, vec!["Assets/orphan.png".to_owned()]);
     for kept in [
-        "assets/template-cover.png",
-        "assets/template-icon.png",
-        "assets/ignored-cover.png",
-        "assets/ignored-icon.png",
+        "Assets/template-cover.png",
+        "Assets/template-icon.png",
+        "Assets/ignored-cover.png",
+        "Assets/ignored-icon.png",
     ] {
         assert!(root.join(kept).is_file(), "missing {kept}");
     }
-    assert!(!root.join("assets/orphan.png").exists());
+    assert!(!root.join("Assets/orphan.png").exists());
 }
 
 #[test]
 fn cleanup_preserves_markdown_link_reference_in_template() {
     let dir = TempDir::new().unwrap();
     let root = dir.path();
-    write_file(root, "assets/manual.pdf", "pdf");
+    write_file(root, "Assets/manual.pdf", "pdf");
     write_file(
         root,
-        "templates/card.md",
-        "# Card\n\n[manual](assets/manual.pdf)\n",
+        ".mica/templates/card.md",
+        "# Card\n\n[manual](Assets/manual.pdf)\n",
     );
     let (store, index) = open_vault(root);
     let config = VaultConfig::default();
 
     let report = cleanup_orphan_attachments(&store, &index, &config).unwrap();
     assert!(report.removed.is_empty(), "{report:?}");
-    assert!(root.join("assets/manual.pdf").is_file());
+    assert!(root.join("Assets/manual.pdf").is_file());
 }
 
 #[test]
 fn cleanup_aborts_without_deleting_when_scanned_note_cannot_be_read_or_parsed() {
     let dir = TempDir::new().unwrap();
     let root = dir.path();
-    write_file(root, "assets/orphan.png", "orphan");
+    write_file(root, "Assets/orphan.png", "orphan");
     write_file(
         root,
-        "templates/bad.md",
+        ".mica/templates/bad.md",
         "---\n- just\n- a list\n---\nBody\n",
     );
     let (store, index) = open_vault(root);
@@ -505,15 +505,15 @@ fn cleanup_aborts_without_deleting_when_scanned_note_cannot_be_read_or_parsed() 
 
     let err = cleanup_orphan_attachments(&store, &index, &config).unwrap_err();
     assert!(matches!(err, MicaError::InvalidOperation(_)), "{err}");
-    assert!(root.join("assets/orphan.png").is_file());
+    assert!(root.join("Assets/orphan.png").is_file());
 
     let dir2 = TempDir::new().unwrap();
     let root2 = dir2.path();
-    write_file(root2, "assets/orphan.png", "orphan");
+    write_file(root2, "Assets/orphan.png", "orphan");
     fs::create_dir_all(root2.join(".hidden")).unwrap();
     fs::write(root2.join(".hidden/unreadable.md"), [0xff, 0xfe]).unwrap();
     let (store2, index2) = open_vault(root2);
     let err = cleanup_orphan_attachments(&store2, &index2, &config).unwrap_err();
     assert!(matches!(err, MicaError::Io { .. }), "{err}");
-    assert!(root2.join("assets/orphan.png").is_file());
+    assert!(root2.join("Assets/orphan.png").is_file());
 }

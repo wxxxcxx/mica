@@ -6,7 +6,7 @@ use std::path::Path;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use mica_core::{
-    INBOX_DIR, InboxCaptureRequest, InboxPromoteRequest, MicaError, VaultConfig, VaultIndex,
+    INBOX_DIRECTORY, InboxCaptureRequest, InboxPromoteRequest, MicaError, VaultConfig, VaultIndex,
     VaultStore, audit_vault, capture_inbox_note_at, list_inbox_groups_with_config,
     promote_inbox_note,
 };
@@ -81,23 +81,23 @@ fn capture_collides_in_same_minute_and_writes_frontmatter() {
     .unwrap();
 
     assert_eq!(first.id, "2026-12-25-0130");
-    assert_eq!(first.path.as_str(), "inbox/2026-12-25-0130.md");
+    assert_eq!(first.path.as_str(), "Inbox/2026-12-25-0130.md");
     assert_eq!(first.title, "First thought");
     assert_eq!(first.created, "2026-12-25T01:30:00Z");
     assert_eq!(second.id, "2026-12-25-0130-2");
-    assert_eq!(second.path.as_str(), "inbox/2026-12-25-0130-2.md");
+    assert_eq!(second.path.as_str(), "Inbox/2026-12-25-0130-2.md");
     assert_eq!(third.id, "2026-12-25-0130-3");
     assert_eq!(third.title, "Third thought");
 
-    let content = read_file(root, "inbox/2026-12-25-0130.md");
+    let content = read_file(root, "Inbox/2026-12-25-0130.md");
     assert!(content.contains("title: First thought"), "{content}");
     assert!(
         content.contains("created: 2026-12-25T01:30:00Z"),
         "{content}"
     );
     assert!(content.contains("First thought"), "{content}");
-    assert!(root.join("inbox/2026-12-25-0130-2.md").is_file());
-    assert!(root.join("inbox/2026-12-25-0130-3.md").is_file());
+    assert!(root.join("Inbox/2026-12-25-0130-2.md").is_file());
+    assert!(root.join("Inbox/2026-12-25-0130-3.md").is_file());
 
     let empty = capture_inbox_note_at(&store, &mut index, &config, &request("  \n "), at(T_0130))
         .unwrap_err();
@@ -118,7 +118,7 @@ fn capture_uses_explicit_title_and_tags() {
     assert_eq!(item.id, "2026-12-24-2305");
     assert_eq!(item.title, "Explicit");
     assert_eq!(item.tags, vec!["idea".to_string(), "rust".to_string()]);
-    let content = read_file(root, "inbox/2026-12-24-2305.md");
+    let content = read_file(root, "Inbox/2026-12-24-2305.md");
     assert!(content.contains("title: Explicit"), "{content}");
 }
 
@@ -128,17 +128,17 @@ fn list_inbox_groups_groups_by_date_descending_and_skips_non_inbox() {
     let root = dir.path();
     write_file(
         root,
-        "inbox/2026-12-25-0130.md",
+        "Inbox/2026-12-25-0130.md",
         "---\ntitle: Morning\ncreated: 2026-12-25T01:30:00Z\ntags: [a]\n---\n\n# Morning\n",
     );
     write_file(
         root,
-        "inbox/2026-12-25-0200.md",
+        "Inbox/2026-12-25-0200.md",
         "---\ntitle: Later\ncreated: 2026-12-25T02:00:00Z\n---\n\n# Later\n",
     );
     write_file(
         root,
-        "inbox/2026-12-24-2305.md",
+        "Inbox/2026-12-24-2305.md",
         "---\ntitle: Previous\ncreated: 2026-12-24T23:05:00Z\n---\n\n# Previous\n",
     );
     write_file(
@@ -159,14 +159,14 @@ fn list_inbox_groups_groups_by_date_descending_and_skips_non_inbox() {
         .collect();
     assert_eq!(ids, vec!["2026-12-25-0200", "2026-12-25-0130"]);
     assert_eq!(groups[0].items[1].title, "Morning");
-    assert_eq!(groups[0].items[1].path.as_str(), "inbox/2026-12-25-0130.md");
+    assert_eq!(groups[0].items[1].path.as_str(), "Inbox/2026-12-25-0130.md");
     assert_eq!(groups[0].items[1].tags, vec!["a".to_string()]);
     assert_eq!(groups[1].items[0].id, "2026-12-24-2305");
     assert!(groups.iter().all(|group| {
         group
             .items
             .iter()
-            .all(|item| item.path.parent_dir() == INBOX_DIR)
+            .all(|item| item.path.parent_dir() == INBOX_DIRECTORY)
     }));
 }
 
@@ -176,13 +176,13 @@ fn promote_moves_to_root_registers_alias_and_rewrites_links() {
     let root = dir.path();
     write_file(
         root,
-        "inbox/2026-12-25-0130.md",
+        "Inbox/2026-12-25-0130.md",
         "---\ntitle: Idea\ncreated: 2026-12-25T01:30:00Z\n---\n\n# Idea\n\nBody.\n",
     );
     write_file(
         root,
         "source.md",
-        "# Source\n\nSee [[2026-12-25-0130]] and [md](inbox/2026-12-25-0130.md).\n",
+        "# Source\n\nSee [[2026-12-25-0130]] and [md](Inbox/2026-12-25-0130.md).\n",
     );
     let (config, store, mut index) = open_vault(root);
 
@@ -195,11 +195,11 @@ fn promote_moves_to_root_registers_alias_and_rewrites_links() {
     )
     .unwrap();
 
-    assert_eq!(report.from.as_str(), "inbox/2026-12-25-0130.md");
+    assert_eq!(report.from.as_str(), "Inbox/2026-12-25-0130.md");
     assert_eq!(report.to.as_str(), "2026-12-25-0130.md");
     assert_eq!(report.registered_alias, "2026-12-25-0130");
     assert!(report.rewritten_links >= 1, "{report:?}");
-    assert!(!root.join("inbox/2026-12-25-0130.md").exists());
+    assert!(!root.join("Inbox/2026-12-25-0130.md").exists());
     assert!(root.join("2026-12-25-0130.md").is_file());
 
     let promoted = read_file(root, "2026-12-25-0130.md");
@@ -209,7 +209,7 @@ fn promote_moves_to_root_registers_alias_and_rewrites_links() {
 
     let source = read_file(root, "source.md");
     assert!(source.contains("[md](2026-12-25-0130.md)"), "{source}");
-    assert!(!source.contains("inbox/2026-12-25-0130.md"), "{source}");
+    assert!(!source.contains("Inbox/2026-12-25-0130.md"), "{source}");
     assert!(source.contains("[[2026-12-25-0130]]"), "{source}");
 
     let audit = audit_vault(&index, &store).unwrap();
@@ -222,12 +222,12 @@ fn promote_accepts_id_variants_and_moves_to_subfolder_with_title() {
     let root = dir.path();
     write_file(
         root,
-        "inbox/2026-12-25-0200.md",
+        "Inbox/2026-12-25-0200.md",
         "---\ntitle: Draft\ncreated: 2026-12-25T02:00:00Z\n---\n\n# Draft\n",
     );
     write_file(
         root,
-        "inbox/2026-12-25-0200-2.md",
+        "Inbox/2026-12-25-0200-2.md",
         "---\ntitle: Second\ncreated: 2026-12-25T02:00:00Z\n---\n\n# Second\n",
     );
     let (config, store, mut index) = open_vault(root);
@@ -240,7 +240,7 @@ fn promote_accepts_id_variants_and_moves_to_subfolder_with_title() {
         &store,
         &mut index,
         &config,
-        "inbox/2026-12-25-0200.md",
+        "Inbox/2026-12-25-0200.md",
         &folder_req,
     )
     .unwrap();
@@ -268,7 +268,7 @@ fn promote_rejects_conflicts_inbox_targets_and_unsafe_ids() {
     let root = dir.path();
     write_file(
         root,
-        "inbox/2026-12-25-0300.md",
+        "Inbox/2026-12-25-0300.md",
         "---\ntitle: Conflict\ncreated: 2026-12-25T03:00:00Z\n---\n\n# Conflict\n",
     );
     write_file(root, "2026-12-25-0300.md", "# Already here\n");
@@ -287,7 +287,7 @@ fn promote_rejects_conflicts_inbox_targets_and_unsafe_ids() {
         "{conflict}"
     );
 
-    for folder in ["inbox", "inbox/sub"] {
+    for folder in ["inbox", "Inbox/sub"] {
         let req = InboxPromoteRequest {
             folder: Some(folder.to_string()),
             title: None,
@@ -299,7 +299,7 @@ fn promote_rejects_conflicts_inbox_targets_and_unsafe_ids() {
             "{folder}: {err}"
         );
     }
-    for bad_id in ["../escape", "notes/other.md", "inbox/../x", "", "inbox/"] {
+    for bad_id in ["../escape", "notes/other.md", "Inbox/../x", "", "Inbox/"] {
         let err = promote_inbox_note(
             &store,
             &mut index,

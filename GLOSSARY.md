@@ -51,26 +51,26 @@ A local non-Markdown file (image or binary) referenced from a Note.
 _Avoid_: resource
 
 **Attachment**:
-A Vault Asset managed under `attachments.dir` with upload, reference tracking and protected deletion.
+A Vault Asset managed under `attachments.directory` (default `Assets/`) with upload, reference tracking and protected deletion.
 _Avoid_: resource, file
 
 **Orphan attachment**:
-An Attachment under `attachments.dir` not referenced by any Note in the Vault.
+An Attachment under `attachments.directory` not referenced by any Note in the Vault.
 _Avoid_: unused asset, dangling file
 
 **Template**:
-A plain Markdown file under `templates.dir` used to create new Notes via pure variable substitution and Frontmatter merging; excluded from the Index and link graph while visible in the folder tree.
+A plain Markdown file under the fixed `.mica/templates/` directory used to create new Notes via pure variable substitution and Frontmatter merging; `.mica/` is always hidden and never indexed, so templates stay out of the Index, link graph and folder tree.
 _Avoid_: snippet, macro
 
 **Inbox**:
-The `inbox/` folder holding timestamped quick-capture Notes awaiting organization.
+The inbox folder (`inbox.directory`, default `Inbox/`) holding timestamped quick-capture Notes awaiting organization.
 _Avoid_: scratchpad, daily note
 
 **Capture**:
-Creating a timestamped Note in the Inbox (`inbox/YYYY-MM-DD-HHmm.md`) from quick input.
+Creating a timestamped Note in the Inbox (`Inbox/YYYY-MM-DD-HHmm.md` by default) from quick input.
 
 **Promote**:
-Moving an Inbox Note out of `inbox/` while keeping its timestamp filename and registering that timestamp as an Alias.
+Moving an Inbox Note out of the inbox directory while keeping its timestamp filename and registering that timestamp as an Alias.
 
 **Trash entry**:
 A soft-deleted Note or Folder moved atomically under `.mica/trash/`; excluded from the Index and link graph, never rewrites other Notes' links, and purged only manually.

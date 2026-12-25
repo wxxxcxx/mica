@@ -1,13 +1,13 @@
-//! Detect which configuration keys are explicitly present in `.mica.toml`.
+//! Detect which configuration keys are explicitly present in `.mica/config.toml`.
 
 use std::fs;
 use std::path::Path;
 
 use crate::error::MicaError;
 
-use super::CONFIG_FILE_NAME;
+use super::readable_config_path;
 
-/// Which keys are explicitly present in `.mica.toml` on disk.
+/// Which keys are explicitly present in the config file on disk.
 #[derive(Debug, Clone, Copy, Default)]
 pub(super) struct FileKeys {
     pub(super) timezone: bool,
@@ -19,9 +19,9 @@ pub(super) struct FileKeys {
     pub(super) search_tags: bool,
     pub(super) search_attachments: bool,
     pub(super) naming_template: bool,
-    pub(super) attachments_dir: bool,
+    pub(super) attachments_directory: bool,
     pub(super) attachments_paste_image: bool,
-    pub(super) templates_dir: bool,
+    pub(super) inbox_directory: bool,
     pub(super) history_remote: bool,
     pub(super) history_auto_push: bool,
     pub(super) history_auto_commit: bool,
@@ -29,7 +29,7 @@ pub(super) struct FileKeys {
 
 impl FileKeys {
     pub(super) fn load(vault_root: &Path) -> Result<Self, MicaError> {
-        let path = vault_root.join(CONFIG_FILE_NAME);
+        let path = readable_config_path(vault_root);
         let raw = match fs::read_to_string(&path) {
             Ok(raw) => raw,
             Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(Self::default()),
@@ -57,9 +57,10 @@ impl FileKeys {
             search_tags: has_nested("search", "tags"),
             search_attachments: has_nested("search", "attachments"),
             naming_template: has_nested("naming", "template"),
-            attachments_dir: has_nested("attachments", "dir"),
+            attachments_directory: has_nested("attachments", "directory")
+                || has_nested("attachments", "dir"),
             attachments_paste_image: has_nested("attachments", "paste_image"),
-            templates_dir: has_nested("templates", "dir"),
+            inbox_directory: has_nested("inbox", "directory"),
             history_remote: has_nested("history", "remote"),
             history_auto_push: has_nested("history", "auto_push"),
             history_auto_commit: has_nested("history", "auto_commit"),

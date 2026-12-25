@@ -18,7 +18,7 @@ fn read(root: &Path, rel: &str) -> String {
 fn seed_vault(root: &Path) {
     write_file(
         root,
-        "templates/daily.md",
+        ".mica/templates/daily.md",
         concat!(
             "---\n",
             "title_format: \"{{date}} {{weekday}}\"\n",
@@ -50,7 +50,7 @@ fn template_routes_list_show_save_and_errors() {
     let items = listed.as_array().unwrap();
     assert_eq!(items.len(), 1);
     assert_eq!(items[0]["name"], "daily");
-    assert_eq!(items[0]["path"], "templates/daily.md");
+    assert_eq!(items[0]["path"], ".mica/templates/daily.md");
     assert_eq!(items[0]["title_format"], "{{date}} {{weekday}}");
     assert_eq!(items[0]["tags"], json!(["daily"]));
     assert_eq!(items[0]["icon"], "📝");
@@ -68,9 +68,9 @@ fn template_routes_list_show_save_and_errors() {
     );
     assert_eq!(status, 201, "saved: {saved}");
     assert_eq!(saved["name"], "saved");
-    assert_eq!(saved["path"], "templates/saved.md");
+    assert_eq!(saved["path"], ".mica/templates/saved.md");
     assert_eq!(saved["tags"], json!(["src"]));
-    let raw = read(dir.path(), "templates/saved.md");
+    let raw = read(dir.path(), ".mica/templates/saved.md");
     assert!(!raw.contains("created"), "{raw}");
     assert!(!raw.contains("updated"), "{raw}");
     assert!(raw.contains("tags:"), "{raw}");
@@ -98,7 +98,12 @@ fn template_routes_list_show_save_and_errors() {
 
     let (status, folders) = server.get("/api/folders");
     assert_eq!(status, 200);
-    assert!(folders.as_array().unwrap().contains(&json!("templates")));
+    assert!(
+        !folders.as_array().unwrap().iter().any(|f| f
+            .as_str()
+            .is_some_and(|f| f == ".mica" || f.starts_with(".mica/"))),
+        "folders: {folders}"
+    );
     let (status, notes) = server.get("/api/notes");
     assert_eq!(status, 200);
     assert!(
@@ -106,7 +111,7 @@ fn template_routes_list_show_save_and_errors() {
             .as_array()
             .unwrap()
             .iter()
-            .all(|note| note["path"] != "templates/daily.md")
+            .all(|note| note["path"] != ".mica/templates/daily.md")
     );
 }
 
@@ -188,7 +193,7 @@ fn create_note_with_template_returns_cursor_offset_and_merges_fields() {
 fn template_delete_goes_to_trash_and_uppercase_extension_is_served() {
     let dir = TempDir::new().unwrap();
     seed_vault(dir.path());
-    write_file(dir.path(), "templates/upper.MD", "# Upper\n");
+    write_file(dir.path(), ".mica/templates/upper.MD", "# Upper\n");
     let server = TestServer::start(dir.path());
 
     let (status, listed) = server.get("/api/templates");
@@ -198,7 +203,7 @@ fn template_delete_goes_to_trash_and_uppercase_extension_is_served() {
             .as_array()
             .unwrap()
             .iter()
-            .any(|item| item["name"] == "upper" && item["path"] == "templates/upper.MD"),
+            .any(|item| item["name"] == "upper" && item["path"] == ".mica/templates/upper.MD"),
         "listed: {listed}"
     );
     let (status, detail) = server.get("/api/templates/upper.md");
@@ -207,7 +212,10 @@ fn template_delete_goes_to_trash_and_uppercase_extension_is_served() {
 
     let (status, deleted) = server.call("DELETE", "/api/templates/upper.md", None);
     assert_eq!(status, 200, "deleted: {deleted}");
-    assert_eq!(deleted["entry"]["original_path"], "templates/upper.MD");
+    assert_eq!(
+        deleted["entry"]["original_path"],
+        ".mica/templates/upper.MD"
+    );
     let (_, listed) = server.get("/api/templates");
     assert!(
         listed
@@ -223,7 +231,7 @@ fn template_delete_goes_to_trash_and_uppercase_extension_is_served() {
             .as_array()
             .unwrap()
             .iter()
-            .any(|entry| entry["original_path"] == "templates/upper.MD"),
+            .any(|entry| entry["original_path"] == ".mica/templates/upper.MD"),
         "trash: {trash}"
     );
 

@@ -202,6 +202,20 @@ fn collect_mica_notes(
     out: &mut Vec<ScannedNote>,
 ) -> Result<(), MicaError> {
     for (path, file_type) in list_dir(mica_dir)? {
+        // Templates reference attachments too; scan them like trash so
+        // orphan cleanup never deletes a template-referenced asset.
+        if path.file_name().and_then(|value| value.to_str()) == Some("templates") {
+            if file_type.is_symlink() {
+                return Err(MicaError::InvalidOperation(format!(
+                    "templates directory must not be a symlink: {}",
+                    path.display()
+                )));
+            }
+            if file_type.is_dir() {
+                collect_normal_dir(store, &path, out)?;
+            }
+            continue;
+        }
         if path.file_name().and_then(|value| value.to_str()) != Some("trash") {
             continue;
         }

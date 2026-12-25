@@ -55,7 +55,7 @@ fn invalid_cover_and_icon_values_are_rejected_on_create_and_patch() {
         "javascript:alert(1)",
         "data:text/html,<script>alert(1)</script>",
         "a\\b.png",
-        "assets/../secret.png",
+        "Assets/../secret.png",
         &"x".repeat(2049),
         "cover\nline",
     ] {
@@ -128,8 +128,8 @@ fn cover_only_attachment_is_not_orphan_protected_and_audited() {
     let dir = TempDir::new().unwrap();
     let config = VaultConfig::default();
     let store = VaultStore::new(dir.path(), &config).unwrap();
-    fs::create_dir_all(dir.path().join("assets")).unwrap();
-    fs::write(dir.path().join("assets/cover.png"), "png").unwrap();
+    fs::create_dir_all(dir.path().join("Assets")).unwrap();
+    fs::write(dir.path().join("Assets/cover.png"), "png").unwrap();
     let (mut index, _) = VaultIndex::build(&store, config.search.tokenizer).unwrap();
     let summary = create_note(
         &store,
@@ -138,7 +138,7 @@ fn cover_only_attachment_is_not_orphan_protected_and_audited() {
         &CreateNoteOptions {
             title: "Covered".to_string(),
             path: Some(mica_core::NoteId::new("covered.md").unwrap()),
-            cover: Some("assets/cover.png".to_string()),
+            cover: Some("Assets/cover.png".to_string()),
             ..CreateNoteOptions::default()
         },
     )
@@ -146,7 +146,7 @@ fn cover_only_attachment_is_not_orphan_protected_and_audited() {
     let attachments = mica_core::list_attachments(&store, &index, &config).unwrap();
     let cover = attachments
         .iter()
-        .find(|item| item.path == "assets/cover.png")
+        .find(|item| item.path == "Assets/cover.png")
         .unwrap();
     assert!(!cover.is_orphan, "{cover:?}");
     assert!(cover.referenced_by.contains(&summary.id));
@@ -156,10 +156,10 @@ fn cover_only_attachment_is_not_orphan_protected_and_audited() {
             .is_empty()
     );
     assert!(matches!(
-        mica_core::delete_attachment(&store, &index, &config, "assets/cover.png", false),
+        mica_core::delete_attachment(&store, &index, &config, "Assets/cover.png", false),
         Err(mica_core::MicaError::AttachmentInUse { .. })
     ));
-    assert!(dir.path().join("assets/cover.png").is_file());
+    assert!(dir.path().join("Assets/cover.png").is_file());
 
     let missing = create_note(
         &store,
@@ -168,7 +168,7 @@ fn cover_only_attachment_is_not_orphan_protected_and_audited() {
         &CreateNoteOptions {
             title: "Missing".to_string(),
             path: Some(mica_core::NoteId::new("missing.md").unwrap()),
-            cover: Some("assets/missing.png".to_string()),
+            cover: Some("Assets/missing.png".to_string()),
             ..CreateNoteOptions::default()
         },
     )
@@ -178,7 +178,7 @@ fn cover_only_attachment_is_not_orphan_protected_and_audited() {
         report
             .missing_assets
             .iter()
-            .any(|asset| asset.source_id == missing.id && asset.target == "assets/missing.png"),
+            .any(|asset| asset.source_id == missing.id && asset.target == "Assets/missing.png"),
         "{:?}",
         report.missing_assets
     );
@@ -188,11 +188,11 @@ fn cover_only_attachment_is_not_orphan_protected_and_audited() {
 fn rename_and_folder_move_rewrite_relative_cover_paths() {
     let dir = TempDir::new().unwrap();
     let root = dir.path();
-    fs::create_dir_all(root.join("assets")).unwrap();
-    fs::write(root.join("assets/cover.png"), "png").unwrap();
+    fs::create_dir_all(root.join("Assets")).unwrap();
+    fs::write(root.join("Assets/cover.png"), "png").unwrap();
     fs::write(
         root.join("a.md"),
-        "---\ntitle: A\ncover: assets/cover.png\n---\n# A\n",
+        "---\ntitle: A\ncover: Assets/cover.png\n---\n# A\n",
     )
     .unwrap();
     let config = VaultConfig::default();
@@ -206,7 +206,7 @@ fn rename_and_folder_move_rewrite_relative_cover_paths() {
     )
     .unwrap();
     let moved = fs::read_to_string(root.join("sub/a.md")).unwrap();
-    assert!(moved.contains("cover: ../assets/cover.png"), "{moved}");
+    assert!(moved.contains("cover: ../Assets/cover.png"), "{moved}");
     assert!(
         mica_core::audit_vault(&index, &store)
             .unwrap()
@@ -217,14 +217,14 @@ fn rename_and_folder_move_rewrite_relative_cover_paths() {
     fs::create_dir_all(root.join("notes")).unwrap();
     fs::write(
         root.join("notes/b.md"),
-        "---\ntitle: B\ncover: ../assets/cover.png\n---\n# B\n",
+        "---\ntitle: B\ncover: ../Assets/cover.png\n---\n# B\n",
     )
     .unwrap();
     index.sync(&store).unwrap();
     mica_core::move_folder(&store, &mut index, "notes", "archive/deep/notes").unwrap();
     let folder_moved = fs::read_to_string(root.join("archive/deep/notes/b.md")).unwrap();
     assert!(
-        folder_moved.contains("cover: ../../../assets/cover.png"),
+        folder_moved.contains("cover: ../../../Assets/cover.png"),
         "{folder_moved}"
     );
     assert!(

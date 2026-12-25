@@ -44,7 +44,8 @@ type VaultDraft = {
   searchAliases: boolean;
   searchTags: boolean;
   searchAttachments: boolean;
-  attachmentsDir: string;
+  attachmentsDirectory: string;
+  inboxDirectory: string;
   pasteImage: boolean;
   historyRemote: string;
   historyAutoPush: boolean;
@@ -89,7 +90,8 @@ export function SettingsView({
     searchAliases: true,
     searchTags: true,
     searchAttachments: false,
-    attachmentsDir: "assets/",
+    attachmentsDirectory: "Assets",
+    inboxDirectory: "Inbox",
     pasteImage: true,
     historyRemote: "",
     historyAutoPush: false,
@@ -122,7 +124,8 @@ export function SettingsView({
           searchAliases: resolved.search.aliases.value,
           searchTags: resolved.search.tags.value,
           searchAttachments: resolved.search.attachments.value,
-          attachmentsDir: resolved.attachments.dir.value,
+          attachmentsDirectory: resolved.attachments.directory.value,
+          inboxDirectory: resolved.inbox.directory.value,
           pasteImage: resolved.attachments.paste_image.value,
           historyRemote: resolved.history.remote.value ?? "",
           historyAutoPush: resolved.history.auto_push.value,
@@ -217,7 +220,8 @@ export function SettingsView({
     if (draft.searchAliases !== config.search.aliases.value) keys.push("searchAliases");
     if (draft.searchTags !== config.search.tags.value) keys.push("searchTags");
     if (draft.searchAttachments !== config.search.attachments.value) keys.push("searchAttachments");
-    if (draft.attachmentsDir.trim() !== config.attachments.dir.value) keys.push("attachmentsDir");
+    if (draft.attachmentsDirectory.trim() !== config.attachments.directory.value) keys.push("attachmentsDirectory");
+    if (draft.inboxDirectory.trim() !== config.inbox.directory.value) keys.push("inboxDirectory");
     if (draft.pasteImage !== config.attachments.paste_image.value) keys.push("pasteImage");
     if (draft.historyRemote.trim() !== (config.history.remote.value ?? "")) keys.push("historyRemote");
     if (draft.historyAutoPush !== config.history.auto_push.value) keys.push("historyAutoPush");
@@ -243,11 +247,14 @@ export function SettingsView({
           ...(dirtyKeys.includes("searchAttachments") ? { attachments: draft.searchAttachments } : {}),
         };
       }
-      if (dirtyKeys.includes("attachmentsDir") || dirtyKeys.includes("pasteImage")) {
+      if (dirtyKeys.includes("attachmentsDirectory") || dirtyKeys.includes("pasteImage")) {
         patch.attachments = {
-          ...(dirtyKeys.includes("attachmentsDir") ? { dir: draft.attachmentsDir.trim() } : {}),
+          ...(dirtyKeys.includes("attachmentsDirectory") ? { directory: draft.attachmentsDirectory.trim() } : {}),
           ...(dirtyKeys.includes("pasteImage") ? { paste_image: draft.pasteImage } : {}),
         };
+      }
+      if (dirtyKeys.includes("inboxDirectory")) {
+        patch.inbox = { directory: draft.inboxDirectory.trim() };
       }
       if (
         dirtyKeys.includes("historyRemote") ||
@@ -268,7 +275,8 @@ export function SettingsView({
         searchAliases: resolved.search.aliases.value,
         searchTags: resolved.search.tags.value,
         searchAttachments: resolved.search.attachments.value,
-        attachmentsDir: resolved.attachments.dir.value,
+        attachmentsDirectory: resolved.attachments.directory.value,
+          inboxDirectory: resolved.inbox.directory.value,
         pasteImage: resolved.attachments.paste_image.value,
         historyRemote: resolved.history.remote.value ?? "",
         historyAutoPush: resolved.history.auto_push.value,
@@ -883,17 +891,46 @@ export function SettingsView({
                 desc={tr(lang, "新附件存到这里。改目录只影响之后的新附件，已有附件留在原地。", "New attachments are stored here. Changing this only affects future uploads.")}
               >
                 <div className="flex items-center gap-2">
-                  {sourceBadge(config?.attachments.dir.source, config?.attachments.dir.env_var)}
+                  {sourceBadge(config?.attachments.directory.source, config?.attachments.directory.env_var)}
                   <input
                     className="setting-input mono"
-                    value={draft.attachmentsDir}
-                    disabled={!config || overrideDisabled(config.attachments.dir.source)}
-                    onChange={(e) => setDraft({ ...draft, attachmentsDir: e.target.value })}
-                    placeholder="assets/"
+                    value={draft.attachmentsDirectory}
+                    disabled={!config || overrideDisabled(config.attachments.directory.source)}
+                    onChange={(e) => setDraft({ ...draft, attachmentsDirectory: e.target.value })}
+                    placeholder="Assets"
                     aria-label={tr(lang, "附件目录", "Attachment folder")}
                     spellCheck={false}
                   />
                 </div>
+              </SettingRow>
+              <SettingRow
+                title={tr(lang, "收件箱目录", "Inbox folder")}
+                desc={tr(lang, "快速捕获的新笔记存到这里。改目录只影响之后的新捕获，已有笔记留在原地。", "Quick captures are stored here. Changing this only affects future captures.")}
+              >
+                <div className="flex items-center gap-2">
+                  {sourceBadge(config?.inbox.directory.source, config?.inbox.directory.env_var)}
+                  <input
+                    className="setting-input mono"
+                    value={draft.inboxDirectory}
+                    disabled={!config || overrideDisabled(config.inbox.directory.source)}
+                    onChange={(e) => setDraft({ ...draft, inboxDirectory: e.target.value })}
+                    placeholder="Inbox"
+                    aria-label={tr(lang, "收件箱目录", "Inbox folder")}
+                    spellCheck={false}
+                  />
+                </div>
+              </SettingRow>
+              <SettingRow
+                title={tr(lang, "模板目录", "Templates folder")}
+                desc={tr(lang, "模板固定放在 .mica/templates，系统目录隐藏且不进索引，不可改。配置文件在 .mica/config.toml。", "Templates always live in .mica/templates. The system folder is hidden, never indexed, and cannot be moved. Configuration lives in .mica/config.toml.")}
+              >
+                <input
+                  className="setting-input mono"
+                  value={config?.templates.directory.value ?? ".mica/templates"}
+                  disabled
+                  aria-label={tr(lang, "模板目录", "Templates folder")}
+                  spellCheck={false}
+                />
               </SettingRow>
               <SettingRow
                 title={tr(lang, "粘贴图片自动保存", "Auto-save pasted images")}
@@ -1142,7 +1179,8 @@ export function SettingsView({
                   searchAliases: config.search.aliases.value,
                   searchTags: config.search.tags.value,
                   searchAttachments: config.search.attachments.value,
-                  attachmentsDir: config.attachments.dir.value,
+                  attachmentsDirectory: config.attachments.directory.value,
+                  inboxDirectory: config.inbox.directory.value,
                   pasteImage: config.attachments.paste_image.value,
                   historyRemote: config.history.remote.value ?? "",
                   historyAutoPush: config.history.auto_push.value,

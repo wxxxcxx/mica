@@ -24,7 +24,7 @@ Relative [Gamma](dir/gamma.md), broken [[missing]] and ambiguous [[dup]].
 - [x] done task
 - [ ] open task
 
-![diagram](assets/diagram.png)
+![diagram](Assets/diagram.png)
 ![[embed.png]]
 ";
 
@@ -224,7 +224,7 @@ fn get_note_detail_assembles_index_rows_and_content() {
     assert_eq!(detail.tasks[0].text, "done task");
     assert!(!detail.tasks[1].checked);
     assert_eq!(detail.assets.len(), 2);
-    assert_eq!(detail.assets[0].target, "assets/diagram.png");
+    assert_eq!(detail.assets[0].target, "Assets/diagram.png");
     assert_eq!(detail.assets[1].target, "embed.png");
     assert!(detail.diagnostics.is_empty());
 

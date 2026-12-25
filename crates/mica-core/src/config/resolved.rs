@@ -9,8 +9,9 @@ use crate::error::MicaError;
 use super::file_keys::FileKeys;
 pub use super::patch::VaultConfigPatch;
 use super::{
-    AttachmentsConfig, HistoryConfig, NamingConfig, SearchConfig, TemplatesConfig, TokenizerKind,
-    VaultConfig, parse_frontmatter_format, validate_attachments_dir, validate_templates_dir,
+    AttachmentsConfig, HistoryConfig, InboxConfig, NamingConfig, SearchConfig, TEMPLATES_DIRECTORY,
+    TemplatesConfig, TokenizerKind, VaultConfig, parse_frontmatter_format,
+    validate_attachments_directory, validate_inbox_directory,
 };
 
 const ENV_TIMEZONE: &str = "MICA_TIMEZONE";
@@ -22,16 +23,19 @@ const ENV_SEARCH_ALIASES: &str = "MICA_SEARCH_ALIASES";
 const ENV_SEARCH_TAGS: &str = "MICA_SEARCH_TAGS";
 const ENV_SEARCH_ATTACHMENTS: &str = "MICA_SEARCH_ATTACHMENTS";
 const ENV_NAMING_TEMPLATE: &str = "MICA_NAMING_TEMPLATE";
-const ENV_ATTACHMENTS_DIR: &str = "MICA_ATTACHMENTS_DIR";
+const ENV_ATTACHMENTS_DIRECTORY: &str = "MICA_ATTACHMENTS_DIRECTORY";
+const ENV_ATTACHMENTS_DIR_LEGACY: &str = "MICA_ATTACHMENTS_DIR";
 const ENV_ATTACHMENTS_PASTE_IMAGE: &str = "MICA_ATTACHMENTS_PASTE_IMAGE";
-const ENV_TEMPLATES_DIR: &str = "MICA_TEMPLATES_DIR";
+const ENV_TEMPLATES_DIRECTORY: &str = "MICA_TEMPLATES_DIRECTORY";
+const ENV_TEMPLATES_DIR_LEGACY: &str = "MICA_TEMPLATES_DIR";
+const ENV_INBOX_DIRECTORY: &str = "MICA_INBOX_DIRECTORY";
 const ENV_HISTORY_REMOTE: &str = "MICA_HISTORY_REMOTE";
 const ENV_HISTORY_AUTO_PUSH: &str = "MICA_HISTORY_AUTO_PUSH";
 const ENV_HISTORY_AUTO_COMMIT: &str = "MICA_HISTORY_AUTO_COMMIT";
 
 const AUTO_PUSH_BLOCKED_REASON: &str = concat!(
     "auto-push is blocked because history.auto_push or history.remote came from the vault's ",
-    ".mica.toml file; only the local commit was recorded. Set MICA_HISTORY_AUTO_PUSH=1 in the ",
+    ".mica/config.toml file; only the local commit was recorded. Set MICA_HISTORY_AUTO_PUSH=1 in the ",
     "deployment environment to confirm pushing this vault"
 );
 
@@ -72,14 +76,20 @@ pub struct ResolvedNamingConfig {
 /// Resolved attachment settings.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ResolvedAttachmentsConfig {
-    pub dir: ConfigField<String>,
+    pub directory: ConfigField<String>,
     pub paste_image: ConfigField<bool>,
 }
 
-/// Resolved template settings.
+/// Resolved template settings (fixed at `.mica/templates`, read-only).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ResolvedTemplatesConfig {
-    pub dir: ConfigField<String>,
+    pub directory: ConfigField<String>,
+}
+
+/// Resolved inbox settings.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ResolvedInboxConfig {
+    pub directory: ConfigField<String>,
 }
 
 /// Resolved version history settings.
@@ -103,6 +113,7 @@ pub struct ResolvedVaultConfig {
     pub naming: ResolvedNamingConfig,
     pub attachments: ResolvedAttachmentsConfig,
     pub templates: ResolvedTemplatesConfig,
+    pub inbox: ResolvedInboxConfig,
     pub history: ResolvedHistoryConfig,
 }
 
@@ -113,8 +124,8 @@ pub struct ConfigOverrides {
     pub ignore: Option<Vec<String>>,
     pub search_tokenizer: Option<TokenizerKind>,
     pub naming_template: Option<String>,
-    pub attachments_dir: Option<String>,
-    pub templates_dir: Option<String>,
+    pub attachments_directory: Option<String>,
+    pub inbox_directory: Option<String>,
 }
 
 /// Resolve the effective config from disk plus injected env lookup.
@@ -123,6 +134,24 @@ pub fn resolve_vault_config(
     cli: &ConfigOverrides,
     env_lookup: impl Fn(&str) -> Option<String>,
 ) -> Result<(VaultConfig, ResolvedVaultConfig), MicaError> {
+    // Opening a vault migrates the legacy layout (config file, templates,
+    // inbox/assets directory names) before anything reads it.
+    let env_templates =
+        env_lookup(ENV_TEMPLATES_DIRECTORY).or_else(|| env_lookup(ENV_TEMPLATES_DIR_LEGACY));
+    super::migration::migrate_with_env(
+        vault_root,
+        env_templates.clone(),
+        env_lookup(ENV_INBOX_DIRECTORY).is_some(),
+        env_lookup(ENV_ATTACHMENTS_DIRECTORY).is_some()
+            || env_lookup(ENV_ATTACHMENTS_DIR_LEGACY).is_some(),
+    )?;
+    if let Some(raw) = &env_templates
+        && raw.trim().trim_matches('/') != TEMPLATES_DIRECTORY
+    {
+        return Err(MicaError::InvalidOperation(format!(
+            "templates directory is fixed at {TEMPLATES_DIRECTORY};              unset {ENV_TEMPLATES_DIRECTORY}/{ENV_TEMPLATES_DIR_LEGACY} (legacy templates were migrated)"
+        )));
+    }
     let file = VaultConfig::load(vault_root)?;
     let keys = FileKeys::load(vault_root)?;
     let defaults = VaultConfig::default();
@@ -235,18 +264,29 @@ pub fn resolve_vault_config(
         keys.naming_template,
         defaults.naming.template.clone(),
     )?;
-    let attachments_dir = resolve_field(
-        cli.attachments_dir.clone(),
-        ENV_ATTACHMENTS_DIR,
-        &env_lookup,
+    let attachments_env = |key: &str| {
+        if key == ENV_ATTACHMENTS_DIRECTORY {
+            env_lookup(ENV_ATTACHMENTS_DIRECTORY).or_else(|| env_lookup(ENV_ATTACHMENTS_DIR_LEGACY))
+        } else {
+            env_lookup(key)
+        }
+    };
+    let attachments_directory = resolve_field(
+        cli.attachments_directory.clone(),
+        ENV_ATTACHMENTS_DIRECTORY,
+        &attachments_env,
         |raw| {
-            let trimmed = raw.trim().to_owned();
-            validate_attachments_dir(&trimmed)?;
+            let trimmed = raw.trim().trim_end_matches('/').to_owned();
+            validate_attachments_directory(&trimmed)?;
             Ok(trimmed)
         },
-        file.attachments.dir.clone(),
-        keys.attachments_dir,
-        defaults.attachments.dir.clone(),
+        file.attachments
+            .directory
+            .trim()
+            .trim_end_matches('/')
+            .to_owned(),
+        keys.attachments_directory,
+        defaults.attachments.directory.clone(),
     )?;
 
     let attachments_paste_image = resolve_field(
@@ -259,18 +299,25 @@ pub fn resolve_vault_config(
         defaults.attachments.paste_image,
     )?;
 
-    let templates_dir = resolve_field(
-        cli.templates_dir.clone(),
-        ENV_TEMPLATES_DIR,
+    // Templates are fixed inside `.mica/`; the resolved field is read-only
+    // metadata for display, never a configurable location.
+    let templates_directory = ConfigField {
+        value: TEMPLATES_DIRECTORY.to_owned(),
+        source: ConfigSource::Default,
+        env_var: None,
+    };
+    let inbox_directory = resolve_field(
+        cli.inbox_directory.clone(),
+        ENV_INBOX_DIRECTORY,
         &env_lookup,
         |raw| {
-            let trimmed = raw.trim().to_owned();
-            validate_templates_dir(&trimmed)?;
+            let trimmed = raw.trim().trim_end_matches('/').to_owned();
+            validate_inbox_directory(&trimmed)?;
             Ok(trimmed)
         },
-        file.templates.dir.clone(),
-        keys.templates_dir,
-        defaults.templates.dir.clone(),
+        file.inbox.directory.trim().trim_end_matches('/').to_owned(),
+        keys.inbox_directory,
+        defaults.inbox.directory.clone(),
     )?;
 
     let history_remote = resolve_field(
@@ -334,11 +381,12 @@ pub fn resolve_vault_config(
             template: naming_template.value.clone(),
         },
         attachments: AttachmentsConfig {
-            dir: attachments_dir.value.clone(),
+            directory: attachments_directory.value.clone(),
             paste_image: attachments_paste_image.value,
         },
-        templates: TemplatesConfig {
-            dir: templates_dir.value.clone(),
+        templates: TemplatesConfig::default(),
+        inbox: InboxConfig {
+            directory: inbox_directory.value.clone(),
         },
         history: HistoryConfig {
             remote: history_remote.value.clone(),
@@ -376,10 +424,15 @@ pub fn resolve_vault_config(
             template: naming_template,
         },
         attachments: ResolvedAttachmentsConfig {
-            dir: attachments_dir,
+            directory: attachments_directory,
             paste_image: attachments_paste_image,
         },
-        templates: ResolvedTemplatesConfig { dir: templates_dir },
+        templates: ResolvedTemplatesConfig {
+            directory: templates_directory,
+        },
+        inbox: ResolvedInboxConfig {
+            directory: inbox_directory,
+        },
         history: ResolvedHistoryConfig {
             remote: masked_history_remote,
             auto_push: history_auto_push,

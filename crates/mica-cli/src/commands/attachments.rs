@@ -28,7 +28,7 @@ pub enum AttachmentsCommand {
     List(AttachmentsListArgs),
     /// List attachments not referenced by any note.
     Orphans(AttachmentsListArgs),
-    /// Upload one or more local files into attachments.dir.
+    /// Upload one or more local files into attachments.directory.
     Upload(AttachmentsUploadArgs),
     /// Delete one attachment (requires --force when referenced).
     Delete(AttachmentsDeleteArgs),

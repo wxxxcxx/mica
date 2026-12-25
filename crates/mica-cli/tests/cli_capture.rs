@@ -18,7 +18,7 @@ fn capture_json_and_text_modes_write_inbox_notes() {
     let item: Value = serde_json::from_str(&stdout(&output)).unwrap();
     let id = item["id"].as_str().unwrap();
     let path = item["path"].as_str().unwrap();
-    assert_eq!(path, format!("inbox/{id}.md"));
+    assert_eq!(path, format!("Inbox/{id}.md"));
     assert_eq!(item["title"], "Quick thought");
     assert_eq!(item["tags"], serde_json::json!([]));
     assert!(item["created"].as_str().unwrap().ends_with('Z'));
@@ -38,7 +38,7 @@ fn capture_json_and_text_modes_write_inbox_notes() {
         "inbox",
     ]);
     let text = stdout(&human);
-    assert!(text.starts_with("captured inbox/"), "{text}");
+    assert!(text.starts_with("captured Inbox/"), "{text}");
     assert!(text.trim().ends_with(".md"), "{text}");
     let rel = text.trim().strip_prefix("captured ").unwrap();
     let content = fs::read_to_string(root.join(rel)).unwrap();

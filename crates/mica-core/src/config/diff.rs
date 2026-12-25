@@ -1,7 +1,6 @@
-//! Diff-based writes of `.mica.toml`: only non-default keys are persisted.
+//! Diff-based writes of `.mica/config.toml`: only non-default keys are persisted.
 
 use std::fs;
-use std::io::Write;
 use std::path::Path;
 
 use toml_edit::{DocumentMut, value};
@@ -10,11 +9,12 @@ use crate::error::MicaError;
 
 use super::resolved::{ConfigOverrides, ConfigSource, VaultConfigPatch, resolve_vault_config};
 use super::{
-    CONFIG_FILE_NAME, NamingConfig, TemplatesConfig, VaultConfig, frontmatter_format_str,
-    parse_frontmatter_format,
+    NamingConfig, TEMPLATES_DIRECTORY, VaultConfig, config_file_path, frontmatter_format_str,
+    park_legacy_config_file, parse_frontmatter_format, readable_config_path,
+    write_config_atomically,
 };
 
-/// Apply a partial config patch to `.mica.toml`, then return the re-resolved config.
+/// Apply a partial config patch to `.mica/config.toml`, then return the re-resolved config.
 ///
 /// Fields overridden by an environment variable or CLI flag are rejected with
 /// [`MicaError::ConfigConflict`]; only non-default values are written to disk.
@@ -28,13 +28,13 @@ pub fn apply_config_patch(
     let (file, rendered) = plan_config_patch(vault_root, cli, &env_lookup, patch)?;
     persist_config_rendered(vault_root, &rendered)?;
     if vault_root.join(".git").exists() {
-        crate::history::sync_mica_gitignore(vault_root, &file.attachments.dir)?;
+        crate::history::sync_mica_gitignore(vault_root, &file.attachments.directory)?;
     }
     let (config, resolved) = resolve_vault_config(vault_root, cli, &env_lookup)?;
     Ok((config, resolved))
 }
 
-/// Validate a config patch and render the new `.mica.toml` without touching disk.
+/// Validate a config patch and render the new `.mica/config.toml` without touching disk.
 pub(crate) fn plan_config_patch(
     vault_root: &Path,
     cli: &ConfigOverrides,
@@ -48,16 +48,16 @@ pub(crate) fn plan_config_patch(
     apply_patch_to_config(&mut file, patch)?;
     file.validate(vault_root)?;
 
-    let path = vault_root.join(CONFIG_FILE_NAME);
+    let path = readable_config_path(vault_root);
     let mut doc = load_document(&path)?;
     write_diff(&mut doc, &file);
     Ok((file, doc.to_string()))
 }
 
-/// Persist already-rendered `.mica.toml` content (or remove it when empty).
+/// Persist already-rendered `.mica/config.toml` content (or remove it when empty).
 pub(crate) fn persist_config_rendered(vault_root: &Path, rendered: &str) -> Result<(), MicaError> {
     let _lock = crate::store::lock_vault_root(vault_root)?;
-    let path = vault_root.join(CONFIG_FILE_NAME);
+    let path = config_file_path(vault_root);
     persist_rendered(vault_root, &path, rendered)
 }
 
@@ -97,17 +97,17 @@ fn check_conflicts(
         reject_override("naming.template", &current.naming.template)?;
     }
     if let Some(attachments) = &patch.attachments {
-        if attachments.dir.is_some() {
-            reject_override("attachments.dir", &current.attachments.dir)?;
+        if attachments.directory.is_some() {
+            reject_override("attachments.directory", &current.attachments.directory)?;
         }
         if attachments.paste_image.is_some() {
             reject_override("attachments.paste_image", &current.attachments.paste_image)?;
         }
     }
-    if let Some(templates) = &patch.templates
-        && templates.dir.is_some()
+    if let Some(inbox) = &patch.inbox
+        && inbox.directory.is_some()
     {
-        reject_override("templates.dir", &current.templates.dir)?;
+        reject_override("inbox.directory", &current.inbox.directory)?;
     }
     if let Some(history) = &patch.history {
         if history.remote.is_some() {
@@ -180,19 +180,25 @@ fn apply_patch_to_config(
         };
     }
     if let Some(attachments) = &patch.attachments {
-        if let Some(dir) = &attachments.dir {
-            config.attachments.dir = dir.trim().to_owned();
+        if let Some(directory) = &attachments.directory {
+            config.attachments.directory = directory.trim().trim_end_matches('/').to_owned();
         }
         if let Some(paste_image) = attachments.paste_image {
             config.attachments.paste_image = paste_image;
         }
     }
     if let Some(templates) = &patch.templates
-        && let Some(dir) = &templates.dir
+        && let Some(directory) = &templates.directory
+        && directory.trim().trim_matches('/') != TEMPLATES_DIRECTORY
     {
-        config.templates = TemplatesConfig {
-            dir: dir.trim().to_owned(),
-        };
+        return Err(MicaError::InvalidOperation(format!(
+            "templates directory is fixed at {TEMPLATES_DIRECTORY} and cannot be configured"
+        )));
+    }
+    if let Some(inbox) = &patch.inbox
+        && let Some(directory) = &inbox.directory
+    {
+        config.inbox.directory = directory.trim().trim_end_matches('/').to_owned();
     }
     if let Some(history) = &patch.history {
         if let Some(remote) = &history.remote {
@@ -282,9 +288,11 @@ fn write_diff(doc: &mut DocumentMut, file: &VaultConfig) {
         (file.naming.template != defaults.naming.template).then_some(file.naming.template.as_str());
     set_section_string(root, "naming", "template", template);
 
-    let dir =
-        (file.attachments.dir != defaults.attachments.dir).then_some(file.attachments.dir.as_str());
-    set_section_string(root, "attachments", "dir", dir);
+    // Legacy `dir` key is always dropped; `directory` is diff-written.
+    set_section_string(root, "attachments", "dir", None);
+    let attachments_directory = (file.attachments.directory != defaults.attachments.directory)
+        .then_some(file.attachments.directory.as_str());
+    set_section_string(root, "attachments", "directory", attachments_directory);
     set_section_bool_optional(
         root,
         "attachments",
@@ -293,9 +301,11 @@ fn write_diff(doc: &mut DocumentMut, file: &VaultConfig) {
             .then_some(file.attachments.paste_image),
     );
 
-    let templates_dir =
-        (file.templates.dir != defaults.templates.dir).then_some(file.templates.dir.as_str());
-    set_section_string(root, "templates", "dir", templates_dir);
+    // Templates live in `.mica/templates`; the legacy section is dropped.
+    root.remove("templates");
+    let inbox_directory =
+        (file.inbox.directory != defaults.inbox.directory).then_some(file.inbox.directory.as_str());
+    set_section_string(root, "inbox", "directory", inbox_directory);
 
     set_section_string(root, "history", "remote", file.history.remote.as_deref());
     set_section_bool(root, "history", "auto_push", file.history.auto_push);
@@ -413,21 +423,13 @@ fn persist_rendered(vault_root: &Path, path: &Path, rendered: &str) -> Result<()
             }),
         };
         if result.is_ok() {
+            park_legacy_config_file(vault_root);
             let _ = crate::history::notify_vault_write(vault_root);
         }
         return result;
     }
-    let io_err = |source: std::io::Error| MicaError::Io {
-        path: path.to_path_buf(),
-        source,
-    };
-    let mut temp = tempfile::NamedTempFile::new_in(vault_root).map_err(io_err)?;
-    temp.write_all(rendered.as_bytes()).map_err(io_err)?;
-    temp.flush().map_err(io_err)?;
-    temp.persist(path).map_err(|err| MicaError::Io {
-        path: path.to_path_buf(),
-        source: err.error,
-    })?;
+    write_config_atomically(vault_root, path, rendered)?;
+    park_legacy_config_file(vault_root);
     let _ = crate::history::notify_vault_write(vault_root);
     Ok(())
 }

@@ -54,11 +54,11 @@ fn folder_create_list_and_validation_errors() {
 #[test]
 fn move_note_into_folder_and_rename_folder_with_link_rewrites() {
     let dir = TempDir::new().unwrap();
-    write_file(dir.path(), "inbox/todo.md", "# Todo\n");
+    write_file(dir.path(), "Inbox/todo.md", "# Todo\n");
     write_file(
         dir.path(),
         "index.md",
-        "# Index\n\n[todo](inbox/todo.md) and [[projects/alpha]]\n",
+        "# Index\n\n[todo](Inbox/todo.md) and [[projects/alpha]]\n",
     );
     write_file(dir.path(), "projects/alpha.md", "# Alpha\n");
     fs::create_dir_all(dir.path().join("archive")).unwrap();
@@ -67,29 +67,29 @@ fn move_note_into_folder_and_rename_folder_with_link_rewrites() {
 
     let (status, plan) = server.post(
         "/api/move",
-        json!({"from": "inbox/todo.md", "to": "archive", "dry_run": true}),
+        json!({"from": "Inbox/todo.md", "to": "archive", "dry_run": true}),
     );
     assert_eq!(status, 200, "plan: {plan}");
-    assert_eq!(plan["from"], "inbox/todo.md");
+    assert_eq!(plan["from"], "Inbox/todo.md");
     assert_eq!(plan["to"], "archive/todo.md");
     assert_eq!(plan["is_folder"], false);
     assert_eq!(plan["moved_notes"].as_array().unwrap().len(), 1);
     assert_eq!(plan["link_edits"].as_array().unwrap().len(), 1);
     assert_eq!(plan["ambiguous_blockers"], json!([]));
-    assert!(dir.path().join("inbox/todo.md").is_file());
+    assert!(dir.path().join("Inbox/todo.md").is_file());
     assert!(!dir.path().join("archive/todo.md").exists());
     assert_eq!(read(dir.path(), "index.md"), index_before);
 
     let (status, report) = server.post(
         "/api/move",
-        json!({"from": "inbox/todo.md", "to": "archive"}),
+        json!({"from": "Inbox/todo.md", "to": "archive"}),
     );
     assert_eq!(status, 200, "report: {report}");
     assert_eq!(report["to"], "archive/todo.md");
     assert_eq!(report["rewritten_links"], 1);
     assert_eq!(report["updated_notes"], json!(["index.md"]));
     assert!(dir.path().join("archive/todo.md").is_file());
-    assert!(!dir.path().join("inbox/todo.md").exists());
+    assert!(!dir.path().join("Inbox/todo.md").exists());
     let index_after = read(dir.path(), "index.md");
     assert!(
         index_after.contains("[todo](archive/todo.md)"),

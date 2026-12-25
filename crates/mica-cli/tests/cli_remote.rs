@@ -176,7 +176,7 @@ fn remote_commands_forward_to_server_and_update_vault_state() {
     );
     let captured = parse_json(&output);
     let inbox_path = captured["path"].as_str().unwrap().to_owned();
-    assert!(inbox_path.starts_with("inbox/"), "captured: {captured}");
+    assert!(inbox_path.starts_with("Inbox/"), "captured: {captured}");
     let (status, notes) = auth_get(server.port, "/api/notes", "tok");
     assert_eq!(status, 200, "notes: {notes}");
     assert!(has_path(&notes, &inbox_path), "notes: {notes}");
@@ -563,7 +563,7 @@ fn remote_cleanup_orphans_requires_and_forwards_confirm() {
 
     let dir = TempDir::new().unwrap();
     write_file(dir.path(), "index.md", "# Index\n");
-    write_file(dir.path(), "assets/orphan.png", "orphan");
+    write_file(dir.path(), "Assets/orphan.png", "orphan");
     let server = TestServer::start_with_env(dir.path(), &[("MICA_API_TOKEN", "tok")]);
     let url = format!("http://127.0.0.1:{}", server.port);
 
@@ -574,7 +574,7 @@ fn remote_cleanup_orphans_requires_and_forwards_confirm() {
     assert_eq!(output.status.code(), Some(2));
     let text = stderr(&output);
     assert!(text.contains("--confirm"), "stderr: {text}");
-    assert!(dir.path().join("assets/orphan.png").is_file());
+    assert!(dir.path().join("Assets/orphan.png").is_file());
 
     let output = run_with_env(
         &[
@@ -588,6 +588,6 @@ fn remote_cleanup_orphans_requires_and_forwards_confirm() {
         &envs,
     );
     let report = parse_json(&output);
-    assert_eq!(report["removed"], serde_json::json!(["assets/orphan.png"]));
-    assert!(!dir.path().join("assets/orphan.png").exists());
+    assert_eq!(report["removed"], serde_json::json!(["Assets/orphan.png"]));
+    assert!(!dir.path().join("Assets/orphan.png").exists());
 }

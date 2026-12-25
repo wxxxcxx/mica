@@ -111,10 +111,10 @@ fn api_attachment_search_switch_and_result_kinds() {
     write_file(root, "note.md", "# Note\n\nordinary note words\n");
     write_file(
         root,
-        "assets/guide.txt",
+        "Assets/guide.txt",
         "Unique attachment phrase lobster.\n",
     );
-    write_file(root, "assets/big.txt", &"a".repeat(1024 * 1024 + 1));
+    write_file(root, "Assets/big.txt", &"a".repeat(1024 * 1024 + 1));
     let server = TestServer::start(root);
 
     let (status, config) = server.call(
@@ -132,14 +132,14 @@ fn api_attachment_search_switch_and_result_kinds() {
         .iter()
         .find(|hit| hit["kind"] == "attachment")
         .unwrap();
-    assert_eq!(attachment["path"], "assets/guide.txt");
-    assert_eq!(attachment["attachment_path"], "assets/guide.txt");
+    assert_eq!(attachment["path"], "Assets/guide.txt");
+    assert_eq!(attachment["attachment_path"], "Assets/guide.txt");
     assert!(attachment["snippet"].as_str().unwrap().contains("lobster"));
     assert!(
         hits.as_array()
             .unwrap()
             .iter()
-            .all(|hit| hit["path"] != "assets/big.txt")
+            .all(|hit| hit["path"] != "Assets/big.txt")
     );
 
     let notes = server.json("/api/search?q=ordinary");
@@ -171,7 +171,7 @@ fn cli_graph_global_and_attachment_search_work_local_and_remote() {
         "other.md",
         "---\ntitle: Other\ntags: [demo]\n---\n\n# Other\n",
     );
-    write_file(root, "assets/guide.txt", "local attachment needle\n");
+    write_file(root, "Assets/guide.txt", "local attachment needle\n");
 
     let graph_out = run(&["graph", dir_str(&dir), "--global", "--json"]);
     let graph: Value = serde_json::from_str(&stdout(&graph_out)).unwrap();
@@ -198,7 +198,7 @@ fn cli_graph_global_and_attachment_search_work_local_and_remote() {
         hits.as_array()
             .unwrap()
             .iter()
-            .any(|hit| hit["kind"] == "attachment" && hit["attachment_path"] == "assets/guide.txt")
+            .any(|hit| hit["kind"] == "attachment" && hit["attachment_path"] == "Assets/guide.txt")
     );
 
     let server = TestServer::start_with_env(root, &[("MICA_API_TOKEN", "tok")]);
@@ -220,6 +220,6 @@ fn cli_graph_global_and_attachment_search_work_local_and_remote() {
         hits.as_array()
             .unwrap()
             .iter()
-            .any(|hit| hit["kind"] == "attachment" && hit["path"] == "assets/guide.txt")
+            .any(|hit| hit["kind"] == "attachment" && hit["path"] == "Assets/guide.txt")
     );
 }

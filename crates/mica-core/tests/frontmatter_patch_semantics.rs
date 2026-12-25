@@ -23,9 +23,9 @@ fn assert_invalid<T: std::fmt::Debug>(result: Result<T, MicaError>) {
 fn extra_known_keys_rejected_and_null_vs_empty_consistent() {
     use mica_core::{PatchField, parse_note};
     let id = note_id("notes/case.md");
-    let content = "---\nCover: assets/c.png\nIcon: 🚀\nCustom: keep\n---\nBody\n";
+    let content = "---\nCover: Assets/c.png\nIcon: 🚀\nCustom: keep\n---\nBody\n";
     let fm = extract_frontmatter(content).frontmatter;
-    assert_eq!(fm.cover.as_deref(), Some("assets/c.png"));
+    assert_eq!(fm.cover.as_deref(), Some("Assets/c.png"));
     assert_eq!(fm.icon.as_deref(), Some("🚀"));
     assert!(!fm.extra.contains_key("Cover"));
 

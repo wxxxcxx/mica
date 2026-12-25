@@ -93,7 +93,7 @@ fn duplicate_note_copies_fields_clears_aliases_and_handles_collisions() {
             "title: Plan\n",
             "tags: [work]\n",
             "aliases: [old-alias]\n",
-            "cover: assets/banner.png\n",
+            "cover: Assets/banner.png\n",
             "icon: 📋\n",
             "favorite: true\n",
             "created: 2020-01-01T00:00:00Z\n",
@@ -111,7 +111,7 @@ fn duplicate_note_copies_fields_clears_aliases_and_handles_collisions() {
     assert_eq!(first.aliases, Vec::<String>::new());
     assert_eq!(first.tags, vec!["work"]);
     assert_eq!(first.icon.as_deref(), Some("📋"));
-    assert_eq!(first.cover.as_deref(), Some("assets/banner.png"));
+    assert_eq!(first.cover.as_deref(), Some("Assets/banner.png"));
     assert!(first.favorite);
     assert_ne!(first.created.as_deref(), Some("2020-01-01T00:00:00Z"));
     assert_ne!(first.updated.as_deref(), Some("2020-01-02T00:00:00Z"));
@@ -147,16 +147,16 @@ fn inbox_archive_round_trip_excludes_archive_from_default_list_and_rewrites_link
     )
     .unwrap();
     let stem = item.id.clone();
-    assert!(item.path.as_str().starts_with("inbox/"));
+    assert!(item.path.as_str().starts_with("Inbox/"));
 
     let report = archive_inbox_note(&store, &mut index, &stem).unwrap();
-    assert_eq!(report.to, format!("inbox/archive/{stem}.md"));
+    assert_eq!(report.to, format!("Inbox/archive/{stem}.md"));
     assert!(
         dir.path()
-            .join(format!("inbox/archive/{stem}.md"))
+            .join(format!("Inbox/archive/{stem}.md"))
             .is_file()
     );
-    assert!(!dir.path().join(format!("inbox/{stem}.md")).exists());
+    assert!(!dir.path().join(format!("Inbox/{stem}.md")).exists());
     assert!(list_trash(&store).unwrap().is_empty());
     assert!(list_inbox_groups(&index).is_empty());
     let archived = list_archived_inbox_groups(&index);
@@ -166,9 +166,9 @@ fn inbox_archive_round_trip_excludes_archive_from_default_list_and_rewrites_link
     assert!(audit.broken_links.is_empty(), "{:?}", audit.broken_links);
 
     let back = unarchive_inbox_note(&store, &mut index, &stem).unwrap();
-    assert_eq!(back.to, format!("inbox/{stem}.md"));
-    assert!(dir.path().join(format!("inbox/{stem}.md")).is_file());
-    assert!(!dir.path().join(format!("inbox/archive/{stem}.md")).exists());
+    assert_eq!(back.to, format!("Inbox/{stem}.md"));
+    assert!(dir.path().join(format!("Inbox/{stem}.md")).is_file());
+    assert!(!dir.path().join(format!("Inbox/archive/{stem}.md")).exists());
     assert_eq!(list_inbox_groups(&index).len(), 1);
     assert!(list_archived_inbox_groups(&index).is_empty());
 }
@@ -301,12 +301,12 @@ fn audit_repair_handles_broken_missing_ambiguous_and_revalidates() {
     write_file(
         dir.path(),
         "source.md",
-        "# Source\n\n[[missing|Alias]]\n[[new-target]]\n![pic](assets/gone.png)\n[[dup]]\n",
+        "# Source\n\n[[missing|Alias]]\n[[new-target]]\n![pic](Assets/gone.png)\n[[dup]]\n",
     );
     write_file(
         dir.path(),
         "cover.md",
-        "---\ncover: assets/missing-cover.png\n---\n\nBody\n",
+        "---\ncover: Assets/missing-cover.png\n---\n\nBody\n",
     );
     write_file(dir.path(), "x/dup.md", "# Dup X\n");
     write_file(dir.path(), "y/dup.md", "# Dup Y\n");
@@ -357,19 +357,19 @@ fn audit_repair_handles_broken_missing_ambiguous_and_revalidates() {
     let missing = after
         .missing_assets
         .iter()
-        .find(|item| item.target == "assets/gone.png")
+        .find(|item| item.target == "Assets/gone.png")
         .unwrap()
         .clone();
     repair_issue(&store, &mut index, &config, &missing.id, "remove-reference").unwrap();
     let content = fs::read_to_string(dir.path().join("source.md")).unwrap();
-    assert!(!content.contains("assets/gone.png"), "{content}");
+    assert!(!content.contains("Assets/gone.png"), "{content}");
     assert!(content.contains("pic"), "{content}");
 
     let after = audit_vault(&index, &store).unwrap();
     let cover_missing = after
         .missing_assets
         .iter()
-        .find(|item| item.target == "assets/missing-cover.png")
+        .find(|item| item.target == "Assets/missing-cover.png")
         .unwrap()
         .clone();
     repair_issue(

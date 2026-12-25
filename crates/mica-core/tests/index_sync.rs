@@ -64,7 +64,7 @@ Body text with inline #topic tag and [[beta]] plus [b](beta.md).
 - [x] finished task
 - [ ] open task
 
-![logo](assets/logo.png)
+![logo](Assets/logo.png)
 ![[diagram.svg]]
 [[missing-note]]
 ";

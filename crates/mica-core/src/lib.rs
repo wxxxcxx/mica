@@ -34,10 +34,13 @@ pub use audit::{
 };
 pub use config::{
     AttachmentsConfig, AttachmentsConfigPatch, CONFIG_FILE_NAME, ConfigField, ConfigOverrides,
-    ConfigSource, HistoryConfig, HistoryConfigPatch, NamingConfig, NamingConfigPatch,
-    ResolvedAttachmentsConfig, ResolvedHistoryConfig, ResolvedNamingConfig, ResolvedSearchConfig,
-    ResolvedTemplatesConfig, ResolvedVaultConfig, SearchConfig, SearchConfigPatch, TemplatesConfig,
-    TemplatesConfigPatch, TokenizerKind, VaultConfig, VaultConfigPatch, apply_config_patch,
+    ConfigSource, DEFAULT_ATTACHMENTS_DIRECTORY, DEFAULT_INBOX_DIRECTORY, HistoryConfig,
+    HistoryConfigPatch, InboxConfig, InboxConfigPatch, LEGACY_CONFIG_FILE_NAME,
+    LayoutMigrationReport, NamingConfig, NamingConfigPatch, ResolvedAttachmentsConfig,
+    ResolvedHistoryConfig, ResolvedInboxConfig, ResolvedNamingConfig, ResolvedSearchConfig,
+    ResolvedTemplatesConfig, ResolvedVaultConfig, SearchConfig, SearchConfigPatch,
+    TEMPLATES_DIRECTORY, TemplatesConfig, TemplatesConfigPatch, TokenizerKind, VaultConfig,
+    VaultConfigPatch, apply_config_patch, config_file_path, migrate_legacy_vault_layout,
     resolve_vault_config, resolve_vault_config_from_env,
 };
 pub use edit::{
@@ -66,7 +69,7 @@ pub use history::{
     tracked_sensitive_warnings,
 };
 pub use inbox::{
-    INBOX_ARCHIVE_DIR, INBOX_DIR, InboxCaptureRequest, InboxDateGroup, InboxItem,
+    INBOX_ARCHIVE_DIRECTORY, INBOX_DIRECTORY, InboxCaptureRequest, InboxDateGroup, InboxItem,
     InboxPromoteReport, InboxPromoteRequest, archive_inbox_note, capture_inbox_note,
     capture_inbox_note_at, list_archived_inbox_groups, list_archived_inbox_groups_with_config,
     list_inbox_groups, list_inbox_groups_with_config, promote_inbox_note, unarchive_inbox_note,

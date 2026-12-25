@@ -94,7 +94,7 @@ fn update_config_failure_leaves_file_and_memory_unchanged() {
         .store(true, std::sync::atomic::Ordering::SeqCst);
     let patch = VaultConfigPatch {
         attachments: Some(crate::config::AttachmentsConfigPatch {
-            dir: Some("files/".to_owned()),
+            directory: Some("files".to_owned()),
             ..Default::default()
         }),
         ..VaultConfigPatch::default()
@@ -102,7 +102,8 @@ fn update_config_failure_leaves_file_and_memory_unchanged() {
     let err = vault.update_config(patch).unwrap_err();
     assert!(err.to_string().contains("injected reload failure"), "{err}");
     assert!(!root.join(".mica.toml").exists());
-    assert_eq!(vault.config().unwrap().attachments.dir, "assets/");
+    assert!(!root.join(".mica/config.toml").exists());
+    assert_eq!(vault.config().unwrap().attachments.directory, "Assets");
     assert_eq!(vault.index_status().unwrap().note_count, 1);
 }
 
@@ -112,22 +113,37 @@ fn config_reload_failure_is_diagnostic_and_retries_on_next_event() {
     let root = dir.path();
     fs::write(root.join("seed.md"), "# Seed\n").unwrap();
     let (vault, _) = LiveVault::open(root).unwrap();
-    fs::write(root.join(".mica.toml"), "frontmatter_format = \"bogus\"\n").unwrap();
+    fs::create_dir_all(root.join(".mica")).unwrap();
+    fs::write(
+        root.join(".mica/config.toml"),
+        "frontmatter_format = \"bogus\"\n",
+    )
+    .unwrap();
     assert!(
         vault
             .apply_watch_event(VaultWatchEvent::ConfigChanged)
             .is_err()
     );
     let status = vault.index_status().unwrap();
-    assert!(status.diagnostics.iter().any(|d| d.path == ".mica.toml"));
-    fs::write(root.join(".mica.toml"), "ignore = []\n").unwrap();
+    assert!(
+        status
+            .diagnostics
+            .iter()
+            .any(|d| d.path == ".mica/config.toml")
+    );
+    fs::write(root.join(".mica/config.toml"), "ignore = []\n").unwrap();
     assert!(
         vault
             .apply_watch_event(VaultWatchEvent::RescanRequired)
             .is_ok()
     );
     let status = vault.index_status().unwrap();
-    assert!(status.diagnostics.iter().all(|d| d.path != ".mica.toml"));
+    assert!(
+        status
+            .diagnostics
+            .iter()
+            .all(|d| d.path != ".mica/config.toml")
+    );
 }
 
 #[test]

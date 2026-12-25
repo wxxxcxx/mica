@@ -75,8 +75,8 @@ pub struct RenderedNote {
     pub cursor_offset: Option<usize>,
 }
 
-pub(super) fn templates_dir(config: &VaultConfig) -> Result<String, MicaError> {
-    files::templates_dir(config)
+pub(super) fn templates_directory(config: &VaultConfig) -> Result<String, MicaError> {
+    files::templates_directory(config)
 }
 
 pub(super) fn template_info_from_content(
@@ -112,7 +112,7 @@ pub(super) fn template_info_from_content(
     }
 }
 
-/// List all templates under the configured templates directory, sorted by name.
+/// List all templates under the fixed `.mica/templates` directory, sorted by name.
 pub fn list_templates(
     store: &VaultStore,
     config: &VaultConfig,
@@ -204,7 +204,7 @@ pub fn delete_template(
 ) -> Result<TrashDeleteReport, MicaError> {
     let _lock = store.lock_writes()?;
     let (entry, _) = files::load_template(store, config, name)?;
-    let dir = templates_dir(config)?;
+    let dir = templates_directory(config)?;
     let target = store.verify_under_special_dir(&dir, &entry.rel_path)?;
     if !target.is_file() {
         return Err(MicaError::TemplateNotFound(entry.name));

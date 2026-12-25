@@ -6,7 +6,7 @@ use std::fs;
 use std::path::Path;
 
 use mica_core::{
-    AttachmentsConfig, MicaError, NoteId, TemplatesConfig, VaultConfig, VaultIndex, VaultStore,
+    AttachmentsConfig, MicaError, NoteId, VaultConfig, VaultIndex, VaultStore,
     cleanup_orphan_attachments, delete_attachment, delete_template, list_attachments,
     list_templates, save_attachment,
 };
@@ -32,8 +32,8 @@ fn config_validation_rejects_overlapping_and_root_special_dirs() {
     let root = dir.path();
 
     let overlap_nested = VaultConfig {
-        templates: TemplatesConfig {
-            dir: "assets/templates".to_owned(),
+        inbox: mica_core::InboxConfig {
+            directory: "Assets/inbox".to_owned(),
         },
         ..VaultConfig::default()
     };
@@ -43,8 +43,8 @@ fn config_validation_rejects_overlapping_and_root_special_dirs() {
     ));
 
     let overlap_equal = VaultConfig {
-        templates: TemplatesConfig {
-            dir: "assets".to_owned(),
+        inbox: mica_core::InboxConfig {
+            directory: "Assets".to_owned(),
         },
         ..VaultConfig::default()
     };
@@ -55,7 +55,7 @@ fn config_validation_rejects_overlapping_and_root_special_dirs() {
 
     let root_dir = VaultConfig {
         attachments: AttachmentsConfig {
-            dir: ".".to_owned(),
+            directory: ".".to_owned(),
             paste_image: true,
         },
         ..VaultConfig::default()
@@ -67,7 +67,7 @@ fn config_validation_rejects_overlapping_and_root_special_dirs() {
 
     let overlap_reverse = VaultConfig {
         attachments: AttachmentsConfig {
-            dir: "templates/files".to_owned(),
+            directory: "Inbox/files".to_owned(),
             paste_image: true,
         },
         ..VaultConfig::default()
@@ -86,7 +86,7 @@ fn symlinked_special_dirs_and_targets_are_rejected() {
     let dir = TempDir::new().unwrap();
     let root = dir.path();
     write_file(root, "notes/secret.md", "# Secret\n");
-    symlink(root.join("notes"), root.join("assets")).unwrap();
+    symlink(root.join("notes"), root.join("Assets")).unwrap();
     let config = VaultConfig::default();
     assert!(matches!(
         config.validate(root),
@@ -110,7 +110,8 @@ fn symlinked_special_dirs_and_targets_are_rejected() {
     let dir2 = TempDir::new().unwrap();
     let root2 = dir2.path();
     write_file(root2, "notes/secret.md", "# Secret\n");
-    symlink(root2.join("notes"), root2.join("templates")).unwrap();
+    fs::create_dir_all(root2.join(".mica")).unwrap();
+    symlink(root2.join("notes"), root2.join(".mica/templates")).unwrap();
     let store2 = VaultStore::new(root2, &config).unwrap();
     assert!(matches!(
         list_templates(&store2, &config),
@@ -126,19 +127,19 @@ fn delete_attachment_and_template_reject_symlink_targets_outside_dir() {
     let dir = TempDir::new().unwrap();
     let root = dir.path();
     write_file(root, "notes/keep.md", "# Keep\n");
-    fs::create_dir_all(root.join("assets")).unwrap();
-    symlink(root.join("notes/keep.md"), root.join("assets/link.png")).unwrap();
+    fs::create_dir_all(root.join("Assets")).unwrap();
+    symlink(root.join("notes/keep.md"), root.join("Assets/link.png")).unwrap();
     let config = VaultConfig::default();
     let (store, index) = open(root, &config);
-    let err = delete_attachment(&store, &index, &config, "assets/link.png", true).unwrap_err();
+    let err = delete_attachment(&store, &index, &config, "Assets/link.png", true).unwrap_err();
     assert!(matches!(err, MicaError::InvalidOperation(_)), "{err}");
     assert!(root.join("notes/keep.md").is_file());
 
     let dir2 = TempDir::new().unwrap();
     let root2 = dir2.path();
     write_file(root2, "note.md", "# Note\n");
-    fs::create_dir_all(root2.join("templates")).unwrap();
-    symlink(root2.join("note.md"), root2.join("templates/evil.md")).unwrap();
+    fs::create_dir_all(root2.join(".mica/templates")).unwrap();
+    symlink(root2.join("note.md"), root2.join(".mica/templates/evil.md")).unwrap();
     let (store2, mut index2) = open(root2, &config);
     let err = delete_template(&store2, &mut index2, &config, "evil").unwrap_err();
     assert!(matches!(err, MicaError::TemplateNotFound(_)), "{err}");
@@ -152,41 +153,41 @@ fn orphan_cleanup_never_deletes_markdown_or_template_files() {
 
     let dir = TempDir::new().unwrap();
     let root = dir.path();
-    write_file(root, "assets/orphan.png", "png");
-    write_file(root, "assets/keep.md", "# Attachment markdown\n");
-    write_file(root, "templates/keep.md", "# Template\n");
+    write_file(root, "Assets/orphan.png", "png");
+    write_file(root, "Assets/keep.md", "# Attachment markdown\n");
+    write_file(root, ".mica/templates/keep.md", "# Template\n");
     write_file(root, "note.md", "# Note\n");
     symlink(
-        root.join("templates/keep.md"),
-        root.join("assets/tpl-link.md"),
+        root.join(".mica/templates/keep.md"),
+        root.join("Assets/tpl-link.md"),
     )
     .unwrap();
     let config = VaultConfig::default();
     let (store, index) = open(root, &config);
     let report = cleanup_orphan_attachments(&store, &index, &config).unwrap();
-    assert_eq!(report.removed, vec!["assets/orphan.png".to_owned()]);
-    assert!(!root.join("assets/orphan.png").exists());
-    assert!(root.join("assets/keep.md").is_file());
-    assert!(root.join("templates/keep.md").is_file());
+    assert_eq!(report.removed, vec!["Assets/orphan.png".to_owned()]);
+    assert!(!root.join("Assets/orphan.png").exists());
+    assert!(root.join("Assets/keep.md").is_file());
+    assert!(root.join(".mica/templates/keep.md").is_file());
 }
 
 #[test]
 fn stale_or_diagnostic_index_blocks_destructive_attachment_cleanup() {
     let dir = TempDir::new().unwrap();
     let root = dir.path();
-    write_file(root, "assets/used.png", "used");
-    write_file(root, "note.md", "# Note\n\n![[assets/used.png]]\n");
+    write_file(root, "Assets/used.png", "used");
+    write_file(root, "note.md", "# Note\n\n![[Assets/used.png]]\n");
     let config = VaultConfig::default();
     let store = VaultStore::new(root, &config).unwrap();
     // Stale index built before the referencing note existed.
     let (stale, _) = VaultIndex::build(&store, config.search.tokenizer).unwrap();
-    write_file(root, "later.md", "# Later\n\n![[assets/used.png]]\n");
+    write_file(root, "later.md", "# Later\n\n![[Assets/used.png]]\n");
     let report = cleanup_orphan_attachments(&store, &stale, &config).unwrap();
     assert_eq!(report.removed_count, 0);
-    assert!(root.join("assets/used.png").is_file());
+    assert!(root.join("Assets/used.png").is_file());
 
     // Diagnostics in the index block destructive cleanup with a rebuild hint.
-    write_file(root, "assets/orphan.png", "orphan");
+    write_file(root, "Assets/orphan.png", "orphan");
     fs::write(root.join("bad.md"), [0xff, 0xfe]).unwrap();
     let (diagnostic_index, _) = VaultIndex::build(&store, config.search.tokenizer).unwrap();
     assert!(!diagnostic_index.diagnostics().is_empty());
@@ -195,7 +196,7 @@ fn stale_or_diagnostic_index_blocks_destructive_attachment_cleanup() {
         matches!(&err, MicaError::InvalidOperation(message) if message.contains("rebuild")),
         "{err}"
     );
-    assert!(root.join("assets/orphan.png").is_file());
+    assert!(root.join("Assets/orphan.png").is_file());
 }
 
 #[test]
@@ -203,11 +204,11 @@ fn link_mention_stale_span_and_attachment_delete_use_lock_checks() {
     // Covered by transaction expected_hash tests; verify core API still surfaces CAS conflicts.
     let dir = TempDir::new().unwrap();
     let root = dir.path();
-    write_file(root, "assets/orphan.png", "orphan");
+    write_file(root, "Assets/orphan.png", "orphan");
     let config = VaultConfig::default();
     let (store, index) = open(root, &config);
-    let report = delete_attachment(&store, &index, &config, "assets/orphan.png", false).unwrap();
+    let report = delete_attachment(&store, &index, &config, "Assets/orphan.png", false).unwrap();
     assert!(report.deleted);
-    assert!(!root.join("assets/orphan.png").exists());
+    assert!(!root.join("Assets/orphan.png").exists());
     let _ = NoteId::new("note.md").unwrap();
 }

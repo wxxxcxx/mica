@@ -165,7 +165,7 @@ fn file_sourced_auto_push_requires_env_confirmation_and_reports_reason() {
         .auto_push_blocked_reason
         .as_deref()
         .unwrap();
-    assert!(reason.contains(".mica.toml"), "{reason}");
+    assert!(reason.contains(".mica/config.toml"), "{reason}");
     assert!(reason.contains("MICA_HISTORY_AUTO_PUSH=1"), "{reason}");
     assert!(!blocked_config.history.auto_push);
     assert!(blocked_config.history_auto_push_blocked_reason.is_some());
@@ -179,7 +179,7 @@ fn file_sourced_auto_push_requires_env_confirmation_and_reports_reason() {
         push_error.contains("MICA_HISTORY_AUTO_PUSH=1"),
         "{push_error}"
     );
-    assert!(push_error.contains(".mica.toml"), "{push_error}");
+    assert!(push_error.contains(".mica/config.toml"), "{push_error}");
     assert_eq!(bare_commit_count(&bare), 0);
 
     write_file(root, "note.md", "# Note\n\nv3\n");

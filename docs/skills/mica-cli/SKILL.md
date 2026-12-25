@@ -69,7 +69,7 @@ mica --server http://127.0.0.1:7717 search "release checklist" --json
 ## Command reference
 
 `[DIR]` is the vault directory (default: current directory). `NOTE_ID` is a vault-relative path
-ending in `.md`, for example `inbox/2025-01-01-thought.md`.
+ending in `.md`, for example `Inbox/2025-01-01-thought.md`.
 
 ### Read and query
 
@@ -88,7 +88,7 @@ ending in `.md`, for example `inbox/2025-01-01-thought.md`.
   full-text search; `--fuzzy` switches to fuzzy matching; `--limit` defaults to 20; a query
   starting with `#` runs tag search mode. Locally `--tag` is repeatable (all must match);
   remote mode forwards all tags. When `search.attachments = true`, plain-text attachments
-  under `attachments.dir` (≤1 MiB each; text formats such as txt/csv/json/log/md; PDF
+  under `attachments.directory` (default `Assets`) (≤1 MiB each; text formats such as txt/csv/json/log/md; PDF
   extraction is not supported) are also searched and returned with `kind: "attachment"` plus
   `attachment_path` and snippet.
 - `mica backlinks <NOTE_ID> [DIR] [--json]` — notes linking to `NOTE_ID`. Local human output is
@@ -112,7 +112,7 @@ ending in `.md`, for example `inbox/2025-01-01-thought.md`.
   <ALIAS>]... [--format <yaml|toml|json|none>] [--body <TEXT>] [--date <YYYY-MM-DD>]
   [--cover <PATH|URL>] [--icon <EMOJI|PATH>] [--template <NAME>] [--clipboard <TEXT>]
   [--json]` — create a note (visible alias: `mica create`). `--template` renders the named
-  template from `templates.dir`; `--clipboard` fills `{{clipboard}}`. The title may be omitted
+  template from the fixed `.mica/templates/` directory; `--clipboard` fills `{{clipboard}}`. The title may be omitted
   when the template supplies `title_format`. Human: `created <id>`.
 - `mica edit <NOTE_ID> [DIR] [--set-title <TITLE>] [--add-tag <TAG>]... [--remove-tag <TAG>]...
   [--add-alias <ALIAS>]... [--remove-alias <ALIAS>]... [--set <KEY=VALUE>]... [--unset <KEY>]...
@@ -122,7 +122,7 @@ ending in `.md`, for example `inbox/2025-01-01-thought.md`.
   back to strings; empty `--set-cover`/`--set-icon` clears the field. Human: `updated <id>`
   (local output adds `(task <N>: checked|unchecked)` when toggling).
 - `mica capture <TEXT> [DIR] [--title <TITLE>] [--tag <TAG>]... [--json]` — create a timestamped
-  note in `inbox/` (collisions get `-2`/`-3` suffixes). Human: `captured <path>`.
+  note in the inbox directory (`inbox.directory`, default `Inbox/`) (collisions get `-2`/`-3` suffixes). Human: `captured <path>`.
 - HTTP `PATCH /api/note/{*path}` accepts `frontmatter`, `body` (full body replacement while
   preserving frontmatter), `toggle_task`, `append` and `expected_hash` (`409` on stale hash).
 - `mica rename <FROM> <TO> [DIR] [--dry-run] [--json]` — rewrite links and move a note
@@ -137,16 +137,23 @@ ending in `.md`, for example `inbox/2025-01-01-thought.md`.
 - `mica folder list [DIR] [--json]` — all folders including empty ones. Human: one path per line
   or `no folders`.
 - `mica folder icon <PATH> [EMOJI] [DIR] [--json]` / `mica folder icon <PATH> --clear [DIR] [--json]`
-  — set or clear a folder icon (stored in `.mica.toml` under `[folders]`, tracked by Git and
+  — set or clear a folder icon (stored in `.mica/config.toml` under `[folders]`, tracked by Git and
   following folder moves; legacy `.mica/folder-icons.toml` migrates on read).
 - `mica folder delete <PATH> [DIR] [--json]` — move a folder (and its contents) into the trash;
   JSON is a `TrashDeleteReport` (`entry`, `backlink_count`).
 
 ### Templates
 
-Templates are Markdown files under `templates.dir` (default `templates`, configurable via
-`.mica.toml` `[templates] dir` or `MICA_TEMPLATES_DIR`). Template files are excluded from the
-index, search, graph and orphan reports, but the folder still appears in `mica folder list`.
+Templates are Markdown files under the fixed `.mica/templates/` directory (not
+configurable; `templates.directory` in config output is read-only). `.mica/` is always
+hidden and never indexed, so template files are excluded from the index, search, graph,
+orphan reports and `mica folder list`. The vault root holds only notes plus the visible
+`Inbox/` and `Assets/` directories (renameable via `inbox.directory` /
+`attachments.directory` in `.mica/config.toml`; renaming only affects future
+captures/uploads). Legacy vaults migrate automatically on open: `.mica.toml` →
+`.mica/config.toml`, `templates/` → `.mica/templates/`, `inbox/` → `Inbox/`,
+`assets/` → `Assets/` (explicitly configured directories are honored; conflicts are
+never overwritten).
 
 - `mica template list [DIR] [--json]` — list templates. Human: one name per line or
   `no templates`. JSON: an array of `{"name","path","title_format"?,"description"?,"tags",
@@ -168,7 +175,7 @@ index, search, graph and orphan reports, but the folder still appears in `mica f
 created, via `mica new --template` or `POST /api/notes`:
 
 - `{{date}}`, `{{time}}`, `{{datetime}}`, `{{weekday}}`, `{{week}}` (ISO week) — rendered with
-  the vault `timezone` and `locale` from `.mica.toml` (defaults `Asia/Shanghai` and `zh-CN`);
+  the vault `timezone` and `locale` from `.mica/config.toml` (defaults `Asia/Shanghai` and `zh-CN`);
   per-request `--tz`/`--locale` or API `tz_offset_minutes`/`locale` override them
 - `{{date:FMT}}` and `{{date:+1d:YYYY/MM/DD}}` (offsets `d`/`w`/`m`/`y`)
 - `{{title}}`, `{{filename}}`, `{{folder}}`, `{{clipboard}}` (missing clipboard becomes empty)
@@ -208,16 +215,20 @@ like `rust/async` are supported. `--dry-run` returns a `TagOpPlan` (`op`, `from`
 
 - `mica config get [DIR] [--json]` — show effective config values and provenance
   (`cli|env|file|default`), including `timezone`, `locale`, `search.aliases`, `search.tags`,
-  `attachments.paste_image`.
+  `attachments.directory`, `attachments.paste_image`, `inbox.directory` and the read-only
+  `templates.directory` (`.mica/templates`).
 - `mica config set <KEY=VALUE>... [DIR] [--json]` — patch vault config (for example
-  `timezone=UTC locale=en search.aliases=false attachments.paste_image=false`); returns the same
+  `timezone=UTC locale=en search.aliases=false attachments.paste_image=false
+  inbox.directory=Capture attachments.directory=Media`); legacy `attachments.dir` is still
+  accepted on read, `templates.directory` rejects any value other than `.mica/templates`;
+  returns the same
   resolved JSON shape as `GET/PUT /api/config`. Env/CLI-overridden fields fail with a conflict
   error; credential keys are rejected.
 - `mica inbox list [DIR] [--json]` — inbox items grouped by date (`date`, `items`).
 - `mica inbox promote <ID> [--folder <FOLDER>] [--title <TITLE>] [DIR] [--json]` — promote an
   inbox item into the vault and register its timestamp alias.
 - `mica inbox archive <NOTE> [DIR] [--json]` / `mica inbox unarchive <NOTE> [DIR] [--json]` —
-  move a capture into `inbox/archive/` (keeps timestamp filename) and back; `mica inbox list
+  move a capture into `<inbox.directory>/archive/` (default `Inbox/archive/`) (keeps timestamp filename) and back; `mica inbox list
   --archived` lists archived items.
 - `mica mentions list <NOTE_ID> [DIR] [--json]` — unlinked mentions of a target note
   (`source_id`, `span`, `matched_text`).
@@ -241,7 +252,7 @@ like `rust/async` are supported. `--dry-run` returns a `TagOpPlan` (`op`, `from`
   scp-like `[user@]host:path`, plain remote names, or local paths (option-like values,
   `scheme::` transport helpers such as `ext::`, unsupported schemes, protocol-relative values,
   and whitespace/control characters are rejected).
-- Auto-push trust gate: if `history.auto_push` or `history.remote` comes from `.mica.toml`,
+- Auto-push trust gate: if `history.auto_push` or `history.remote` comes from `.mica/config.toml`,
   mica does not push unless the deployment environment confirms with
   `MICA_HISTORY_AUTO_PUSH=1` (`true` also works; `false`/`0` disables pushing). Without
   confirmation mica only commits locally and reports the reason in `push_error`/history status;
@@ -282,10 +293,10 @@ like `rust/async` are supported. `--dry-run` returns a `TagOpPlan` (`op`, `from`
   1. CLI flags: `--auth-username`, `--auth-nickname`, `--auth-password`, `--api-token`
   2. Environment: `MICA_USERNAME`, `MICA_NICKNAME`, `MICA_PASSWORD`, `MICA_API_TOKEN`
   3. Legacy aliases: `MICA_AUTH_USERNAME`, `MICA_AUTH_NICKNAME`, `MICA_AUTH_PASSWORD`
-- Credentials never live on disk (not in `.mica.toml`, and legacy `<vault>/.mica/auth.toml` is
-  ignored with a startup warning and must be deleted manually). `.mica.toml` stays vault config
+- Credentials never live on disk (not in `.mica/config.toml`, and legacy `<vault>/.mica/auth.toml` is
+  ignored with a startup warning and must be deleted manually). `.mica/config.toml` stays vault config
   (`timezone`, `locale`, `frontmatter_format`, `ignore`, `search.*` including
-  `search.attachments`, `naming.template`, `attachments.*`, `templates.dir`, `history.remote`,
+  `search.attachments`, `naming.template`, `attachments.directory`, `inbox.directory`, `history.remote`,
   `history.auto_push`, `history.auto_commit`, `[folders]`) and `GET /api/config` never returns
   secrets. File-sourced auto-push requires `MICA_HISTORY_AUTO_PUSH=1` deployment confirmation
   (otherwise only local commits happen and `auto_push_blocked_reason` explains why). Prefer
@@ -364,8 +375,8 @@ mica tags rename old new ./notes --dry-run --json   # then repeat without --dry-
 mica tags merge archive --from old --from old2 ./notes --dry-run --json
 mica tags delete old ./notes --dry-run --json
 
-mica rename inbox/todo.md archive/todo.md ./notes --dry-run --json
-mica mv inbox/todo.md archive/ ./notes --dry-run --json  # existing folder or trailing / keeps filename
+mica rename Inbox/todo.md archive/todo.md ./notes --dry-run --json
+mica mv Inbox/todo.md archive/ ./notes --dry-run --json  # existing folder or trailing / keeps filename
 mica mv projects docs/projects ./notes --dry-run --json  # folder move rewrites links
 
 mica template list ./notes --json
@@ -404,7 +415,7 @@ mica audit ./notes --json | jq '.broken_links[] | {source_id, raw_target}'
 - Always pass `--json` and parse stdout with `jq` or `python3`; never scrape human output.
 - Check the exit status first: failures exit with category code `1`–`6` (see Output and exit
   conventions) and `mica: ...` on stderr with empty stdout.
-- Note ids are vault-relative paths ending in `.md` (`inbox/2025-01-01-thought.md`). They are
+- Note ids are vault-relative paths ending in `.md` (`Inbox/2025-01-01-thought.md`). They are
   the `NOTE_ID` / `FROM` / `TO` arguments and the `path` / `id` / `source_id` / `backlinks`
   values in JSON.
 - Local and remote `--json` shapes differ for a few commands:

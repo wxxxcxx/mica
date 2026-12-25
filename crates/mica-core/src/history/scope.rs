@@ -21,8 +21,21 @@ fn is_sensitive_path(path: &str) -> bool {
 }
 
 fn is_allowed_commit_path(path: &str, include_gitignore: bool) -> bool {
-    if path == ".mica.toml" || (include_gitignore && path == ".gitignore") {
+    // Config and templates are tracked; the legacy root config path stays
+    // allowed so its migration deletion can be committed. All other
+    // `.mica/` state (trash, locks, pending markers, backups) is excluded.
+    if path == ".mica/config.toml"
+        || path == ".mica.toml"
+        || (include_gitignore && path == ".gitignore")
+    {
         return true;
+    }
+    if let Some(rest) = path.strip_prefix(".mica/templates/") {
+        return !rest.split('/').any(|seg| seg.starts_with('.'))
+            && Path::new(path)
+                .extension()
+                .and_then(|ext| ext.to_str())
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("md"));
     }
     if path.starts_with(".mica/") || path.starts_with(".git/") {
         return false;
@@ -69,7 +82,7 @@ pub fn tracked_sensitive_warnings(vault_root: &Path) -> Result<Vec<String>, Mica
     Ok(warnings)
 }
 
-/// Stage only vault Markdown notes, templates and `.mica.toml`, returning staged paths.
+/// Stage only vault Markdown notes, `.mica/templates`, `.mica/config.toml` (and legacy `.mica.toml` deletions), returning staged paths.
 pub(super) fn stage_allowed_paths(
     vault_root: &Path,
     include_gitignore: bool,

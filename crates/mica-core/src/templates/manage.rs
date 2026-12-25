@@ -6,7 +6,8 @@ use serde_json::{Map, Value};
 
 use super::files;
 use super::{
-    TemplateDetail, TemplateInfo, get_template, template_info_from_content, templates_dir, usage,
+    TemplateDetail, TemplateInfo, get_template, template_info_from_content, templates_directory,
+    usage,
 };
 use crate::config::VaultConfig;
 use crate::edit::{FrontmatterPatch, json_string_array, update_frontmatter};
@@ -45,7 +46,7 @@ pub fn create_template(
 ) -> Result<TemplateInfo, MicaError> {
     let _lock = store.lock_writes()?;
     let normalized = files::validate_template_name(name)?;
-    let dir = templates_dir(config)?;
+    let dir = templates_directory(config)?;
     store.special_dir_path(&dir)?;
     let rel_path = format!("{dir}/{normalized}.md");
     let id = NoteId::new(rel_path.clone())?;
@@ -73,7 +74,7 @@ pub fn update_template(
     let _lock = store.lock_writes()?;
     let (entry, _) = files::load_template(store, config, name)?;
     let id = NoteId::new(entry.rel_path.clone())?;
-    let dir = templates_dir(config)?;
+    let dir = templates_directory(config)?;
     store.verify_under_special_dir(&dir, &entry.rel_path)?;
     let stored = apply_description(&id, content, description)?;
     let extraction = extract_frontmatter(&stored);
@@ -153,7 +154,7 @@ pub fn save_note_as_template(
     } else {
         content.clone()
     };
-    let dir = templates_dir(config)?;
+    let dir = templates_directory(config)?;
     store.special_dir_path(&dir)?;
     let rel_path = format!("{dir}/{normalized}.md");
     let id = NoteId::new(rel_path.clone())?;

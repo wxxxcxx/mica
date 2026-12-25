@@ -16,6 +16,7 @@ pub struct VaultConfigPatch {
     pub naming: Option<NamingConfigPatch>,
     pub attachments: Option<AttachmentsConfigPatch>,
     pub templates: Option<TemplatesConfigPatch>,
+    pub inbox: Option<InboxConfigPatch>,
     pub history: Option<HistoryConfigPatch>,
 }
 
@@ -40,15 +41,26 @@ pub struct NamingConfigPatch {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AttachmentsConfigPatch {
-    pub dir: Option<String>,
+    /// Legacy key `dir` is accepted as an alias on read.
+    #[serde(alias = "dir")]
+    pub directory: Option<String>,
     pub paste_image: Option<bool>,
 }
 
-/// Partial `[templates]` patch.
+/// Partial `[templates]` patch. Templates are fixed at `.mica/templates`;
+/// patching any other directory is rejected.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct TemplatesConfigPatch {
-    pub dir: Option<String>,
+    #[serde(alias = "dir")]
+    pub directory: Option<String>,
+}
+
+/// Partial `[inbox]` patch.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct InboxConfigPatch {
+    pub directory: Option<String>,
 }
 
 /// Partial `[history]` patch.

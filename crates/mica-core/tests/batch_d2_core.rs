@@ -122,22 +122,22 @@ fn attachment_text_search_respects_switch_size_and_updates_on_rename() {
     );
     write_file(
         dir.path(),
-        "assets/guide.txt",
+        "Assets/guide.txt",
         b"Unique attachment phrase lobster.\n",
     );
     write_file(
         dir.path(),
-        "assets/nested/data.json",
+        "Assets/nested/data.json",
         b"{\"word\": \"lobster\"}\n",
     );
-    write_file(dir.path(), "assets/ignored.bin", b"\x00\x01lobster\x00");
+    write_file(dir.path(), "Assets/ignored.bin", b"\x00\x01lobster\x00");
     write_file(
         dir.path(),
-        "assets/fake.pdf",
+        "Assets/fake.pdf",
         b"%PDF plain lobster without binary markers",
     );
     let big = vec![b'a'; 1024 * 1024 + 1];
-    write_file(dir.path(), "assets/big.txt", &big);
+    write_file(dir.path(), "Assets/big.txt", &big);
     let (_, store, mut index) = open_vault(dir.path());
 
     let on = SearchOptions {
@@ -165,7 +165,7 @@ fn attachment_text_search_respects_switch_size_and_updates_on_rename() {
         .filter_map(|hit| hit.attachment_path.as_deref())
         .collect();
     paths.sort();
-    assert_eq!(paths, vec!["assets/guide.txt", "assets/nested/data.json"]);
+    assert_eq!(paths, vec!["Assets/guide.txt", "Assets/nested/data.json"]);
     assert!(hits.iter().any(|hit| {
         hit.kind == "attachment"
             && hit
@@ -176,15 +176,15 @@ fn attachment_text_search_respects_switch_size_and_updates_on_rename() {
     }));
     assert!(
         hits.iter()
-            .all(|hit| hit.attachment_path.as_deref() != Some("assets/big.txt"))
+            .all(|hit| hit.attachment_path.as_deref() != Some("Assets/big.txt"))
     );
     assert!(
         hits.iter()
-            .all(|hit| hit.attachment_path.as_deref() != Some("assets/ignored.bin"))
+            .all(|hit| hit.attachment_path.as_deref() != Some("Assets/ignored.bin"))
     );
     assert!(
         hits.iter()
-            .all(|hit| hit.attachment_path.as_deref() != Some("assets/fake.pdf"))
+            .all(|hit| hit.attachment_path.as_deref() != Some("Assets/fake.pdf"))
     );
 
     let disabled = search_notes_with_options(
@@ -200,8 +200,8 @@ fn attachment_text_search_respects_switch_size_and_updates_on_rename() {
 
     // Rename the attachment and sync: old path disappears, new path is searchable.
     fs::rename(
-        dir.path().join("assets/guide.txt"),
-        dir.path().join("assets/renamed.txt"),
+        dir.path().join("Assets/guide.txt"),
+        dir.path().join("Assets/renamed.txt"),
     )
     .unwrap();
     index.sync(&store).unwrap();
@@ -219,15 +219,15 @@ fn attachment_text_search_respects_switch_size_and_updates_on_rename() {
         .filter(|hit| hit.kind == "attachment")
         .filter_map(|hit| hit.attachment_path.as_deref())
         .collect();
-    assert!(paths.contains(&"assets/renamed.txt"), "{paths:?}");
-    assert!(!paths.contains(&"assets/guide.txt"), "{paths:?}");
+    assert!(paths.contains(&"Assets/renamed.txt"), "{paths:?}");
+    assert!(!paths.contains(&"Assets/guide.txt"), "{paths:?}");
 }
 
 #[test]
 fn watcher_event_updates_attachment_index_in_live_vault() {
     let dir = TempDir::new().unwrap();
     write_file(dir.path(), "note.md", b"# Note\n");
-    write_file(dir.path(), "assets/old.txt", b"before-unique-token\n");
+    write_file(dir.path(), "Assets/old.txt", b"before-unique-token\n");
     let (vault, _) = LiveVault::open(dir.path()).unwrap();
     vault
         .with_read(|_store, index, _config| {
@@ -241,15 +241,15 @@ fn watcher_event_updates_attachment_index_in_live_vault() {
         })
         .unwrap();
     fs::rename(
-        dir.path().join("assets/old.txt"),
-        dir.path().join("assets/new.txt"),
+        dir.path().join("Assets/old.txt"),
+        dir.path().join("Assets/new.txt"),
     )
     .unwrap();
-    write_file(dir.path(), "assets/new.txt", b"after-unique-token\n");
+    write_file(dir.path(), "Assets/new.txt", b"after-unique-token\n");
     assert!(
         vault
             .apply_watch_event(VaultWatchEvent::AttachmentChanged(
-                "assets/new.txt".to_owned()
+                "Assets/new.txt".to_owned()
             ))
             .unwrap()
     );
@@ -262,7 +262,7 @@ fn watcher_event_updates_attachment_index_in_live_vault() {
             );
             let hits = index.search_attachments_bm25("after-unique-token", 5)?;
             assert_eq!(hits.len(), 1);
-            assert_eq!(hits[0].0, "assets/new.txt");
+            assert_eq!(hits[0].0, "Assets/new.txt");
             Ok(())
         })
         .unwrap();
@@ -281,7 +281,7 @@ fn search_attachments_config_resolves_and_persists() {
             .unwrap();
     assert!(resolved.search.attachments.value);
     assert!(
-        fs::read_to_string(dir.path().join(".mica.toml"))
+        fs::read_to_string(dir.path().join(".mica/config.toml"))
             .unwrap()
             .contains("attachments = true")
     );

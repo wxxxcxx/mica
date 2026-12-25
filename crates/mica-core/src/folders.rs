@@ -1,4 +1,4 @@
-//! Per-folder icon metadata stored in `.mica.toml` under `[folders]`.
+//! Per-folder icon metadata stored in `.mica/config.toml` under `[folders]`.
 
 use std::collections::BTreeMap;
 use std::fs;

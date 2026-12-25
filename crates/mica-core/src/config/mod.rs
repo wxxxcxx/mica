@@ -1,8 +1,10 @@
-//! Vault configuration (`.mica.toml`): schema, defaults, validation and load/save.
+//! Vault configuration (`.mica/config.toml`): schema, defaults, validation, load/save
+//! and legacy-layout migration (see `migration`).
 
 mod diff;
 mod dirs;
 mod file_keys;
+mod migration;
 mod patch;
 mod remote;
 mod remote_policy;
@@ -22,21 +24,52 @@ use crate::model::FrontmatterFormat;
 pub use diff::apply_config_patch;
 pub(crate) use diff::{persist_config_rendered, plan_config_patch};
 pub(crate) use dirs::{validate_special_dir_layout, validate_special_dir_symlinks};
+pub use migration::{LayoutMigrationReport, migrate_legacy_vault_layout};
 pub use patch::{
-    AttachmentsConfigPatch, HistoryConfigPatch, NamingConfigPatch, SearchConfigPatch,
-    TemplatesConfigPatch, VaultConfigPatch,
+    AttachmentsConfigPatch, HistoryConfigPatch, InboxConfigPatch, NamingConfigPatch,
+    SearchConfigPatch, TemplatesConfigPatch, VaultConfigPatch,
 };
 pub(crate) use remote::{
     mask_history_remote, mask_sensitive_text, validate_history_remote_credentials,
 };
 pub use resolved::{
     ConfigField, ConfigOverrides, ConfigSource, ResolvedAttachmentsConfig, ResolvedHistoryConfig,
-    ResolvedNamingConfig, ResolvedSearchConfig, ResolvedTemplatesConfig, ResolvedVaultConfig,
-    resolve_vault_config, resolve_vault_config_from_env,
+    ResolvedInboxConfig, ResolvedNamingConfig, ResolvedSearchConfig, ResolvedTemplatesConfig,
+    ResolvedVaultConfig, resolve_vault_config, resolve_vault_config_from_env,
 };
 
-/// Name of the vault configuration file at the vault root.
-pub const CONFIG_FILE_NAME: &str = ".mica.toml";
+/// Vault-relative path of the configuration file (inside `.mica/`).
+pub const CONFIG_FILE_NAME: &str = ".mica/config.toml";
+/// Legacy configuration file at the vault root, migrated on open.
+pub const LEGACY_CONFIG_FILE_NAME: &str = ".mica.toml";
+/// Where a legacy config file is parked when both old and new exist.
+pub const LEGACY_CONFIG_BACKUP_NAME: &str = ".mica/legacy-config.toml";
+/// Fixed vault-relative templates directory (inside `.mica/`, never indexed).
+pub const TEMPLATES_DIRECTORY: &str = ".mica/templates";
+/// Default inbox directory name (visible, configurable).
+pub const DEFAULT_INBOX_DIRECTORY: &str = "Inbox";
+/// Default attachments directory name (visible, configurable).
+pub const DEFAULT_ATTACHMENTS_DIRECTORY: &str = "Assets";
+/// Legacy (pre-migration) directory names at the vault root.
+pub const LEGACY_INBOX_DIRECTORY: &str = "inbox";
+pub const LEGACY_ATTACHMENTS_DIRECTORY: &str = "assets";
+pub const LEGACY_TEMPLATES_DIRECTORY: &str = "templates";
+
+/// Absolute path of the current config file for `vault_root`.
+pub fn config_file_path(vault_root: &Path) -> PathBuf {
+    vault_root.join(CONFIG_FILE_NAME)
+}
+
+/// Config file to read: `.mica/config.toml` if present, else the legacy
+/// `.mica.toml` (read-only fallback; migration moves it on vault open).
+pub(crate) fn readable_config_path(vault_root: &Path) -> PathBuf {
+    let current = config_file_path(vault_root);
+    if current.exists() {
+        return current;
+    }
+    let legacy = vault_root.join(LEGACY_CONFIG_FILE_NAME);
+    if legacy.exists() { legacy } else { current }
+}
 
 /// Search tokenizer strategy for note search.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -110,7 +143,9 @@ impl Default for NamingConfig {
 #[serde(default, deny_unknown_fields)]
 pub struct AttachmentsConfig {
     /// Relative directory inside the vault for managed attachments.
-    pub dir: String,
+    /// Legacy key `dir` is still accepted on read; writes use `directory`.
+    #[serde(alias = "dir")]
+    pub directory: String,
     /// Whether unnamed pasted images are auto-saved with timestamp names.
     pub paste_image: bool,
 }
@@ -118,32 +153,66 @@ pub struct AttachmentsConfig {
 impl Default for AttachmentsConfig {
     fn default() -> Self {
         Self {
-            dir: "assets/".to_owned(),
+            directory: DEFAULT_ATTACHMENTS_DIRECTORY.to_owned(),
             paste_image: true,
         }
     }
 }
 
-/// Template storage settings.
+impl AttachmentsConfig {
+    /// Normalized vault-relative attachments directory without trailing slashes.
+    pub fn normalized_directory(&self) -> String {
+        normalize_relative_dir(&self.directory)
+    }
+}
+
+/// Template storage settings. Templates always live in `.mica/templates`
+/// (hidden and never indexed); this struct only parses the legacy
+/// `[templates] directory`/`dir` key so migration knows where old templates
+/// are. It is never written back.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct TemplatesConfig {
-    /// Relative directory inside the vault for note templates.
-    pub dir: String,
+    /// Legacy templates directory from an old config file, if any.
+    #[serde(alias = "dir", skip_serializing)]
+    pub directory: String,
 }
 
 impl Default for TemplatesConfig {
     fn default() -> Self {
         Self {
-            dir: "templates".to_owned(),
+            directory: TEMPLATES_DIRECTORY.to_owned(),
         }
     }
 }
 
 impl TemplatesConfig {
-    /// Normalized vault-relative templates directory without leading/trailing slashes.
-    pub fn normalized_dir(&self) -> String {
-        normalize_relative_dir(&self.dir)
+    /// The fixed templates directory (`.mica/templates`).
+    pub fn normalized_directory(&self) -> String {
+        TEMPLATES_DIRECTORY.to_owned()
+    }
+}
+
+/// Inbox storage settings.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct InboxConfig {
+    /// Relative directory inside the vault for inbox captures.
+    pub directory: String,
+}
+
+impl Default for InboxConfig {
+    fn default() -> Self {
+        Self {
+            directory: DEFAULT_INBOX_DIRECTORY.to_owned(),
+        }
+    }
+}
+
+impl InboxConfig {
+    /// Normalized vault-relative inbox directory without trailing slashes.
+    pub fn normalized_directory(&self) -> String {
+        normalize_relative_dir(&self.directory)
     }
 }
 
@@ -179,7 +248,7 @@ impl fmt::Debug for HistoryConfig {
     }
 }
 
-/// Vault-wide configuration persisted in `.mica.toml`.
+/// Vault-wide configuration persisted in `.mica/config.toml`.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct VaultConfig {
@@ -193,9 +262,13 @@ pub struct VaultConfig {
     pub search: SearchConfig,
     pub naming: NamingConfig,
     pub attachments: AttachmentsConfig,
+    /// Legacy-only; templates are fixed at `.mica/templates` and this
+    /// section is dropped on the next config write.
+    #[serde(default, skip_serializing)]
     pub templates: TemplatesConfig,
+    pub inbox: InboxConfig,
     pub history: HistoryConfig,
-    /// Folder path -> icon mapping stored under `[folders]` in `.mica.toml`.
+    /// Folder path -> icon mapping stored under `[folders]` in the config.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub folders: BTreeMap<String, String>,
     /// Why auto-push was blocked by the vault-file trust gate (never persisted).
@@ -214,6 +287,7 @@ impl Default for VaultConfig {
             naming: NamingConfig::default(),
             attachments: AttachmentsConfig::default(),
             templates: TemplatesConfig::default(),
+            inbox: InboxConfig::default(),
             history: HistoryConfig::default(),
             folders: BTreeMap::new(),
             history_auto_push_blocked_reason: None,
@@ -233,6 +307,7 @@ impl fmt::Debug for VaultConfig {
             .field("naming", &self.naming)
             .field("attachments", &self.attachments)
             .field("templates", &self.templates)
+            .field("inbox", &self.inbox)
             .field("history", &self.history)
             .field("folders", &self.folders)
             .finish()
@@ -240,9 +315,11 @@ impl fmt::Debug for VaultConfig {
 }
 
 impl VaultConfig {
-    /// Load configuration from `<vault_root>/.mica.toml`, or defaults if absent.
+    /// Load configuration from `.mica/config.toml` (falling back to a legacy
+    /// `.mica.toml` that migration has not moved yet), or defaults if absent.
+    /// This is a pure read; `resolve_vault_config` performs migration.
     pub fn load(vault_root: &Path) -> Result<Self, MicaError> {
-        let path = vault_root.join(CONFIG_FILE_NAME);
+        let path = readable_config_path(vault_root);
         let raw = match fs::read_to_string(&path) {
             Ok(raw) => raw,
             Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(Self::default()),
@@ -258,31 +335,19 @@ impl VaultConfig {
         Ok(config)
     }
 
-    /// Serialize configuration as pretty TOML to `<vault_root>/.mica.toml`.
+    /// Serialize configuration as pretty TOML to `.mica/config.toml`.
     pub fn save(&self, vault_root: &Path) -> Result<PathBuf, MicaError> {
         if let Some(remote) = &self.history.remote {
             validate_history_remote_credentials(remote)?;
         }
         let _lock = crate::store::lock_vault_root(vault_root)?;
-        let path = vault_root.join(CONFIG_FILE_NAME);
+        let path = config_file_path(vault_root);
         let rendered = toml::to_string_pretty(self).map_err(|err| MicaError::Config {
             path: path.clone(),
             message: err.to_string(),
         })?;
-        let io_err = |source: std::io::Error| MicaError::Io {
-            path: path.clone(),
-            source,
-        };
-        let mut temp = tempfile::NamedTempFile::new_in(vault_root).map_err(io_err)?;
-        temp.write_all(rendered.as_bytes()).map_err(io_err)?;
-        temp.as_file().sync_all().map_err(io_err)?;
-        temp.persist(&path).map_err(|err| MicaError::Io {
-            path: path.clone(),
-            source: err.error,
-        })?;
-        if let Ok(dir) = fs::File::open(vault_root) {
-            let _ = dir.sync_all();
-        }
+        write_config_atomically(vault_root, &path, &rendered)?;
+        park_legacy_config_file(vault_root);
         let _ = crate::history::notify_vault_write(vault_root);
         Ok(path)
     }
@@ -299,20 +364,29 @@ impl VaultConfig {
                 "naming.template must not be empty".to_owned(),
             ));
         }
-        validate_special_dir_layout(vault_root, &self.attachments.dir, &self.templates.dir)?;
-        validate_special_dir_symlinks(vault_root, &self.attachments.dir, &self.templates.dir)?;
+        validate_special_dir_layout(
+            vault_root,
+            &self.inbox.directory,
+            &self.attachments.directory,
+        )?;
+        validate_special_dir_symlinks(
+            vault_root,
+            &self.inbox.directory,
+            &self.attachments.directory,
+        )?;
         validate_ignore_globs(vault_root, &self.ignore)
     }
 }
 
-/// Replace the `[folders]` icon table in `.mica.toml` without touching other keys.
+/// Replace the `[folders]` icon table in `.mica/config.toml` without touching other keys.
 pub(crate) fn persist_folder_icons(
     vault_root: &Path,
     icons: &BTreeMap<String, String>,
 ) -> Result<(), MicaError> {
     let _lock = crate::store::lock_vault_root(vault_root)?;
-    let path = vault_root.join(CONFIG_FILE_NAME);
-    let mut doc = match fs::read_to_string(&path) {
+    let path = config_file_path(vault_root);
+    let read_path = readable_config_path(vault_root);
+    let mut doc = match fs::read_to_string(&read_path) {
         Ok(raw) => raw
             .parse::<toml_edit::DocumentMut>()
             .map_err(|err| MicaError::Config {
@@ -334,25 +408,69 @@ pub(crate) fn persist_folder_icons(
     }
     let rendered = doc.to_string();
     if rendered.trim().is_empty() {
-        return match fs::remove_file(&path) {
+        let result = match fs::remove_file(&path) {
             Ok(()) => Ok(()),
             Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(()),
             Err(source) => Err(MicaError::Io { path, source }),
         };
+        if result.is_ok() {
+            park_legacy_config_file(vault_root);
+            let _ = crate::history::notify_vault_write(vault_root);
+        }
+        return result;
     }
-    let io_err = |source: std::io::Error| MicaError::Io {
-        path: path.clone(),
-        source,
-    };
-    let mut temp = tempfile::NamedTempFile::new_in(vault_root).map_err(io_err)?;
-    temp.write_all(rendered.as_bytes()).map_err(io_err)?;
-    temp.flush().map_err(io_err)?;
-    temp.persist(&path).map_err(|err| MicaError::Io {
-        path: path.clone(),
-        source: err.error,
-    })?;
+    write_config_atomically(vault_root, &path, &rendered)?;
+    park_legacy_config_file(vault_root);
     let _ = crate::history::notify_vault_write(vault_root);
     Ok(())
+}
+
+/// Write rendered config to `.mica/config.toml` atomically (creating `.mica/`).
+pub(crate) fn write_config_atomically(
+    vault_root: &Path,
+    path: &Path,
+    rendered: &str,
+) -> Result<(), MicaError> {
+    let parent = path.parent().unwrap_or(vault_root);
+    fs::create_dir_all(parent).map_err(|source| MicaError::Io {
+        path: parent.to_path_buf(),
+        source,
+    })?;
+    let io_err = |source: std::io::Error| MicaError::Io {
+        path: path.to_path_buf(),
+        source,
+    };
+    let mut temp = tempfile::NamedTempFile::new_in(parent).map_err(io_err)?;
+    temp.write_all(rendered.as_bytes()).map_err(io_err)?;
+    temp.as_file().sync_all().map_err(io_err)?;
+    temp.persist(path).map_err(|err| MicaError::Io {
+        path: path.to_path_buf(),
+        source: err.error,
+    })?;
+    if let Ok(dir) = fs::File::open(parent) {
+        let _ = dir.sync_all();
+    }
+    Ok(())
+}
+
+/// After writing `.mica/config.toml`, move a stale legacy `.mica.toml` aside
+/// to `.mica/legacy-config.toml` so the vault root stays clean and the stale
+/// file can never shadow the new one. Never overwrites: if the backup name
+/// is taken (or the rename fails) the legacy file is left in place, where it
+/// is ignored because the new config takes precedence.
+pub(crate) fn park_legacy_config_file(vault_root: &Path) {
+    let legacy = vault_root.join(LEGACY_CONFIG_FILE_NAME);
+    if !legacy.exists() || !config_file_path(vault_root).exists() {
+        return;
+    }
+    let backup = vault_root.join(LEGACY_CONFIG_BACKUP_NAME);
+    if backup.exists() {
+        return;
+    }
+    if let Some(parent) = backup.parent() {
+        let _ = fs::create_dir_all(parent);
+    }
+    let _ = fs::rename(&legacy, &backup);
 }
 
 /// Validate and normalize a vault-relative directory path to `a/b` form.
@@ -415,13 +533,13 @@ pub(crate) fn normalize_relative_dir(dir: &str) -> String {
 }
 
 /// Validate an attachments directory: relative, non-empty and outside internal dirs.
-pub fn validate_attachments_dir(dir: &str) -> Result<(), MicaError> {
-    validate_and_normalize_relative_dir("attachments.dir", dir).map(|_| ())
+pub fn validate_attachments_directory(directory: &str) -> Result<(), MicaError> {
+    validate_and_normalize_relative_dir("attachments.directory", directory).map(|_| ())
 }
 
-/// Validate a templates directory: relative, non-empty and outside internal dirs.
-pub fn validate_templates_dir(dir: &str) -> Result<(), MicaError> {
-    validate_and_normalize_relative_dir("templates.dir", dir).map(|_| ())
+/// Validate an inbox directory: relative, non-empty and outside internal dirs.
+pub fn validate_inbox_directory(directory: &str) -> Result<(), MicaError> {
+    validate_and_normalize_relative_dir("inbox.directory", directory).map(|_| ())
 }
 
 /// Validate every configured ignore pattern using gitignore glob semantics.

@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use crate::config::{VaultConfig, validate_and_normalize_relative_dir};
+use crate::config::{TEMPLATES_DIRECTORY, VaultConfig};
 use crate::error::MicaError;
 use crate::index::FileDiagnostic;
 use crate::store::VaultStore;
@@ -26,8 +26,8 @@ pub(super) struct TemplateScan {
     pub(super) diagnostics: Vec<FileDiagnostic>,
 }
 
-pub(super) fn templates_dir(config: &VaultConfig) -> Result<String, MicaError> {
-    validate_and_normalize_relative_dir("templates.dir", &config.templates.dir)
+pub(super) fn templates_directory(_config: &VaultConfig) -> Result<String, MicaError> {
+    Ok(TEMPLATES_DIRECTORY.to_owned())
 }
 
 pub(super) fn validate_template_name(raw: &str) -> Result<String, MicaError> {
@@ -59,7 +59,7 @@ pub(super) fn scan_templates(
     store: &VaultStore,
     config: &VaultConfig,
 ) -> Result<TemplateScan, MicaError> {
-    let dir_name = templates_dir(config)?;
+    let dir_name = templates_directory(config)?;
     let base = store.special_dir_path(&dir_name)?;
     let mut scan = TemplateScan {
         dir_name,

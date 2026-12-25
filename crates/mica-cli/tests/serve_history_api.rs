@@ -51,7 +51,7 @@ fn history_endpoints_cover_init_auto_commit_log_rev_and_restore() {
     let gitignore = fs::read_to_string(dir.path().join(".gitignore")).unwrap();
     assert!(gitignore.contains("# mica managed start"));
     assert!(gitignore.contains(".mica/"));
-    assert!(gitignore.contains("assets/"));
+    assert!(gitignore.contains("Assets/"));
 
     let (code, again) = server.post("/api/history/init", json!({}));
     assert_eq!(code, 400, "second init: {again}");

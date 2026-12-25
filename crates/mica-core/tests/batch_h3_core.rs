@@ -29,6 +29,7 @@ fn history_remote_rejects_embedded_credentials_from_file_env_and_patch() {
     for (remote, secret) in secret_remotes {
         let dir = TempDir::new().unwrap();
         let root = dir.path();
+        fs::create_dir_all(root.join(".mica")).unwrap();
         fs::write(
             root.join(CONFIG_FILE_NAME),
             format!("[history]\nremote = \"{remote}\"\n"),
@@ -181,14 +182,15 @@ fn push_vault_remote_rejects_credentials_without_invoking_git() {
 }
 
 #[test]
-fn mica_toml_rejects_unknown_top_level_and_nested_keys() {
+fn config_toml_rejects_unknown_top_level_and_nested_keys() {
     for raw in [
         "typo = true\n",
         "[search]\ntokneizer = \"trigram\"\n",
         "[history]\nauto_commit_typo = false\n",
-        "[attachments]\ndirectory = \"assets\"\n",
+        "[attachments]\ndirectory_typo = \"assets\"\n",
     ] {
         let dir = TempDir::new().unwrap();
+        fs::create_dir_all(dir.path().join(".mica")).unwrap();
         fs::write(dir.path().join(CONFIG_FILE_NAME), raw).unwrap();
         let err = VaultConfig::load(dir.path()).unwrap_err();
         assert!(

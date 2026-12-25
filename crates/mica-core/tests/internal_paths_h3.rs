@@ -156,9 +156,9 @@ mod unix {
         let outside = TempDir::new().unwrap();
         let target = outside.path().join("usage.json");
         fs::write(&target, "outside").unwrap();
-        fs::create_dir_all(root.join("templates")).unwrap();
+        fs::create_dir_all(root.join(".mica/templates")).unwrap();
         fs::create_dir_all(root.join(".mica")).unwrap();
-        fs::write(root.join("templates/t.md"), "# T\n").unwrap();
+        fs::write(root.join(".mica/templates/t.md"), "# T\n").unwrap();
         symlink(&target, root.join(".mica/template_usage.json")).unwrap();
         let config = VaultConfig::default();
         let store = VaultStore::new(root, &config).unwrap();
@@ -172,9 +172,9 @@ mod unix {
     fn corrupted_template_usage_is_tolerated_by_read_and_create_paths() {
         let dir = TempDir::new().unwrap();
         let root = dir.path();
-        fs::create_dir_all(root.join("templates")).unwrap();
+        fs::create_dir_all(root.join(".mica/templates")).unwrap();
         fs::create_dir_all(root.join(".mica")).unwrap();
-        fs::write(root.join("templates/t.md"), "# T\n").unwrap();
+        fs::write(root.join(".mica/templates/t.md"), "# T\n").unwrap();
         fs::write(root.join(".mica/template_usage.json"), "{not valid json").unwrap();
         let config = VaultConfig::default();
         let store = VaultStore::new(root, &config).unwrap();
@@ -187,7 +187,7 @@ mod unix {
 
         let created = create_template(&store, &config, "fresh", Some("# Fresh\n"), None).unwrap();
         assert_eq!(created.use_count, 0);
-        assert!(root.join("templates/fresh.md").is_file());
+        assert!(root.join(".mica/templates/fresh.md").is_file());
         assert_eq!(
             fs::read_to_string(root.join(".mica/template_usage.json")).unwrap(),
             "{not valid json"
@@ -201,7 +201,7 @@ mod unix {
         let outside = TempDir::new().unwrap();
         let target = outside.path().join("usage.json");
         fs::write(&target, "outside").unwrap();
-        fs::create_dir_all(root.join("templates")).unwrap();
+        fs::create_dir_all(root.join(".mica/templates")).unwrap();
         fs::create_dir_all(root.join(".mica")).unwrap();
         symlink(&target, root.join(".mica/template_usage.json")).unwrap();
         fs::write(root.join("source.md"), "# Source\n").unwrap();
@@ -211,14 +211,14 @@ mod unix {
         let err =
             create_template(&store, &config, "blocked", Some("# Blocked\n"), None).unwrap_err();
         assert_symlink_rejected(&err);
-        assert!(!root.join("templates/blocked.md").exists());
+        assert!(!root.join(".mica/templates/blocked.md").exists());
         assert_eq!(fs::read_to_string(&target).unwrap(), "outside");
 
         let from_note = NoteId::new("source.md").unwrap();
         let err =
             save_note_as_template(&store, &config, &from_note, "blocked-from-note").unwrap_err();
         assert_symlink_rejected(&err);
-        assert!(!root.join("templates/blocked-from-note.md").exists());
+        assert!(!root.join(".mica/templates/blocked-from-note.md").exists());
         assert_eq!(fs::read_to_string(&target).unwrap(), "outside");
     }
 
@@ -246,6 +246,7 @@ mod unix {
         let outside = TempDir::new().unwrap();
         let target = outside.path().join("icons.toml");
         fs::write(&target, "[icons]\n\"a\" = \"📦\"\n").unwrap();
+        fs::create_dir_all(root.join(".mica")).unwrap();
         fs::write(root.join(CONFIG_FILE_NAME), "timezone = \"UTC\"\n").unwrap();
         fs::create_dir_all(root.join("a")).unwrap();
         fs::create_dir_all(root.join(".mica")).unwrap();
@@ -266,8 +267,8 @@ mod unix {
         let dir = TempDir::new().unwrap();
         let root = dir.path();
         fs::write(root.join("a.md"), "# A\n").unwrap();
-        fs::create_dir_all(root.join("templates")).unwrap();
-        fs::write(root.join("templates/t.md"), "# T\n").unwrap();
+        fs::create_dir_all(root.join(".mica/templates")).unwrap();
+        fs::write(root.join(".mica/templates/t.md"), "# T\n").unwrap();
         let config = VaultConfig::default();
         let store = VaultStore::new(root, &config).unwrap();
         let (mut index, _) = VaultIndex::build(&store, config.search.tokenizer).unwrap();

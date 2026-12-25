@@ -48,8 +48,8 @@ fn write_audit_fixture(root: &Path) {
             "[[beta]]\n",
             "[[ghost]]\n",
             "[[dup]]\n",
-            "![missing](assets/missing.png)\n",
-            "![present](assets/ok.png)\n",
+            "![missing](Assets/missing.png)\n",
+            "![present](Assets/ok.png)\n",
             "![remote](https://example.com/image.png)\n",
         ),
     );
@@ -58,7 +58,7 @@ fn write_audit_fixture(root: &Path) {
     write_file(root, "x/dup.md", "# Dup X\n");
     write_file(root, "y/dup.md", "# Dup Y\n");
     write_file(root, "broken-fm.md", "---\ntitle: [unclosed\n---\nBody\n");
-    write_file(root, "assets/ok.png", "not really a png");
+    write_file(root, "Assets/ok.png", "not really a png");
 }
 
 #[test]
@@ -80,7 +80,7 @@ fn audit_json_reports_all_finding_kinds() {
 
     assert_eq!(report["broken_links"][0]["raw_target"], "ghost");
     assert_eq!(report["ambiguous_links"][0]["raw_target"], "dup");
-    assert_eq!(report["missing_assets"][0]["target"], "assets/missing.png");
+    assert_eq!(report["missing_assets"][0]["target"], "Assets/missing.png");
     assert_eq!(report["parse_diagnostics"][0]["note_id"], "broken-fm.md");
     assert_eq!(
         report["orphan_notes"],
@@ -101,7 +101,7 @@ fn audit_human_output_succeeds() {
     let text = stdout(&output);
     assert!(text.contains("Broken links: 1"), "stdout: {text}");
     assert!(text.contains("ghost"), "stdout: {text}");
-    assert!(text.contains("assets/missing.png"), "stdout: {text}");
+    assert!(text.contains("Assets/missing.png"), "stdout: {text}");
 }
 
 #[test]

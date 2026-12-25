@@ -118,10 +118,11 @@ export type ResolvedConfig = {
   };
   naming: { template: ConfigField<string> };
   attachments: {
-    dir: ConfigField<string>;
+    directory: ConfigField<string>;
     paste_image: ConfigField<boolean>;
   };
-  templates: { dir: ConfigField<string> };
+  templates: { directory: ConfigField<string> };
+  inbox: { directory: ConfigField<string> };
   history: {
     remote: ConfigField<string | null>;
     auto_push: ConfigField<boolean>;

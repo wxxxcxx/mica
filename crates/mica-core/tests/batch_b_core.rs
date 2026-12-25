@@ -56,7 +56,7 @@ fn config_new_switches_resolve_patch_and_use_env() {
     assert!(!saved.search.aliases);
     assert!(!saved.search.tags);
     assert!(!saved.attachments.paste_image);
-    let raw = fs::read_to_string(dir.path().join(".mica.toml")).unwrap();
+    let raw = fs::read_to_string(dir.path().join(".mica/config.toml")).unwrap();
     assert!(raw.contains("aliases = false"), "{raw}");
     assert!(raw.contains("tags = false"), "{raw}");
     assert!(raw.contains("paste_image = false"), "{raw}");
@@ -64,7 +64,7 @@ fn config_new_switches_resolve_patch_and_use_env() {
     // Environment overrides file values and records the env variable name.
     let env_dir = TempDir::new().unwrap();
     let (_, resolved) = mica_core::resolve_vault_config(
-        &env_dir.path().join(".mica.toml"),
+        &env_dir.path().join(".mica/config.toml"),
         &ConfigOverrides::default(),
         |key| match key {
             "MICA_SEARCH_ALIASES" => Some("false".to_owned()),
@@ -120,7 +120,7 @@ fn search_options_control_alias_and_tag_participation() {
 #[test]
 fn attachment_metadata_batch_response_and_orphan_cleanup() {
     let dir = TempDir::new().unwrap();
-    write_file(dir.path(), "note.md", "# Note\n\n![[assets/used.png]]\n");
+    write_file(dir.path(), "note.md", "# Note\n\n![[Assets/used.png]]\n");
     let config = VaultConfig::default();
     let store = VaultStore::new(dir.path(), &config).unwrap();
     let used = save_attachment(
@@ -170,7 +170,7 @@ fn paste_image_false_rejects_unnamed_paste_but_allows_named_uploads() {
     let dir = TempDir::new().unwrap();
     let config = VaultConfig {
         attachments: mica_core::AttachmentsConfig {
-            dir: "assets/".to_owned(),
+            directory: "Assets/".to_owned(),
             paste_image: false,
         },
         ..VaultConfig::default()
@@ -180,7 +180,7 @@ fn paste_image_false_rejects_unnamed_paste_but_allows_named_uploads() {
     assert!(err.to_string().contains("paste_image"), "{err}");
     let named =
         save_attachment(&store, &config, Some("shot.png"), Some("image/png"), b"png").unwrap();
-    assert_eq!(named.path, "assets/shot.png");
+    assert_eq!(named.path, "Assets/shot.png");
 }
 
 #[test]
@@ -212,23 +212,23 @@ fn rename_title_keeps_path_while_move_collision_adds_suffix() {
     let dir = TempDir::new().unwrap();
     write_file(
         dir.path(),
-        "inbox/todo.md",
+        "Inbox/todo.md",
         "---\ntitle: Old\n---\n\n# Old\n",
     );
     write_file(dir.path(), "archive/todo.md", "# Existing\n");
     let (config, store, mut index) = open_vault(dir.path());
-    let id = mica_core::NoteId::new("inbox/todo.md").unwrap();
+    let id = mica_core::NoteId::new("Inbox/todo.md").unwrap();
 
     let summary = rename_note_title(&store, &mut index, &config, &id, "New Title").unwrap();
     assert_eq!(summary.title, "New Title");
-    assert_eq!(summary.id.as_str(), "inbox/todo.md");
-    assert!(dir.path().join("inbox/todo.md").is_file());
+    assert_eq!(summary.id.as_str(), "Inbox/todo.md");
+    assert!(dir.path().join("Inbox/todo.md").is_file());
 
-    let report = move_entry(&store, &mut index, "inbox/todo.md", "archive").unwrap();
+    let report = move_entry(&store, &mut index, "Inbox/todo.md", "archive").unwrap();
     assert_eq!(report.to, "archive/todo-2.md");
     assert!(dir.path().join("archive/todo-2.md").is_file());
     assert!(dir.path().join("archive/todo.md").is_file());
-    assert!(!dir.path().join("inbox/todo.md").exists());
+    assert!(!dir.path().join("Inbox/todo.md").exists());
 }
 
 #[test]
@@ -299,12 +299,12 @@ fn template_crud_description_and_usage_count() {
     let meeting = list.iter().find(|item| item.name == "meeting").unwrap();
     assert_eq!(meeting.use_count, 1);
     // Usage is persisted under `.mica/`, never inside the template file.
-    let raw = fs::read_to_string(dir.path().join("templates/meeting.md")).unwrap();
+    let raw = fs::read_to_string(dir.path().join(".mica/templates/meeting.md")).unwrap();
     assert!(!raw.contains("use_count"), "{raw}");
     assert!(dir.path().join(".mica/template_usage.json").is_file());
 
     let trash = delete_template(&store, &mut index, &config, "meeting-copy").unwrap();
-    assert_eq!(trash.entry.original_path, "templates/meeting-copy.md");
+    assert_eq!(trash.entry.original_path, ".mica/templates/meeting-copy.md");
     let list = mica_core::list_templates(&store, &config).unwrap();
     assert!(list.iter().all(|item| item.name != "meeting-copy"));
 }

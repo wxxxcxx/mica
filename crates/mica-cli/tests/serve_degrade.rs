@@ -50,40 +50,49 @@ fn non_utf8_note_is_skipped_by_serve_and_cli_with_diagnostic() {
 }
 
 #[test]
-fn notes_created_in_templates_folder_are_not_indexed() {
+fn templates_are_not_indexed_searched_or_audited() {
     let dir = TempDir::new().unwrap();
     let root = dir.path();
     write_file(root, "seed.md", "# Seed\n");
     let server = TestServer::start(root);
 
     let (status, created) = server.post(
-        "/api/notes",
-        serde_json::json!({"title": "Template Only", "folder": "templates"}),
+        "/api/templates/new",
+        serde_json::json!({"name": "template-only", "content": "# Template Only\n"}),
     );
     assert_eq!(status, 201, "created: {created}");
-    assert_eq!(created["path"], "templates/template-only.md");
-    assert_eq!(created["title"], "Template Only");
+    assert_eq!(created["path"], ".mica/templates/template-only.md");
 
+    let notes = server.json("/api/notes");
+    assert!(
+        notes.as_array().is_some_and(|items| items
+            .iter()
+            .all(|n| n["path"] != ".mica/templates/template-only.md")),
+        "notes: {notes}"
+    );
     let hits = server.json("/api/search?q=Template");
     assert!(
         hits.as_array().is_some_and(|items| items
             .iter()
-            .all(|hit| hit["path"] != "templates/template-only.md")),
+            .all(|hit| hit["path"] != ".mica/templates/template-only.md")),
         "hits: {hits}"
     );
     let graph = server.json("/api/graph");
     assert!(
         graph["nodes"].as_array().is_some_and(|nodes| nodes
             .iter()
-            .all(|node| node["id"] != "templates/template-only.md")),
+            .all(|node| node["id"] != ".mica/templates/template-only.md")),
         "graph: {graph}"
     );
     let audit = server.json("/api/audit");
     assert_eq!(audit["summary"]["total_notes"], 1, "audit: {audit}");
+    let folders = server.json("/api/folders");
     assert!(
-        audit["orphan_notes"]
+        folders
             .as_array()
-            .is_some_and(|items| items.iter().all(|id| id != "templates/template-only.md")),
-        "audit: {audit}"
+            .is_some_and(|items| items.iter().all(|f| f
+                .as_str()
+                .is_none_or(|f| f != ".mica" && !f.starts_with(".mica/")))),
+        "folders: {folders}"
     );
 }

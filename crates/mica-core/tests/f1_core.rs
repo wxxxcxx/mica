@@ -106,7 +106,7 @@ fn templates_and_inbox_use_vault_timezone_and_locale() {
     let root = dir.path();
     write_file(
         root,
-        "templates/daily.md",
+        ".mica/templates/daily.md",
         "---\ntitle_format: \"{{weekday}} {{date}}\"\n---\n# {{title}}\n\n{{date}} {{weekday}}\n",
     );
     let config = VaultConfig {

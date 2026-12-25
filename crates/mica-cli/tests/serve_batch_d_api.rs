@@ -152,7 +152,7 @@ fn api_inbox_archive_round_trip_and_audit_repair() {
     write_file(
         root,
         "source.md",
-        "# Source\n\n[[missing|Alias]]\n![pic](assets/gone.png)\n[[dup]]\n",
+        "# Source\n\n[[missing|Alias]]\n![pic](Assets/gone.png)\n[[dup]]\n",
     );
     write_file(root, "x/dup.md", "# X\n");
     write_file(root, "y/dup.md", "# Y\n");
@@ -166,14 +166,14 @@ fn api_inbox_archive_round_trip_and_audit_repair() {
     assert_eq!(active.as_array().unwrap().len(), 1);
     let (status, archived) = server.call("POST", &format!("/api/inbox/{id}/archive"), None);
     assert_eq!(status, 200, "{archived}");
-    assert_eq!(archived["to"], format!("inbox/archive/{id}.md"));
+    assert_eq!(archived["to"], format!("Inbox/archive/{id}.md"));
     assert!(server.json("/api/inbox").as_array().unwrap().is_empty());
     let archived_list = server.json("/api/inbox?archived=true");
     assert_eq!(archived_list[0]["items"][0]["id"], id);
     assert!(server.json("/api/trash").as_array().unwrap().is_empty());
     let (status, back) = server.call("POST", &format!("/api/inbox/{id}/unarchive"), None);
     assert_eq!(status, 200, "{back}");
-    assert_eq!(back["to"], format!("inbox/{id}.md"));
+    assert_eq!(back["to"], format!("Inbox/{id}.md"));
     assert_eq!(server.json("/api/inbox").as_array().unwrap().len(), 1);
 
     let audit = server.json("/api/audit");
@@ -318,7 +318,7 @@ fn remote_cli_supports_batch_d_commands() {
         token,
         &["inbox", "archive", &inbox_id, "--json"],
     ));
-    assert_eq!(archived["to"], format!("inbox/archive/{inbox_id}.md"));
+    assert_eq!(archived["to"], format!("Inbox/archive/{inbox_id}.md"));
     let archived_list = parse(&run_remote(
         &url,
         token,
@@ -330,7 +330,7 @@ fn remote_cli_supports_batch_d_commands() {
         token,
         &["inbox", "unarchive", &inbox_id, "--json"],
     ));
-    assert_eq!(unarchived["to"], format!("inbox/{inbox_id}.md"));
+    assert_eq!(unarchived["to"], format!("Inbox/{inbox_id}.md"));
     let audit = parse(&run_remote(&url, token, &["audit", "--json"]));
     let issue = audit["broken_links"]
         .as_array()

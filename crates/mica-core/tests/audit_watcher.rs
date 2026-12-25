@@ -101,11 +101,11 @@ fn audit_distinguishes_orphans_from_isolated_notes_including_self_links() {
 fn audit_reports_missing_local_assets_and_skips_present_and_external_urls() {
     let dir = TempDir::new().unwrap();
     let root = dir.path();
-    write_file(root, "assets/logo.png", "not really a png");
+    write_file(root, "Assets/logo.png", "not really a png");
     let alpha = concat!(
         "# Alpha\n\n",
-        "![present](assets/logo.png)\n",
-        "![absent](assets/missing.png)\n",
+        "![present](Assets/logo.png)\n",
+        "![absent](Assets/missing.png)\n",
         "![remote](https://example.com/image.png)\n",
         "![upper remote](HTTP://example.com/upper.png)\n",
         "![mail](mailto:someone@example.com)\n",
@@ -118,8 +118,8 @@ fn audit_reports_missing_local_assets_and_skips_present_and_external_urls() {
     assert_eq!(report.missing_assets.len(), 1);
     let missing = &report.missing_assets[0];
     assert_eq!(missing.source_id, note_id("alpha.md"));
-    assert_eq!(missing.target, "assets/missing.png");
-    let raw = "![absent](assets/missing.png)";
+    assert_eq!(missing.target, "Assets/missing.png");
+    let raw = "![absent](Assets/missing.png)";
     let expected_start = alpha.find(raw).unwrap();
     assert_eq!(missing.span.start, expected_start);
     assert_eq!(missing.span.end, expected_start + raw.len());

@@ -228,7 +228,7 @@ pub(super) fn auto_commit_vault_local_at(
     if let Some(op) = detect_git_in_progress(vault_root) {
         return Ok(skipped(&op));
     }
-    sync_mica_gitignore(vault_root, &config.attachments.dir)?;
+    sync_mica_gitignore(vault_root, &config.attachments.directory)?;
     let staged = stage_allowed_paths(vault_root, false)?;
     let changed_files = staged.len();
     if changed_files == 0 {

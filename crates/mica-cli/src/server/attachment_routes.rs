@@ -32,7 +32,7 @@ pub(super) struct AttachmentCleanupQuery {
     pub confirm: Option<bool>,
 }
 
-/// `POST /api/attachments`: store a multipart file upload under `attachments.dir`.
+/// `POST /api/attachments`: store a multipart file upload under `attachments.directory`.
 pub(super) async fn api_upload_attachment(
     State(state): State<Arc<AppState>>,
     headers: HeaderMap,

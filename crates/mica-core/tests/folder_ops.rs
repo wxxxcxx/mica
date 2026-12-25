@@ -246,30 +246,30 @@ fn move_folder_refuses_ambiguous_links_without_touching_disk() {
 fn move_entry_moves_note_into_existing_folder_and_rewrites_links() {
     let dir = TempDir::new().unwrap();
     let root = dir.path();
-    write_file(root, "inbox/todo.md", "# Todo\n\n[home](../index.md)\n");
-    write_file(root, "inbox/other.md", "# Other\n");
+    write_file(root, "Inbox/todo.md", "# Todo\n\n[home](../index.md)\n");
+    write_file(root, "Inbox/other.md", "# Other\n");
     write_file(
         root,
         "index.md",
-        "# Index\n\n[[todo]] and [todo](inbox/todo.md)\n",
+        "# Index\n\n[[todo]] and [todo](Inbox/todo.md)\n",
     );
     fs::create_dir_all(root.join("archive")).unwrap();
     let (store, mut index) = default_vault(root);
 
-    let plan = plan_move_entry(&index, &store, "inbox/todo.md", "archive").unwrap();
+    let plan = plan_move_entry(&index, &store, "Inbox/todo.md", "archive").unwrap();
     assert!(!plan.is_folder);
-    assert_eq!(plan.from, "inbox/todo.md");
+    assert_eq!(plan.from, "Inbox/todo.md");
     assert_eq!(plan.to, "archive/todo.md");
     assert_eq!(plan.moved_notes.len(), 1);
     assert!(!root.join("archive/todo.md").exists());
 
-    let report = move_entry(&store, &mut index, "inbox/todo.md", "archive").unwrap();
+    let report = move_entry(&store, &mut index, "Inbox/todo.md", "archive").unwrap();
     assert!(!report.is_folder);
-    assert_eq!(report.from, "inbox/todo.md");
+    assert_eq!(report.from, "Inbox/todo.md");
     assert_eq!(report.to, "archive/todo.md");
     assert_eq!(report.rewritten_links, 1);
     assert!(root.join("archive/todo.md").is_file());
-    assert!(!root.join("inbox/todo.md").exists());
+    assert!(!root.join("Inbox/todo.md").exists());
     let index_note = read_file(root, "index.md");
     assert!(index_note.contains("[[todo]]"), "{index_note}");
     assert!(
@@ -279,14 +279,14 @@ fn move_entry_moves_note_into_existing_folder_and_rewrites_links() {
     let moved = read_file(root, "archive/todo.md");
     assert!(moved.contains("[home](../index.md)"), "{moved}");
 
-    let trailing = move_entry(&store, &mut index, "inbox/other.md", "archive/").unwrap();
+    let trailing = move_entry(&store, &mut index, "Inbox/other.md", "archive/").unwrap();
     assert_eq!(trailing.to, "archive/other.md");
     assert!(root.join("archive/other.md").is_file());
 
-    let folder = move_entry(&store, &mut index, "inbox", "old/inbox").unwrap();
+    let folder = move_entry(&store, &mut index, "Inbox", "old/Inbox").unwrap();
     assert!(folder.is_folder);
-    assert!(root.join("old/inbox").is_dir());
-    assert!(!root.join("inbox").exists());
+    assert!(root.join("old/Inbox").is_dir());
+    assert!(!root.join("Inbox").exists());
 
     let audit = audit_vault(&index, &store).unwrap();
     assert!(audit.broken_links.is_empty(), "{:?}", audit.broken_links);

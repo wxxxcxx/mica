@@ -156,7 +156,15 @@ impl VaultStore {
                 id.as_str()
             )));
         }
-        if has_ignored_segment(rel) {
+        // Templates live in `.mica/templates`; that subtree is the one
+        // hidden path note writes may target (template create/update/trash).
+        // Every other hidden segment stays rejected.
+        let in_templates = self.is_template_rel(rel)
+            && rel
+                .components()
+                .skip(2)
+                .all(|c| matches!(c, Component::Normal(name) if !name.to_string_lossy().starts_with('.')));
+        if has_ignored_segment(rel) && !in_templates {
             return Err(MicaError::InvalidOperation(format!(
                 "note id `{}` targets a hidden or ignored path",
                 id.as_str()

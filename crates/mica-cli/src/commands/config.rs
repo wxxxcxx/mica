@@ -4,9 +4,9 @@ use std::path::{Path, PathBuf};
 
 use clap::{Args, Subcommand};
 use mica_core::{
-    AttachmentsConfigPatch, ConfigOverrides, HistoryConfigPatch, NamingConfigPatch,
-    SearchConfigPatch, TemplatesConfigPatch, TokenizerKind, VaultConfigPatch, apply_config_patch,
-    resolve_vault_config_from_env,
+    AttachmentsConfigPatch, ConfigOverrides, HistoryConfigPatch, InboxConfigPatch,
+    NamingConfigPatch, SearchConfigPatch, TemplatesConfigPatch, TokenizerKind, VaultConfigPatch,
+    apply_config_patch, resolve_vault_config_from_env,
 };
 
 use crate::commands::{CommandError, dir_or_current, fail_core, print_json, to_json};
@@ -187,11 +187,17 @@ fn apply_assignment(
                 .get_or_insert_with(NamingConfigPatch::default)
                 .template = Some(value.to_owned());
         }
-        "attachments.dir" => {
+        "attachments.directory" | "attachments.dir" => {
             patch
                 .attachments
                 .get_or_insert_with(AttachmentsConfigPatch::default)
-                .dir = Some(value.to_owned());
+                .directory = Some(value.to_owned());
+        }
+        "inbox.directory" => {
+            patch
+                .inbox
+                .get_or_insert_with(InboxConfigPatch::default)
+                .directory = Some(value.to_owned());
         }
         "attachments.paste_image" => {
             patch
@@ -199,11 +205,12 @@ fn apply_assignment(
                 .get_or_insert_with(AttachmentsConfigPatch::default)
                 .paste_image = Some(parse_bool(key, value)?);
         }
-        "templates.dir" => {
+        "templates.directory" | "templates.dir" => {
+            // Fixed at `.mica/templates`; core rejects any other value.
             patch
                 .templates
                 .get_or_insert_with(TemplatesConfigPatch::default)
-                .dir = Some(value.to_owned());
+                .directory = Some(value.to_owned());
         }
         "history.remote" => {
             patch
@@ -280,10 +287,16 @@ pub(crate) fn print_resolved(config: &mica_core::ResolvedVaultConfig) {
         config.naming.template.env_var.as_deref(),
     );
     print_field(
-        "attachments.dir",
-        &config.attachments.dir.value,
-        config.attachments.dir.source,
-        config.attachments.dir.env_var.as_deref(),
+        "attachments.directory",
+        &config.attachments.directory.value,
+        config.attachments.directory.source,
+        config.attachments.directory.env_var.as_deref(),
+    );
+    print_field(
+        "inbox.directory",
+        &config.inbox.directory.value,
+        config.inbox.directory.source,
+        config.inbox.directory.env_var.as_deref(),
     );
     print_field(
         "attachments.paste_image",
@@ -292,10 +305,10 @@ pub(crate) fn print_resolved(config: &mica_core::ResolvedVaultConfig) {
         config.attachments.paste_image.env_var.as_deref(),
     );
     print_field(
-        "templates.dir",
-        &config.templates.dir.value,
-        config.templates.dir.source,
-        config.templates.dir.env_var.as_deref(),
+        "templates.directory",
+        &config.templates.directory.value,
+        config.templates.directory.source,
+        config.templates.directory.env_var.as_deref(),
     );
     let remote = config.history.remote.value.clone().unwrap_or_default();
     print_field(

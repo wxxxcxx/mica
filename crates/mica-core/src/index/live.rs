@@ -155,7 +155,7 @@ impl LiveVault {
         Ok(resolved)
     }
 
-    /// Apply a config patch to `.mica.toml` and atomically reload the live vault.
+    /// Apply a config patch to `.mica/config.toml` and atomically reload the live vault.
     ///
     /// The replacement store/index is built and validated in memory before the
     /// config file is persisted, so a reload failure leaves both file and memory unchanged.
@@ -193,7 +193,7 @@ impl LiveVault {
         self.current.store(Arc::new(RwLock::new(index)));
         self.record_rebuild(&report)?;
         if self.root.join(".git").exists() {
-            crate::history::sync_mica_gitignore(&self.root, &config.attachments.dir)?;
+            crate::history::sync_mica_gitignore(&self.root, &config.attachments.directory)?;
         }
         Ok(resolved)
     }

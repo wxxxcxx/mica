@@ -22,7 +22,7 @@ use crate::index::VaultIndex;
 use crate::model::NoteId;
 use crate::store::{VaultStore, has_ignored_segment, system_time_to_iso8601};
 use paths::{
-    attachment_dir_and_base, normalized_attachments_dir, resolve_attachment_target,
+    attachment_dir_and_base, normalized_attachments_directory, resolve_attachment_target,
     validate_rel_path,
 };
 
@@ -178,7 +178,7 @@ fn candidate_name(stem: &str, extension: Option<&str>, attempt: u32) -> String {
     }
 }
 
-/// Save uploaded bytes under `<attachments.dir>`, preserving the original filename and
+/// Save uploaded bytes under `<attachments.directory>`, preserving the original filename and
 /// adding `-2`, `-3`, ... suffixes on name collisions.
 pub fn save_attachment(
     store: &VaultStore,
@@ -297,7 +297,7 @@ pub fn list_attachments(
     _index: &VaultIndex,
     config: &VaultConfig,
 ) -> Result<Vec<AttachmentInfo>, MicaError> {
-    let dir = normalized_attachments_dir(config)?;
+    let dir = normalized_attachments_directory(config)?;
     let root = store.root();
     let base = store.special_dir_path(&dir)?;
     if !base.is_dir() {
@@ -345,13 +345,13 @@ pub fn list_orphan_attachments(
     Ok(items)
 }
 
-/// Read raw bytes of a managed attachment inside `attachments.dir`.
+/// Read raw bytes of a managed attachment inside `attachments.directory`.
 pub fn read_asset_bytes(
     store: &VaultStore,
     config: &VaultConfig,
     rel_path: &str,
 ) -> Result<Vec<u8>, MicaError> {
-    let dir = normalized_attachments_dir(config)?;
+    let dir = normalized_attachments_directory(config)?;
     let canonical = resolve_attachment_target(store, &dir, rel_path)?;
     fs::read(&canonical).map_err(|source| io_error(&canonical, source))
 }
@@ -385,7 +385,7 @@ fn delete_attachment_with_index(
     force: bool,
 ) -> Result<AttachmentDeleteReport, MicaError> {
     let _lock = store.lock_writes()?;
-    let dir = normalized_attachments_dir(config)?;
+    let dir = normalized_attachments_directory(config)?;
     let rel = validate_rel_path(rel_path)?;
     let abs = store.root().join(rel);
     if fs::symlink_metadata(&abs)

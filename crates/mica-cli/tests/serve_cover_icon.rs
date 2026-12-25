@@ -83,7 +83,7 @@ fn patch_cover_null_deletes_and_empty_string_sets_empty_value() {
     write_file(
         dir.path(),
         "note.md",
-        "---\ntitle: Note\ncover: assets/c.png\n---\n# Note\n",
+        "---\ntitle: Note\ncover: Assets/c.png\n---\n# Note\n",
     );
     let server = TestServer::start(dir.path());
     let (status, detail) = server.patch("/api/note/note.md", json!({"frontmatter": {"cover": ""}}));

@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use super::paths::{normalized_attachments_dir, resolve_attachment_target};
+use super::paths::{normalized_attachments_directory, resolve_attachment_target};
 use super::{
     AttachmentCleanupReport, VaultConfig, VaultIndex, VaultStore, delete_attachment_with_index,
     fresh_ready_index, list_orphan_attachments,
@@ -17,7 +17,7 @@ pub fn cleanup_orphan_attachments(
 ) -> Result<AttachmentCleanupReport, MicaError> {
     let _lock = store.lock_writes()?;
     let fresh = fresh_ready_index(store, index)?;
-    let dir = normalized_attachments_dir(config)?;
+    let dir = normalized_attachments_directory(config)?;
     let orphans = list_orphan_attachments(store, &fresh, config)?;
     let mut removed = Vec::new();
     let mut freed_bytes = 0u64;

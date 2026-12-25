@@ -62,17 +62,17 @@ fn inbox_grouping_and_folder_icons_follow_vault_config() {
     write_file(root, CONFIG_FILE_NAME, "timezone = \"Asia/Shanghai\"\n");
     write_file(
         root,
-        "inbox/a.md",
+        "Inbox/a.md",
         "---\ntitle: A\ncreated: 2026-12-24T23:05:00Z\n---\n\n# A\n",
     );
     write_file(
         root,
-        "inbox/b.md",
+        "Inbox/b.md",
         "---\ntitle: B\ncreated: 2026-12-25T01:30:00Z\n---\n\n# B\n",
     );
     write_file(
         root,
-        "inbox/c.md",
+        "Inbox/c.md",
         "---\ntitle: C\ncreated: 2026-12-25T17:00:00Z\n---\n\n# C\n",
     );
     fs::create_dir_all(root.join("legacy")).unwrap();

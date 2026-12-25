@@ -9,8 +9,8 @@ use ignore::WalkBuilder;
 use ignore::overrides::{Override, OverrideBuilder};
 
 use crate::config::{
-    CONFIG_FILE_NAME, VaultConfig, validate_attachments_dir, validate_special_dir_layout,
-    validate_templates_dir,
+    CONFIG_FILE_NAME, TEMPLATES_DIRECTORY, VaultConfig, validate_attachments_directory,
+    validate_inbox_directory, validate_special_dir_layout,
 };
 use crate::error::MicaError;
 use crate::model::{NoteId, NoteTimestamps};
@@ -44,8 +44,8 @@ pub struct ScannedFile {
 pub struct VaultStore {
     root: PathBuf,
     extra_ignores: Vec<String>,
-    templates_dir: String,
-    attachments_dir: String,
+    inbox_directory: String,
+    attachments_directory: String,
 }
 
 impl VaultStore {
@@ -56,20 +56,18 @@ impl VaultStore {
             path: requested.to_path_buf(),
             source,
         })?;
-        validate_templates_dir(&config.templates.dir)?;
-        validate_attachments_dir(&config.attachments.dir)?;
-        validate_special_dir_layout(&root, &config.attachments.dir, &config.templates.dir)?;
-        let attachments_dir = config
-            .attachments
-            .dir
-            .trim()
-            .trim_end_matches('/')
-            .to_owned();
+        validate_inbox_directory(&config.inbox.directory)?;
+        validate_attachments_directory(&config.attachments.directory)?;
+        validate_special_dir_layout(
+            &root,
+            &config.inbox.directory,
+            &config.attachments.directory,
+        )?;
         let store = Self {
             root,
             extra_ignores: config.ignore.clone(),
-            templates_dir: config.templates.normalized_dir(),
-            attachments_dir,
+            inbox_directory: config.inbox.normalized_directory(),
+            attachments_directory: config.attachments.normalized_directory(),
         };
         store.build_overrides()?;
         Ok(store)
@@ -81,11 +79,21 @@ impl VaultStore {
     }
 
     /// Normalized vault-relative attachments directory (no leading/trailing slash).
-    pub fn attachments_dir(&self) -> &str {
-        &self.attachments_dir
+    pub fn attachments_directory(&self) -> &str {
+        &self.attachments_directory
     }
 
-    /// Whether a note id lies inside the configured templates directory.
+    /// Normalized vault-relative inbox directory (no leading/trailing slash).
+    pub fn inbox_directory(&self) -> &str {
+        &self.inbox_directory
+    }
+
+    /// Templates always live in `.mica/templates` (hidden, never indexed).
+    pub fn templates_directory(&self) -> &'static str {
+        TEMPLATES_DIRECTORY
+    }
+
+    /// Whether a note id lies inside the fixed templates directory.
     pub(crate) fn is_template_id(&self, id: &NoteId) -> bool {
         self.is_template_rel(Path::new(id.as_str()))
     }
@@ -96,8 +104,8 @@ impl VaultStore {
             return false;
         };
         let normalized = text.replace('\\', "/");
-        normalized == self.templates_dir
-            || normalized.starts_with(&format!("{}/", self.templates_dir))
+        normalized == TEMPLATES_DIRECTORY
+            || normalized.starts_with(&format!("{TEMPLATES_DIRECTORY}/"))
     }
 
     fn build_overrides(&self) -> Result<Override, MicaError> {

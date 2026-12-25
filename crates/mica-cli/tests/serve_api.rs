@@ -211,7 +211,7 @@ fn watcher_reloads_config_and_restarts_watch() {
     let server = TestServer::start(dir.path());
     assert_eq!(server.json("/api/notes").as_array().unwrap().len(), 1);
 
-    write_file(dir.path(), ".mica.toml", "ignore = []\n");
+    write_file(dir.path(), ".mica/config.toml", "ignore = []\n");
     wait_until(&server, "/api/notes", |notes| {
         notes
             .as_array()

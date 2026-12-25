@@ -18,7 +18,7 @@ fn read(root: &Path, rel: &str) -> String {
 fn seed_vault(root: &Path) {
     write_file(
         root,
-        "templates/daily.md",
+        ".mica/templates/daily.md",
         concat!(
             "---\n",
             "title_format: \"Daily {{date}}\"\n",
@@ -55,7 +55,7 @@ fn template_list_show_save_local_human_and_json() {
     let listed_json = run(&["template", "list", dir_str(&dir), "--json"]);
     let items: Value = serde_json::from_str(&stdout(&listed_json)).unwrap();
     assert_eq!(items[0]["name"], "daily");
-    assert_eq!(items[0]["path"], "templates/daily.md");
+    assert_eq!(items[0]["path"], ".mica/templates/daily.md");
     assert_eq!(items[0]["title_format"], "Daily {{date}}");
     assert_eq!(items[0]["tags"], serde_json::json!(["daily"]));
 
@@ -80,8 +80,8 @@ fn template_list_show_save_local_human_and_json() {
     ]);
     let info: Value = serde_json::from_str(&stdout(&saved)).unwrap();
     assert_eq!(info["name"], "saved");
-    assert_eq!(info["path"], "templates/saved.md");
-    let raw = read(dir.path(), "templates/saved.md");
+    assert_eq!(info["path"], ".mica/templates/saved.md");
+    let raw = read(dir.path(), ".mica/templates/saved.md");
     assert!(!raw.contains("created"), "{raw}");
     assert!(!raw.contains("updated"), "{raw}");
     assert!(raw.contains("# Seed"), "{raw}");
@@ -192,8 +192,8 @@ fn template_and_create_commands_work_in_remote_mode() {
     );
     assert!(saved.status.success(), "stderr: {}", stderr(&saved));
     let info: Value = serde_json::from_str(&stdout(&saved)).unwrap();
-    assert_eq!(info["path"], "templates/remote-saved.md");
-    assert!(dir.path().join("templates/remote-saved.md").is_file());
+    assert_eq!(info["path"], ".mica/templates/remote-saved.md");
+    assert!(dir.path().join(".mica/templates/remote-saved.md").is_file());
 
     let created = run_remote(
         &[
@@ -224,7 +224,7 @@ fn template_delete_cli_and_remote_moves_to_trash() {
     seed_vault(dir.path());
     let deleted = run(&["template", "delete", "daily.md", dir_str(&dir), "--json"]);
     let report: Value = serde_json::from_str(&stdout(&deleted)).unwrap();
-    assert_eq!(report["entry"]["original_path"], "templates/daily.md");
+    assert_eq!(report["entry"]["original_path"], ".mica/templates/daily.md");
     let listed = run(&["template", "list", dir_str(&dir)]);
     assert!(!stdout(&listed).contains("daily"));
     let trash = run(&["trash", "list", dir_str(&dir), "--json"]);
@@ -234,7 +234,7 @@ fn template_delete_cli_and_remote_moves_to_trash() {
             .as_array()
             .unwrap()
             .iter()
-            .any(|entry| entry["original_path"] == "templates/daily.md"),
+            .any(|entry| entry["original_path"] == ".mica/templates/daily.md"),
         "trash: {entries}"
     );
 
@@ -247,7 +247,7 @@ fn template_delete_cli_and_remote_moves_to_trash() {
     );
     assert!(deleted.status.success(), "stderr: {}", stderr(&deleted));
     let report: Value = serde_json::from_str(&stdout(&deleted)).unwrap();
-    assert_eq!(report["entry"]["original_path"], "templates/daily.md");
+    assert_eq!(report["entry"]["original_path"], ".mica/templates/daily.md");
 }
 
 #[test]
@@ -255,7 +255,7 @@ fn cli_new_template_flags_tz_locale_date_and_updated() {
     let dir = TempDir::new().unwrap();
     write_file(
         dir.path(),
-        "templates/dated.md",
+        ".mica/templates/dated.md",
         "---\ntitle_format: \"{{date}}\"\n---\n# {{title}}\n\n{{folder}} {{date}} {{weekday}}\n",
     );
     let created = run(&[

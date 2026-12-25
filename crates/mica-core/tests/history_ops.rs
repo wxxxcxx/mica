@@ -46,7 +46,7 @@ fn status_and_init_manage_gitignore_and_initial_commit() {
     let root = dir.path();
     write_file(root, "note.md", "# Note\n\nBody.\n");
     write_file(root, ".mica/internal.txt", "internal");
-    write_file(root, "assets/pic.png", "png");
+    write_file(root, "Assets/pic.png", "png");
     write_file(root, ".gitignore", "*.tmp\n# user line\n");
     let config = VaultConfig::default();
     let store = VaultStore::new(root, &config).unwrap();
@@ -75,14 +75,16 @@ fn status_and_init_manage_gitignore_and_initial_commit() {
     assert!(gitignore.contains("*.tmp"));
     assert!(gitignore.contains("# user line"));
     assert!(gitignore.contains("# mica managed start"));
-    assert!(gitignore.contains(".mica/"));
-    assert!(gitignore.contains("assets/"));
+    assert!(
+        gitignore.contains(".mica/*\n!.mica/config.toml\n!.mica/templates/\n!.mica/templates/**")
+    );
+    assert!(gitignore.contains("Assets/"));
     assert!(gitignore.contains("# mica managed end"));
 
     let tracked = git_out(root, &["ls-files"]);
     assert!(tracked.contains("note.md"));
     assert!(tracked.contains(".gitignore"));
-    assert!(!tracked.contains("assets/pic.png"));
+    assert!(!tracked.contains("Assets/pic.png"));
     assert!(!tracked.contains(".mica/internal.txt"));
 
     let message = git_out(root, &["log", "-1", "--format=%s"]);
@@ -194,7 +196,7 @@ fn auto_commit_skips_clean_and_in_progress_and_updates_gitignore() {
     write_file(root, "note.md", "# Note\n\nv4\n");
     let moved = VaultConfig {
         attachments: AttachmentsConfig {
-            dir: "files/".to_owned(),
+            directory: "files/".to_owned(),
             paste_image: true,
         },
         ..VaultConfig::default()
@@ -203,13 +205,15 @@ fn auto_commit_skips_clean_and_in_progress_and_updates_gitignore() {
     assert!(outcome.committed);
     let gitignore = fs::read_to_string(root.join(".gitignore")).unwrap();
     assert!(gitignore.contains("custom/"));
-    assert!(gitignore.contains(".mica/"));
+    assert!(
+        gitignore.contains(".mica/*\n!.mica/config.toml\n!.mica/templates/\n!.mica/templates/**")
+    );
     assert!(gitignore.contains("files/"));
-    assert!(!gitignore.contains("assets/"));
+    assert!(!gitignore.contains("Assets/"));
 
     let patch = VaultConfigPatch {
         attachments: Some(AttachmentsConfigPatch {
-            dir: Some("media/".to_owned()),
+            directory: Some("media/".to_owned()),
             ..Default::default()
         }),
         ..VaultConfigPatch::default()
@@ -469,7 +473,7 @@ fn auto_commit_only_stages_markdown_and_config_not_sensitive_or_user_staged_file
 
     write_file(root, "note.md", "# Note\n\nv2\n");
     write_file(root, "new-note.md", "# New\n");
-    write_file(root, ".mica.toml", "ignore = [\"drafts\"]\n");
+    write_file(root, ".mica/config.toml", "ignore = [\"drafts\"]\n");
     write_file(root, ".env", "SECRET=two\n");
     write_file(root, "scratch.txt", "user staged change\n");
     let stage_user = Command::new("git")
@@ -485,7 +489,10 @@ fn auto_commit_only_stages_markdown_and_config_not_sensitive_or_user_staged_file
     let committed_files = git_out(root, &["show", "--name-only", "--format=", "HEAD"]);
     assert!(committed_files.contains("note.md"), "{committed_files}");
     assert!(committed_files.contains("new-note.md"), "{committed_files}");
-    assert!(committed_files.contains(".mica.toml"), "{committed_files}");
+    assert!(
+        committed_files.contains(".mica/config.toml"),
+        "{committed_files}"
+    );
     assert!(!committed_files.contains(".env"), "{committed_files}");
     assert!(
         !committed_files.contains("scratch.txt"),

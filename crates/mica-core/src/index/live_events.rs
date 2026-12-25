@@ -94,7 +94,7 @@ impl LiveVault {
                     .config_diagnostic
                     .write()
                     .map_err(|_| lock_poisoned())? = Some(FileDiagnostic {
-                    path: ".mica.toml".to_owned(),
+                    path: crate::config::CONFIG_FILE_NAME.to_owned(),
                     message: err.to_string(),
                 });
                 Err(err)

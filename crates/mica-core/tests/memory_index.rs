@@ -65,7 +65,7 @@ Body with inline #topic tag and [[beta]] plus [b](beta.md) and [[missing-note]].
 - [x] finished task
 - [ ] open task
 
-![logo](assets/logo.png)
+![logo](Assets/logo.png)
 ![[diagram.svg]]
 ";
     write_file(dir.path(), "alpha.md", alpha);

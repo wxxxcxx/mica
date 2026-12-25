@@ -302,7 +302,7 @@ fn config_changed_reloads_config_and_rebuilds_atomically() {
         1
     );
 
-    write_file(root, ".mica.toml", "ignore = []\n");
+    write_file(root, ".mica/config.toml", "ignore = []\n");
     assert!(
         vault
             .apply_watch_event(VaultWatchEvent::ConfigChanged)

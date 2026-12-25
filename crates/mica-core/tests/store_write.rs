@@ -62,14 +62,14 @@ fn write_note_atomic_overwrites_content_without_leaving_temp_files() {
 fn move_note_moves_across_directories_and_creates_parents() {
     let dir = TempDir::new().unwrap();
     let store = vault_store(&dir);
-    let from = note_id("inbox/draft.md");
+    let from = note_id("Inbox/draft.md");
     store.create_note_atomic(&from, "body").unwrap();
 
     let to = note_id("archive/2024/draft.md");
     let moved = store.move_note(&from, &to).unwrap();
     assert_eq!(moved, store.root().join("archive/2024/draft.md"));
     assert_eq!(fs::read_to_string(&moved).unwrap(), "body");
-    assert!(!store.root().join("inbox/draft.md").exists());
+    assert!(!store.root().join("Inbox/draft.md").exists());
 }
 
 #[test]

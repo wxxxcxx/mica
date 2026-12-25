@@ -340,7 +340,7 @@ fn write_dtos_reject_unknown_fields() {
     assert_eq!(status, 400);
     let (status, _) = server.patch(
         "/api/note/a.md",
-        json!({"frontmatter": {"covr": "assets/x.png"}}),
+        json!({"frontmatter": {"covr": "Assets/x.png"}}),
     );
     assert_eq!(status, 400);
     let (status, _) = server.patch(
@@ -417,7 +417,7 @@ fn summary_dto_includes_extra_and_format_none_rejects_metadata() {
     assert_eq!(status, 400);
     let (status, _) = server.post(
         "/api/notes",
-        json!({"title": "Plain", "path": "plain.md", "format": "none", "cover": "assets/c.png"}),
+        json!({"title": "Plain", "path": "plain.md", "format": "none", "cover": "Assets/c.png"}),
     );
     assert_eq!(status, 400);
     let (status, created) = server.post(
