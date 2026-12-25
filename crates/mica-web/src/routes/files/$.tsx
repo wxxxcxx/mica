@@ -1,11 +1,30 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { useAppContext } from "@/app/context";
+import { FilesView } from "@/components/FilesView";
 
-// Placeholder page component; the next batch wires the real files page here.
-// The splat parameter carries the directory path below "/files/".
 function FilesDirectoryPage() {
-  return null;
+  const app = useAppContext();
+  const { _splat } = Route.useParams();
+  return (
+    <FilesView
+      lang={app.lang}
+      prefs={app.prefs}
+      notes={app.notes}
+      folders={app.folders}
+      folderIcons={app.folderIcons}
+      templates={app.templates}
+      selected={app.selected}
+      currentDir={_splat?.replace(/\/+$/, "") || null}
+      onCurrentDirChange={app.drillDir}
+      onOpenNote={app.openNote}
+      onRefresh={() => void app.refreshData()}
+      onOpenHistory={app.setHistoryPath}
+      onToast={app.toast}
+    />
+  );
 }
 
+// The splat parameter carries the directory path below "/files/".
 export const Route = createFileRoute("/files/$")({
   component: FilesDirectoryPage,
 });

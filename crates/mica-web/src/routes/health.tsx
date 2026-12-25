@@ -1,8 +1,17 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { useAppContext } from "@/app/context";
+import { HealthView } from "@/components/UtilityViews";
 
-// Placeholder page component; the next batch wires the real health page here.
 function HealthPage() {
-  return null;
+  const app = useAppContext();
+  return (
+    <HealthView
+      lang={app.lang}
+      onOpenNote={app.openNote}
+      onRefresh={() => void app.refreshData()}
+      onToast={app.toast}
+    />
+  );
 }
 
 export const Route = createFileRoute("/health")({

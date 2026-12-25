@@ -1,14 +1,8 @@
 import { createRootRoute } from "@tanstack/react-router";
-import App from "@/App";
+import { AppLayout } from "@/app/layout";
 
-// Transitional root route for the TanStack Router migration: it renders the
-// existing App shell unchanged, so routing behavior stays exactly as before
-// while the file routes below are only a skeleton. The next batch replaces
-// this with the application layout plus an Outlet for the page routes.
-function RootRouteComponent() {
-  return <App />;
-}
-
+// The root route renders the application layout (sidebar, top bar, right
+// panel, modals); the matched page route renders in its Outlet.
 export const Route = createRootRoute({
-  component: RootRouteComponent,
+  component: AppLayout,
 });

@@ -1,8 +1,18 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { useAppContext } from "@/app/context";
+import { InboxView } from "@/components/UtilityViews";
 
-// Placeholder page component; the next batch wires the real inbox page here.
 function InboxPage() {
-  return null;
+  const app = useAppContext();
+  return (
+    <InboxView
+      lang={app.lang}
+      prefs={app.prefs}
+      onOpenNote={app.openNote}
+      onRefresh={() => void app.refreshData()}
+      onToast={app.toast}
+    />
+  );
 }
 
 export const Route = createFileRoute("/inbox")({

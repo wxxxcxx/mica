@@ -1,11 +1,9 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 
-// Placeholder catch-all page component; the next batch redirects unknown
-// paths from here.
-function CatchAllPage() {
-  return null;
-}
-
+// Unknown paths land on the home page, replacing the unknown entry so
+// Back does not return to it.
 export const Route = createFileRoute("/$")({
-  component: CatchAllPage,
+  beforeLoad: () => {
+    throw redirect({ to: "/", replace: true });
+  },
 });
