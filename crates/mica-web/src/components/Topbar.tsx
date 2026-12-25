@@ -118,7 +118,7 @@ export function Topbar({
   };
   const [zh, en] = viewLabels[view];
   return (
-    <header className="topbar">
+    <header className="topbar" data-view={view}>
       <IconButton
         title={tr(lang, "打开侧边栏", "Open sidebar")}
         onClick={onOpenMobileSidebar}
@@ -129,13 +129,13 @@ export function Topbar({
       <IconButton title={tr(lang, "后退", "Back")} onClick={onBack} disabled={!canBack}>
         <ArrowLeft className="size-4" />
       </IconButton>
-      <IconButton title={tr(lang, "前进", "Forward")} onClick={onForward} disabled={!canForward}>
+      <IconButton title={tr(lang, "前进", "Forward")} onClick={onForward} disabled={!canForward} className="nav-forward">
         <ArrowRight className="size-4" />
       </IconButton>
       <nav className="crumbs" aria-label={tr(lang, "面包屑", "Breadcrumb")}>
         {view === "editor" && notePath ? (
           <>
-            <button type="button" className="crumb" onClick={() => onNavigate("home")}>
+            <button type="button" className="crumb crumb-root" onClick={() => onNavigate("home")}>
               {tr(lang, "笔记", "Notes")}
             </button>
             <span className="crumb-sep">/</span>
@@ -182,6 +182,7 @@ export function Topbar({
         }
         onClick={onToggleFavorite}
         active={favorite}
+        className="fav-btn"
         disabled={!onToggleFavorite}
       >
         <Star className="size-4" />
@@ -193,7 +194,7 @@ export function Topbar({
       >
         {theme === "dark" ? <Sun className="size-4" /> : <Moon className="size-4" />}
       </IconButton>
-      <IconButton title={tr(lang, "右侧面板", "Right panel")} onClick={onToggleRight} active={rightOpen}>
+      <IconButton title={tr(lang, "右侧面板", "Right panel")} onClick={onToggleRight} active={rightOpen} className="right-btn">
         <PanelRight className="size-4" />
       </IconButton>
       <div className="avatar-menu-wrap">
