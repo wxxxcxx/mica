@@ -42,17 +42,19 @@ import { FilesView } from "@/components/FilesView";
 import { NewNoteModal } from "@/components/NewNoteModal";
 import { SearchPage, type SearchScope } from "@/components/SearchPage";
 import { Home, Inbox, Folder, Plus, Search } from "lucide-react";
+import { currentRoute, parseRoute, routePath, sameRoute, type RouteState } from "@/lib/router";
 
-type HistoryEntry = { view: ViewName; selected: string | null; dir: string | null; scroll: number };
+type HistoryEntry = RouteState & { scroll: number };
 
 const PRIMARY_VIEWS: readonly ViewName[] = ["home", "files", "search", "inbox"];
 
 export default function App() {
+  const [initialRoute] = useState<RouteState>(() => currentRoute());
   const [prefs, setPrefsState] = useState<Prefs>(() => loadPrefs());
   const [auth, setAuth] = useState<AuthMe | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
-  const [view, setView] = useState<ViewName>("home");
-  const [selected, setSelected] = useState<string | null>(null);
+  const [view, setView] = useState<ViewName>(initialRoute.view);
+  const [selected, setSelected] = useState<string | null>(initialRoute.selected);
   const [note, setNote] = useState<NoteDetail | null>(null);
   const [notes, setNotes] = useState<NoteSummary[]>([]);
   const [folders, setFolders] = useState<string[]>([]);
@@ -69,7 +71,7 @@ export default function App() {
   const [offline, setOffline] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [paletteQuery, setPaletteQuery] = useState("");
-  const [searchQuery, setSearchQuery] = useState("");
+  const [searchQuery, setSearchQuery] = useState(initialRoute.query);
   const [searchScope, setSearchScope] = useState<SearchScope>("all");
   const [searchAutoFocus, setSearchAutoFocus] = useState(false);
   const searchScrollRef = useRef(0);
@@ -81,8 +83,8 @@ export default function App() {
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const [newNoteOpen, setNewNoteOpen] = useState(false);
   const [newNoteFolder, setNewNoteFolder] = useState("");
-  const [filesDir, setFilesDir] = useState<string | null>(null);
-  const [history, setHistory] = useState<HistoryEntry[]>([{ view: "home", selected: null, dir: null, scroll: 0 }]);
+  const [filesDir, setFilesDir] = useState<string | null>(initialRoute.dir);
+  const [history, setHistory] = useState<HistoryEntry[]>([{ ...initialRoute, scroll: 0 }]);
   const [historyIndex, setHistoryIndex] = useState(0);
   const [resolvedTheme, setResolvedTheme] = useState<"light" | "dark">("light");
   const toastId = useRef(0);
@@ -267,10 +269,14 @@ export default function App() {
         if (cancelled) return;
         setAuth(me);
         if (me.auth_enabled && !me.authenticated) return;
-        if (prefs.startup === "inbox") {
+        // Startup preference only applies to a bare root visit; a deep
+        // link (refresh/share) keeps the page its URL names.
+        if (prefs.startup === "inbox" && window.location.pathname === "/") {
+          const entry: HistoryEntry = { view: "inbox", selected: null, dir: null, query: "", scroll: 0 };
           setView("inbox");
-          setHistory([{ view: "inbox", selected: null, dir: null, scroll: 0 }]);
+          setHistory([entry]);
           setHistoryIndex(0);
+          window.history.replaceState(null, "", routePath(entry));
         }
       })
       .catch(() => {
@@ -362,6 +368,9 @@ export default function App() {
         if (err instanceof ApiError && err.status === 404) {
           setSelected(null);
           setView("home");
+          setHistory([{ view: "home", selected: null, dir: null, query: "", scroll: 0 }]);
+          setHistoryIndex(0);
+          window.history.replaceState(null, "", "/");
         }
       });
     return () => {
@@ -395,6 +404,7 @@ export default function App() {
     setView(entry.view);
     setSelected(entry.selected);
     setFilesDir(entry.dir);
+    if (entry.view === "search") setSearchQuery(entry.query);
     setMobileSidebar(false);
   }, []);
 
@@ -406,13 +416,16 @@ export default function App() {
         : [...stamped.slice(0, historyIndex + 1), entry];
       setHistory(next);
       setHistoryIndex(next.length - 1);
+      const url = routePath(entry);
+      if (replace) window.history.replaceState(null, "", url);
+      else window.history.pushState(null, "", url);
       applyEntry(entry);
     },
     [applyEntry, history, historyIndex, stampScroll],
   );
 
   const navigate = useCallback(
-    (nextView: ViewName, opts?: { replace?: boolean }) => {
+    (nextView: ViewName, opts?: { replace?: boolean; query?: string }) => {
       void (async () => {
         if (!(await flushEditor())) return;
         const current = history[historyIndex];
@@ -427,12 +440,18 @@ export default function App() {
           return;
         }
         pushEntry(
-          { view: nextView, selected, dir: filesDir, scroll: 0 },
+          {
+            view: nextView,
+            selected,
+            dir: filesDir,
+            query: opts?.query ?? (nextView === "search" ? searchQuery : ""),
+            scroll: 0,
+          },
           opts?.replace,
         );
       })();
     },
-    [filesDir, flushEditor, history, historyIndex, pushEntry, selected],
+    [filesDir, flushEditor, history, historyIndex, pushEntry, searchQuery, selected],
   );
 
   const openNote = useCallback(
@@ -440,7 +459,7 @@ export default function App() {
       void (async () => {
         if (!(await flushEditor())) return;
         if (view === "editor" && selected === path) return;
-        pushEntry({ view: "editor", selected: path, dir: filesDir, scroll: 0 });
+        pushEntry({ view: "editor", selected: path, dir: filesDir, query: "", scroll: 0 });
       })();
     },
     [filesDir, flushEditor, pushEntry, selected, view],
@@ -451,7 +470,7 @@ export default function App() {
   const drillDir = useCallback(
     (dir: string | null, opts?: { replace?: boolean }) => {
       if (dir === filesDir && view === "files" && !opts?.replace) return;
-      pushEntry({ view: "files", selected, dir, scroll: 0 }, opts?.replace);
+      pushEntry({ view: "files", selected, dir, query: "", scroll: 0 }, opts?.replace);
     },
     [filesDir, pushEntry, selected, view],
   );
@@ -461,16 +480,14 @@ export default function App() {
       if (!(await flushEditor())) return;
       setSearchAutoFocus(false);
       if (historyIndex > 0) {
-        const entry = history[historyIndex - 1];
-        setHistory(stampScroll(history));
-        setHistoryIndex(historyIndex - 1);
-        applyEntry(entry);
+        // Browser history owns the stack; popstate applies the entry.
+        window.history.back();
         return;
       }
       // Fallback (e.g. refresh straight into a secondary page): replace
       // the lone entry with home instead of stacking home on top of it.
       if (!PRIMARY_VIEWS.includes(view) || (view === "files" && filesDir)) {
-        pushEntry({ view: "home", selected, dir: filesDir, scroll: 0 }, true);
+        pushEntry({ view: "home", selected, dir: filesDir, query: "", scroll: 0 }, true);
       }
     })();
   }, [applyEntry, filesDir, flushEditor, history, historyIndex, pushEntry, selected, stampScroll, view]);
@@ -480,12 +497,56 @@ export default function App() {
     void (async () => {
       if (!(await flushEditor())) return;
       setSearchAutoFocus(false);
-      const entry = history[historyIndex + 1];
-      setHistory(stampScroll(history));
-      setHistoryIndex(historyIndex + 1);
-      applyEntry(entry);
+      window.history.forward();
     })();
-  }, [applyEntry, flushEditor, history, historyIndex, stampScroll]);
+  }, [flushEditor, history, historyIndex]);
+
+  // Browser back/forward (and only that) fires popstate: reconcile the
+  // internal stack with the URL the browser landed on.
+  const historyRef = useRef({ history, historyIndex });
+  historyRef.current = { history, historyIndex };
+  useEffect(() => {
+    const onPopState = () => {
+      const route = parseRoute(window.location.pathname, window.location.search);
+      void (async () => {
+        await flushEditor();
+        setSearchAutoFocus(false);
+        const { history: entries, historyIndex: index } = historyRef.current;
+        const stamped = entries.map((entry, i) =>
+          i === index
+            ? { ...entry, scroll: mainScrollRef.current?.scrollTop ?? entry.scroll }
+            : entry,
+        );
+        const target = [index - 1, index + 1, index].find(
+          (i) => stamped[i] && sameRoute(stamped[i], route),
+        );
+        if (target !== undefined) {
+          setHistory(stamped);
+          setHistoryIndex(target);
+          applyEntry(stamped[target]);
+        } else {
+          // Landed outside our stack (e.g. history from another page):
+          // adopt the URL as a fresh single entry.
+          const entry: HistoryEntry = { ...route, scroll: 0 };
+          setHistory([entry]);
+          setHistoryIndex(0);
+          applyEntry(entry);
+        }
+      })();
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, [applyEntry, flushEditor]);
+
+  // Typing in the search page updates ?q= in place (replace, no new
+  // history entry per keystroke) so the URL stays shareable.
+  useEffect(() => {
+    if (view !== "search") return;
+    const url = routePath({ view, selected: null, dir: null, query: searchQuery });
+    if (url !== window.location.pathname + window.location.search) {
+      window.history.replaceState(null, "", url);
+    }
+  }, [view, searchQuery]);
 
   // Restore the target entry's scroll offset after the view swap renders;
   // fresh pushes carry scroll 0, back/forward carry the saved offset.
@@ -540,7 +601,7 @@ export default function App() {
         setSearchScope("all");
         searchScrollRef.current = 0;
         setSearchAutoFocus(true);
-        navigate("search");
+        navigate("search", { query: seed });
         return;
       }
       setPaletteQuery(seed);
@@ -555,7 +616,7 @@ export default function App() {
       if (phone) {
         setSearchAutoFocus(false);
         setSearchQuery(`#${tag}`);
-        if (view !== "search") navigate("search");
+        if (view !== "search") navigate("search", { query: `#${tag}` });
         return;
       }
       openSearch(`#${tag}`);
@@ -572,7 +633,7 @@ export default function App() {
         setPaletteOpen(false);
         setSearchQuery(paletteQuery);
         setSearchAutoFocus(true);
-        if (view !== "search") navigate("search");
+        if (view !== "search") navigate("search", { query: paletteQuery });
       } else if (!mq.matches && view === "search") {
         setPaletteQuery(searchQuery);
         setPaletteOpen(true);
@@ -632,8 +693,9 @@ export default function App() {
     setSelected(null);
     setNote(null);
     setFilesDir(null);
-    setHistory([{ view: "home", selected: null, dir: null, scroll: 0 }]);
+    setHistory([{ view: "home", selected: null, dir: null, query: "", scroll: 0 }]);
     setHistoryIndex(0);
+    window.history.replaceState(null, "", "/");
   }, [flushEditor]);
 
   useEffect(() => {
