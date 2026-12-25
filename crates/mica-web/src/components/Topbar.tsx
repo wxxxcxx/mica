@@ -203,7 +203,7 @@ export function Topbar({
       <div className="avatar-menu-wrap">
         <button
           type="button"
-          className="avatar-btn"
+          className="avatar-btn" data-dropdown-trigger
           aria-haspopup="menu"
           aria-expanded={avatarOpen}
           aria-label={tr(

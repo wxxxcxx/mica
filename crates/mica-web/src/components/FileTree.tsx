@@ -24,7 +24,7 @@ import type { NoteSummary, TemplateInfo } from "@/lib/types";
 import type { Lang } from "@/lib/i18n";
 import { tr } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
-import { Dropdown, IconButton, Modal } from "./ui";
+import { BodyPortal, Dropdown, IconButton, Modal } from "./ui";
 
 type DirNode = {
   name: string;
@@ -505,6 +505,7 @@ export function FileTree({
       </div>
 
       {dragPreview && (
+        <BodyPortal>
         <div
           className={cn("tree-drag-ghost", dragPreview.canceling && "canceling")}
           style={{ left: dragPreview.x, top: dragPreview.y }}
@@ -512,6 +513,7 @@ export function FileTree({
           {dragPreview.isFolder ? <Folder className="size-4" /> : <FileText className="size-4" />}
           <span>{dragPreview.path.split("/").pop()}</span>
         </div>
+        </BodyPortal>
       )}
 
       <Modal
@@ -877,7 +879,7 @@ function TreeDir({
             <FolderPlus className="size-3.5" />
           </button>
           <div className="relative">
-            <button type="button" className="mini-btn" title={tr(lang, "更多", "More")} onClick={() => onMenu(menuOpen ? null : `dir:${node.path}`)}>
+            <button type="button" className="mini-btn" data-dropdown-trigger title={tr(lang, "更多", "More")} aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => onMenu(menuOpen ? null : `dir:${node.path}`)}>
               <MoreHorizontal className="size-3.5" />
             </button>
             <Dropdown open={menuOpen} onClose={() => onMenu(null)} className="context-menu">
@@ -1004,7 +1006,7 @@ function NoteRow({
       </button>
       <div className="tree-row-actions">
         <div className="relative">
-          <button type="button" className="mini-btn" title={tr(lang, "更多", "More")} onClick={() => onMenu(menuOpen ? null : path)}>
+          <button type="button" className="mini-btn" data-dropdown-trigger title={tr(lang, "更多", "More")} aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => onMenu(menuOpen ? null : path)}>
             <MoreHorizontal className="size-3.5" />
           </button>
           <Dropdown open={menuOpen} onClose={() => onMenu(null)} className="context-menu right">

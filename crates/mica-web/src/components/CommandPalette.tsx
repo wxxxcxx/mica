@@ -22,6 +22,7 @@ import type { Lang } from "@/lib/i18n";
 import { tr } from "@/lib/i18n";
 import type { Prefs } from "@/lib/prefs";
 import { cn } from "@/lib/utils";
+import { BodyPortal } from "./ui";
 import { useDebounced } from "./ui";
 import type { ViewName } from "./Sidebar";
 
@@ -237,6 +238,7 @@ export function CommandPalette({
 
   let lastGroup = "";
   return (
+    <BodyPortal>
     <div className="cmd-overlay" role="dialog" aria-modal="true" aria-label={tr(lang, "搜索与命令", "Search and commands")} onMouseDown={onClose}>
       <div className="cmd-panel" onMouseDown={(e) => e.stopPropagation()}>
         <div className="cmd-input-row">
@@ -298,5 +300,6 @@ export function CommandPalette({
         </div>
       </div>
     </div>
+    </BodyPortal>
   );
 }

@@ -33,7 +33,7 @@ import type { Prefs } from "@/lib/prefs";
 import { matchesShortcut } from "@/lib/prefs";
 import { formatDate, formatDateTime, formatDisplay } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { IconButton, Modal } from "./ui";
+import { AnchoredPortal, BodyPortal, IconButton, Modal } from "./ui";
 import { SlashMenu, type SlashMenuPosition } from "./SlashMenu";
 import { CalloutBlock, MathBlock, MermaidBlock } from "./ExtensionBlocks";
 import { SourceEditor } from "./SourceEditor";
@@ -2109,7 +2109,7 @@ export function EditorView({
   }
 
   function selPosition(rect: { left: number; width: number; top: number; bottom: number }) {
-    const margin = Math.min(170, Math.max(60, window.innerWidth / 2 - 8));
+    const margin = Math.min(190, Math.max(60, window.innerWidth / 2 - 8));
     const x = Math.max(margin, Math.min(rect.left + rect.width / 2, window.innerWidth - margin));
     const below = rect.top < 76;
     return { x, y: below ? rect.bottom : rect.top, below };
@@ -2740,7 +2740,14 @@ export function EditorView({
   );
   const hasCover = prefs.showCover && cover.trim() !== "";
   const coverEditor = coverEditOpen && (
-    <div className="cover-edit" role="dialog" aria-label={tr(lang, "封面", "Cover")}>
+    <AnchoredPortal
+      className="cover-edit"
+      role="dialog"
+      ariaLabel={tr(lang, "封面", "Cover")}
+      align={hasCover ? "end" : "start"}
+      alignOffset={hasCover ? -16 : 0}
+      onAnchorLost={() => setCoverEditOpen(false)}
+    >
       <input
         className="cover-edit-input"
         value={coverDraft}
@@ -2792,7 +2799,7 @@ export function EditorView({
           {tr(lang, "取消", "Cancel")}
         </button>
       </div>
-    </div>
+    </AnchoredPortal>
   );
 
   return (
@@ -3123,7 +3130,13 @@ export function EditorView({
                         ⠿
                       </button>
                       {blockMenu === index && (
-                        <div className="block-menu-anchor">
+                        <AnchoredPortal
+                          className="block-menu-anchor"
+                          align="start"
+                          alignOffset={40}
+                          gap={2}
+                          onAnchorLost={() => setBlockMenu(null)}
+                        >
                           <div className="dropdown block-menu" role="menu">
                             <button
                               type="button"
@@ -3195,7 +3208,7 @@ export function EditorView({
                               })}
                             </div>
                           )}
-                        </div>
+                        </AnchoredPortal>
                       )}
                     </div>}
                     {parsedBlocks[index] && isStructuralKind(parsedBlocks[index].kind) && sourceEditingBlock !== index && (
@@ -3298,6 +3311,7 @@ export function EditorView({
       </div>
 
       {isNarrow && selectedBlock !== null && editingBlock === null && sourceEditingBlock === null && !touchDrag && (
+        <BodyPortal>
         <div className="block-actionbar" role="toolbar" aria-label={tr(lang, "块操作", "Block actions")}>
           <button
             type="button"
@@ -3376,9 +3390,11 @@ export function EditorView({
             <span>{tr(lang, "取消", "Cancel")}</span>
           </button>
         </div>
+        </BodyPortal>
       )}
 
       {isNarrow && actionConvertOpen && selectedBlock !== null && (
+        <BodyPortal>
         <div className="block-convert-popover" role="menu">
           <div className="pop-label">{tr(lang, "转换为", "Turn into")}</div>
           {BLOCK_CONVERT_TYPES.map((type) => {
@@ -3400,9 +3416,11 @@ export function EditorView({
             );
           })}
         </div>
+        </BodyPortal>
       )}
 
       {isPhone && sourceEditingBlock === null && !sourceMode && (
+        <BodyPortal>
         <div className="editor-mobile-toolbar" role="toolbar" aria-label={tr(lang, "编辑工具栏", "Editor toolbar")}>
           <button type="button" onPointerDown={(event) => event.preventDefault()} onClick={() => insertToolbarItem("h2")}>
             <Heading2 className="size-4" />
@@ -3438,9 +3456,11 @@ export function EditorView({
             <span>/ {tr(lang, "块", "Block")}</span>
           </button>
         </div>
+        </BodyPortal>
       )}
 
       {isNarrow && (sourceEditingBlock !== null || sourceMode) && (
+        <BodyPortal>
         <div
           className="source-symbolbar"
           role="toolbar"
@@ -3476,15 +3496,18 @@ export function EditorView({
             {tr(lang, "完成", "Done")}
           </button>
         </div>
+        </BodyPortal>
       )}
 
       {touchDrag && (
+        <BodyPortal>
         <div
           className="touch-block-ghost"
           style={{ left: touchDrag.x, top: touchDrag.y }}
         >
           {blockPlainText(blocks[touchDrag.fromIndex] ?? "").slice(0, 120) || tr(lang, "空块", "Empty block")}
         </div>
+        </BodyPortal>
       )}
 
       {slashMenu && slashPos && (
@@ -3502,6 +3525,7 @@ export function EditorView({
       )}
 
       {selectionMenu && (
+        <BodyPortal>
         <div
           className={cn("sel-toolbar", "open", selectionMenu.below && "below", selLinkMode && "link-mode")}
           style={{ left: selectionMenu.x, top: selectionMenu.y }}
@@ -3601,12 +3625,14 @@ export function EditorView({
             </>
           )}
         </div>
+        </BodyPortal>
       )}
 
       {completion && (
+        <BodyPortal>
         <div
           className="completion-menu"
-          style={{ left: completion.x, top: completion.y }}
+          style={{ left: `clamp(8px, ${completion.x}px, calc(100vw - 288px))`, top: `clamp(8px, ${completion.y}px, calc(100dvh - 248px))` }}
           onMouseDown={(event) => event.preventDefault()}
         >
           {completion.tagMode && (
@@ -3673,6 +3699,7 @@ export function EditorView({
               </button>
             )}
         </div>
+        </BodyPortal>
       )}
 
       <Modal
