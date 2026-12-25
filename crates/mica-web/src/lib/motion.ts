@@ -138,13 +138,83 @@ function installTooltips(): () => void {
   };
 }
 
+/** Ripple: ink dot injected at the press point (design .kit-ink). */
+function installRipple(): () => void {
+  const onPointerDown = (event: PointerEvent) => {
+    if (prefersReducedMotion() || event.button > 0) return;
+    const host = (event.target as HTMLElement).closest<HTMLElement>(
+      ".btn, .sync-btn, .chip-btn, button.badge",
+    );
+    if (!host || (host as HTMLButtonElement).disabled || host.getAttribute("aria-disabled") === "true") return;
+    const rect = host.getBoundingClientRect();
+    if (!rect.width) return;
+    const ink = document.createElement("span");
+    ink.className = "kit-ink";
+    const size = Math.max(rect.width, rect.height) * 2.2;
+    ink.style.width = `${size}px`;
+    ink.style.height = `${size}px`;
+    ink.style.left = `${event.clientX - rect.left}px`;
+    ink.style.top = `${event.clientY - rect.top}px`;
+    host.appendChild(ink);
+    window.setTimeout(() => ink.remove(), 600);
+  };
+  document.addEventListener("pointerdown", onPointerDown, { passive: true });
+  return () => document.removeEventListener("pointerdown", onPointerDown);
+}
+
+/** Magic Card spotlight: pointer position feeds --mx / --my. */
+function installSpotlight(): () => void {
+  const onPointerMove = (event: PointerEvent) => {
+    const host = (event.target as HTMLElement).closest<HTMLElement>(".magic-card, .btn-outline");
+    if (!host) return;
+    const rect = host.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    host.style.setProperty("--mx", `${((event.clientX - rect.left) / rect.width) * 100}%`);
+    host.style.setProperty("--my", `${((event.clientY - rect.top) / rect.height) * 100}%`);
+  };
+  document.addEventListener("pointermove", onPointerMove, { passive: true });
+  return () => document.removeEventListener("pointermove", onPointerMove);
+}
+
+/** Range fill: keep --fill in sync so the track can paint its filled part. */
+function installRangeFill(): () => void {
+  const fill = (input: HTMLInputElement) => {
+    const min = parseFloat(input.min || "0");
+    const max = parseFloat(input.max || "100");
+    const value = parseFloat(input.value || String(min));
+    const pct = max > min ? ((value - min) / (max - min)) * 100 : 0;
+    input.style.setProperty("--fill", `${pct}%`);
+  };
+  const enhance = () => document.querySelectorAll<HTMLInputElement>('input[type="range"]').forEach(fill);
+  const onInput = (event: Event) => {
+    const target = event.target as HTMLElement;
+    if (target.matches?.('input[type="range"]')) fill(target as HTMLInputElement);
+  };
+  let raf = 0;
+  const observer = new MutationObserver(() => {
+    if (raf) return;
+    raf = requestAnimationFrame(() => {
+      raf = 0;
+      enhance();
+    });
+  });
+  document.addEventListener("input", onInput);
+  observer.observe(document.body, { childList: true, subtree: true });
+  enhance();
+  return () => {
+    document.removeEventListener("input", onInput);
+    observer.disconnect();
+    if (raf) cancelAnimationFrame(raf);
+  };
+}
+
 let installed = false;
 
 /** Install the delegated motion kit once; returns a cleanup function. */
 export function installMotionKit(): () => void {
   if (installed) return () => {};
   installed = true;
-  const cleanups = [installTooltips()];
+  const cleanups = [installTooltips(), installRipple(), installSpotlight(), installRangeFill()];
   return () => {
     installed = false;
     cleanups.forEach((cleanup) => cleanup());

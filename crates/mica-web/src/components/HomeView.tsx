@@ -132,7 +132,7 @@ export function HomeView({
           placeholder={tr(lang, "快速捕获：写一句话，回车放进收件箱…", "Quick capture: jot a line and press Enter for the inbox…")}
           aria-label={tr(lang, "快速捕获", "Quick capture")}
         />
-        <button type="button" className="btn btn-primary" onClick={() => void capture()} disabled={capturing || !quick.trim()}>
+        <button type="button" className="btn btn-primary" onClick={() => void capture()} disabled={capturing || !quick.trim()} aria-busy={capturing || undefined}>
           {capturing ? tr(lang, "捕获中…", "Capturing…") : tr(lang, "捕获", "Capture")}
         </button>
       </div>
