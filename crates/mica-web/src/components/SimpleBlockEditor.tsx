@@ -3,7 +3,7 @@ import type { Lang } from "@/lib/i18n";
 import { tr } from "@/lib/i18n";
 import type { Prefs } from "@/lib/prefs";
 import { cn } from "@/lib/utils";
-import { parsePastedText } from "@/lib/blocks";
+import { indentLevel, parsePastedText } from "@/lib/blocks";
 
 type SimpleKind = "paragraph" | "heading" | "quote" | "list" | "todo";
 
@@ -124,7 +124,14 @@ function markerLabel(prefix: string, kind: "list" | "todo"): string {
   if (kind === "todo") return "";
   const ordered = prefix.match(/^\s*(\d+)\./);
   if (ordered) return `${ordered[1]}.`;
+  const level = indentLevel(prefix);
+  if (level === 1) return "◦";
+  if (level >= 2) return "▪";
   return "•";
+}
+
+function setPrefixLevel(prefix: string, level: number): string {
+  return `${"  ".repeat(level)}${prefix.replace(/^[ \t]*/, "")}`;
 }
 
 function caretOffset(root: HTMLElement): number {
@@ -576,6 +583,23 @@ export function SimpleBlockEditor({
     const el = event.currentTarget;
     const current = lines[index]?.text ?? "";
     const cursor = caretOffset(el);
+    if (event.key === "Tab" && !event.metaKey && !event.ctrlKey && !event.altKey) {
+      event.preventDefault();
+      onSlashClose();
+      onCompletionClose();
+      const level = indentLevel(lines[index].prefix);
+      const prevLevel = index > 0 ? indentLevel(lines[index - 1].prefix) : -1;
+      const nextLevel = event.shiftKey
+        ? Math.max(0, level - 1)
+        : Math.min(level + 1, prevLevel + 1, 5);
+      if (nextLevel === level) return;
+      const nextLines = lines.map((line, i) =>
+        i === index ? { ...line, prefix: setPrefixLevel(line.prefix, nextLevel) } : line,
+      );
+      emitLines(nextLines);
+      focusLine(index, cursor);
+      return;
+    }
     if (event.key === "Escape") {
       event.preventDefault();
       onSlashClose();
@@ -749,12 +773,20 @@ export function SimpleBlockEditor({
     <div className={cn("simple-editor", "simple-list-editor", kind === "todo" && "todo")} {...wrapperProps}>
       {lines.map((line, index) => {
         const todo = kind === "todo" && isTodoPrefix(line.prefix);
+        const level = indentLevel(line.prefix);
         return (
-          <div key={index} className={cn("simple-list-line", todo && todoChecked(line.prefix) && "done")}>
+          <div
+            key={index}
+            className={cn("simple-list-line", todo && todoChecked(line.prefix) && "done")}
+            data-level={level}
+            style={{ marginLeft: level * 24 }}
+          >
             {todo ? (
               <button
                 type="button"
-                className="simple-todo-box"
+                className={cn("simple-todo-box", todoChecked(line.prefix) && "done")}
+                role="checkbox"
+                aria-checked={todoChecked(line.prefix)}
                 aria-label={tr(lang, "切换待办状态", "Toggle task")}
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={() => {

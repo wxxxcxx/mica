@@ -45,6 +45,7 @@ import {
   taskCountBefore,
 } from "@/lib/markdown";
 import {
+  indentLevel,
   insertBlocksPreserving,
   isStructuralKind,
   moveBlockPreserving,
@@ -1122,7 +1123,7 @@ export function EditorView({
     if (!element?.closest) return false;
     return Boolean(
       element.closest(
-        "button, a, input, label, textarea, select, summary, [contenteditable='true'], .wikilink, .inline-tag, .task-line",
+        "button, a, input, label, textarea, select, summary, [contenteditable='true'], .wikilink, .inline-tag",
       ),
     );
   }
@@ -3724,23 +3725,37 @@ function BlockContent({
         {lines.map((line, i) => {
           const task = isTaskLine(line);
           if (!task) {
-            return <p key={i}>{renderInline(line, handlers, `t-${blockIndex}-${i}`)}</p>;
+            return (
+              <p key={i} style={{ marginLeft: indentLevel(line) * 24 }}>
+                {renderInline(line.trim(), handlers, `t-${blockIndex}-${i}`)}
+              </p>
+            );
           }
           const taskIndex = baseIndex + taskOffset;
           taskOffset += 1;
           return (
-            <label key={i} className={cn("task-line", task.checked && "done")}>
-              <input
-                type="checkbox"
-                checked={task.checked}
-                onChange={(e) => {
+            <div
+              key={i}
+              className={cn("task-line", task.checked && "done")}
+              data-level={task.level}
+              style={{ marginLeft: task.level * 24 }}
+            >
+              <button
+                type="button"
+                className={cn("task-box", task.checked && "done")}
+                role="checkbox"
+                aria-checked={task.checked}
+                aria-label={tr(lang, "切换待办状态", "Toggle task")}
+                onClick={(e) => {
                   e.stopPropagation();
-                  onToggleTask(taskIndex, e.target.checked);
+                  onToggleTask(taskIndex, !task.checked);
                 }}
-                onClick={(e) => e.stopPropagation()}
-              />
-              <span>{renderInline(task.text, handlers, `t-${blockIndex}-${i}`)}</span>
-            </label>
+                onDoubleClick={(e) => e.stopPropagation()}
+              >
+                {task.checked ? "✓" : ""}
+              </button>
+              <span className="task-text">{renderInline(task.text, handlers, `t-${blockIndex}-${i}`)}</span>
+            </div>
           );
         })}
       </div>
@@ -3751,9 +3766,15 @@ function BlockContent({
       <ul className="blk-list" onDoubleClick={onDoubleClick}>
         {lines.map((line, i) => {
           const ordered = /^\s*\d+\.\s+/.test(line);
+          const level = indentLevel(line);
           const text = line.replace(/^\s*(?:[-*+]|\d+\.)\s+/, "");
           return (
-            <li key={i} className={ordered ? "ordered" : undefined}>
+            <li
+              key={i}
+              className={cn(ordered && "ordered", `lvl-${level}`)}
+              data-level={level}
+              style={{ marginLeft: level * 24 }}
+            >
               {renderInline(text, handlers, `l-${blockIndex}-${i}`)}
             </li>
           );

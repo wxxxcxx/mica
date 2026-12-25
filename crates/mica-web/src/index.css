@@ -1333,3 +1333,41 @@ html[data-theme="dark"] .callout-danger { background: rgba(224, 62, 62, 0.12); }
   .sel-toolbar, .sel-toolbar.open, .sel-toolbar button, .sel-toolbar .sel-sep,
   .sel-toolbar input, .sel-toolbar .sel-link-ic { animation: none; transition: none; }
 }
+
+/* D3: nested list levels + custom task boxes */
+.blk-list { padding-left: 24px; }
+.blk-list li { list-style-type: disc; }
+.blk-list li.lvl-1 { list-style-type: circle; }
+.blk-list li.lvl-2, .blk-list li.lvl-3, .blk-list li.lvl-4, .blk-list li.lvl-5 { list-style-type: square; }
+.blk-list li.ordered { list-style-type: decimal; }
+.blk-list li::marker { color: var(--muted-foreground); }
+.blk-tasks { gap: 0; }
+.task-line { gap: 10px; padding: 3.5px 0; cursor: default; line-height: 1.6; }
+.task-box, .simple-todo-box {
+  width: 19px; height: 19px; flex: none; margin-top: 3px; padding: 0;
+  border: 1.6px solid var(--border-strong); border-radius: 5px;
+  display: grid; place-items: center; background: var(--card); color: #fff;
+  font-size: 12px; font-weight: 700; line-height: 1; cursor: pointer;
+  transition: border-color 0.15s, transform 0.15s cubic-bezier(0.34, 1.35, 0.64, 1), box-shadow 0.15s;
+}
+.task-box:hover, .simple-todo-box:hover {
+  border-color: var(--link); transform: scale(1.1); box-shadow: 0 0 0 3px var(--ring);
+}
+.task-box:active, .simple-todo-box:active { transform: scale(0.86); }
+.task-box.done, .simple-todo-box.done {
+  background: linear-gradient(145deg, var(--link), color-mix(in srgb, var(--link) 74%, var(--brand2)));
+  border-color: transparent; color: #fff; animation: task-check-pop 0.32s cubic-bezier(0.34, 1.35, 0.64, 1);
+}
+@keyframes task-check-pop { 0% { transform: scale(0.7); } 55% { transform: scale(1.18); } 100% { transform: scale(1); } }
+.task-line.done .task-text { color: var(--muted-foreground); text-decoration: line-through; }
+.task-text { flex: 1; min-width: 0; transition: color 0.25s; }
+.simple-list-line { gap: 10px; }
+.simple-list-marker { width: 19px; text-align: center; padding-top: 2px; }
+.simple-todo-box { margin-top: 3px; }
+@media (max-width: 767px) {
+  .task-box, .simple-todo-box { width: 21px; height: 21px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .task-box, .simple-todo-box { transition: none; }
+  .task-box.done, .simple-todo-box.done { animation: none; }
+}
