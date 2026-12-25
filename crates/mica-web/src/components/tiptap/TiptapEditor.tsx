@@ -317,34 +317,38 @@ function applyLink(editor: Editor, href: string) {
 }
 
 /**
- * Vertical offset that puts the drag handle's centre on the first line's
- * text baseline (not the block's top edge): first textblock top +
- * padding + half line-height + ~0.35em (baseline below the line centre),
- * minus half the 24px handle. Measured from the live DOM so headings,
- * list items and quotes all line up; overlay-only, layout untouched.
+ * Vertical offset that centres the 24px drag handle on the first line's
+ * glyphs. Measured from the live text range (not estimated from
+ * line-height/baseline ratios, which sat ~5px too low); empty blocks
+ * fall back to padding + half line-height. Overlay-only.
  */
 function firstLineBaselineOffset(editor: Editor, pos: number): number {
   const dom = editor.view.nodeDOM(pos);
   if (!(dom instanceof HTMLElement)) return 0;
-  const title = dom.querySelector<HTMLElement>(".mica-callout-title");
-  let el: HTMLElement | null = title;
-  if (!el) {
-    const walker = document.createTreeWalker(dom, NodeFilter.SHOW_TEXT);
-    let textNode = walker.nextNode();
-    while (textNode && !textNode.textContent?.trim()) textNode = walker.nextNode();
-    const parent = textNode?.parentElement ?? null;
-    el = parent?.closest<HTMLElement>("p, h1, h2, h3, h4, h5, h6, pre, li, td, th") ?? parent;
+  const domTop = dom.getBoundingClientRect().top;
+  const walker = document.createTreeWalker(dom, NodeFilter.SHOW_TEXT);
+  let textNode = walker.nextNode();
+  while (textNode && !textNode.textContent?.trim()) textNode = walker.nextNode();
+  if (textNode) {
+    const range = document.createRange();
+    range.selectNodeContents(textNode);
+    const rect = range.getClientRects()[0];
+    if (rect) {
+      const centre = rect.top + rect.height / 2 - domTop;
+      return Math.max(0, Math.min(56, Math.round(centre - 12)));
+    }
   }
-  if (!el && dom.matches("p, h1, h2, h3, h4, h5, h6, li, blockquote")) el = dom;
+  const el = dom.matches("p, h1, h2, h3, h4, h5, h6, li, blockquote")
+    ? dom
+    : dom.querySelector<HTMLElement>("p, h1, h2, h3, h4, h5, h6, pre, li, td, th");
   if (!el) return 0;
   const style = getComputedStyle(el);
   const fontSize = parseFloat(style.fontSize) || 16;
   const lineHeight = parseFloat(style.lineHeight) || fontSize * 1.72;
   const paddingTop = parseFloat(style.paddingTop) || 0;
-  const baseline =
-    el.getBoundingClientRect().top - dom.getBoundingClientRect().top +
-    paddingTop + lineHeight / 2 + fontSize * 0.35;
-  return Math.max(0, Math.min(56, Math.round(baseline - 12)));
+  const centre =
+    el.getBoundingClientRect().top - domTop + paddingTop + lineHeight / 2;
+  return Math.max(0, Math.min(56, Math.round(centre - 12)));
 }
 
 export function buildExtensions(props: TiptapEditorProps, ctxRef: CtxRef) {
@@ -551,7 +555,7 @@ export function TiptapEditor(props: TiptapEditorProps) {
   );
 
   useEffect(() => {
-    if (!editor) return;
+    if (!editor || editor.isDestroyed) return;
     if (emittedRef.current === props.value) return;
     if (editor.getMarkdown() === props.value.replace(/\n$/, "")) return;
     emittedRef.current = props.value;
@@ -749,7 +753,11 @@ export function TiptapEditor(props: TiptapEditorProps) {
         }}
       >
         <span
-          className="mica-handle-tools"
+          className={
+            hoverBlock?.node.type.name === "heading"
+              ? "mica-handle-tools mica-handle-tools-foldable"
+              : "mica-handle-tools"
+          }
           style={{ transform: `translateY(${handleOffset}px)` }}
         >
           <Tooltip>

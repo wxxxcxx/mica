@@ -120,13 +120,16 @@
      baseline; sliding between blocks is transform-only. */
   transition: transform 0.14s ease;
 }
+/* Headings carry a fold triangle in the lane next to the text;
+   shift the handle tools one lane further left to avoid overlap. */
+.mica-handle-tools-foldable { margin-left: -76px; }
 .mica-grip { cursor: grab; }
 .mica-grip:active { cursor: grabbing; }
 .mica-floating-plus-btn {
   margin-left: -30px;
   /* Same baseline alignment as the drag handle, for the empty
      paragraph the floating menu anchors to. */
-  transform: translateY(calc(3px + var(--editor-font, 16px) * var(--editor-line-height, 1.72) / 2 + var(--editor-font, 16px) * 0.35 - 12px));
+  transform: translateY(calc(3px + var(--editor-font, 16px) * var(--editor-line-height, 1.72) / 2 - 12px));
 }
 .mica-sel-toolbar {
   display: flex; align-items: center; gap: 2px; padding: 4px;
@@ -195,6 +198,7 @@
     border-top: 1px solid var(--border);
   }
   .mica-handle-tools { margin-left: -46px; }
+  .mica-handle-tools-foldable { margin-left: -70px; }
 }
 
 /* Missing-features batch: fold, multi-select, cards, TOC, corner drag,

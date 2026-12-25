@@ -57,10 +57,23 @@ export function FoldOverlay({
       const dom = editor.view.nodeDOM(item.pos) as HTMLElement | null;
       if (!dom) return null;
       const rect = dom.getBoundingClientRect();
+      // Centre the 18x22 button on the first line's glyphs (same
+      // measurement as the drag handle) and keep it in the 22px lane
+      // between handle tools and text so the two never overlap.
+      let centre = rect.top + 11;
+      const walker = document.createTreeWalker(dom, NodeFilter.SHOW_TEXT);
+      let textNode = walker.nextNode();
+      while (textNode && !textNode.textContent?.trim()) textNode = walker.nextNode();
+      if (textNode) {
+        const range = document.createRange();
+        range.selectNodeContents(textNode);
+        const textRect = range.getClientRects()[0];
+        if (textRect) centre = textRect.top + textRect.height / 2;
+      }
       return {
         item,
-        left: rect.left - wrapRect.left - 20,
-        top: rect.top - wrapRect.top + 2,
+        left: rect.left - wrapRect.left - 22,
+        top: centre - wrapRect.top - 11,
       };
     })
     .filter((entry): entry is NonNullable<typeof entry> => entry !== null);
