@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Home,
   Inbox,
@@ -24,6 +24,7 @@ import { formatDateTime } from "@/lib/format";
 import type { Prefs } from "@/lib/prefs";
 import { cn } from "@/lib/utils";
 import { Dropdown, IconButton } from "./ui";
+import { ProgressiveBlur } from "./ui/progressive-blur";
 import { FileTree } from "./FileTree";
 
 export type ViewName =
@@ -98,6 +99,29 @@ export function Sidebar({
   const [userMenu, setUserMenu] = useState(false);
   const sbPblurTopRef = useRef<HTMLDivElement>(null);
   const sbPblurBotRef = useRef<HTMLDivElement>(null);
+  const sbScrollRef = useRef<HTMLDivElement>(null);
+  const updateSbBlur = useCallback(() => {
+    const el = sbScrollRef.current;
+    if (!el) return;
+    const max = el.scrollHeight - el.clientHeight;
+    sbPblurTopRef.current?.classList.toggle("on", el.scrollTop > 6);
+    sbPblurBotRef.current?.classList.toggle("on", max > 6 && el.scrollTop < max - 6);
+  }, []);
+  // Initial state + content/resize changes, not just scroll events.
+  useEffect(() => {
+    const raf = requestAnimationFrame(updateSbBlur);
+    const el = sbScrollRef.current;
+    if (!el) return () => cancelAnimationFrame(raf);
+    const resize = new ResizeObserver(updateSbBlur);
+    resize.observe(el);
+    const mutation = new MutationObserver(updateSbBlur);
+    mutation.observe(el, { childList: true, subtree: true });
+    return () => {
+      cancelAnimationFrame(raf);
+      resize.disconnect();
+      mutation.disconnect();
+    };
+  }, [updateSbBlur, notes, tags, folders]);
   const [showAllTags, setShowAllTags] = useState(false);
   const displayName = auth.nickname || auth.username || "mica";
   const visibleTags = showAllTags ? tags : tags.slice(0, 12);
@@ -139,17 +163,9 @@ export function Sidebar({
         </button>
 
         <div className="sb-scroll-wrap">
-          <div ref={sbPblurTopRef} className="pblur top" aria-hidden="true" />
-          <div ref={sbPblurBotRef} className="pblur bot" aria-hidden="true" />
-          <div
-            className="sb-scroll"
-            onScroll={(event) => {
-              const el = event.currentTarget;
-              const max = el.scrollHeight - el.clientHeight;
-              sbPblurTopRef.current?.classList.toggle("on", el.scrollTop > 6);
-              sbPblurBotRef.current?.classList.toggle("on", max > 6 && el.scrollTop < max - 6);
-            }}
-          >
+          <ProgressiveBlur ref={sbPblurTopRef} position="top" height="72px" blurLevels={[0.5, 1, 2, 4, 8, 12, 20, 32]} />
+          <ProgressiveBlur ref={sbPblurBotRef} position="bottom" height="72px" blurLevels={[0.5, 1, 2, 4, 8, 12, 20, 32]} />
+          <div ref={sbScrollRef} className="sb-scroll" onScroll={updateSbBlur}>
         <nav className="main-nav" aria-label={tr(lang, "主导航", "Main navigation")}>
           {navItems.map((item) => (
             <button

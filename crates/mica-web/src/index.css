@@ -1598,29 +1598,24 @@ kbd {
 
 /* Motion kit B3: view blur-fade (WAAPI), animated list, tree height,
    progressive blur, scroll progress, text highlighter */
-.scroll-wrap { flex: 1; min-width: 0; min-height: 0; position: relative; display: flex; --pblur-bg: var(--background); }
-.sb-scroll-wrap { flex: 1; min-height: 0; position: relative; display: flex; --pblur-bg: var(--sidebar); }
+.scroll-wrap { flex: 1; min-width: 0; min-height: 0; position: relative; display: flex; }
+.sb-scroll-wrap { flex: 1; min-height: 0; position: relative; display: flex; }
 .sb-scroll { flex: 1; min-width: 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-bottom: 4px; }
-.pblur {
-  position: absolute; left: 0; right: 0; height: 42px; pointer-events: none; z-index: 20;
-  opacity: 0; transition: opacity .25s; backdrop-filter: blur(5px); -webkit-backdrop-filter: blur(5px);
-}
-.pblur.top {
-  top: 0; background: linear-gradient(to bottom, color-mix(in srgb, var(--pblur-bg) 45%, transparent), transparent);
-  -webkit-mask-image: linear-gradient(to bottom, #000 25%, transparent); mask-image: linear-gradient(to bottom, #000 25%, transparent);
-}
-.pblur.bot {
-  bottom: 0; background: linear-gradient(to top, color-mix(in srgb, var(--pblur-bg) 45%, transparent), transparent);
-  -webkit-mask-image: linear-gradient(to top, #000 25%, transparent); mask-image: linear-gradient(to top, #000 25%, transparent);
-}
-.pblur.on { opacity: 1; }
+/* Progressive Blur container (Magic UI component): visibility only.
+   No backdrop-filter/mask/opacity/background here -- any of those makes
+   the container a backdrop root and the stacked layers inside would
+   blur only the transparent container instead of the scrolled content.
+   That was the old bug: parent blur+mask+opacity killed the pseudo
+   layers, leaving one weak masked 6px blur washed out by a bg tint. */
+.progressive-blur { visibility: hidden; }
+.progressive-blur.on { visibility: visible; }
 .scroll-progress {
   position: absolute; top: 0; left: 0; right: 0; height: 2px; z-index: 21; pointer-events: none;
   transform-origin: left; transform: scaleX(0); opacity: 0; transition: opacity .25s;
   background: linear-gradient(90deg, var(--brand1), var(--brand2));
 }
 .scroll-progress.on { opacity: 1; }
-body[data-view="search"] .pblur { display: none; }
+body[data-view="search"] .progressive-blur { display: none; }
 
 /* File tree: grid-rows height animation + rotating twist arrow */
 .tree-children {
@@ -1918,21 +1913,6 @@ html[data-theme="dark"] .theme-toggler .tt-moon { transform: rotate(-90deg) scal
   --glass-border: color-mix(in srgb, var(--border-strong) 72%, transparent);
 }
 
-/* --- Progressive Blur: 3 stacked masked backdrop layers (2/6/14px),
-   strongest at the scrollport edge, dissolving inward --- */
-.pblur { height: 58px; backdrop-filter: blur(6px) saturate(1.3); -webkit-backdrop-filter: blur(6px) saturate(1.3); transition: opacity .32s var(--ease-out); }
-.pblur::before, .pblur::after { content: ""; position: absolute; inset: 0; pointer-events: none; }
-.pblur.top::before { backdrop-filter: blur(2px); -webkit-backdrop-filter: blur(2px);
-  -webkit-mask-image: linear-gradient(to bottom, transparent 30%, #000 75%, transparent); mask-image: linear-gradient(to bottom, transparent 30%, #000 75%, transparent); }
-.pblur.top::after { backdrop-filter: blur(14px) saturate(1.4); -webkit-backdrop-filter: blur(14px) saturate(1.4);
-  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 18%, transparent 55%); mask-image: linear-gradient(to bottom, #000 0%, #000 18%, transparent 55%); }
-.pblur.bot::before { backdrop-filter: blur(2px); -webkit-backdrop-filter: blur(2px);
-  -webkit-mask-image: linear-gradient(to top, transparent 30%, #000 75%, transparent); mask-image: linear-gradient(to top, transparent 30%, #000 75%, transparent); }
-.pblur.bot::after { backdrop-filter: blur(14px) saturate(1.4); -webkit-backdrop-filter: blur(14px) saturate(1.4);
-  -webkit-mask-image: linear-gradient(to top, #000 0%, #000 18%, transparent 55%); mask-image: linear-gradient(to top, #000 0%, #000 18%, transparent 55%); }
-.pblur.top { background: linear-gradient(to bottom, color-mix(in srgb, var(--pblur-bg) 62%, transparent), transparent); }
-.pblur.bot { background: linear-gradient(to top, color-mix(in srgb, var(--pblur-bg) 62%, transparent), transparent); }
-
 /* --- Glass navigation chrome: content scrolls under, diffused --- */
 .topbar { background: var(--glass-bar); backdrop-filter: blur(16px) saturate(1.45); -webkit-backdrop-filter: blur(16px) saturate(1.45); }
 .mobile-tabbar { background: color-mix(in srgb, var(--background) 80%, transparent) !important; backdrop-filter: blur(20px) saturate(1.5) !important; -webkit-backdrop-filter: blur(20px) saturate(1.5) !important; }
@@ -2023,5 +2003,4 @@ html[data-theme="dark"] .theme-toggler .tt-moon { transform: rotate(-90deg) scal
   .tag-badge, .tag-chip, .mobile-tabbar .tab-btn, .mobile-tabbar .tab-plus { transition: none; }
   .nav-item:hover, .menu-item:hover:not(:disabled), .icon-btn:hover,
   .tag-badge:hover, .tag-chip:hover { transform: none; }
-  .pblur { transition: none; }
 }

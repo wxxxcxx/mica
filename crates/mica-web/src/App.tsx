@@ -35,6 +35,7 @@ import {
   TrashView,
 } from "@/components/UtilityViews";
 import { Modal, Toasts, type ToastMessage } from "@/components/ui";
+import { ProgressiveBlur } from "@/components/ui/progressive-blur";
 import { TagsView } from "@/components/TagsView";
 import { HistoryModal } from "@/components/HistoryModal";
 import { FilesView } from "@/components/FilesView";
@@ -181,14 +182,34 @@ export default function App() {
     [view],
   );
 
+  // Recompute edge blur on view change, resize, and content growth
+  // (notes load after first paint; scroll events alone left the bottom
+  // blur dark until the user scrolled).
   useEffect(() => {
-    const raf = requestAnimationFrame(() => {
-      const main = mainRef.current;
-      const scroller =
-        view === "editor" ? main?.querySelector<HTMLElement>(".editor-scroll") ?? main : main;
-      updateScrollChrome(scroller ?? null);
-    });
-    return () => cancelAnimationFrame(raf);
+    let raf = 0;
+    const recompute = () => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => {
+        const main = mainRef.current;
+        const scroller =
+          view === "editor" ? main?.querySelector<HTMLElement>(".editor-scroll") ?? main : main;
+        updateScrollChrome(scroller ?? null);
+      });
+    };
+    recompute();
+    const main = mainRef.current;
+    if (!main) return () => cancelAnimationFrame(raf);
+    const resize = new ResizeObserver(recompute);
+    resize.observe(main);
+    const mutation = new MutationObserver(recompute);
+    mutation.observe(main, { childList: true, subtree: true });
+    window.addEventListener("resize", recompute);
+    return () => {
+      cancelAnimationFrame(raf);
+      resize.disconnect();
+      mutation.disconnect();
+      window.removeEventListener("resize", recompute);
+    };
   }, [view, updateScrollChrome]);
 
   useEffect(() => {
@@ -790,8 +811,8 @@ export default function App() {
             }}
           >
             <div ref={scrollProgressRef} className="scroll-progress" aria-hidden="true" />
-            <div ref={pblurTopRef} className="pblur top" aria-hidden="true" />
-            <div ref={pblurBotRef} className="pblur bot" aria-hidden="true" />
+            <ProgressiveBlur ref={pblurTopRef} position="top" height="96px" blurLevels={[0.5, 1, 2, 4, 8, 12, 20, 32]} />
+            <ProgressiveBlur ref={pblurBotRef} position="bottom" height="96px" blurLevels={[0.5, 1, 2, 4, 8, 12, 20, 32]} />
             <main
               ref={(el) => {
                 mainRef.current = el;
