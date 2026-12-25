@@ -28,7 +28,8 @@ import { cn } from "@/lib/utils";
 import { useDebounced } from "./ui";
 import type { ViewName } from "./Sidebar";
 
-type Scope = "all" | "title" | "body" | "tags" | "tagmode";
+export type SearchScope = "all" | "title" | "body" | "tags" | "tagmode";
+type Scope = SearchScope;
 
 type CommandItem = {
   key: string;
@@ -94,6 +95,11 @@ export function SearchPage({
   tags,
   query,
   onQueryChange,
+  scope,
+  onScopeChange,
+  autoFocus,
+  initialScroll,
+  onScrollChange,
   onBack,
   onOpenNote,
   onNavigate,
@@ -108,6 +114,14 @@ export function SearchPage({
   tags: TagMetadata[];
   query: string;
   onQueryChange: (next: string) => void;
+  // Scope lives in App so leaving and returning keeps the chosen chip.
+  scope: SearchScope;
+  onScopeChange: (next: SearchScope) => void;
+  // Only a fresh entry (tab bar / palette conversion) grabs focus;
+  // returning via Back must not pop the keyboard again.
+  autoFocus: boolean;
+  initialScroll: number;
+  onScrollChange: (scrollTop: number) => void;
   onBack: () => void;
   onOpenNote: (path: string) => void;
   onNavigate: (view: ViewName) => void;
@@ -116,11 +130,11 @@ export function SearchPage({
   onToggleTheme: () => void;
   onToggleSource: () => void;
 }) {
-  const [scope, setScope] = useState<Scope>("all");
   const [hits, setHits] = useState<SearchHit[]>([]);
   const [searching, setSearching] = useState(false);
   const [recent, setRecent] = useState<string[]>(() => loadRecent());
   const inputRef = useRef<HTMLInputElement>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
   const debounced = useDebounced(query, 180);
   const trimmed = debounced.trim();
   const tagQuery = parseTagQuery(query);
@@ -128,7 +142,10 @@ export function SearchPage({
   const effectiveScope: Scope = tagMode ? "tagmode" : scope;
 
   useEffect(() => {
-    requestAnimationFrame(() => inputRef.current?.focus());
+    if (autoFocus) requestAnimationFrame(() => inputRef.current?.focus());
+    if (bodyRef.current) bodyRef.current.scrollTop = initialScroll;
+    // Mount-only: focus/scroll are entry conditions, not reactive props.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
@@ -182,7 +199,7 @@ export function SearchPage({
     if (next === "tagmode") {
       const base = query.trim().startsWith("#") ? query.trim() : `#${query.trim()}`;
       onQueryChange(base === "#" ? "#" : base);
-      setScope("tagmode");
+      onScopeChange("tagmode");
       inputRef.current?.focus();
       return;
     }
@@ -190,7 +207,7 @@ export function SearchPage({
       const stripped = query.trim().replace(/^#+\s*/, "");
       onQueryChange(stripped);
     }
-    setScope(next);
+    onScopeChange(next);
     inputRef.current?.focus();
   }
 
@@ -454,7 +471,7 @@ export function SearchPage({
               onPointerDown={(event) => event.preventDefault()}
               onClick={() => {
                 onQueryChange("");
-                setScope("all");
+                onScopeChange("all");
                 inputRef.current?.focus();
               }}
             >
@@ -482,7 +499,7 @@ export function SearchPage({
         </div>
       </div>
 
-      <div className="search-page-body">
+      <div className="search-page-body" ref={bodyRef} onScroll={(event) => onScrollChange(event.currentTarget.scrollTop)}>
         {!trimmed ? (
           <>
             {recent.length > 0 && (

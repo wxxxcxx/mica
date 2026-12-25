@@ -36,10 +36,10 @@ import { Modal, Toasts, type ToastMessage } from "@/components/ui";
 import { TagsView } from "@/components/TagsView";
 import { HistoryModal } from "@/components/HistoryModal";
 import { FilesView } from "@/components/FilesView";
-import { SearchPage } from "@/components/SearchPage";
+import { SearchPage, type SearchScope } from "@/components/SearchPage";
 import { Home, Inbox, Folder, Plus, Search } from "lucide-react";
 
-type HistoryEntry = { view: ViewName; selected: string | null };
+type HistoryEntry = { view: ViewName; selected: string | null; dir: string | null; scroll: number };
 
 const PRIMARY_VIEWS: readonly ViewName[] = ["home", "files", "search", "inbox"];
 
@@ -64,8 +64,11 @@ export default function App() {
   const [reindexing, setReindexing] = useState(false);
   const [offline, setOffline] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
-  const [paletteSeed, setPaletteSeed] = useState("");
+  const [paletteQuery, setPaletteQuery] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
+  const [searchScope, setSearchScope] = useState<SearchScope>("all");
+  const [searchAutoFocus, setSearchAutoFocus] = useState(false);
+  const searchScrollRef = useRef(0);
   const [rightOpen, setRightOpen] = useState(() => typeof window === "undefined" || window.innerWidth > 1024);
   const [historyPath, setHistoryPath] = useState<string | null>(null);
   const [mobileSidebar, setMobileSidebar] = useState(false);
@@ -76,12 +79,14 @@ export default function App() {
   const [newNoteTitle, setNewNoteTitle] = useState("");
   const [newNoteTemplate, setNewNoteTemplate] = useState("");
   const [newNoteFolder, setNewNoteFolder] = useState("");
-  const [currentFolder, setCurrentFolder] = useState("");
-  const [history, setHistory] = useState<HistoryEntry[]>([{ view: "home", selected: null }]);
+  const [filesDir, setFilesDir] = useState<string | null>(null);
+  const [history, setHistory] = useState<HistoryEntry[]>([{ view: "home", selected: null, dir: null, scroll: 0 }]);
   const [historyIndex, setHistoryIndex] = useState(0);
   const [resolvedTheme, setResolvedTheme] = useState<"light" | "dark">("light");
   const toastId = useRef(0);
   const editorFlushRef = useRef<(() => Promise<boolean>) | null>(null);
+  const mainScrollRef = useRef<HTMLElement | null>(null);
+  const pendingScrollRef = useRef<number | null>(null);
 
   const registerEditorFlush = useCallback((flush: (() => Promise<boolean>) | null) => {
     editorFlushRef.current = flush;
@@ -166,7 +171,11 @@ export default function App() {
         if (cancelled) return;
         setAuth(me);
         if (me.auth_enabled && !me.authenticated) return;
-        if (prefs.startup === "inbox") setView("inbox");
+        if (prefs.startup === "inbox") {
+          setView("inbox");
+          setHistory([{ view: "inbox", selected: null, dir: null, scroll: 0 }]);
+          setHistoryIndex(0);
+        }
       })
       .catch(() => {
         if (!cancelled) {
@@ -272,70 +281,138 @@ export default function App() {
       .catch(() => undefined);
   }, [selected]);
 
+  // Navigation stack: every entry carries view + selected note + files
+  // directory + scroll offset, so drilling into a folder, opening a note
+  // and switching primary pages all unwind through the same back stack.
+  const stampScroll = useCallback(
+    (entries: HistoryEntry[]) =>
+      entries.map((entry, index) =>
+        index === historyIndex
+          ? { ...entry, scroll: mainScrollRef.current?.scrollTop ?? entry.scroll }
+          : entry,
+      ),
+    [historyIndex],
+  );
+
+  const applyEntry = useCallback((entry: HistoryEntry) => {
+    pendingScrollRef.current = entry.scroll;
+    setView(entry.view);
+    setSelected(entry.selected);
+    setFilesDir(entry.dir);
+    setMobileSidebar(false);
+  }, []);
+
+  const pushEntry = useCallback(
+    (entry: HistoryEntry, replace = false) => {
+      const stamped = stampScroll(history);
+      const next = replace
+        ? [...stamped.slice(0, historyIndex), entry]
+        : [...stamped.slice(0, historyIndex + 1), entry];
+      setHistory(next);
+      setHistoryIndex(next.length - 1);
+      applyEntry(entry);
+    },
+    [applyEntry, history, historyIndex, stampScroll],
+  );
+
   const navigate = useCallback(
-    (nextView: ViewName) => {
+    (nextView: ViewName, opts?: { replace?: boolean }) => {
       void (async () => {
         if (!(await flushEditor())) return;
-        setView(nextView);
-        setHistory((entries) => {
-          const next: HistoryEntry[] = [
-            ...entries.slice(0, historyIndex + 1),
-            { view: nextView, selected: nextView === "editor" ? selected : null },
-          ];
-          setHistoryIndex(next.length - 1);
-          return next;
-        });
-        setMobileSidebar(false);
+        const current = history[historyIndex];
+        const sameTarget =
+          current &&
+          current.view === nextView &&
+          current.dir === filesDir &&
+          (nextView !== "editor" || current.selected === selected);
+        if (sameTarget && !opts?.replace) {
+          setView(nextView);
+          setMobileSidebar(false);
+          return;
+        }
+        pushEntry(
+          { view: nextView, selected, dir: filesDir, scroll: 0 },
+          opts?.replace,
+        );
       })();
     },
-    [flushEditor, historyIndex, selected],
+    [filesDir, flushEditor, history, historyIndex, pushEntry, selected],
   );
 
   const openNote = useCallback(
     (path: string) => {
       void (async () => {
         if (!(await flushEditor())) return;
-        setSelected(path);
-        setView("editor");
-        setHistory((entries) => {
-          const next: HistoryEntry[] = [
-            ...entries.slice(0, historyIndex + 1),
-            { view: "editor", selected: path },
-          ];
-          setHistoryIndex(next.length - 1);
-          return next;
-        });
-        setMobileSidebar(false);
+        if (view === "editor" && selected === path) return;
+        pushEntry({ view: "editor", selected: path, dir: filesDir, scroll: 0 });
       })();
     },
-    [flushEditor, historyIndex],
+    [filesDir, flushEditor, pushEntry, selected, view],
   );
 
-  const goBack = () => {
-    if (historyIndex <= 0) return;
+  // Files drilling is a stack push like any other navigation, so Back
+  // first walks up to the parent directory before leaving the files page.
+  const drillDir = useCallback(
+    (dir: string | null, opts?: { replace?: boolean }) => {
+      if (dir === filesDir && view === "files" && !opts?.replace) return;
+      pushEntry({ view: "files", selected, dir, scroll: 0 }, opts?.replace);
+    },
+    [filesDir, pushEntry, selected, view],
+  );
+
+  const goBack = useCallback(() => {
     void (async () => {
       if (!(await flushEditor())) return;
-      const nextIndex = historyIndex - 1;
-      const entry = history[nextIndex];
-      setHistoryIndex(nextIndex);
-      setView(entry.view);
-      if (entry.selected) setSelected(entry.selected);
+      setSearchAutoFocus(false);
+      if (historyIndex > 0) {
+        const entry = history[historyIndex - 1];
+        setHistory(stampScroll(history));
+        setHistoryIndex(historyIndex - 1);
+        applyEntry(entry);
+        return;
+      }
+      // Fallback (e.g. refresh straight into a secondary page): replace
+      // the lone entry with home instead of stacking home on top of it.
+      if (!PRIMARY_VIEWS.includes(view) || (view === "files" && filesDir)) {
+        pushEntry({ view: "home", selected, dir: filesDir, scroll: 0 }, true);
+      }
     })();
-  };
-  const goForward = () => {
+  }, [applyEntry, filesDir, flushEditor, history, historyIndex, pushEntry, selected, stampScroll, view]);
+
+  const goForward = useCallback(() => {
     if (historyIndex >= history.length - 1) return;
     void (async () => {
       if (!(await flushEditor())) return;
-      const nextIndex = historyIndex + 1;
-      const entry = history[nextIndex];
-      setHistoryIndex(nextIndex);
-      setView(entry.view);
-      if (entry.selected) setSelected(entry.selected);
+      setSearchAutoFocus(false);
+      const entry = history[historyIndex + 1];
+      setHistory(stampScroll(history));
+      setHistoryIndex(historyIndex + 1);
+      applyEntry(entry);
     })();
-  };
+  }, [applyEntry, flushEditor, history, historyIndex, stampScroll]);
+
+  // Restore the target entry's scroll offset after the view swap renders;
+  // fresh pushes carry scroll 0, back/forward carry the saved offset.
+  useEffect(() => {
+    const y = pendingScrollRef.current;
+    if (y === null) return;
+    pendingScrollRef.current = null;
+    const el = mainScrollRef.current;
+    if (!el) return;
+    const apply = () => {
+      if (Math.abs(el.scrollTop - y) > 2) el.scrollTop = y;
+    };
+    const raf = requestAnimationFrame(apply);
+    // Editor content loads async and can clamp an early restore.
+    const timer = window.setTimeout(apply, 320);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.clearTimeout(timer);
+    };
+  }, [view, historyIndex, filesDir, selected]);
 
   const isPrimaryView = PRIMARY_VIEWS.includes(view);
-  const canGoBack = historyIndex > 0 || !isPrimaryView;
+  const canGoBack = historyIndex > 0 || !isPrimaryView || (view === "files" && !!filesDir);
 
   const healthCount = useMemo(() => {
     if (!audit) return 0;
@@ -357,19 +434,58 @@ export default function App() {
     }
   }, [lang, refreshData, reindexing, toast]);
 
+  // One search entry point, two surfaces: phone gets the standalone
+  // search page, wider screens get the command palette overlay.
+  const openSearch = useCallback(
+    (seed = "") => {
+      const phone = typeof window !== "undefined" && window.matchMedia("(max-width: 767px)").matches;
+      if (phone) {
+        setSearchQuery(seed);
+        setSearchScope("all");
+        searchScrollRef.current = 0;
+        setSearchAutoFocus(true);
+        navigate("search");
+        return;
+      }
+      setPaletteQuery(seed);
+      setPaletteOpen(true);
+    },
+    [navigate],
+  );
+
   const openTagSearch = useCallback(
     (tag: string) => {
       const phone = typeof window !== "undefined" && window.matchMedia("(max-width: 767px)").matches;
       if (phone) {
+        setSearchAutoFocus(false);
         setSearchQuery(`#${tag}`);
         if (view !== "search") navigate("search");
         return;
       }
-      setPaletteSeed(`#${tag}`);
-      setPaletteOpen(true);
+      openSearch(`#${tag}`);
     },
-    [navigate, view],
+    [navigate, openSearch, view],
   );
+
+  // Crossing the phone breakpoint converts between palette and search
+  // page in place, carrying the typed query across.
+  useEffect(() => {
+    const mq = window.matchMedia("(max-width: 767px)");
+    const onChange = () => {
+      if (mq.matches && paletteOpen) {
+        setPaletteOpen(false);
+        setSearchQuery(paletteQuery);
+        setSearchAutoFocus(true);
+        if (view !== "search") navigate("search");
+      } else if (!mq.matches && view === "search") {
+        setPaletteQuery(searchQuery);
+        setPaletteOpen(true);
+        goBack();
+      }
+    };
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, [goBack, navigate, paletteOpen, paletteQuery, searchQuery, view]);
 
   const handleWiki = useCallback(
     async (target: string, embed: boolean) => {
@@ -419,14 +535,17 @@ export default function App() {
     setView("home");
     setSelected(null);
     setNote(null);
+    setFilesDir(null);
+    setHistory([{ view: "home", selected: null, dir: null, scroll: 0 }]);
+    setHistoryIndex(0);
   }, [flushEditor]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (matchesShortcut(event, prefs.shortcuts.commandPalette)) {
         event.preventDefault();
-        setPaletteSeed("");
-        setPaletteOpen((open) => !open);
+        if (paletteOpen) setPaletteOpen(false);
+        else openSearch("");
         return;
       }
       const target = event.target as HTMLElement | null;
@@ -465,7 +584,7 @@ export default function App() {
     const targetFolder =
       prefs.newNoteLocation === "current"
         ? view === "files"
-          ? currentFolder
+          ? (filesDir ?? "")
           : selectedDir
         : "";
     setNewNoteTitle("");
@@ -517,10 +636,7 @@ export default function App() {
         onCollapse={() => setSidebarOpen(false)}
         onNavigate={navigate}
         onOpenNote={openNote}
-        onOpenSearch={() => {
-          setPaletteSeed("");
-          setPaletteOpen(true);
-        }}
+        onOpenSearch={() => openSearch("")}
         onOpenTag={openTagSearch}
         onReindex={() => void reindex()}
         onRefresh={() => void refreshData()}
@@ -546,15 +662,9 @@ export default function App() {
           offline={offline}
           canBack={canGoBack}
           canForward={historyIndex < history.length - 1}
-          onBack={() => {
-            if (historyIndex > 0) goBack();
-            else navigate("home");
-          }}
+          onBack={goBack}
           onForward={goForward}
-          onOpenSearch={() => {
-            setPaletteSeed("");
-            setPaletteOpen(true);
-          }}
+          onOpenSearch={() => openSearch("")}
           onToggleTheme={() => {
             const next = resolvedTheme === "dark" ? "light" : "dark";
             setPrefs({ ...prefs, themeMode: next });
@@ -569,6 +679,7 @@ export default function App() {
           auth={auth ?? undefined}
           healthCount={healthCount}
           templateCount={templates.length}
+          tagCount={tags.length}
           attachmentCount={attachments.length}
           trashCount={trashCount}
           indexStatus={indexStatus}
@@ -596,7 +707,7 @@ export default function App() {
         />
 
         <div className="main-area">
-          <main className={cn("main-scroll", isPrimaryView && "has-tabbar")}>
+          <main ref={mainScrollRef} className={cn("main-scroll", isPrimaryView && "has-tabbar", view === "search" && "no-scroll")}>
             {view === "home" && (
               <HomeView
                 lang={lang}
@@ -661,10 +772,14 @@ export default function App() {
                 tags={tags}
                 query={searchQuery}
                 onQueryChange={setSearchQuery}
-                onBack={() => {
-                  if (historyIndex > 0) goBack();
-                  else navigate("home");
+                scope={searchScope}
+                onScopeChange={setSearchScope}
+                autoFocus={searchAutoFocus}
+                initialScroll={searchScrollRef.current}
+                onScrollChange={(top) => {
+                  searchScrollRef.current = top;
                 }}
+                onBack={goBack}
                 onOpenNote={openNote}
                 onNavigate={navigate}
                 onNewNote={openNewNote}
@@ -685,7 +800,8 @@ export default function App() {
                 folderIcons={folderIcons}
                 templates={templates}
                 selected={selected}
-                onCurrentDirChange={(dir) => setCurrentFolder(dir ?? "")}
+                currentDir={filesDir}
+                onCurrentDirChange={drillDir}
                 onOpenNote={openNote}
                 onRefresh={() => void refreshData()}
                 onOpenHistory={setHistoryPath}
@@ -791,7 +907,8 @@ export default function App() {
 
       <CommandPalette
         open={paletteOpen}
-        seed={paletteSeed}
+        query={paletteQuery}
+        onQueryChange={setPaletteQuery}
         lang={lang}
         prefs={prefs}
         notes={notes}
@@ -926,6 +1043,9 @@ export default function App() {
             onClick={() => {
               if (view !== "search") {
                 setSearchQuery("");
+                setSearchScope("all");
+                searchScrollRef.current = 0;
+                setSearchAutoFocus(true);
                 navigate("search");
               }
             }}

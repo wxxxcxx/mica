@@ -36,7 +36,8 @@ type PaletteItem = {
 
 export function CommandPalette({
   open,
-  seed,
+  query,
+  onQueryChange,
   lang,
   prefs,
   notes,
@@ -51,7 +52,10 @@ export function CommandPalette({
   onToggleSource,
 }: {
   open: boolean;
-  seed: string;
+  // Query lives in App so crossing the phone breakpoint can hand it
+  // to the search page (and back) without losing what was typed.
+  query: string;
+  onQueryChange: (next: string) => void;
   lang: Lang;
   prefs: Prefs;
   notes: NoteSummary[];
@@ -65,7 +69,6 @@ export function CommandPalette({
   onToggleTheme: () => void;
   onToggleSource: () => void;
 }) {
-  const [query, setQuery] = useState("");
   const [hits, setHits] = useState<SearchHit[]>([]);
   const [searching, setSearching] = useState(false);
   const [active, setActive] = useState(0);
@@ -74,10 +77,9 @@ export function CommandPalette({
 
   useEffect(() => {
     if (!open) return;
-    setQuery(seed);
     setActive(0);
     requestAnimationFrame(() => inputRef.current?.focus());
-  }, [open, seed]);
+  }, [open]);
 
   const trimmed = debounced.trim();
   const tagMode = query.trim().startsWith("#");
@@ -243,7 +245,7 @@ export function CommandPalette({
             ref={inputRef}
             value={query}
             onChange={(e) => {
-              setQuery(e.target.value);
+              onQueryChange(e.target.value);
               setActive(0);
             }}
             placeholder={tr(lang, "搜索笔记或命令；输入 #标签 只搜标签…", "Search notes or commands; type #tag to search tags…")}

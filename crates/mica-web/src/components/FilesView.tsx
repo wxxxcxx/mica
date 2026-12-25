@@ -85,6 +85,7 @@ export function FilesView({
   folderIcons,
   templates,
   selected,
+  currentDir,
   onCurrentDirChange,
   onOpenNote,
   onRefresh,
@@ -98,7 +99,9 @@ export function FilesView({
   folderIcons: Record<string, string>;
   templates: TemplateInfo[];
   selected: string | null;
-  onCurrentDirChange?: (dir: string | null) => void;
+  // Controlled by App so folder drilling lives on the navigation stack.
+  currentDir: string | null;
+  onCurrentDirChange: (dir: string | null, opts?: { replace?: boolean }) => void;
   onOpenNote: (path: string) => void;
   onRefresh: () => void;
   onOpenHistory: (path: string) => void;
@@ -116,7 +119,6 @@ export function FilesView({
     walk(tree);
     return out;
   }, [tree]);
-  const [currentDir, setCurrentDir] = useState<string | null>(null);
   const [renaming, setRename] = useState<RenameState | null>(null);
   const [menuPath, setMenuPath] = useState<string | null>(null);
   const [dialog, setDialog] = useState<DialogState | null>(null);
@@ -127,13 +129,13 @@ export function FilesView({
   const renameDoneRef = useRef(false);
   const pageRef = useRef<HTMLDivElement>(null);
 
+  // A directory that vanished (deleted/renamed elsewhere) resets to the
+  // root by replacing the current stack entry, not by pushing a new one.
   useEffect(() => {
-    if (currentDir && !folders.includes(currentDir)) setCurrentDir(null);
-  }, [currentDir, folders]);
-
-  useEffect(() => {
-    onCurrentDirChange?.(currentDir);
-  }, [currentDir, onCurrentDirChange]);
+    if (currentDir && folders.length > 0 && !folders.includes(currentDir)) {
+      onCurrentDirChange(null, { replace: true });
+    }
+  }, [currentDir, folders, onCurrentDirChange]);
 
   useEffect(() => {
     if (!renaming) return;
@@ -403,7 +405,7 @@ export function FilesView({
               onClick={() => {
                 setMenuPath(null);
                 startNew("note", path);
-                setCurrentDir(path);
+                onCurrentDirChange(path);
               }}
             >
               <FilePlus2 className="size-3.5" /> {tr(lang, "新建笔记", "New note")}
@@ -414,7 +416,7 @@ export function FilesView({
               onClick={() => {
                 setMenuPath(null);
                 startNew("dir", path);
-                setCurrentDir(path);
+                onCurrentDirChange(path);
               }}
             >
               <FolderPlus className="size-3.5" /> {tr(lang, "新建文件夹", "New folder")}
@@ -558,10 +560,7 @@ export function FilesView({
           <button
             type="button"
             className={cn("fc", !dir && "cur")}
-            onClick={() => {
-              setCurrentDir(null);
-              pageRef.current?.scrollIntoView({ block: "start" });
-            }}
+            onClick={() => onCurrentDirChange(null)}
           >
             <Folder className="size-4" /> {tr(lang, "文件", "Files")}
           </button>
@@ -572,7 +571,7 @@ export function FilesView({
                 type="button"
                 className={cn("fc", index === chain.length - 1 && "cur")}
                 aria-current={index === chain.length - 1 ? "page" : undefined}
-                onClick={() => setCurrentDir(node.path)}
+                onClick={() => onCurrentDirChange(node.path)}
               >
                 {folderIcons[node.path] ?? ""} {node.name}
               </button>
@@ -613,12 +612,12 @@ export function FilesView({
               onClick={(event) => {
                 if ((event.target as Element).closest(".files-menu, .files-rename, .fr-more")) return;
                 if (suppressClickRef.current) return;
-                if (!isRenaming) setCurrentDir(node.path);
+                if (!isRenaming) onCurrentDirChange(node.path);
               }}
               onKeyDown={(event) => {
                 if (event.key === "Enter" || event.key === " ") {
                   event.preventDefault();
-                  setCurrentDir(node.path);
+                  onCurrentDirChange(node.path);
                 }
               }}
             >
