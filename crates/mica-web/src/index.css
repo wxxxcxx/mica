@@ -37,8 +37,8 @@
   --cover-c: rgba(245, 158, 11, 0.14);
   --dot: rgba(55, 53, 47, 0.16);
   --kbd-bg: #ffffff;
-  --scrollbar-thumb: rgba(55, 53, 47, 0.28);
-  --scrollbar-thumb-hover: rgba(55, 53, 47, 0.45);
+  --scrollbar-thumb: rgba(55, 53, 47, 0.16);
+  --scrollbar-thumb-hover: rgba(55, 53, 47, 0.3);
   --editor-font: 16px;
   --editor-line-height: 1.72;
   --editor-font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
@@ -73,8 +73,8 @@ html[data-theme="dark"] {
   --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.45);
   --shadow-lg: 0 16px 48px rgba(0, 0, 0, 0.55);
   --kbd-bg: #2e2e2e;
-  --scrollbar-thumb: rgba(255, 255, 255, 0.24);
-  --scrollbar-thumb-hover: rgba(255, 255, 255, 0.4);
+  --scrollbar-thumb: rgba(255, 255, 255, 0.14);
+  --scrollbar-thumb-hover: rgba(255, 255, 255, 0.26);
 }
 
 * { box-sizing: border-box; }
@@ -95,17 +95,19 @@ input, textarea, select { font: inherit; color: inherit; }
 a { color: var(--link); text-decoration: none; }
 ::selection { background: rgba(35, 131, 226, 0.28); }
 
-/* Scrollbars: one thin bar for every scroll region (main/sidebar/editor/
-   right panel, modal + command list, menus/popovers via .floating-portal,
-   completion/slash/template menus, code/table/math/mermaid x-scroll,
-   history, settings nav, textareas). The thumb stays transparent until
-   its region is hovered or focused within, so no system-width bar shows;
-   the 6px gutter is always reserved, so content never shifts on hover.
+/* Scrollbars: one hairline bar for every scroll region (main/sidebar/
+   editor/right panel, modal + command list, menus/popovers via
+   .floating-portal, completion/slash/template menus, code/table/math/
+   mermaid x-scroll, history, settings nav, textareas). As thin and faint
+   as usable: a 3px translucent thumb on a transparent track, shown only
+   while its region is hovered or focused within (never a solid dark bar,
+   never the system-width bar); the 3px gutter is always reserved, so
+   content never shifts on hover.
    Regions that intentionally hide their bar (.files-rail, .files-crumbs,
    .search-scope, .sel-toolbar, .page-actions) keep scrollbar-width: none
    / display: none, which outrank these universal rules; a Radix/shadcn
    ScrollArea viewport hides its native bar the same way. */
-*::-webkit-scrollbar { width: 6px; height: 6px; }
+*::-webkit-scrollbar { width: 3px; height: 3px; }
 *::-webkit-scrollbar-track, *::-webkit-scrollbar-corner { background: transparent; }
 *::-webkit-scrollbar-thumb { background: transparent; border-radius: 999px; }
 *:hover::-webkit-scrollbar-thumb,
