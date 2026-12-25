@@ -65,9 +65,9 @@ pub(super) async fn api_cleanup_orphans(
     State(state): State<Arc<AppState>>,
     Query(query): Query<AttachmentCleanupQuery>,
 ) -> Result<Json<AttachmentCleanupReport>, ApiError> {
-    if query.confirm == Some(false) {
+    if query.confirm != Some(true) {
         return Err(ApiError::bad_request(
-            "cleanup requires confirm=true or an omitted confirm parameter",
+            "cleanup requires two-step confirmation: confirm must be true",
         ));
     }
     let report = run_write(&state, |store, index, config| {

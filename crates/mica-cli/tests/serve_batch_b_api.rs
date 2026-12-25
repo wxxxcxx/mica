@@ -222,7 +222,11 @@ fn api_attachment_multipart_upload_metadata_and_orphan_cleanup() {
     assert_eq!(pdf["kind"], "document");
     assert_eq!(pdf["is_orphan"], true);
 
-    let (status, cleanup) = server.call("POST", "/api/attachments/cleanup-orphans", None);
+    let (status, cleanup) = server.call(
+        "POST",
+        "/api/attachments/cleanup-orphans?confirm=true",
+        None,
+    );
     assert_eq!(status, 200, "{cleanup}");
     assert_eq!(cleanup["removed_count"], 1);
     assert_eq!(cleanup["removed"], json!(["assets/two.pdf"]));
@@ -324,7 +328,11 @@ fn remote_cli_parity_for_batch_b_commands() {
         ],
     );
     assert_eq!(uploaded["files"].as_array().unwrap().len(), 2);
-    let cleanup = remote_json(&url, token, &["attachments", "cleanup-orphans", "--json"]);
+    let cleanup = remote_json(
+        &url,
+        token,
+        &["attachments", "cleanup-orphans", "--confirm", "--json"],
+    );
     assert_eq!(cleanup["removed_count"], 2);
 
     let captured = remote_json(&url, token, &["capture", "Remote thought", "--json"]);

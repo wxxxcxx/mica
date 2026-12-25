@@ -289,3 +289,32 @@ fn asset_responses_include_csp_sandbox_and_nosniff() {
         "{headers}"
     );
 }
+
+#[test]
+fn cleanup_orphans_requires_confirm_true() {
+    let dir = TempDir::new().unwrap();
+    write_file(dir.path(), "index.md", "# Index\n");
+    write_file(dir.path(), "assets/orphan.png", "orphan");
+    let server = TestServer::start(dir.path());
+
+    let (status, missing) = server.call("POST", "/api/attachments/cleanup-orphans", None);
+    assert_eq!(status, 400, "missing confirm: {missing}");
+    assert!(dir.path().join("assets/orphan.png").is_file());
+
+    let (status, false_confirm) = server.call(
+        "POST",
+        "/api/attachments/cleanup-orphans?confirm=false",
+        None,
+    );
+    assert_eq!(status, 400, "confirm=false: {false_confirm}");
+    assert!(dir.path().join("assets/orphan.png").is_file());
+
+    let (status, cleanup) = server.call(
+        "POST",
+        "/api/attachments/cleanup-orphans?confirm=true",
+        None,
+    );
+    assert_eq!(status, 200, "confirm=true: {cleanup}");
+    assert_eq!(cleanup["removed"], serde_json::json!(["assets/orphan.png"]));
+    assert!(!dir.path().join("assets/orphan.png").exists());
+}

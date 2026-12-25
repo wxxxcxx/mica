@@ -539,3 +539,55 @@ fn remote_rename_title_with_dry_run_is_rejected_without_http_request() {
         "rename --title --dry-run must not send any HTTP request"
     );
 }
+
+#[test]
+fn remote_cleanup_orphans_requires_and_forwards_confirm() {
+    let envs = [("MICA_API_TOKEN", "tok")];
+    let output = mica_with_env(
+        &[
+            "--server",
+            "http://127.0.0.1:1",
+            "attachments",
+            "cleanup-orphans",
+            "--json",
+        ],
+        &envs,
+    );
+    assert_eq!(output.status.code(), Some(1));
+    let text = stderr(&output);
+    assert!(text.contains("--confirm"), "stderr: {text}");
+    assert!(
+        !text.contains("connect"),
+        "request should not be sent: {text}"
+    );
+
+    let dir = TempDir::new().unwrap();
+    write_file(dir.path(), "index.md", "# Index\n");
+    write_file(dir.path(), "assets/orphan.png", "orphan");
+    let server = TestServer::start_with_env(dir.path(), &[("MICA_API_TOKEN", "tok")]);
+    let url = format!("http://127.0.0.1:{}", server.port);
+
+    let output = mica_with_env(
+        &["--server", &url, "attachments", "cleanup-orphans", "--json"],
+        &envs,
+    );
+    assert_eq!(output.status.code(), Some(1));
+    let text = stderr(&output);
+    assert!(text.contains("--confirm"), "stderr: {text}");
+    assert!(dir.path().join("assets/orphan.png").is_file());
+
+    let output = run_with_env(
+        &[
+            "--server",
+            &url,
+            "attachments",
+            "cleanup-orphans",
+            "--confirm",
+            "--json",
+        ],
+        &envs,
+    );
+    let report = parse_json(&output);
+    assert_eq!(report["removed"], serde_json::json!(["assets/orphan.png"]));
+    assert!(!dir.path().join("assets/orphan.png").exists());
+}

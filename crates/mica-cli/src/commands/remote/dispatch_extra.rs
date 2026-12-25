@@ -423,12 +423,14 @@ fn attachments_cleanup(
     args: crate::commands::attachments::AttachmentsCleanupArgs,
 ) -> Result<(), CommandError> {
     reject_remote_dir(args.dir.as_ref(), "attachments cleanup-orphans")?;
-    let report: mica_core::AttachmentCleanupReport = client
-        .request_json::<(), mica_core::AttachmentCleanupReport>(
-            "POST",
-            "/api/attachments/cleanup-orphans",
-            None,
-        )?;
+    if !args.confirm {
+        return Err(CommandError::failure(
+            "cleanup-orphans requires --confirm (this permanently deletes all orphan attachments)",
+        ));
+    }
+    let path = format!("/api/attachments/cleanup-orphans?confirm={}", args.confirm);
+    let report: mica_core::AttachmentCleanupReport =
+        client.request_json::<(), mica_core::AttachmentCleanupReport>("POST", &path, None)?;
     if args.json {
         emit(&report)
     } else {
