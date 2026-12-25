@@ -29,6 +29,7 @@ import { FileTree } from "./FileTree";
 export type ViewName =
   | "home"
   | "editor"
+  | "files"
   | "inbox"
   | "graph"
   | "templates"

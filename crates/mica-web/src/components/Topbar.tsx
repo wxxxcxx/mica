@@ -1,3 +1,4 @@
+import { useState } from "react";
 import {
   ArrowLeft,
   ArrowRight,
@@ -11,11 +12,21 @@ import {
   AlertTriangle,
   CloudOff,
   Loader2,
+  Network,
+  LayoutTemplate,
+  Hash,
+  Paperclip,
+  Trash2,
+  HeartPulse,
+  Settings,
+  LogOut,
+  RefreshCw,
 } from "lucide-react";
 import type { Lang } from "@/lib/i18n";
 import { tr } from "@/lib/i18n";
 import type { Prefs } from "@/lib/prefs";
-import { IconButton } from "./ui";
+import type { AuthMe, IndexStatus } from "@/lib/types";
+import { Dropdown, IconButton } from "./ui";
 import type { ViewName } from "./Sidebar";
 import { cn } from "@/lib/utils";
 
@@ -46,6 +57,14 @@ export function Topbar({
   onNavigate,
   onReindex,
   onToggleFavorite,
+  auth,
+  healthCount,
+  templateCount,
+  attachmentCount,
+  trashCount,
+  indexStatus,
+  reindexing,
+  onLogout,
 }: {
   lang: Lang;
   prefs: Prefs;
@@ -71,10 +90,22 @@ export function Topbar({
   onNavigate: (view: ViewName) => void;
   onReindex: () => void;
   onToggleFavorite?: () => void;
+  auth?: AuthMe;
+  healthCount: number;
+  templateCount: number;
+  attachmentCount: number;
+  trashCount: number;
+  indexStatus: IndexStatus | null;
+  reindexing: boolean;
+  onLogout: () => void;
 }) {
+  const [avatarOpen, setAvatarOpen] = useState(false);
+  const displayName = auth?.nickname || auth?.username || "mica";
+  const initial = (displayName[0] ?? "M").toUpperCase();
   const viewLabels: Record<ViewName, [string, string]> = {
     home: ["主页", "Home"],
     editor: ["笔记", "Note"],
+    files: ["文件", "Files"],
     inbox: ["收件箱", "Inbox"],
     graph: ["图谱", "Graph"],
     templates: ["模板管理", "Templates"],
@@ -90,7 +121,7 @@ export function Topbar({
       <IconButton
         title={tr(lang, "打开侧边栏", "Open sidebar")}
         onClick={onOpenMobileSidebar}
-        className={cn(sidebarHidden ? "sidebar-open-btn" : "mobile-only")}
+        className={cn("nav-drawer-btn", sidebarHidden ? "sidebar-open-btn" : "mobile-only")}
       >
         <Menu className="size-4" />
       </IconButton>
@@ -157,12 +188,91 @@ export function Topbar({
       <IconButton
         title={tr(lang, theme === "dark" ? "切换到浅色" : "切换到深色", theme === "dark" ? "Switch to light" : "Switch to dark")}
         onClick={onToggleTheme}
+        className="theme-btn"
       >
         {theme === "dark" ? <Sun className="size-4" /> : <Moon className="size-4" />}
       </IconButton>
       <IconButton title={tr(lang, "右侧面板", "Right panel")} onClick={onToggleRight} active={rightOpen}>
         <PanelRight className="size-4" />
       </IconButton>
+      <div className="avatar-menu-wrap">
+        <button
+          type="button"
+          className="avatar-btn"
+          aria-haspopup="menu"
+          aria-expanded={avatarOpen}
+          aria-label={tr(
+            lang,
+            `${displayName}，更多：图谱、模板、附件、回收站、库健康、设置、登出`,
+            `${displayName}, more: graph, templates, attachments, trash, health, settings, sign out`,
+          )}
+          onClick={() => setAvatarOpen((value) => !value)}
+        >
+          <span aria-hidden="true">{initial}</span>
+          {healthCount > 0 && (
+            <span className="avatar-badge" title={tr(lang, "库健康待处理", "Vault health issues")}>
+              {healthCount > 99 ? "99+" : healthCount}
+            </span>
+          )}
+        </button>
+        <Dropdown open={avatarOpen} onClose={() => setAvatarOpen(false)} className="avatar-menu-pop">
+          <div className="avatar-menu-head">
+            <span className="avatar" aria-hidden="true">{initial}</span>
+            <span className="u-meta">
+              <span className="u-name">{displayName}</span>
+              <span className="u-sub">
+                {auth?.username ? `@${auth.username} · ` : ""}{tr(lang, "已登录", "Signed in")}
+              </span>
+            </span>
+          </div>
+          <div className="menu-sep" />
+          <button type="button" className="menu-item" onClick={() => { setAvatarOpen(false); onNavigate("graph"); }}>
+            <Network className="size-4" /> {tr(lang, "图谱", "Graph")}
+          </button>
+          <button type="button" className="menu-item" onClick={() => { setAvatarOpen(false); onNavigate("templates"); }}>
+            <LayoutTemplate className="size-4" /> {tr(lang, "模板管理", "Templates")}
+            {templateCount > 0 && <span className="menu-count">{templateCount}</span>}
+          </button>
+          <button type="button" className="menu-item" onClick={() => { setAvatarOpen(false); onNavigate("tags"); }}>
+            <Hash className="size-4" /> {tr(lang, "标签管理", "Tags")}
+          </button>
+          <div className="menu-sep" />
+          <button type="button" className="menu-item" onClick={() => { setAvatarOpen(false); onNavigate("attachments"); }}>
+            <Paperclip className="size-4" /> {tr(lang, "附件", "Attachments")}
+            {attachmentCount > 0 && <span className="menu-count">{attachmentCount}</span>}
+          </button>
+          <button type="button" className="menu-item" onClick={() => { setAvatarOpen(false); onNavigate("trash"); }}>
+            <Trash2 className="size-4" /> {tr(lang, "回收站", "Trash")}
+            {trashCount > 0 && <span className="menu-count">{trashCount}</span>}
+          </button>
+          <button type="button" className="menu-item" onClick={() => { setAvatarOpen(false); onNavigate("health"); }}>
+            <HeartPulse className="size-4" /> {tr(lang, "库健康", "Vault health")}
+            {healthCount > 0 && <span className="menu-count">{healthCount}</span>}
+          </button>
+          <div className="menu-sep" />
+          <button type="button" className="menu-item" onClick={() => { setAvatarOpen(false); onNavigate("settings"); }}>
+            <Settings className="size-4" /> {tr(lang, "设置", "Settings")}
+          </button>
+          <button type="button" className="menu-item danger" onClick={() => { setAvatarOpen(false); onLogout(); }}>
+            <LogOut className="size-4" /> {tr(lang, "登出", "Sign out")}
+          </button>
+          <div className="menu-sep" />
+          <div className="avatar-menu-foot">
+            <span className={cn("dot-live", reindexing && "busy", indexStatus?.needs_rebuild && "warn")} />
+            <span>
+              {reindexing || indexStatus?.rebuilding
+                ? tr(lang, "正在重建索引…", "Rebuilding index…")
+                : indexStatus?.needs_rebuild
+                  ? tr(lang, "建议重建索引", "Rebuild recommended")
+                  : tr(lang, "索引就绪", "Index ready")}
+            </span>
+            <button type="button" className="sync-btn" onClick={() => { setAvatarOpen(false); onReindex(); }} disabled={reindexing}>
+              <RefreshCw className={cn("size-3.5", reindexing && "animate-spin")} />
+              {reindexing ? tr(lang, "重建中…", "Rebuilding…") : tr(lang, "重建索引", "Rebuild")}
+            </button>
+          </div>
+        </Dropdown>
+      </div>
       {mobileNavOpen && <span className="sr-only">menu open</span>}
       {prefs.language === "zh" && <span className="sr-only">中文</span>}
 

@@ -35,7 +35,8 @@ import {
 import { Modal, Toasts, type ToastMessage } from "@/components/ui";
 import { TagsView } from "@/components/TagsView";
 import { HistoryModal } from "@/components/HistoryModal";
-import { Home, Inbox, Menu, Plus, Search } from "lucide-react";
+import { FilesView } from "@/components/FilesView";
+import { Home, Inbox, Folder, Plus, Search } from "lucide-react";
 
 type HistoryEntry = { view: ViewName; selected: string | null };
 
@@ -510,6 +511,14 @@ export default function App() {
           }}
           onNavigate={navigate}
           onReindex={() => void reindex()}
+          auth={auth ?? undefined}
+          healthCount={healthCount}
+          templateCount={templates.length}
+          attachmentCount={attachments.length}
+          trashCount={trashCount}
+          indexStatus={indexStatus}
+          reindexing={reindexing}
+          onLogout={() => void logout()}
           onToggleFavorite={
             view === "editor" && note
               ? () => {
@@ -587,6 +596,20 @@ export default function App() {
               ) : (
                 <EditorEmpty lang={lang} />
               )
+            )}
+            {view === "files" && (
+              <FilesView
+                lang={lang}
+                prefs={prefs}
+                notes={notes}
+                folders={folders}
+                folderIcons={folderIcons}
+                selected={selected}
+                onOpenNote={openNote}
+                onRefresh={() => void refreshData()}
+                onOpenHistory={setHistoryPath}
+                onToast={toast}
+              />
             )}
             {view === "inbox" && (
               <InboxView
@@ -765,13 +788,36 @@ export default function App() {
         onToast={toast}
       />
 
-      <nav className="mobile-tabbar" aria-label={tr(lang, "底部导航", "Bottom navigation")}>
-        <button type="button" className={cn(view === "home" && "active")} onClick={() => navigate("home")}>
+      <nav className="mobile-tabbar" aria-label={tr(lang, "主导航", "Main navigation")}>
+        <button
+          type="button"
+          className={cn("tab-btn", view === "home" && "active")}
+          aria-current={view === "home" ? "page" : undefined}
+          onClick={() => navigate("home")}
+        >
           <Home className="size-5" />
           <span>{tr(lang, "主页", "Home")}</span>
         </button>
         <button
           type="button"
+          className={cn("tab-btn", view === "files" && "active")}
+          aria-current={view === "files" ? "page" : undefined}
+          onClick={() => navigate("files")}
+        >
+          <Folder className="size-5" />
+          <span>{tr(lang, "文件", "Files")}</span>
+        </button>
+        <button
+          type="button"
+          className="tab-btn tab-new"
+          onClick={openNewNote}
+          aria-label={tr(lang, "新建笔记", "New note")}
+        >
+          <span className="tab-plus"><Plus className="size-6" /></span>
+        </button>
+        <button
+          type="button"
+          className={cn("tab-btn", paletteOpen && "active")}
           onClick={() => {
             setPaletteSeed("");
             setPaletteOpen(true);
@@ -780,19 +826,17 @@ export default function App() {
           <Search className="size-5" />
           <span>{tr(lang, "搜索", "Search")}</span>
         </button>
-        <button type="button" className="tab-new" onClick={openNewNote} aria-label={tr(lang, "新建笔记", "New note")}>
-          <Plus className="size-6" />
-        </button>
-        <button type="button" className={cn(view === "inbox" && "active")} onClick={() => navigate("inbox")}>
+        <button
+          type="button"
+          className={cn("tab-btn", view === "inbox" && "active")}
+          aria-current={view === "inbox" ? "page" : undefined}
+          onClick={() => navigate("inbox")}
+        >
           <span className="tab-icon-wrap">
             <Inbox className="size-5" />
             {inboxCount > 0 && <span className="tab-badge">{inboxCount > 99 ? "99+" : inboxCount}</span>}
           </span>
           <span>{tr(lang, "收件箱", "Inbox")}</span>
-        </button>
-        <button type="button" onClick={() => setMobileSidebar(true)}>
-          <Menu className="size-5" />
-          <span>{tr(lang, "菜单", "Menu")}</span>
         </button>
       </nav>
 

@@ -285,13 +285,37 @@ export function EditorView({
   }, []);
 
   useEffect(() => {
+    const isEditorField = (el: Element | null) => {
+      if (!el || !el.closest(".editor-view")) return false;
+      if (el.closest(".modal-overlay, .cmd-overlay")) return false;
+      return el.matches("input, textarea, select, [contenteditable='true']");
+    };
+    let timer: number | null = null;
+    const sync = () => {
+      if (timer !== null) window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        timer = null;
+        document.body.classList.toggle("editing", isEditorField(document.activeElement));
+      }, 0);
+    };
+    document.addEventListener("focusin", sync);
+    document.addEventListener("focusout", sync);
+    return () => {
+      if (timer !== null) window.clearTimeout(timer);
+      document.removeEventListener("focusin", sync);
+      document.removeEventListener("focusout", sync);
+      document.body.classList.remove("editing");
+    };
+  }, []);
+
+  useEffect(() => {
     if (!isNarrow || (sourceEditingBlock === null && !sourceMode)) return;
     const update = () => {
       const viewport = window.visualViewport;
       const inset = viewport
         ? Math.max(0, window.innerHeight - (viewport.offsetTop + viewport.height))
         : 0;
-      setSymbolBarBottom(inset);
+      setSymbolBarBottom(isPhone ? (inset > 40 ? inset : 58) : inset);
     };
     update();
     window.addEventListener("resize", update);
@@ -302,7 +326,7 @@ export function EditorView({
       window.visualViewport?.removeEventListener("resize", update);
       window.visualViewport?.removeEventListener("scroll", update);
     };
-  }, [isNarrow, sourceEditingBlock, sourceMode]);
+  }, [isNarrow, isPhone, sourceEditingBlock, sourceMode]);
 
   useEffect(() => {
     if (selectedBlock !== null && selectedBlock >= blocks.length) {
@@ -2468,30 +2492,31 @@ export function EditorView({
         </div>
       )}
 
-      {isPhone && !sourceMode && editingBlock === null && sourceEditingBlock === null && (
+      {isPhone && (
         <div className="editor-mobile-toolbar" role="toolbar" aria-label={tr(lang, "编辑工具栏", "Editor toolbar")}>
-          <button type="button" onClick={() => insertToolbarItem("h2")}>
+          <button type="button" onPointerDown={(event) => event.preventDefault()} onClick={() => insertToolbarItem("h2")}>
             <Heading2 className="size-4" />
             <span>{tr(lang, "标题", "Heading")}</span>
           </button>
-          <button type="button" onClick={() => insertToolbarItem("todo")}>
+          <button type="button" onPointerDown={(event) => event.preventDefault()} onClick={() => insertToolbarItem("todo")}>
             <CheckSquare className="size-4" />
             <span>{tr(lang, "待办", "To-do")}</span>
           </button>
-          <button type="button" onClick={() => insertToolbarItem("wikilink")}>
+          <button type="button" onPointerDown={(event) => event.preventDefault()} onClick={() => insertToolbarItem("wikilink")}>
             <Link className="size-4" />
             <span>{tr(lang, "双链", "Link")}</span>
           </button>
-          <button type="button" onClick={() => insertToolbarItem("code")}>
+          <button type="button" onPointerDown={(event) => event.preventDefault()} onClick={() => insertToolbarItem("code")}>
             <Code className="size-4" />
             <span>{tr(lang, "代码", "Code")}</span>
           </button>
-          <button type="button" onClick={() => insertToolbarItem("table")}>
+          <button type="button" onPointerDown={(event) => event.preventDefault()} onClick={() => insertToolbarItem("table")}>
             <Table2 className="size-4" />
             <span>{tr(lang, "表格", "Table")}</span>
           </button>
           <button
             type="button"
+            onPointerDown={(event) => event.preventDefault()}
             onClick={() => {
               setSelectedBlock(null);
               setActionConvertOpen(false);
