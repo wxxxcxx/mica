@@ -1907,3 +1907,119 @@ html[data-theme="dark"] .theme-toggler .tt-moon { transform: rotate(-90deg) scal
   .slash-pop { animation: none; }
   .slash-icon { transition: none; }
 }
+
+/* Motion pass: glass chrome, stacked Progressive Blur (Magic UI ladder),
+   overlay blur, scroll-edge fades. Quiet at rest, lively on interaction. */
+:root {
+  --glass-pop: color-mix(in srgb, var(--popover) 86%, transparent);
+  --glass-bar: color-mix(in srgb, var(--background) 74%, transparent);
+  --glass-border: color-mix(in srgb, var(--border-strong) 72%, transparent);
+}
+
+/* --- Progressive Blur: 3 stacked masked backdrop layers (2/6/14px),
+   strongest at the scrollport edge, dissolving inward --- */
+.pblur { height: 58px; backdrop-filter: blur(6px) saturate(1.3); -webkit-backdrop-filter: blur(6px) saturate(1.3); transition: opacity .32s var(--ease-out); }
+.pblur::before, .pblur::after { content: ""; position: absolute; inset: 0; pointer-events: none; }
+.pblur.top::before { backdrop-filter: blur(2px); -webkit-backdrop-filter: blur(2px);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 30%, #000 75%, transparent); mask-image: linear-gradient(to bottom, transparent 30%, #000 75%, transparent); }
+.pblur.top::after { backdrop-filter: blur(14px) saturate(1.4); -webkit-backdrop-filter: blur(14px) saturate(1.4);
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 18%, transparent 55%); mask-image: linear-gradient(to bottom, #000 0%, #000 18%, transparent 55%); }
+.pblur.bot::before { backdrop-filter: blur(2px); -webkit-backdrop-filter: blur(2px);
+  -webkit-mask-image: linear-gradient(to top, transparent 30%, #000 75%, transparent); mask-image: linear-gradient(to top, transparent 30%, #000 75%, transparent); }
+.pblur.bot::after { backdrop-filter: blur(14px) saturate(1.4); -webkit-backdrop-filter: blur(14px) saturate(1.4);
+  -webkit-mask-image: linear-gradient(to top, #000 0%, #000 18%, transparent 55%); mask-image: linear-gradient(to top, #000 0%, #000 18%, transparent 55%); }
+.pblur.top { background: linear-gradient(to bottom, color-mix(in srgb, var(--pblur-bg) 62%, transparent), transparent); }
+.pblur.bot { background: linear-gradient(to top, color-mix(in srgb, var(--pblur-bg) 62%, transparent), transparent); }
+
+/* --- Glass navigation chrome: content scrolls under, diffused --- */
+.topbar { background: var(--glass-bar); backdrop-filter: blur(16px) saturate(1.45); -webkit-backdrop-filter: blur(16px) saturate(1.45); }
+.mobile-tabbar { background: color-mix(in srgb, var(--background) 80%, transparent) !important; backdrop-filter: blur(20px) saturate(1.5) !important; -webkit-backdrop-filter: blur(20px) saturate(1.5) !important; }
+.editor-mobile-toolbar, .source-symbolbar { background: color-mix(in srgb, var(--background) 82%, transparent); backdrop-filter: blur(18px) saturate(1.45); -webkit-backdrop-filter: blur(18px) saturate(1.45); }
+.block-actionbar { background: var(--glass-pop); backdrop-filter: blur(18px) saturate(1.5); -webkit-backdrop-filter: blur(18px) saturate(1.5); }
+
+/* --- Overlay blur: modal / command palette dim + diffuse what's beneath --- */
+.modal-overlay, .cmd-overlay { backdrop-filter: blur(10px) saturate(1.25); -webkit-backdrop-filter: blur(10px) saturate(1.25); animation: overlay-in .22s var(--ease-out) both; }
+.cmd-overlay { background: rgba(15, 15, 15, 0.30); }
+.modal-overlay { background: rgba(15, 15, 15, 0.38); }
+@keyframes overlay-in { from { opacity: 0; backdrop-filter: blur(0); } to { opacity: 1; } }
+.modal, .cmd-panel { animation: panel-in .30s cubic-bezier(.22, 1.12, .36, 1) both; }
+@keyframes panel-in { from { opacity: 0; transform: translateY(10px) scale(.965); filter: blur(5px); } to { opacity: 1; transform: none; filter: blur(0); } }
+
+/* --- Floating surfaces: translucent glass + spring entrance --- */
+.dropdown, .context-menu, .user-menu, .avatar-menu-pop, .cover-edit, .slash-pop,
+.sel-toolbar, .completion-menu, .tpl-completion, .block-convert-popover,
+.toast, .tree-drag-ghost, .page-actions {
+  background: var(--glass-pop);
+  backdrop-filter: blur(18px) saturate(1.5); -webkit-backdrop-filter: blur(18px) saturate(1.5);
+  border-color: var(--glass-border);
+}
+.dropdown, .context-menu, .user-menu, .avatar-menu-pop, .cover-edit,
+.completion-menu, .tpl-completion, .block-convert-popover {
+  animation: pop-in .20s cubic-bezier(.22, 1.18, .36, 1) both; transform-origin: top center;
+}
+@keyframes pop-in { from { opacity: 0; transform: translateY(-4px) scale(.96); filter: blur(4px); } to { opacity: 1; transform: none; filter: blur(0); } }
+.toast { animation: toast-in .34s cubic-bezier(.22, 1.2, .36, 1) both; }
+@keyframes toast-in { from { opacity: 0; transform: translateY(12px) scale(.95); filter: blur(4px); } to { opacity: 1; transform: none; filter: blur(0); } }
+
+/* --- Inner scroll areas: edge fade that follows scroll position
+   (scroll-driven where supported, gentle static fade otherwise) --- */
+@property --edge-top { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@property --edge-bot { syntax: "<length>"; inherits: false; initial-value: 18px; }
+.modal-body, .cmd-list, .rp-scroll, .sb-tags, .sb-favorites,
+.completion-menu, .move-list, .cover-edit-list, .search-page-body {
+  --edge-top: 0px; --edge-bot: 18px;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 var(--edge-top), #000 calc(100% - var(--edge-bot)), transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 var(--edge-top), #000 calc(100% - var(--edge-bot)), transparent 100%);
+}
+@supports (animation-timeline: scroll(self)) {
+  .modal-body, .cmd-list, .rp-scroll, .sb-tags, .sb-favorites,
+  .completion-menu, .move-list, .cover-edit-list, .search-page-body {
+    animation: edge-fade linear both;
+    animation-timeline: scroll(self block);
+  }
+  @keyframes edge-fade {
+    0% { --edge-top: 0px; --edge-bot: 18px; }
+    8% { --edge-top: 18px; }
+    92% { --edge-bot: 18px; }
+    100% { --edge-top: 18px; --edge-bot: 0px; }
+  }
+}
+
+/* --- Lively interaction: nav / rows / tabs respond with springy motion --- */
+.nav-item, .tree-row, .menu-item, .cmd-item, .slash-item {
+  transition: background .16s, transform .18s var(--ease-spring-soft, cubic-bezier(.34,1.3,.64,1)), color .16s;
+}
+.nav-item:hover, .menu-item:hover:not(:disabled) { transform: translateX(2px); }
+.nav-item svg, .menu-item svg { transition: transform .22s cubic-bezier(.34, 1.45, .64, 1); }
+.nav-item:hover svg, .menu-item:hover svg { transform: scale(1.14) rotate(-4deg); }
+.nav-item.active::before {
+  content: ""; position: absolute; left: -6px; top: 20%; bottom: 20%; width: 3px; border-radius: 99px;
+  background: linear-gradient(180deg, var(--brand1), var(--brand2));
+  animation: nav-bar-in .3s cubic-bezier(.34, 1.4, .64, 1) both; transform-origin: center;
+}
+@keyframes nav-bar-in { from { transform: scaleY(0); opacity: 0; } to { transform: scaleY(1); opacity: 1; } }
+.tree-row:active, .cmd-item:active, .slash-item:active { transform: scale(.985); }
+.mobile-tabbar .tab-btn { transition: color .18s, transform .18s cubic-bezier(.34,1.3,.64,1); }
+.mobile-tabbar .tab-btn:active { transform: scale(.92); }
+.mobile-tabbar .tab-btn.active svg { animation: tab-pop .38s cubic-bezier(.34, 1.6, .64, 1) both; }
+@keyframes tab-pop { 0% { transform: translateY(2px) scale(.85); } 60% { transform: translateY(-2px) scale(1.18); } 100% { transform: none; } }
+.mobile-tabbar .tab-plus { transition: transform .22s cubic-bezier(.34, 1.45, .64, 1), box-shadow .2s; }
+.mobile-tabbar .tab-new:active .tab-plus { transform: scale(.9) rotate(90deg); }
+.icon-btn { transition: background .15s, transform .18s cubic-bezier(.34,1.4,.64,1), color .15s; }
+.icon-btn:hover { transform: translateY(-1px); }
+.icon-btn:active { transform: scale(.88); }
+.tag-badge, .tag-chip { transition: transform .18s cubic-bezier(.34,1.4,.64,1), border-color .15s, background .15s; }
+.tag-badge:hover, .tag-chip:hover { transform: translateY(-1px) scale(1.04); }
+.tag-badge:active, .tag-chip:active { transform: scale(.94); }
+
+@media (prefers-reduced-motion: reduce) {
+  .modal-overlay, .cmd-overlay, .modal, .cmd-panel, .dropdown, .context-menu,
+  .user-menu, .avatar-menu-pop, .cover-edit, .completion-menu, .tpl-completion,
+  .block-convert-popover, .toast, .nav-item.active::before,
+  .mobile-tabbar .tab-btn.active svg { animation: none; }
+  .nav-item, .tree-row, .menu-item, .cmd-item, .slash-item, .icon-btn,
+  .tag-badge, .tag-chip, .mobile-tabbar .tab-btn, .mobile-tabbar .tab-plus { transition: none; }
+  .nav-item:hover, .menu-item:hover:not(:disabled), .icon-btn:hover,
+  .tag-badge:hover, .tag-chip:hover { transform: none; }
+  .pblur { transition: none; }
+}
