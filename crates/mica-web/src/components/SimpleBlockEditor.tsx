@@ -3,6 +3,7 @@ import type { Lang } from "@/lib/i18n";
 import { tr } from "@/lib/i18n";
 import type { Prefs } from "@/lib/prefs";
 import { cn } from "@/lib/utils";
+import { parsePastedText } from "@/lib/blocks";
 
 type SimpleKind = "paragraph" | "heading" | "quote" | "list" | "todo";
 
@@ -38,7 +39,6 @@ type Props = {
   onDone: () => void;
   onConvertStructural: (source: string, selection?: { start: number; end: number }) => void;
   onDeleteEmpty: () => void;
-  onPasteBlocks: (text: string) => void;
   insertRequest?: { text: string; start: number; end: number; line?: number; seq: number } | null;
 };
 
@@ -138,6 +138,28 @@ function caretOffset(root: HTMLElement): number {
   return pre.toString().length;
 }
 
+function selectionOffsets(root: HTMLElement): { start: number; end: number } {
+  const selection = window.getSelection();
+  if (!selection || selection.rangeCount === 0) {
+    const length = (root.textContent ?? "").length;
+    return { start: length, end: length };
+  }
+  const range = selection.getRangeAt(0);
+  if (!root.contains(range.startContainer) || !root.contains(range.endContainer)) {
+    const length = (root.textContent ?? "").length;
+    return { start: length, end: length };
+  }
+  const startRange = document.createRange();
+  startRange.selectNodeContents(root);
+  startRange.setEnd(range.startContainer, range.startOffset);
+  const endRange = document.createRange();
+  endRange.selectNodeContents(root);
+  endRange.setEnd(range.endContainer, range.endOffset);
+  const start = startRange.toString().length;
+  const end = endRange.toString().length;
+  return start <= end ? { start, end } : { start: end, end: start };
+}
+
 function setCaret(root: HTMLElement, offset: number) {
   const selection = window.getSelection();
   if (!selection) return;
@@ -226,7 +248,6 @@ export function SimpleBlockEditor({
   onDone,
   onConvertStructural,
   onDeleteEmpty,
-  onPasteBlocks,
   insertRequest,
 }: Props) {
   const isList = kind === "list" || kind === "todo";
@@ -594,29 +615,60 @@ export function SimpleBlockEditor({
     const plain = event.clipboardData.getData("text/plain");
     if (!plain) return;
     event.preventDefault();
-    const normalized = plain.replace(/\r\n/g, "\n");
-    if (normalized.includes("\n")) {
-      onPasteBlocks(normalized);
-      return;
-    }
+    const normalized = plain.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
+    const pastedLines = normalized.split("\n");
+    onSlashClose();
+    onCompletionClose();
     if (lineIndex === undefined) {
       const el = textRef.current;
       if (!el) return;
       const current = normalizeEditableText(el.innerText ?? el.textContent ?? "");
-      const cursor = caretOffset(el);
-      const next = `${current.slice(0, cursor)}${normalized}${current.slice(cursor)}`;
-      emitText(next);
-      pendingFocus.current = { offset: cursor + normalized.length };
+      const { start, end } = selectionOffsets(el);
+      const before = current.slice(0, start);
+      const after = current.slice(end);
+      if (pastedLines.length === 1) {
+        const next = `${before}${normalized}${after}`;
+        emitText(next);
+        pendingFocus.current = { offset: start + normalized.length };
+        return;
+      }
+      const first = pastedLines[0];
+      const last = pastedLines[pastedLines.length - 1];
+      const middleLines = pastedLines.slice(1, -1);
+      const middleSources = middleLines.length > 0 ? parsePastedText(middleLines.join("\n")) : [];
+      const firstSource = sourceFromText(`${before}${first}`, kind, heading);
+      const lastSource = sourceFromText(`${last}${after}`, kind, heading);
+      const sources = [firstSource, ...middleSources, lastSource];
+      onReplace(sources, { blockOffset: sources.length - 1, offset: last.length });
       return;
     }
     const el = lineRefs.current[lineIndex];
     if (!el) return;
     const current = lines[lineIndex]?.text ?? "";
-    const cursor = caretOffset(el);
-    const nextText = `${current.slice(0, cursor)}${normalized}${current.slice(cursor)}`;
-    const nextLines = lines.map((line, i) => (i === lineIndex ? { ...line, text: nextText } : line));
+    const { start, end } = selectionOffsets(el);
+    const before = current.slice(0, start);
+    const after = current.slice(end);
+    if (pastedLines.length === 1) {
+      const nextText = `${before}${normalized}${after}`;
+      const nextLines = lines.map((line, i) => (i === lineIndex ? { ...line, text: nextText } : line));
+      emitLines(nextLines);
+      focusLine(lineIndex, start + normalized.length);
+      return;
+    }
+    const first = pastedLines[0];
+    const last = pastedLines[pastedLines.length - 1];
+    const middle = pastedLines.slice(1, -1);
+    const basePrefix = lines[lineIndex]?.prefix ?? (kind === "todo" ? "- [ ] " : "- ");
+    const nextLines = [...lines];
+    nextLines[lineIndex] = { ...lines[lineIndex], text: `${before}${first}` };
+    const inserted: ListLine[] = [];
+    for (const lineText of middle) {
+      inserted.push({ prefix: nextListPrefix(basePrefix, kind === "todo" ? "todo" : "list"), text: lineText });
+    }
+    inserted.push({ prefix: nextListPrefix(basePrefix, kind === "todo" ? "todo" : "list"), text: `${last}${after}` });
+    nextLines.splice(lineIndex + 1, 0, ...inserted);
     emitLines(nextLines);
-    focusLine(lineIndex, cursor + normalized.length);
+    focusLine(lineIndex + inserted.length, last.length);
   }
 
   const wrapperProps = {

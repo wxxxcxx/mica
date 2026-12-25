@@ -15,6 +15,7 @@ export function RightPanel({
   onOpenNote,
   onOpenGraphPage,
   onRefreshNote,
+  onBeforeAction,
   onToast,
   onClose,
 }: {
@@ -24,6 +25,7 @@ export function RightPanel({
   onOpenNote: (path: string) => void;
   onOpenGraphPage: () => void;
   onRefreshNote: () => void;
+  onBeforeAction?: () => Promise<boolean>;
   onToast: (text: string, tone?: "info" | "error" | "success") => void;
   onClose: () => void;
 }) {
@@ -52,6 +54,7 @@ export function RightPanel({
 
   async function convertMention(mention: UnlinkedMention) {
     if (!note) return;
+    if (onBeforeAction && !(await onBeforeAction())) return;
     const key = `${mention.source_id}:${mention.span.start}`;
     setLinking(key);
     try {

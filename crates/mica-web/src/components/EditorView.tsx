@@ -50,6 +50,7 @@ import {
   removeBlockSource,
   replaceBlockRange,
   type BlockKind,
+  type EditorBlock,
 } from "@/lib/blocks";
 import type { SaveState } from "./Topbar";
 
@@ -92,6 +93,16 @@ type SimpleInsertRequest = {
   seq: number;
 };
 
+type SavedSnapshot = {
+  title: string;
+  icon: string;
+  cover: string;
+  tags: string[];
+  aliases: string[];
+  body: string;
+  hash: string;
+};
+
 type DropIndicator = { index: number; position: "before" | "after" };
 type TouchStart = {
   index: number;
@@ -107,6 +118,52 @@ type TouchDragState = {
   lastX: number;
   lastY: number;
 };
+
+function snapshotFromNote(note: NoteDetail): SavedSnapshot {
+  return {
+    title: note.title,
+    icon: note.icon ?? "",
+    cover: note.cover ?? "",
+    tags: [...note.tags],
+    aliases: [...(note.aliases ?? [])],
+    body: stripFrontmatter(note.content),
+    hash: note.content_hash ?? "",
+  };
+}
+
+function normalizeSourceDraft(value: string): string {
+  return value.replace(/\r\n/g, "\n").replace(/\n+$/, "");
+}
+
+function mergeSourceDraft(
+  body: string,
+  blocks: EditorBlock[],
+  sourceEditingBlock: number | null,
+  sourceDraft: string,
+): string {
+  if (sourceEditingBlock === null) return body;
+  const meta = blocks[sourceEditingBlock];
+  if (!meta) return body;
+  const draft = normalizeSourceDraft(sourceDraft);
+  return draft.trim() === ""
+    ? removeBlockSource(body, meta)
+    : replaceBlockRange(body, meta, draft);
+}
+
+function toggleTaskInBody(body: string, index: number, checked: boolean): string {
+  let taskIndex = 0;
+  const lines = body.split("\n");
+  for (let i = 0; i < lines.length; i += 1) {
+    const match = lines[i].match(/^(\s*[-*+]\s+\[)([ xX])(\])/);
+    if (!match) continue;
+    if (taskIndex === index) {
+      lines[i] = `${match[1]}${checked ? "x" : " "}${match[3]}${lines[i].slice(match[0].length)}`;
+      return lines.join("\n");
+    }
+    taskIndex += 1;
+  }
+  return body;
+}
 
 const BLOCK_CONVERT_TYPES: { id: string; zh: string; en: string }[] = [
   { id: "p", zh: "段落", en: "Paragraph" },
@@ -134,6 +191,7 @@ export function EditorView({
   onReload,
   onOpenHistory,
   onSaveStateChange,
+  onRegisterFlush,
 }: {
   lang: Lang;
   prefs: Prefs;
@@ -148,8 +206,9 @@ export function EditorView({
   onReload: () => void;
   onOpenHistory: () => void;
   onSaveStateChange: (state: SaveState) => void;
+  onRegisterFlush?: (flush: (() => Promise<boolean>) | null) => void;
 }) {
-  const originalBody = useMemo(() => stripFrontmatter(note.content), [note.content]);
+  const initialBody = stripFrontmatter(note.content);
   const [title, setTitle] = useState(note.title);
   const [icon, setIcon] = useState(note.icon ?? "");
   const [cover, setCover] = useState(note.cover ?? "");
@@ -157,7 +216,8 @@ export function EditorView({
   const [aliases, setAliases] = useState<string[]>(note.aliases ?? []);
   const [tagInput, setTagInput] = useState("");
   const [aliasInput, setAliasInput] = useState("");
-  const [body, setBody] = useState(originalBody);
+  const [body, setBody] = useState(initialBody);
+  const [baseline, setBaseline] = useState<SavedSnapshot>(() => snapshotFromNote(note));
   const [sourceMode, setSourceMode] = useState(false);
   const [editingBlock, setEditingBlock] = useState<number | null>(null);
   const [simpleSessionKey, setSimpleSessionKey] = useState(0);
@@ -180,13 +240,35 @@ export function EditorView({
   const [dropIndicator, setDropIndicator] = useState<DropIndicator | null>(null);
   const [saveState, setSaveState] = useState<SaveState>("saved");
   const [conflict, setConflict] = useState(false);
+  const [errorNonce, setErrorNonce] = useState(0);
   const [selectionMenu, setSelectionMenu] = useState<SelectionMenu | null>(null);
   const [completion, setCompletion] = useState<WikiCompletion | null>(null);
-  const [expectedHash, setExpectedHash] = useState(note.content_hash);
   const sourceRef = useRef<HTMLTextAreaElement>(null);
   const newBlockRef = useRef<HTMLTextAreaElement>(null);
   const slashAnchorElRef = useRef<HTMLElement | null>(null);
   const bodyRef = useRef(body);
+  const baselineRef = useRef(baseline);
+  baselineRef.current = baseline;
+  const titleRef = useRef(title);
+  const iconRef = useRef(icon);
+  const coverRef = useRef(cover);
+  const tagsRef = useRef(tags);
+  const aliasesRef = useRef(aliases);
+  const sourceDraftRef = useRef(sourceDraft);
+  const sourceEditingBlockRef = useRef<number | null>(sourceEditingBlock);
+  const notePathRef = useRef(note.path);
+  const conflictRef = useRef(conflict);
+  const loadedPathRef = useRef<string | null>(null);
+  const ownSavedHashRef = useRef<string | null>(null);
+  const savingRef = useRef(false);
+  const savePromiseRef = useRef<Promise<boolean> | null>(null);
+  const pendingSaveRef = useRef(false);
+  const pendingOverwriteRef = useRef(false);
+  const retryDelayRef = useRef(1000);
+  const inFlightHashRef = useRef<string | null>(null);
+  const flushRef = useRef<() => Promise<boolean>>(async () => true);
+  const computeDirtyRef = useRef<() => boolean>(() => false);
+  const sendKeepaliveRef = useRef<() => void>(() => undefined);
   const editingBlockRef = useRef<number | null>(editingBlock);
   const simpleSessionRef = useRef(simpleSessionKey);
   const undoStackRef = useRef<string[]>([]);
@@ -217,28 +299,63 @@ export function EditorView({
   const parsedBlocks = useMemo(() => parseBlocks(body), [body]);
   const blocks = useMemo(() => parsedBlocks.map((block) => block.source), [parsedBlocks]);
   bodyRef.current = body;
+  titleRef.current = title;
+  iconRef.current = icon;
+  coverRef.current = cover;
+  tagsRef.current = tags;
+  aliasesRef.current = aliases;
+  sourceDraftRef.current = sourceDraft;
+  sourceEditingBlockRef.current = sourceEditingBlock;
+  notePathRef.current = note.path;
+  conflictRef.current = conflict;
   editingBlockRef.current = editingBlock;
   simpleSessionRef.current = simpleSessionKey;
   const slashItems = useMemo(
     () => filterSlashItems(slashMenu?.query ?? "", lang),
     [slashMenu?.query, lang],
   );
+  const mergedBody = useMemo(
+    () => mergeSourceDraft(body, parsedBlocks, sourceEditingBlock, sourceDraft),
+    [body, parsedBlocks, sourceEditingBlock, sourceDraft],
+  );
   const dirty =
-    title !== note.title ||
-    icon !== (note.icon ?? "") ||
-    cover !== (note.cover ?? "") ||
-    JSON.stringify(tags) !== JSON.stringify(note.tags) ||
-    JSON.stringify(aliases) !== JSON.stringify(note.aliases ?? []) ||
-    body !== originalBody;
+    (title.trim() || baseline.title) !== baseline.title ||
+    icon.trim() !== baseline.icon ||
+    cover.trim() !== baseline.cover ||
+    JSON.stringify(tags) !== JSON.stringify(baseline.tags) ||
+    JSON.stringify(aliases) !== JSON.stringify(baseline.aliases) ||
+    mergedBody !== baseline.body;
+
+  function setBaselineSnapshot(next: SavedSnapshot) {
+    baselineRef.current = next;
+    setBaseline(next);
+  }
 
   useEffect(() => {
-    setTitle(note.title);
-    setIcon(note.icon ?? "");
-    setCover(note.cover ?? "");
-    setTags(note.tags);
-    setAliases(note.aliases ?? []);
-    setBody(stripFrontmatter(note.content));
-    setExpectedHash(note.content_hash);
+    if (
+      note.path === loadedPathRef.current &&
+      (note.content_hash ?? "") === ownSavedHashRef.current
+    ) {
+      return;
+    }
+    const snapshot = snapshotFromNote(note);
+    loadedPathRef.current = note.path;
+    ownSavedHashRef.current = null;
+    setBaselineSnapshot(snapshot);
+    titleRef.current = snapshot.title;
+    iconRef.current = snapshot.icon;
+    coverRef.current = snapshot.cover;
+    tagsRef.current = snapshot.tags;
+    aliasesRef.current = snapshot.aliases;
+    bodyRef.current = snapshot.body;
+    sourceDraftRef.current = "";
+    sourceEditingBlockRef.current = null;
+    setTitle(snapshot.title);
+    setIcon(snapshot.icon);
+    setCover(snapshot.cover);
+    setTags(snapshot.tags);
+    setAliases(snapshot.aliases);
+    setBody(snapshot.body);
     setEditingBlock(null);
     setSourceEditingBlock(null);
     setSourceDraft("");
@@ -259,6 +376,7 @@ export function EditorView({
     touchStartRef.current = null;
     setConflict(false);
     setSaveState("saved");
+    retryDelayRef.current = 1000;
   }, [note.path, note.content_hash]);
 
   useEffect(() => {
@@ -340,7 +458,9 @@ export function EditorView({
   }, [selectedBlock]);
 
   useEffect(() => {
-    setSaveState(dirty ? "dirty" : "saved");
+    if (savingRef.current) return;
+    if (!dirty) setSaveState("saved");
+    else setSaveState((current) => (current === "error" ? "error" : "dirty"));
   }, [dirty]);
 
   useEffect(() => {
@@ -379,6 +499,7 @@ export function EditorView({
   }
 
   function undoEdit() {
+    commitPendingSourceDraft();
     finishSimpleSession();
     const previous = undoStackRef.current.pop();
     if (!previous) {
@@ -396,6 +517,7 @@ export function EditorView({
   }
 
   function redoEdit() {
+    commitPendingSourceDraft();
     const next = redoStackRef.current.pop();
     if (!next) {
       onToast(tr(lang, "没有可重做的操作", "Nothing to redo"), "info");
@@ -413,6 +535,7 @@ export function EditorView({
 
   useEffect(() => {
     const onToggleSource = () => {
+      commitPendingSourceDraft();
       setSourceMode((value) => {
         const next = !value;
         if (next) {
@@ -432,76 +555,243 @@ export function EditorView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  async function save(overwrite = false) {
-    if (saveState === "saving") return;
+  function currentEffectiveBody() {
+    const currentBody = bodyRef.current;
+    const index = sourceEditingBlockRef.current;
+    if (index === null) return currentBody;
+    const meta = parseBlocks(currentBody)[index];
+    if (!meta) return currentBody;
+    const draft = normalizeSourceDraft(sourceDraftRef.current);
+    return draft.trim() === ""
+      ? removeBlockSource(currentBody, meta)
+      : replaceBlockRange(currentBody, meta, draft);
+  }
+
+  function computeDirty() {
+    const base = baselineRef.current;
+    const titleNow = titleRef.current.trim();
+    return (
+      (titleNow || base.title) !== base.title ||
+      iconRef.current.trim() !== base.icon ||
+      coverRef.current.trim() !== base.cover ||
+      JSON.stringify(tagsRef.current) !== JSON.stringify(base.tags) ||
+      JSON.stringify(aliasesRef.current) !== JSON.stringify(base.aliases) ||
+      currentEffectiveBody() !== base.body
+    );
+  }
+
+  function buildSavePayload(overwrite: boolean) {
+    const base = baselineRef.current;
+    const titleNow = titleRef.current;
+    const iconNow = iconRef.current;
+    const coverNow = coverRef.current;
+    const tagsNow = tagsRef.current;
+    const aliasesNow = aliasesRef.current;
+    const effectiveBody = currentEffectiveBody();
+    const frontmatter: Record<string, unknown> = {};
+    if (titleNow.trim() && titleNow.trim() !== base.title) frontmatter.title = titleNow.trim();
+    const addedTags = tagsNow.filter((tag) => !base.tags.includes(tag));
+    const removedTags = base.tags.filter((tag) => !tagsNow.includes(tag));
+    if (addedTags.length) frontmatter.add_tags = addedTags;
+    if (removedTags.length) frontmatter.remove_tags = removedTags;
+    const addedAliases = aliasesNow.filter((alias) => !base.aliases.includes(alias));
+    const removedAliases = base.aliases.filter((alias) => !aliasesNow.includes(alias));
+    if (addedAliases.length) frontmatter.add_aliases = addedAliases;
+    if (removedAliases.length) frontmatter.remove_aliases = removedAliases;
+    if (coverNow.trim() !== base.cover) frontmatter.cover = coverNow.trim() ? coverNow.trim() : null;
+    if (iconNow.trim() !== base.icon) frontmatter.icon = iconNow.trim() ? iconNow.trim() : null;
+    const payload: {
+      frontmatter?: Record<string, unknown>;
+      body?: string;
+      expected_hash?: string;
+    } = {};
+    if (Object.keys(frontmatter).length > 0) payload.frontmatter = frontmatter;
+    if (effectiveBody !== base.body) payload.body = effectiveBody;
+    if (!overwrite && base.hash) payload.expected_hash = base.hash;
+    if (!payload.frontmatter && payload.body === undefined) return null;
+    return payload;
+  }
+
+  function sendKeepaliveSave() {
+    if (!computeDirtyRef.current() || conflictRef.current) return;
+    if (savingRef.current) return;
+    const payload = buildSavePayload(false);
+    if (!payload) return;
+    const url = `/api/note/${encodePath(notePathRef.current)}`;
+    void fetch(url, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      credentials: "same-origin",
+      body: JSON.stringify(payload),
+      keepalive: true,
+    }).catch(() => undefined);
+  }
+
+  async function saveOnce(overwrite: boolean): Promise<boolean> {
+    const payload = buildSavePayload(overwrite);
+    if (!payload) {
+      setSaveState(computeDirty() ? "dirty" : "saved");
+      return true;
+    }
     setSaveState("saving");
+    inFlightHashRef.current = baselineRef.current.hash;
     try {
-      const frontmatter: Record<string, unknown> = {};
-      if (title.trim() && title.trim() !== note.title) frontmatter.title = title.trim();
-      const addedTags = tags.filter((tag) => !note.tags.includes(tag));
-      const removedTags = note.tags.filter((tag) => !tags.includes(tag));
-      if (addedTags.length) frontmatter.add_tags = addedTags;
-      if (removedTags.length) frontmatter.remove_tags = removedTags;
-      const originalAliases = note.aliases ?? [];
-      const addedAliases = aliases.filter((alias) => !originalAliases.includes(alias));
-      const removedAliases = originalAliases.filter((alias) => !aliases.includes(alias));
-      if (addedAliases.length) frontmatter.add_aliases = addedAliases;
-      if (removedAliases.length) frontmatter.remove_aliases = removedAliases;
-      if (cover !== (note.cover ?? "")) frontmatter.cover = cover.trim() ? cover.trim() : null;
-      if (icon !== (note.icon ?? "")) frontmatter.icon = icon.trim() ? icon.trim() : null;
-      const payload: {
-        frontmatter?: Record<string, unknown>;
-        body?: string;
-        expected_hash?: string;
-      } = {};
-      if (Object.keys(frontmatter).length > 0) payload.frontmatter = frontmatter;
-      if (body !== originalBody) payload.body = body;
-      if (!overwrite && expectedHash) payload.expected_hash = expectedHash;
-      if (!payload.frontmatter && payload.body === undefined) {
-        setSaveState("saved");
-        return;
-      }
-      const updated = await apiClient.patchNote(note.path, payload);
-      setExpectedHash(updated.content_hash);
+      const updated = await apiClient.patchNote(notePathRef.current, payload);
+      ownSavedHashRef.current = updated.content_hash ?? "";
+      setBaselineSnapshot(snapshotFromNote(updated));
       onSaved(updated);
-      setSaveState("saved");
       setConflict(false);
+      retryDelayRef.current = 1000;
+      setSaveState(computeDirty() ? "dirty" : "saved");
       onToast(tr(lang, "已保存", "Saved"), "success");
+      return true;
     } catch (err) {
       if (err instanceof ApiError && err.status === 409) {
         setConflict(true);
         setSaveState("error");
       } else {
         setSaveState("error");
+        retryDelayRef.current = Math.min(retryDelayRef.current * 2, 30000);
+        setErrorNonce((value) => value + 1);
         onToast(err instanceof Error ? err.message : tr(lang, "保存失败", "Save failed"), "error");
       }
+      return false;
+    } finally {
+      inFlightHashRef.current = null;
     }
   }
 
+  async function save(overwrite = false): Promise<boolean> {
+    if (savingRef.current && savePromiseRef.current) {
+      pendingSaveRef.current = true;
+      if (overwrite) pendingOverwriteRef.current = true;
+      return savePromiseRef.current;
+    }
+    savingRef.current = true;
+    const promise = (async () => {
+      let ok = await saveOnce(overwrite);
+      while (ok && pendingSaveRef.current && computeDirty()) {
+        const nextOverwrite = pendingOverwriteRef.current;
+        pendingSaveRef.current = false;
+        pendingOverwriteRef.current = false;
+        ok = await saveOnce(nextOverwrite);
+      }
+      pendingSaveRef.current = false;
+      pendingOverwriteRef.current = false;
+      return ok;
+    })().finally(() => {
+      savingRef.current = false;
+      savePromiseRef.current = null;
+    });
+    savePromiseRef.current = promise;
+    return promise;
+  }
+
+  async function flush(): Promise<boolean> {
+    if (savingRef.current && savePromiseRef.current) {
+      const ok = await savePromiseRef.current;
+      if (!ok) return false;
+    }
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      if (!computeDirty()) return true;
+      if (conflictRef.current) return false;
+      const ok = await save();
+      if (!ok) return false;
+    }
+    return !computeDirty();
+  }
+
+  flushRef.current = flush;
+  computeDirtyRef.current = computeDirty;
+  sendKeepaliveRef.current = sendKeepaliveSave;
+
   useEffect(() => {
-    if (!dirty || saveState === "saving" || saveState === "error" || conflict) return;
+    onRegisterFlush?.(() => flushRef.current());
+    return () => onRegisterFlush?.(null);
+  }, [onRegisterFlush]);
+
+  useEffect(() => {
+    const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      if (!computeDirtyRef.current()) return;
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    const onPageHide = () => {
+      sendKeepaliveRef.current();
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    window.addEventListener("pagehide", onPageHide);
+    return () => {
+      window.removeEventListener("beforeunload", onBeforeUnload);
+      window.removeEventListener("pagehide", onPageHide);
+    };
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      void flushRef.current();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!dirty || conflict) return;
+    if (savingRef.current) return;
+    const delay = saveState === "error" ? retryDelayRef.current : 1600;
     const timer = window.setTimeout(() => {
       void save();
-    }, 1600);
+    }, delay);
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dirty, title, tags, aliases, cover, icon, body, saveState, conflict]);
+  }, [
+    dirty,
+    title,
+    tags,
+    aliases,
+    cover,
+    icon,
+    body,
+    sourceDraft,
+    sourceEditingBlock,
+    baseline,
+    saveState,
+    conflict,
+    errorNonce,
+  ]);
 
   async function toggleTask(index: number, checked: boolean) {
+    const ok = await flush();
+    if (!ok) return;
+    commitPendingSourceDraft();
+    const base = baselineRef.current;
+    const bodyBefore = bodyRef.current;
     try {
-      const updated = await apiClient.patchNote(note.path, {
+      const updated = await apiClient.patchNote(notePathRef.current, {
         toggle_task: { index, checked },
-        expected_hash: expectedHash,
+        expected_hash: base.hash,
       });
-      setExpectedHash(updated.content_hash);
+      const updatedBody = stripFrontmatter(updated.content);
+      const localBody = bodyRef.current;
+      const nextLocal = localBody === bodyBefore ? updatedBody : toggleTaskInBody(localBody, index, checked);
+      if (nextLocal !== localBody) {
+        bodyRef.current = nextLocal;
+        setBody(nextLocal);
+      }
+      ownSavedHashRef.current = updated.content_hash ?? "";
+      setBaselineSnapshot(snapshotFromNote(updated));
       onSaved(updated);
+      setConflict(false);
+      setSaveState(computeDirty() ? "dirty" : "saved");
       onToast(
         tr(lang, checked ? "已勾选待办" : "已取消勾选", checked ? "Task checked" : "Task unchecked"),
         "success",
       );
     } catch (err) {
-      if (err instanceof ApiError && err.status === 409) setConflict(true);
-      else onToast(err instanceof Error ? err.message : tr(lang, "待办更新失败", "Task update failed"), "error");
+      if (err instanceof ApiError && err.status === 409) {
+        setConflict(true);
+        setSaveState("error");
+      } else {
+        onToast(err instanceof Error ? err.message : tr(lang, "待办更新失败", "Task update failed"), "error");
+      }
     }
   }
 
@@ -519,6 +809,7 @@ export function EditorView({
       }
       if (matchesShortcut(event, prefs.shortcuts.markdownSource)) {
         event.preventDefault();
+        commitPendingSourceDraft();
         setSourceMode((v) => {
           const next = !v;
           if (next) {
@@ -811,7 +1102,8 @@ export function EditorView({
   }
 
   function enterSimpleEdit(index: number, focus?: SimpleInitialFocus | null) {
-    const meta = parsedBlocks[index];
+    commitPendingSourceDraft();
+    const meta = parseBlocks(bodyRef.current)[index] ?? parsedBlocks[index];
     if (!meta || !simpleKindOf(meta.kind)) return;
     setSelectedBlock(null);
     setActionConvertOpen(false);
@@ -826,14 +1118,17 @@ export function EditorView({
   }
 
   function enterSourceEdit(index: number, selection?: { start: number; end: number } | null) {
-    const meta = parsedBlocks[index];
+    commitPendingSourceDraft();
+    const meta = parseBlocks(bodyRef.current)[index] ?? parsedBlocks[index];
     if (!meta) return;
     finishSimpleSession();
     setSelectedBlock(null);
     setActionConvertOpen(false);
     setEditingBlock(null);
     setSourceEditingBlock(index);
+    sourceEditingBlockRef.current = index;
     setSourceDraft(meta.source);
+    sourceDraftRef.current = meta.source;
     setSourceSelection(selection ?? null);
     setSourceInsertRequest(null);
     sourceSessionBeforeRef.current = bodyRef.current;
@@ -920,7 +1215,9 @@ export function EditorView({
     if (targetMeta && isStructuralKind(targetMeta.kind)) {
       setEditingBlock(null);
       setSourceEditingBlock(targetIndex);
+      sourceEditingBlockRef.current = targetIndex;
       setSourceDraft(targetSource);
+      sourceDraftRef.current = targetSource;
       setSourceSelection(null);
       sourceSessionBeforeRef.current = next;
       setSourceSessionKey((value) => value + 1);
@@ -1007,41 +1304,44 @@ export function EditorView({
     setFocusRequest({ target: "new", start: 0, end: 0 });
   }
 
-  function pasteBlocksIntoCurrent(index: number, text: string) {
-    const meta = parsedBlocks[index];
+  function applySourceDraft(index: number, raw: string) {
+    const meta = parseBlocks(bodyRef.current)[index];
     if (!meta) return;
-    const parts = parsePastedText(text);
-    if (parts.length === 0) return;
-    const replacement = parts.join("\n\n");
-    const next = replaceBlockRange(bodyRef.current, meta, replacement);
-    finishSimpleSession();
-    applyDiscreteBody(next);
-    sessionBeforeRef.current = null;
+    const draft = normalizeSourceDraft(raw);
+    const before = sourceSessionBeforeRef.current ?? bodyRef.current;
+    const next =
+      draft.trim() === ""
+        ? removeBlockSource(bodyRef.current, meta)
+        : replaceBlockRange(bodyRef.current, meta, draft);
+    if (next !== bodyRef.current) {
+      if (before !== next) pushUndo(before);
+      bodyRef.current = next;
+      setBody(next);
+    }
+  }
+
+  function commitPendingSourceDraft() {
+    const index = sourceEditingBlockRef.current;
+    if (index === null) return;
+    applySourceDraft(index, sourceDraftRef.current);
+    sourceSessionBeforeRef.current = null;
+    sourceEditingBlockRef.current = null;
+    sourceDraftRef.current = "";
+    setSourceEditingBlock(null);
+    setSourceDraft("");
+    setSourceSelection(null);
+    setSourceInsertRequest(null);
     closeSlash();
     setCompletion(null);
-    setEditingBlock(null);
-    setSourceEditingBlock(null);
-    setNewBlockAt(null);
   }
 
   function commitSourceEdit(value?: string) {
-    if (sourceEditingBlock === null) return;
-    const index = sourceEditingBlock;
-    const meta = parsedBlocks[index];
-    const draft = (value ?? sourceDraft).replace(/\r\n/g, "\n").replace(/\n+$/, "");
-    const before = sourceSessionBeforeRef.current ?? bodyRef.current;
-    if (meta) {
-      const next =
-        draft.trim() === ""
-          ? removeBlockSource(bodyRef.current, meta)
-          : replaceBlockRange(bodyRef.current, meta, draft);
-      if (next !== bodyRef.current) {
-        if (before !== next) pushUndo(before);
-        bodyRef.current = next;
-        setBody(next);
-      }
-    }
+    const index = sourceEditingBlockRef.current ?? sourceEditingBlock;
+    if (index === null) return;
+    applySourceDraft(index, value ?? sourceDraftRef.current ?? sourceDraft);
     sourceSessionBeforeRef.current = null;
+    sourceEditingBlockRef.current = null;
+    sourceDraftRef.current = "";
     setSourceEditingBlock(null);
     setSourceDraft("");
     setSourceSelection(null);
@@ -1347,7 +1647,9 @@ export function EditorView({
     applyDiscreteBody(joinBlocks(next));
     setEditingBlock(null);
     setSourceEditingBlock(insertPos);
+    sourceEditingBlockRef.current = insertPos;
     setSourceDraft(content);
+    sourceDraftRef.current = content;
     setSourceSelection(selection ?? null);
     setSourceInsertRequest(null);
     sourceSessionBeforeRef.current = bodyRef.current;
@@ -1365,7 +1667,9 @@ export function EditorView({
     applyDiscreteBody(next);
     setEditingBlock(null);
     setSourceEditingBlock(index);
+    sourceEditingBlockRef.current = index;
     setSourceDraft(content);
+    sourceDraftRef.current = content;
     setSourceSelection(selection ?? null);
     setSourceInsertRequest(null);
     sourceSessionBeforeRef.current = next;
@@ -1467,22 +1771,30 @@ export function EditorView({
   }
 
   function moveBlock(index: number, delta: number) {
+    commitPendingSourceDraft();
+    const currentBlocks = parseBlocks(bodyRef.current).map((block) => block.source);
     const target = index + delta;
-    if (target < 0 || target >= blocks.length) return;
+    if (target < 0 || target >= currentBlocks.length) return;
     finishSimpleSession();
-    const next = [...blocks];
+    const next = [...currentBlocks];
     [next[index], next[target]] = [next[target], next[index]];
     applyDiscreteBody(joinBlocks(next));
     setBlockMenu(null);
     setBlockConvertOpen(false);
     if (editingBlock === index) setEditingBlock(target);
-    if (sourceEditingBlock === index) setSourceEditingBlock(target);
+    if (sourceEditingBlock === index) {
+      setSourceEditingBlock(target);
+      sourceEditingBlockRef.current = target;
+    }
     onToast(delta < 0 ? tr(lang, "块已上移", "Block moved up") : tr(lang, "块已下移", "Block moved down"), "success");
   }
 
   function duplicateBlock(index: number) {
-    const next = [...blocks];
-    next.splice(index + 1, 0, blocks[index]);
+    commitPendingSourceDraft();
+    const currentBlocks = parseBlocks(bodyRef.current).map((block) => block.source);
+    if (!currentBlocks[index]) return;
+    const next = [...currentBlocks];
+    next.splice(index + 1, 0, currentBlocks[index]);
     applyDiscreteBody(joinBlocks(next));
     setBlockMenu(null);
     setBlockConvertOpen(false);
@@ -1490,12 +1802,17 @@ export function EditorView({
   }
 
   function deleteBlock(index: number) {
+    commitPendingSourceDraft();
     finishSimpleSession();
-    const meta = parsedBlocks[index];
-    const nextBody = meta ? removeBlockSource(bodyRef.current, meta) : joinBlocks(blocks.filter((_, i) => i !== index));
+    const currentBlocks = parseBlocks(bodyRef.current).map((block) => block.source);
+    const meta = parseBlocks(bodyRef.current)[index];
+    const nextBody = meta ? removeBlockSource(bodyRef.current, meta) : joinBlocks(currentBlocks.filter((_, i) => i !== index));
     applyDiscreteBody(nextBody);
     if (editingBlock === index) setEditingBlock(null);
-    if (sourceEditingBlock === index) setSourceEditingBlock(null);
+    if (sourceEditingBlock === index) {
+      setSourceEditingBlock(null);
+      sourceEditingBlockRef.current = null;
+    }
     setBlockMenu(null);
     setBlockConvertOpen(false);
     onToast(tr(lang, "块已删除", "Block deleted"), "success");
@@ -1583,7 +1900,8 @@ export function EditorView({
   }
 
   function convertBlock(index: number, type: string) {
-    const meta = parsedBlocks[index];
+    commitPendingSourceDraft();
+    const meta = parseBlocks(bodyRef.current)[index];
     if (!meta) return;
     finishSimpleSession();
     const content = stripBlockMarkers(meta.source);
@@ -1608,7 +1926,9 @@ export function EditorView({
       setEditingBlock(null);
       setSelectedBlock(null);
       setSourceEditingBlock(index);
+      sourceEditingBlockRef.current = index;
       setSourceDraft(updated);
+      sourceDraftRef.current = updated;
       setSourceSelection(null);
       sourceSessionBeforeRef.current = next;
       setSourceSessionKey((value) => value + 1);
@@ -1623,6 +1943,7 @@ export function EditorView({
   }
 
   function openNewBlockAfter(index: number) {
+    commitPendingSourceDraft();
     setBlockMenu(null);
     setBlockConvertOpen(false);
     finishSimpleSession();
@@ -1635,12 +1956,14 @@ export function EditorView({
   }
 
   function openNewBlockAtEnd() {
+    commitPendingSourceDraft();
     setBlockMenu(null);
     setBlockConvertOpen(false);
     finishSimpleSession();
     setEditingBlock(null);
     setSourceEditingBlock(null);
-    setNewBlockAt(blocks.length - 1);
+    const currentBlocks = parseBlocks(bodyRef.current);
+    setNewBlockAt(currentBlocks.length - 1);
     setNewBlock("");
     openSlash("new", "");
     setFocusRequest({ target: "new", start: 0, end: 0 });
@@ -1664,11 +1987,12 @@ export function EditorView({
   function insertToolbarItem(id: string) {
     const item = SLASH_ITEMS.find((entry) => entry.id === id);
     if (!item) return;
+    commitPendingSourceDraft();
     const skeleton = slashSkeleton(item, lang);
     closeSlash();
     clearBlockSelection();
     finishSimpleSession();
-    const insertPos = blocks.length;
+    const insertPos = parseBlocks(bodyRef.current).length;
     const structural = item.id === "table" || item.id === "code" || item.id === "mermaid" || item.id === "math" || item.id === "callout";
     if (skeleton.newBlockAfter) {
       insertBlockAt(insertPos, skeleton.content);
@@ -2032,6 +2356,7 @@ export function EditorView({
             type="button"
             className={cn("btn btn-ghost btn-xs", sourceMode && "active")}
             onClick={() => {
+              commitPendingSourceDraft();
               setSourceMode((v) => {
                 const next = !v;
                 if (next) {
@@ -2050,6 +2375,11 @@ export function EditorView({
             <FileCode2 className="size-3.5" />
             {sourceMode ? tr(lang, "块编辑", "Blocks") : tr(lang, "源码模式", "Source")}
           </button>
+          {saveState === "error" && !conflict && (
+            <button type="button" className="btn btn-outline btn-xs save-retry" onClick={() => void save()}>
+              {tr(lang, "重试保存", "Retry save")}
+            </button>
+          )}
           <button type="button" className="btn btn-primary btn-xs" onClick={() => void save()} disabled={!dirty || saveState === "saving"}>
             <Save className="size-3.5" /> {tr(lang, "保存", "Save")}
           </button>
@@ -2375,7 +2705,6 @@ export function EditorView({
                           replaceBlockWithSource(index, source, selection);
                         }}
                         onDeleteEmpty={() => deleteCurrentSimpleBlock(index)}
-                        onPasteBlocks={(text) => pasteBlocksIntoCurrent(index, text)}
                         insertRequest={simpleInsertRequest}
                       />
                     ) : (

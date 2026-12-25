@@ -12,6 +12,7 @@ export function HistoryModal({
   path,
   lang,
   prefs,
+  onBeforeRestore,
   onClose,
   onRestored,
   onToast,
@@ -19,6 +20,7 @@ export function HistoryModal({
   path: string | null;
   lang: Lang;
   prefs: Prefs;
+  onBeforeRestore?: () => Promise<boolean>;
   onClose: () => void;
   onRestored: () => void;
   onToast: (text: string, tone?: "info" | "error" | "success") => void;
@@ -101,6 +103,7 @@ export function HistoryModal({
     if (!path || !restoreRev) return;
     setRestoring(true);
     try {
+      if (onBeforeRestore && !(await onBeforeRestore())) return;
       const report = await apiClient.restoreRevision(path, restoreRev);
       setRestoreRev(null);
       onRestored();

@@ -77,6 +77,17 @@ export default function App() {
   const [historyIndex, setHistoryIndex] = useState(0);
   const [resolvedTheme, setResolvedTheme] = useState<"light" | "dark">("light");
   const toastId = useRef(0);
+  const editorFlushRef = useRef<(() => Promise<boolean>) | null>(null);
+
+  const registerEditorFlush = useCallback((flush: (() => Promise<boolean>) | null) => {
+    editorFlushRef.current = flush;
+  }, []);
+
+  const flushEditor = useCallback(async () => {
+    const flush = editorFlushRef.current;
+    if (!flush) return true;
+    return flush();
+  }, []);
 
   const lang: Lang = prefs.language;
 
@@ -259,52 +270,64 @@ export default function App() {
 
   const navigate = useCallback(
     (nextView: ViewName) => {
-      setView(nextView);
-      setHistory((entries) => {
-        const next: HistoryEntry[] = [
-          ...entries.slice(0, historyIndex + 1),
-          { view: nextView, selected: nextView === "editor" ? selected : null },
-        ];
-        setHistoryIndex(next.length - 1);
-        return next;
-      });
-      setMobileSidebar(false);
+      void (async () => {
+        if (!(await flushEditor())) return;
+        setView(nextView);
+        setHistory((entries) => {
+          const next: HistoryEntry[] = [
+            ...entries.slice(0, historyIndex + 1),
+            { view: nextView, selected: nextView === "editor" ? selected : null },
+          ];
+          setHistoryIndex(next.length - 1);
+          return next;
+        });
+        setMobileSidebar(false);
+      })();
     },
-    [historyIndex, selected],
+    [flushEditor, historyIndex, selected],
   );
 
   const openNote = useCallback(
     (path: string) => {
-      setSelected(path);
-      setView("editor");
-      setHistory((entries) => {
-        const next: HistoryEntry[] = [
-          ...entries.slice(0, historyIndex + 1),
-          { view: "editor", selected: path },
-        ];
-        setHistoryIndex(next.length - 1);
-        return next;
-      });
-      setMobileSidebar(false);
+      void (async () => {
+        if (!(await flushEditor())) return;
+        setSelected(path);
+        setView("editor");
+        setHistory((entries) => {
+          const next: HistoryEntry[] = [
+            ...entries.slice(0, historyIndex + 1),
+            { view: "editor", selected: path },
+          ];
+          setHistoryIndex(next.length - 1);
+          return next;
+        });
+        setMobileSidebar(false);
+      })();
     },
-    [historyIndex],
+    [flushEditor, historyIndex],
   );
 
   const goBack = () => {
     if (historyIndex <= 0) return;
-    const nextIndex = historyIndex - 1;
-    const entry = history[nextIndex];
-    setHistoryIndex(nextIndex);
-    setView(entry.view);
-    if (entry.selected) setSelected(entry.selected);
+    void (async () => {
+      if (!(await flushEditor())) return;
+      const nextIndex = historyIndex - 1;
+      const entry = history[nextIndex];
+      setHistoryIndex(nextIndex);
+      setView(entry.view);
+      if (entry.selected) setSelected(entry.selected);
+    })();
   };
   const goForward = () => {
     if (historyIndex >= history.length - 1) return;
-    const nextIndex = historyIndex + 1;
-    const entry = history[nextIndex];
-    setHistoryIndex(nextIndex);
-    setView(entry.view);
-    if (entry.selected) setSelected(entry.selected);
+    void (async () => {
+      if (!(await flushEditor())) return;
+      const nextIndex = historyIndex + 1;
+      const entry = history[nextIndex];
+      setHistoryIndex(nextIndex);
+      setView(entry.view);
+      if (entry.selected) setSelected(entry.selected);
+    })();
   };
 
   const healthCount = useMemo(() => {
@@ -379,6 +402,7 @@ export default function App() {
   );
 
   const logout = useCallback(async () => {
+    if (!(await flushEditor())) return;
     try {
       await apiClient.logout();
     } catch {
@@ -388,7 +412,7 @@ export default function App() {
     setView("home");
     setSelected(null);
     setNote(null);
-  }, []);
+  }, [flushEditor]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -603,6 +627,7 @@ export default function App() {
                     }
                   }}
                   onSaveStateChange={setSaveState}
+                  onRegisterFlush={registerEditorFlush}
                 />
               ) : (
                 <EditorEmpty lang={lang} />
@@ -728,9 +753,13 @@ export default function App() {
               onOpenNote={openNote}
               onOpenGraphPage={() => navigate("graph")}
               onRefreshNote={() => {
-                reloadSelectedNote();
-                void refreshData();
+                void (async () => {
+                  if (!(await flushEditor())) return;
+                  reloadSelectedNote();
+                  void refreshData();
+                })();
               }}
+              onBeforeAction={flushEditor}
               onToast={toast}
               onClose={() => setRightOpen(false)}
             />
@@ -814,6 +843,7 @@ export default function App() {
         path={historyPath}
         lang={lang}
         prefs={prefs}
+        onBeforeRestore={flushEditor}
         onClose={() => setHistoryPath(null)}
         onRestored={() => {
           void refreshData();
