@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { apiClient, ApiError, encodePath, setUnauthorizedHandler } from "@/lib/api";
 import type {
   ActivityEvent,
@@ -16,7 +16,7 @@ import type { Lang } from "@/lib/i18n";
 import { tr } from "@/lib/i18n";
 import { loadPrefs, matchesShortcut, savePrefs, type Prefs } from "@/lib/prefs";
 import { cn } from "@/lib/utils";
-import { useMotionValue } from "motion/react";
+import { useMotionValue, useReducedMotion } from "motion/react";
 import { toast as sonnerToast } from "sonner";
 import { Login } from "@/components/Login";
 import { Sidebar, type ViewName } from "@/components/Sidebar";
@@ -38,6 +38,7 @@ import { ScrollProgress } from "@/components/ui/scroll-progress";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ProgressiveBlur } from "@/components/ui/progressive-blur";
+import { BlurFade } from "@/components/ui/blur-fade";
 import { TagsView } from "@/components/TagsView";
 import { HistoryModal } from "@/components/HistoryModal";
 import { FilesView } from "@/components/FilesView";
@@ -49,6 +50,53 @@ import { currentRoute, parseRoute, routePath, sameRoute, type RouteState } from 
 type HistoryEntry = RouteState & { scroll: number };
 
 const PRIMARY_VIEWS: readonly ViewName[] = ["home", "files", "search", "inbox"];
+
+/**
+ * Main-content enter transition (design `.view-in` / `ed-swap`): the
+ * official Magic UI BlurFade replays whenever the parent changes this
+ * component's `key` (view switch, note switch, settings open, files
+ * drill-down). Enter-only, matching the design keyframes — the outgoing
+ * view unmounts immediately, so navigation and editor flush ordering
+ * are unchanged.
+ *
+ * `h-full` keeps the height chain intact for views sized against the
+ * scroller (`.editor-view`, `.search-page`, `.settings-layout`).
+ *
+ * Once the enter animation settles, the variant switches to
+ * `filter: none`: a lingering `filter: blur(0px)` would make this
+ * wrapper the containing block for `position: fixed` descendants
+ * (editor selection toolbar, completion/slash menus, mobile editor
+ * toolbar) and misplace them once the page is scrolled. Switching the
+ * variant does not remount children, so editor focus/state survive.
+ */
+function MainTransition({ children }: { children: ReactNode }) {
+  const reducedMotion = useReducedMotion();
+  const [settled, setSettled] = useState(false);
+  return (
+    <BlurFade
+      className="h-full"
+      duration={reducedMotion ? 0 : 0.36}
+      offset={reducedMotion ? 0 : 6}
+      blur={reducedMotion ? "0px" : "6px"}
+      // The official variant type only declares `y`, but the component
+      // passes variants straight to motion (see its getFilter helper),
+      // so opacity/filter ride along at runtime.
+      variant={
+        settled
+          ? ({
+              hidden: { y: 0, opacity: 1, filter: "none" },
+              visible: { y: 0, opacity: 1, filter: "none" },
+            } as { hidden: { y: number }; visible: { y: number } })
+          : undefined
+      }
+      onAnimationComplete={() => {
+        if (!settled) setSettled(true);
+      }}
+    >
+      {children}
+    </BlurFade>
+  );
+}
 
 export default function App() {
   const [initialRoute] = useState<RouteState>(() => currentRoute());
@@ -555,6 +603,17 @@ export default function App() {
   }, [view, historyIndex, filesDir, selected]);
 
   const isPrimaryView = PRIMARY_VIEWS.includes(view);
+  // BlurFade replay key for the main area. Editor keys on the loaded
+  // note's path only: saving (new note object, same path) and typing
+  // never retrigger or remount, while switching notes does — after
+  // openNote/goBack/popstate have flushed the previous note. Search
+  // query is deliberately excluded so typing there keeps focus/state.
+  const mainTransitionKey =
+    view === "editor"
+      ? `editor:${note?.path ?? selected ?? ""}`
+      : view === "files"
+        ? `files:${filesDir ?? ""}`
+        : view;
   const canGoBack = historyIndex > 0 || !isPrimaryView || (view === "files" && !!filesDir);
 
   const healthCount = useMemo(() => {
@@ -877,6 +936,7 @@ export default function App() {
               }}
               className={cn("main-scroll", isPrimaryView && "has-tabbar", view === "search" && "no-scroll")}
             >
+            <MainTransition key={mainTransitionKey}>
             {view === "home" && (
               <HomeView
                 lang={lang}
@@ -1045,6 +1105,7 @@ export default function App() {
                 onToast={toast}
               />
             )}
+            </MainTransition>
             </main>
           </div>
 
