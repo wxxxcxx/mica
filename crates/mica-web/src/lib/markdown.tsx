@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { encodePath } from "./api";
 import { formatMath } from "./math";
+import { Lens } from "@/components/ui";
 
 export function stripFrontmatter(content: string): string {
   if (content.startsWith("---")) {
@@ -134,12 +135,12 @@ export function renderInline(text: string, handlers: InlineHandlers, keyPrefix =
         const lower = target.toLowerCase();
         if (/\.(png|jpe?g|gif|webp|svg|bmp|ico)$/i.test(lower)) {
           out.push(
-            <img
+            <Lens
               key={key}
-              className="wiki-image"
+              className="body-lens"
+              imgClassName="wiki-image"
               src={`/api/asset/${encodePath(target)}`}
               alt={label}
-              loading="lazy"
             />,
           );
         } else {
@@ -160,12 +161,12 @@ export function renderInline(text: string, handlers: InlineHandlers, keyPrefix =
       const image = token.match(/^!\[([^\]]*)\]\(([^)\s]+)\)$/);
       if (image) {
         out.push(
-          <img
+          <Lens
             key={key}
-            className="md-image"
+            className="body-lens"
+            imgClassName="md-image"
             src={markdownImageSrc(image[2])}
             alt={image[1]}
-            loading="lazy"
           />,
         );
       } else {

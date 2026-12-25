@@ -220,3 +220,106 @@ export function installMotionKit(): () => void {
     cleanups.forEach((cleanup) => cleanup());
   };
 }
+
+/**
+ * Animated Theme Toggler: circular reveal from the toggle button via the
+ * View Transition API. Falls back to an instant switch when reduced
+ * motion is preferred, the API is missing, or there is no anchor.
+ */
+export function runThemeTransition(anchor: HTMLElement | null | undefined, apply: () => void): void {
+  const doc = document as Document & {
+    startViewTransition?: (callback: () => void) => { ready: Promise<void> };
+  };
+  if (prefersReducedMotion() || !doc.startViewTransition || !anchor) {
+    apply();
+    return;
+  }
+  const rect = anchor.getBoundingClientRect();
+  const x = rect.left + rect.width / 2;
+  const y = rect.top + rect.height / 2;
+  const radius = Math.hypot(Math.max(x, window.innerWidth - x), Math.max(y, window.innerHeight - y));
+  const transition = doc.startViewTransition(apply);
+  transition.ready
+    .then(() => {
+      document.documentElement.animate(
+        {
+          clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${radius}px at ${x}px ${y}px)`],
+        },
+        {
+          duration: 520,
+          easing: "cubic-bezier(.22,.61,.36,1)",
+          pseudoElement: "::view-transition-new(root)",
+        } as KeyframeAnimationOptions,
+      );
+    })
+    .catch(() => {});
+}
+
+/** Confetti: one burst, only for clearing the inbox. Reduced motion skips. */
+export function confettiBurst(x: number, y: number): void {
+  if (prefersReducedMotion()) return;
+  const canvas = document.createElement("canvas");
+  canvas.className = "confetti-canvas";
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight;
+  document.body.appendChild(canvas);
+  const ctx = canvas.getContext("2d");
+  if (!ctx) {
+    canvas.remove();
+    return;
+  }
+  const colors = ["#7c5cff", "#0ea5b7", "#f59e0b", "#2383e2", "#0f9d7a"];
+  const parts = Array.from({ length: 90 }, (_, i) => {
+    const angle = Math.random() * Math.PI * 2;
+    const velocity = 4 + Math.random() * 7;
+    return {
+      x,
+      y,
+      vx: Math.cos(angle) * velocity,
+      vy: Math.sin(angle) * velocity - 4,
+      s: 4 + Math.random() * 5,
+      r: Math.random() * Math.PI,
+      vr: (Math.random() - 0.5) * 0.3,
+      col: colors[i % colors.length],
+      rect: Math.random() < 0.6,
+    };
+  });
+  let start: number | null = null;
+  const frame = (ts: number) => {
+    if (start === null) start = ts;
+    const t = (ts - start) / 1000;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    for (const part of parts) {
+      part.vy += 0.22;
+      part.vx *= 0.985;
+      part.vy *= 0.99;
+      part.x += part.vx;
+      part.y += part.vy;
+      part.r += part.vr;
+      ctx.save();
+      ctx.translate(part.x, part.y);
+      ctx.rotate(part.r);
+      ctx.globalAlpha = Math.max(0, 1 - t / 1.5);
+      ctx.fillStyle = part.col;
+      if (part.rect) ctx.fillRect(-part.s / 2, -part.s / 4, part.s, part.s / 2);
+      else {
+        ctx.beginPath();
+        ctx.arc(0, 0, part.s / 2.4, 0, 7);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+    if (t < 1.55) requestAnimationFrame(frame);
+    else canvas.remove();
+  };
+  requestAnimationFrame(frame);
+}
+
+export function confettiFromElement(element: HTMLElement | null): void {
+  if (!element) {
+    confettiBurst(window.innerWidth / 2, window.innerHeight / 3);
+    return;
+  }
+  const rect = element.getBoundingClientRect();
+  confettiBurst(rect.left + rect.width / 2, rect.top + Math.min(90, rect.height / 2));
+}

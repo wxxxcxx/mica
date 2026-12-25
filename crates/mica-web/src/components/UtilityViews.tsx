@@ -37,8 +37,8 @@ import { tr } from "@/lib/i18n";
 import type { Prefs } from "@/lib/prefs";
 import { formatBytes, formatDateTime, formatDisplay } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { ConfirmModal, Modal, Segmented } from "./ui";
-import { useNumberTicker } from "@/lib/motion";
+import { ConfirmModal, Lens, Modal, Segmented } from "./ui";
+import { confettiFromElement, useNumberTicker } from "@/lib/motion";
 
 export function InboxView({
   lang,
@@ -61,6 +61,23 @@ export function InboxView({
   const [deleteItem, setDeleteItem] = useState<string | null>(null);
   const [archivedView, setArchivedView] = useState(false);
   const [loading, setLoading] = useState(true);
+  const emptyRef = useRef<HTMLDivElement>(null);
+  const prevTotalRef = useRef<number | null>(null);
+
+  // Confetti once when the last active capture leaves the inbox
+  // (archive / delete / promote), never on an initially empty load.
+  useEffect(() => {
+    if (loading) return;
+    if (archivedView) {
+      prevTotalRef.current = null;
+      return;
+    }
+    const total = groups.reduce((sum, group) => sum + group.items.length, 0);
+    if (prevTotalRef.current !== null && prevTotalRef.current > 0 && total === 0) {
+      confettiFromElement(emptyRef.current);
+    }
+    prevTotalRef.current = total;
+  }, [groups, loading, archivedView]);
 
   const load = (archived = archivedView) => {
     setLoading(true);
@@ -120,7 +137,7 @@ export function InboxView({
       </div>}
       {loading && <p className="muted-text mt-4">{tr(lang, "加载中…", "Loading…")}</p>}
       {!loading && groups.length === 0 && (
-        <div className="empty-state small">
+        <div ref={emptyRef} className="empty-state small">
           <div className="empty-icon">📥</div>
           <h3>{archivedView ? tr(lang, "没有已归档的捕获", "No archived captures") : tr(lang, "收件箱是空的", "Inbox is empty")}</h3>
           <p>{archivedView ? tr(lang, "归档后的捕获会保留在这里，可随时移回收件箱。", "Archived captures stay here and can be moved back anytime.") : tr(lang, "快速捕获的想法会出现在这里。", "Quick captures will show up here.")}</p>
@@ -795,7 +812,7 @@ export function AttachmentsView({
       >
         {previewItem && (
           <div className="attachment-preview">
-            <img src={`/api/asset/${encodePath(previewItem.path)}`} alt={previewItem.path} />
+            <Lens className="preview-lens" src={`/api/asset/${encodePath(previewItem.path)}`} alt={previewItem.path} />
             <p className="muted-text mt-2">
               {previewItem.kind} · {formatBytes(previewItem.size)}
               {previewItem.modified ? ` · ${formatDateTime(previewItem.modified, prefs)}` : ""}

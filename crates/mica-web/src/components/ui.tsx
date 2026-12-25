@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { X } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { prefersReducedMotion } from "@/lib/motion";
 
 export function IconButton({
   title,
@@ -11,7 +12,7 @@ export function IconButton({
   disabled,
 }: {
   title: string;
-  onClick?: () => void;
+  onClick?: (event: React.MouseEvent<HTMLButtonElement>) => void;
   children: ReactNode;
   active?: boolean;
   className?: string;
@@ -279,4 +280,32 @@ export function useDebounced<T>(value: T, delay = 220): T {
     return () => window.clearTimeout(timer);
   }, [value, delay]);
   return debounced;
+}
+
+/** Lens: hover zoom on images; the zoom center follows the pointer. */
+export function Lens({
+  src,
+  alt,
+  className,
+  imgClassName,
+}: {
+  src: string;
+  alt: string;
+  className?: string;
+  imgClassName?: string;
+}) {
+  const imgRef = useRef<HTMLImageElement>(null);
+  return (
+    <span
+      className={cn("lens", className)}
+      onPointerMove={(event) => {
+        const img = imgRef.current;
+        if (!img || prefersReducedMotion()) return;
+        const rect = event.currentTarget.getBoundingClientRect();
+        img.style.transformOrigin = `${((event.clientX - rect.left) / rect.width) * 100}% ${((event.clientY - rect.top) / rect.height) * 100}%`;
+      }}
+    >
+      <img ref={imgRef} src={src} alt={alt} loading="lazy" className={imgClassName} />
+    </span>
+  );
 }

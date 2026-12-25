@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { apiClient, ApiError, encodePath, setUnauthorizedHandler } from "@/lib/api";
 import type {
   ActivityEvent,
@@ -16,7 +17,7 @@ import type { Lang } from "@/lib/i18n";
 import { tr } from "@/lib/i18n";
 import { loadPrefs, matchesShortcut, savePrefs, type Prefs } from "@/lib/prefs";
 import { cn } from "@/lib/utils";
-import { installMotionKit, prefersReducedMotion } from "@/lib/motion";
+import { installMotionKit, prefersReducedMotion, runThemeTransition } from "@/lib/motion";
 import { Login } from "@/components/Login";
 import { Sidebar, type ViewName } from "@/components/Sidebar";
 import { Topbar, type SaveState } from "@/components/Topbar";
@@ -105,6 +106,21 @@ export default function App() {
     setPrefsState(next);
     savePrefs(next);
   }, []);
+
+  const toggleTheme = useCallback(
+    (anchor?: HTMLElement | null) => {
+      const next = resolvedTheme === "dark" ? "light" : "dark";
+      runThemeTransition(anchor, () => {
+        // Flush so the view transition captures the new theme, not the old.
+        flushSync(() => {
+          setPrefs({ ...prefs, themeMode: next });
+          setResolvedTheme(next);
+        });
+        document.documentElement.dataset.theme = next;
+      });
+    },
+    [prefs, resolvedTheme, setPrefs],
+  );
 
   const toast = useCallback((text: string, tone: "info" | "error" | "success" = "info") => {
     const id = ++toastId.current;
@@ -615,10 +631,7 @@ export default function App() {
             setPaletteSeed("");
             setPaletteOpen(true);
           }}
-          onToggleTheme={() => {
-            const next = resolvedTheme === "dark" ? "light" : "dark";
-            setPrefs({ ...prefs, themeMode: next });
-          }}
+          onToggleTheme={toggleTheme}
           onToggleRight={() => setRightOpen((v) => !v)}
           onOpenMobileSidebar={() => {
             setSidebarOpen(true);
@@ -741,10 +754,7 @@ export default function App() {
                 onNavigate={navigate}
                 onNewNote={openNewNote}
                 onReindex={() => void reindex()}
-                onToggleTheme={() => {
-                  const next = resolvedTheme === "dark" ? "light" : "dark";
-                  setPrefs({ ...prefs, themeMode: next });
-                }}
+                onToggleTheme={toggleTheme}
                 onToggleSource={() => window.dispatchEvent(new Event("mica:toggle-source"))}
               />
             )}
@@ -875,10 +885,7 @@ export default function App() {
         onNavigate={navigate}
         onNewNote={openNewNote}
         onReindex={() => void reindex()}
-        onToggleTheme={() => {
-          const next = resolvedTheme === "dark" ? "light" : "dark";
-          setPrefs({ ...prefs, themeMode: next });
-        }}
+        onToggleTheme={toggleTheme}
         onToggleSource={() => window.dispatchEvent(new Event("mica:toggle-source"))}
       />
 

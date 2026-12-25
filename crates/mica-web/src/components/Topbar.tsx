@@ -84,7 +84,7 @@ export function Topbar({
   onBack: () => void;
   onForward: () => void;
   onOpenSearch: () => void;
-  onToggleTheme: () => void;
+  onToggleTheme: (anchor?: HTMLElement | null) => void;
   onToggleRight: () => void;
   onOpenMobileSidebar: () => void;
   onNavigate: (view: ViewName) => void;
@@ -188,10 +188,11 @@ export function Topbar({
       </IconButton>
       <IconButton
         title={tr(lang, theme === "dark" ? "切换到浅色" : "切换到深色", theme === "dark" ? "Switch to light" : "Switch to dark")}
-        onClick={onToggleTheme}
-        className="theme-btn"
+        onClick={(event) => onToggleTheme(event.currentTarget)}
+        className="theme-btn theme-toggler"
       >
-        {theme === "dark" ? <Sun className="size-4" /> : <Moon className="size-4" />}
+        <span className="tt-icon tt-moon" aria-hidden="true"><Moon className="size-4" /></span>
+        <span className="tt-icon tt-sun" aria-hidden="true"><Sun className="size-4" /></span>
       </IconButton>
       <IconButton title={tr(lang, "右侧面板", "Right panel")} onClick={onToggleRight} active={rightOpen}>
         <PanelRight className="size-4" />
