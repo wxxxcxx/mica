@@ -4,6 +4,16 @@ import { tr } from "@/lib/i18n";
 import type { Prefs } from "@/lib/prefs";
 import { cn } from "@/lib/utils";
 import { indentLevel, parsePastedText } from "@/lib/blocks";
+import {
+  addListItemAfter,
+  deleteListItem,
+  foldKey,
+  foldOccurrences,
+  listHasChildren,
+  moveListItem,
+  renumberOrdered,
+} from "@/lib/blockOps";
+import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Plus, Trash2 } from "lucide-react";
 import { Checkbox } from "./ui/checkbox";
 
 type SimpleKind = "paragraph" | "heading" | "quote" | "list" | "todo";
@@ -38,9 +48,15 @@ type Props = {
   onCompletion: (info: CompletionInfo, element: HTMLElement) => void;
   onCompletionClose: () => void;
   onDone: () => void;
+  /** Esc: leave editing into block-selection mode (vs blur). */
+  onEscape?: () => void;
   onConvertStructural: (source: string, selection?: { start: number; end: number }) => void;
   onDeleteEmpty: () => void;
   insertRequest?: { text: string; start: number; end: number; line?: number; seq: number; selectStart?: number; selectEnd?: number } | null;
+  /** Fold view state (§7), owned by the editor and persisted per note. */
+  notePath?: string;
+  folded?: Set<string>;
+  onToggleFold?: (key: string) => void;
 };
 
 type ListLine = { prefix: string; text: string };
@@ -299,9 +315,12 @@ export function SimpleBlockEditor({
   onCompletion,
   onCompletionClose,
   onDone,
+  onEscape,
   onConvertStructural,
   onDeleteEmpty,
   insertRequest,
+  folded,
+  onToggleFold,
 }: Props) {
   const isList = kind === "list" || kind === "todo";
   const heading = kind === "heading" ? headingPrefix(block) : "# ";
@@ -405,8 +424,37 @@ export function SimpleBlockEditor({
   }
 
   function emitLines(next: ListLine[]) {
-    setLines(next);
-    onChangeSource(serializeListLines(next));
+    const renumbered = renumberOrdered(next);
+    setLines(renumbered);
+    onChangeSource(serializeListLines(renumbered));
+  }
+
+  /* List item tools (§7): add/delete/move act on the item subtree. */
+  function addItem(index: number) {
+    const { lines: next, insertedAt } = addListItemAfter(lines, index, (after) => ({
+      prefix: nextListPrefix(after.prefix, kind === "todo" ? "todo" : "list"),
+      text: "",
+    }));
+    emitLines(next);
+    focusLine(insertedAt, 0);
+  }
+
+  function deleteItem(index: number) {
+    const next = deleteListItem(lines, index);
+    if (next.length === 0) {
+      onDeleteEmpty();
+      return;
+    }
+    emitLines(next);
+    const target = Math.min(index, next.length - 1);
+    focusLine(target, next[target]?.text.length ?? 0);
+  }
+
+  function moveItem(index: number, direction: -1 | 1, offset = 0) {
+    const result = moveListItem(lines, index, direction);
+    if (!result) return;
+    emitLines(result.lines);
+    focusLine(result.movedTo, offset);
   }
 
   function checkSlashAndCompletion(nextText: string, cursor: number, element: HTMLElement, line?: number) {
@@ -481,7 +529,7 @@ export function SimpleBlockEditor({
       event.preventDefault();
       onSlashClose();
       onCompletionClose();
-      onDone();
+      (onEscape ?? onDone)();
       return;
     }
     if (event.key === "Enter" && !event.shiftKey && !event.metaKey && !event.ctrlKey && !event.altKey) {
@@ -581,6 +629,20 @@ export function SimpleBlockEditor({
   function handleLineKeyDown(event: React.KeyboardEvent<HTMLDivElement>, index: number) {
     if (event.nativeEvent.isComposing) return;
     if (onSlashKey(event)) return;
+    if (event.key === "Enter" && (event.metaKey || event.ctrlKey) && kind === "todo" && isTodoPrefix(lines[index].prefix)) {
+      event.preventDefault();
+      const nextLines = lines.map((line, i) =>
+        i === index ? { ...line, prefix: toggleTodoPrefix(line.prefix) } : line,
+      );
+      emitLines(nextLines);
+      focusLine(index, caretOffset(event.currentTarget));
+      return;
+    }
+    if (event.altKey && (event.key === "ArrowUp" || event.key === "ArrowDown")) {
+      event.preventDefault();
+      moveItem(index, event.key === "ArrowUp" ? -1 : 1, caretOffset(event.currentTarget));
+      return;
+    }
     const el = event.currentTarget;
     const current = lines[index]?.text ?? "";
     const cursor = caretOffset(el);
@@ -605,7 +667,7 @@ export function SimpleBlockEditor({
       event.preventDefault();
       onSlashClose();
       onCompletionClose();
-      onDone();
+      (onEscape ?? onDone)();
       return;
     }
     if (event.key === "Enter" && !event.shiftKey && !event.metaKey && !event.ctrlKey && !event.altKey) {
@@ -744,7 +806,7 @@ export function SimpleBlockEditor({
   const wrapperProps = {
     onBlur: (event: React.FocusEvent<HTMLDivElement>) => {
       const next = event.relatedTarget as Element | null;
-      if (next?.closest?.(".slash-pop, .completion-menu, .sel-toolbar")) return;
+      if (next?.closest?.(".slash-pop, .completion-menu, .sel-toolbar, [data-slot^='context-menu']")) return;
       if (next && event.currentTarget.contains(next)) return;
       onDone();
     },
@@ -775,18 +837,54 @@ export function SimpleBlockEditor({
     );
   }
 
+  const foldItems = lines.map((line) => ({ level: indentLevel(line.prefix), text: line.text }));
+  const foldOccurrenceList = foldOccurrences(foldItems);
+  const foldKeys = foldItems.map(
+    (item, i) => `l:${foldKey(item.level, item.text, foldOccurrenceList[i])}`,
+  );
+  const foldHidden = new Set<number>();
+  {
+    let foldLevel: number | null = null;
+    foldItems.forEach((item, i) => {
+      if (foldLevel !== null && item.level <= foldLevel) foldLevel = null;
+      if (foldLevel !== null) {
+        foldHidden.add(i);
+        return;
+      }
+      if (listHasChildren(lines, i) && folded?.has(foldKeys[i])) foldLevel = item.level;
+    });
+  }
+
   return (
     <div className={cn("simple-editor", "simple-list-editor", kind === "todo" && "todo")} {...wrapperProps}>
       {lines.map((line, index) => {
         const todo = kind === "todo" && isTodoPrefix(line.prefix);
         const level = indentLevel(line.prefix);
+        const hasChildren = listHasChildren(lines, index);
+        const isFolded = Boolean(folded?.has(foldKeys[index]));
         return (
           <div
             key={index}
-            className={cn("simple-list-line", todo && todoChecked(line.prefix) && "done")}
+            className={cn(
+              "simple-list-line",
+              todo && todoChecked(line.prefix) && "done",
+              foldHidden.has(index) && "list-fold-hidden",
+            )}
             data-level={level}
             style={{ marginLeft: level * 24 }}
           >
+            {hasChildren && onToggleFold && (
+              <button
+                type="button"
+                className="list-fold-btn"
+                aria-expanded={!isFolded}
+                aria-label={tr(lang, isFolded ? "展开子项" : "折叠子项", isFolded ? "Expand children" : "Collapse children")}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => onToggleFold(foldKeys[index])}
+              >
+                {isFolded ? <ChevronRight className="size-3.5" /> : <ChevronDown className="size-3.5" />}
+              </button>
+            )}
             {todo ? (
               <Checkbox
                 className={cn("simple-todo-box", todoChecked(line.prefix) && "done")}
@@ -821,6 +919,45 @@ export function SimpleBlockEditor({
               onKeyDown={(event) => handleLineKeyDown(event, index)}
               onPaste={(event) => handlePaste(event, index)}
             />
+            <div className="list-item-tools" role="toolbar" aria-label={tr(lang, "列表项工具", "List item tools")}>
+              <button
+                type="button"
+                title={tr(lang, "在下方加项", "Add item below")}
+                aria-label={tr(lang, "在下方加项", "Add item below")}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => addItem(index)}
+              >
+                <Plus className="size-3.5" />
+              </button>
+              <button
+                type="button"
+                title={tr(lang, "上移项（Alt+↑）", "Move item up (Alt+↑)")}
+                aria-label={tr(lang, "上移项", "Move item up")}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => moveItem(index, -1)}
+              >
+                <ArrowUp className="size-3.5" />
+              </button>
+              <button
+                type="button"
+                title={tr(lang, "下移项（Alt+↓）", "Move item down (Alt+↓)")}
+                aria-label={tr(lang, "下移项", "Move item down")}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => moveItem(index, 1)}
+              >
+                <ArrowDown className="size-3.5" />
+              </button>
+              <button
+                type="button"
+                className="danger"
+                title={tr(lang, "删除项（含子项，可撤销）", "Delete item with children (undoable)")}
+                aria-label={tr(lang, "删除项", "Delete item")}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => deleteItem(index)}
+              >
+                <Trash2 className="size-3.5" />
+              </button>
+            </div>
           </div>
         );
       })}
