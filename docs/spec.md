@@ -14,7 +14,7 @@ Mica is a single-user, self-hosted Markdown knowledge base. A plain folder of Ma
 
 - Core (`mica-core`): parsing, in-memory index (parallel scan, BM25, atomic swap), write transactions with CAS, watcher incremental updates, Git auto-commit hook, templates, audit.
 - CLI (`mica`): local mode against core, remote mode (`--server` / `MICA_SERVER`) as API client with one API token.
-- Web (`mica-web`): Notion-like block editor with hybrid editing (see ADR 0010), file tree, search, graph, tags, inbox, templates, attachments, trash, vault health, version history, settings. Chinese and English, English by default.
+- Web (`mica-web`): TanStack Router file routes over a shared layout (see ADR 0020), Notion-like block editor with hybrid editing (see ADR 0010), file tree, search, graph, tags, inbox, templates, attachments, trash, vault health, version history, settings. Chinese and English, English by default.
 
 ## Editing model
 
