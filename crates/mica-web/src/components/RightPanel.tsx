@@ -123,7 +123,10 @@ export function RightPanel({
   if (!note) return null;
 
   return (
-    <aside className="right-panel">
+    <>
+    <div className="rp-scrim" onClick={onClose} aria-hidden="true" />
+    <aside className="right-panel" aria-label={tr(lang, "右侧面板", "Right panel")}>
+      <div className="rp-grab" aria-hidden="true" />
       <div className="rp-tabs" role="tablist">
         <button type="button" className={cn(tab === "outline" && "active")} onClick={() => setTab("outline")}>
           <List className="size-3.5" /> {tr(lang, "大纲", "Outline")}
@@ -322,5 +325,6 @@ export function RightPanel({
         )}
       </div>
     </aside>
+    </>
   );
 }

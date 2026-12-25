@@ -66,7 +66,7 @@ export default function App() {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [paletteSeed, setPaletteSeed] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
-  const [rightOpen, setRightOpen] = useState(() => typeof window === "undefined" || window.innerWidth > 1024);
+  const [rightOpen, setRightOpen] = useState(() => typeof window === "undefined" || window.innerWidth > 1279);
   const [historyPath, setHistoryPath] = useState<string | null>(null);
   const [mobileSidebar, setMobileSidebar] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(true);
