@@ -1,0 +1,70 @@
+// Ordered-list start-number dialog: writes the first item number to Markdown.
+import { useEffect, useState } from "react";
+import type { Editor } from "@tiptap/core";
+import { tr, type Lang } from "@/lib/i18n";
+import { setOrderedStart, type BlockRef } from "../blockops";
+import { Button } from "../../ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "../../ui/dialog";
+import { Input } from "../../ui/input";
+
+export function OrderedStartDialog({
+  editor,
+  lang,
+  block,
+  onClose,
+}: {
+  editor: Editor;
+  lang: Lang;
+  block: BlockRef | null;
+  onClose: () => void;
+}) {
+  const [value, setValue] = useState("1");
+
+  useEffect(() => {
+    if (block) setValue(String(block.node.attrs.start ?? 1));
+  }, [block]);
+
+  return (
+    <Dialog open={block !== null} onOpenChange={(open) => !open && onClose()}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{tr(lang, "有序列表起始编号", "Ordered list start number")}</DialogTitle>
+          <DialogDescription>{tr(lang, "首项编号写入 Markdown（如 3.）。", "Written as the first item number in Markdown (e.g. 3.).")}</DialogDescription>
+        </DialogHeader>
+        <Input
+          autoFocus
+          type="number"
+          min={0}
+          max={9999}
+          className="mica-move-input"
+          value={value}
+          aria-label={tr(lang, "起始编号", "Start number")}
+          onChange={(event) => setValue(event.target.value)}
+          onKeyDown={(event) => event.stopPropagation()}
+        />
+        <DialogFooter>
+          <Button type="button" variant="ghost" className="transition-transform motion-safe:active:scale-95" onClick={onClose}>
+            {tr(lang, "取消", "Cancel")}
+          </Button>
+          <Button
+            type="button"
+            className="transition-transform motion-safe:active:scale-95"
+            onClick={() => {
+              if (block) setOrderedStart(editor, block, Number(value));
+              onClose();
+            }}
+          >
+            {tr(lang, "确定", "Done")}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
