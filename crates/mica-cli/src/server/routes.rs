@@ -426,8 +426,18 @@ async fn serve_asset(path: &str) -> Response {
     match Assets::get(resolved) {
         Some(content) => {
             let mime = mime_guess::from_path(resolved).first_or_octet_stream();
+            // Hashed build assets are immutable; the shell, manifest and
+            // service worker must revalidate so PWA updates land promptly.
+            let cache_control = if resolved.starts_with("assets/") {
+                "public, max-age=31536000, immutable"
+            } else {
+                "no-cache"
+            };
             (
-                [(header::CONTENT_TYPE, mime.as_ref().to_owned())],
+                [
+                    (header::CONTENT_TYPE, mime.as_ref().to_owned()),
+                    (header::CACHE_CONTROL, cache_control.to_owned()),
+                ],
                 content.data,
             )
                 .into_response()
