@@ -41,6 +41,7 @@ type Tab = "general" | "appearance" | "editor" | "shortcuts" | "index" | "files"
 type VaultDraft = {
   searchAliases: boolean;
   searchTags: boolean;
+  searchAttachments: boolean;
   attachmentsDir: string;
   pasteImage: boolean;
 };
@@ -80,6 +81,7 @@ export function SettingsView({
   const [draft, setDraft] = useState<VaultDraft>({
     searchAliases: true,
     searchTags: true,
+    searchAttachments: false,
     attachmentsDir: "assets/",
     pasteImage: true,
   });
@@ -104,6 +106,7 @@ export function SettingsView({
         setDraft({
           searchAliases: resolved.search.aliases.value,
           searchTags: resolved.search.tags.value,
+          searchAttachments: resolved.search.attachments.value,
           attachmentsDir: resolved.attachments.dir.value,
           pasteImage: resolved.attachments.paste_image.value,
         });
@@ -180,6 +183,7 @@ export function SettingsView({
     const keys: (keyof VaultDraft)[] = [];
     if (draft.searchAliases !== config.search.aliases.value) keys.push("searchAliases");
     if (draft.searchTags !== config.search.tags.value) keys.push("searchTags");
+    if (draft.searchAttachments !== config.search.attachments.value) keys.push("searchAttachments");
     if (draft.attachmentsDir.trim() !== config.attachments.dir.value) keys.push("attachmentsDir");
     if (draft.pasteImage !== config.attachments.paste_image.value) keys.push("pasteImage");
     return keys;
@@ -190,10 +194,15 @@ export function SettingsView({
     setSaving(true);
     try {
       const patch: Record<string, unknown> = {};
-      if (dirtyKeys.includes("searchAliases") || dirtyKeys.includes("searchTags")) {
+      if (
+        dirtyKeys.includes("searchAliases") ||
+        dirtyKeys.includes("searchTags") ||
+        dirtyKeys.includes("searchAttachments")
+      ) {
         patch.search = {
           ...(dirtyKeys.includes("searchAliases") ? { aliases: draft.searchAliases } : {}),
           ...(dirtyKeys.includes("searchTags") ? { tags: draft.searchTags } : {}),
+          ...(dirtyKeys.includes("searchAttachments") ? { attachments: draft.searchAttachments } : {}),
         };
       }
       if (dirtyKeys.includes("attachmentsDir") || dirtyKeys.includes("pasteImage")) {
@@ -207,6 +216,7 @@ export function SettingsView({
       setDraft({
         searchAliases: resolved.search.aliases.value,
         searchTags: resolved.search.tags.value,
+        searchAttachments: resolved.search.attachments.value,
         attachmentsDir: resolved.attachments.dir.value,
         pasteImage: resolved.attachments.paste_image.value,
       });
@@ -721,15 +731,22 @@ export function SettingsView({
                 </div>
               </SettingRow>
               <SettingRow
-                title={
-                  <span>
-                    {tr(lang, "附件文本参与搜索", "Search inside attachments")}{" "}
-                    <span className="scope-badge">{tr(lang, "即将推出", "Coming soon")}</span>
-                  </span>
-                }
-                desc={tr(lang, "搜索时也查找 PDF、文本附件里的内容，即将推出。", "Search text inside PDFs and text attachments — coming soon.")}
+                title={tr(lang, "纯文本附件参与搜索", "Search plain-text attachments")}
+                desc={tr(
+                  lang,
+                  "搜索时同时查找附件目录中的纯文本文件（txt、csv、json、log、md 等，单文件不超过 1 MB）；暂不解析 PDF 或 Office 文档。",
+                  "Also search plain-text files in the attachments folder (txt, csv, json, log, md and similar, up to 1 MB per file). PDF and Office documents are not parsed.",
+                )}
               >
-                <Switch checked={false} disabled onChange={() => undefined} label={tr(lang, "附件文本参与搜索", "Search inside attachments")} />
+                <div className="flex items-center gap-2">
+                  {sourceBadge(config?.search.attachments.source, config?.search.attachments.env_var)}
+                  <Switch
+                    checked={draft.searchAttachments}
+                    disabled={!config || overrideDisabled(config.search.attachments.source)}
+                    onChange={(value) => setDraft({ ...draft, searchAttachments: value })}
+                    label={tr(lang, "纯文本附件参与搜索", "Search plain-text attachments")}
+                  />
+                </div>
               </SettingRow>
             </section>
           )}
@@ -915,6 +932,7 @@ export function SettingsView({
                 setDraft({
                   searchAliases: config.search.aliases.value,
                   searchTags: config.search.tags.value,
+                  searchAttachments: config.search.attachments.value,
                   attachmentsDir: config.attachments.dir.value,
                   pasteImage: config.attachments.paste_image.value,
                 });

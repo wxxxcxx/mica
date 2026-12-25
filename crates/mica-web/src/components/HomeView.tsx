@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { ArrowRight, Clock, Hash, HeartPulse, Inbox, Link2, PenLine, StickyNote, Tag, FilePlus2 } from "lucide-react";
-import type { AuditReport, InboxItem, NoteSummary, TagMetadata } from "@/lib/types";
+import { Activity, ArrowRight, Clock, Hash, HeartPulse, Inbox, Link2, PenLine, StickyNote, Tag, FilePlus2 } from "lucide-react";
+import type { ActivityEvent, AuditReport, InboxItem, NoteSummary, TagMetadata } from "@/lib/types";
 import type { Lang } from "@/lib/i18n";
 import { tr } from "@/lib/i18n";
 import type { Prefs } from "@/lib/prefs";
@@ -16,6 +16,7 @@ export function HomeView({
   tags,
   inboxCount,
   audit,
+  activity,
   onOpenNote,
   onOpenTag,
   onNavigate,
@@ -30,6 +31,7 @@ export function HomeView({
   tags: TagMetadata[];
   inboxCount: number;
   audit: AuditReport | null;
+  activity: ActivityEvent[];
   onOpenNote: (path: string) => void;
   onOpenTag: (tag: string) => void;
   onNavigate: (view: "inbox" | "health" | "settings") => void;
@@ -219,6 +221,32 @@ export function HomeView({
               {inboxCount ? tr(lang, `${inboxCount} 篇待整理`, `${inboxCount} item(s) to organize`) : tr(lang, "没有待整理内容", "Nothing to organize")}
             </span>
           </button>
+          <h2 className="sec-h mt-6">
+            <Activity className="size-4" /> {tr(lang, "库动态", "Activity")}
+          </h2>
+          <div className="activity-list">
+            {activity.length === 0 && (
+              <span className="muted-text">{tr(lang, "还没有动态", "No activity yet")}</span>
+            )}
+            {activity.slice(0, 8).map((event, index) => (
+              <button
+                key={`${event.note_id}-${event.kind}-${event.timestamp}-${index}`}
+                type="button"
+                className="activity-item"
+                onClick={() => onOpenNote(event.note_id)}
+              >
+                <span className={cn("activity-dot", event.kind === "created" ? "created" : "updated")} />
+                <span className="min-w-0 flex-1 text-left">
+                  <span className="block truncate font-medium">
+                    {event.kind === "created" ? tr(lang, "新建", "Created") : tr(lang, "更新", "Updated")} · {event.title || event.note_id}
+                  </span>
+                  <span className="block truncate text-[10.5px] text-[var(--muted-foreground)]">
+                    {event.note_id} · {formatDisplay(event.timestamp, prefs)}
+                  </span>
+                </span>
+              </button>
+            ))}
+          </div>
         </div>
       </div>
     </div>

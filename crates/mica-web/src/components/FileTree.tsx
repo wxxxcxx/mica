@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ChevronDown,
   ChevronRight,
@@ -17,6 +17,8 @@ import {
   ListCollapse,
   ListTree,
   Sparkles,
+  Star,
+  X,
 } from "lucide-react";
 import { apiClient } from "@/lib/api";
 import type { NoteSummary, TemplateInfo } from "@/lib/types";
@@ -72,12 +74,37 @@ type DialogState =
   | { kind: "move"; path: string; isFolder: boolean }
   | { kind: "rename-note"; path: string; value: string }
   | { kind: "save-template"; path: string; value: string }
+  | { kind: "folder-icon"; path: string; value: string }
   | { kind: "delete"; path: string; isFolder: boolean };
+
+type DragState = {
+  path: string;
+  isFolder: boolean;
+  startX: number;
+  startY: number;
+  originX: number;
+  originY: number;
+  active: boolean;
+  pointerId: number;
+};
+
+type DragPreview = {
+  path: string;
+  isFolder: boolean;
+  x: number;
+  y: number;
+  originX: number;
+  originY: number;
+  canceling: boolean;
+};
+
+const EMOJI_PRESETS = ["📁", "📂", "🚀", "📝", "💡", "⭐", "🔒", "🗂️", "📚", "🧪"];
 
 export function FileTree({
   lang,
   notes,
   folders,
+  folderIcons,
   selected,
   onOpen,
   onRefresh,
@@ -87,6 +114,7 @@ export function FileTree({
   lang: Lang;
   notes: NoteSummary[];
   folders: string[];
+  folderIcons: Record<string, string>;
   selected: string | null;
   onOpen: (path: string) => void;
   onRefresh: () => void;
@@ -113,6 +141,14 @@ export function FileTree({
   const [newTemplate, setNewTemplate] = useState("");
   const [busy, setBusy] = useState(false);
   const [dragTarget, setDragTarget] = useState<string | null>(null);
+  const [dragPreview, setDragPreview] = useState<DragPreview | null>(null);
+  const dragActive = dragPreview !== null && !dragPreview.canceling;
+  const dragRef = useRef<DragState | null>(null);
+  const dragTimer = useRef<number | null>(null);
+  const dragTargetRef = useRef<string | null>(null);
+  const lastPointer = useRef({ x: 0, y: 0 });
+  const suppressClick = useRef(false);
+  const scrollRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     // Expand newly discovered folders without collapsing what the user closed.
@@ -140,6 +176,153 @@ export function FileTree({
     };
   }, [dialog?.kind === "new-note"]);
 
+  useEffect(() => {
+    if (!dragActive) return;
+    const container = scrollRef.current;
+    const previousTouchAction = container?.style.touchAction ?? "";
+    if (container) container.style.touchAction = "none";
+    document.body.style.userSelect = "none";
+    const timer = window.setInterval(() => {
+      const container = scrollRef.current;
+      if (!container) return;
+      const rect = container.getBoundingClientRect();
+      const { y } = lastPointer.current;
+      if (y < rect.top + 38) container.scrollBy({ top: -12 });
+      else if (y > rect.bottom - 38) container.scrollBy({ top: 12 });
+    }, 60);
+    return () => {
+      window.clearInterval(timer);
+      if (container) container.style.touchAction = previousTouchAction;
+      document.body.style.userSelect = "";
+    };
+  }, [dragActive]);
+
+  useEffect(() => {
+    const finishDrag = (drop: boolean) => {
+      if (dragTimer.current !== null) {
+        window.clearTimeout(dragTimer.current);
+        dragTimer.current = null;
+      }
+      const drag = dragRef.current;
+      dragRef.current = null;
+      if (!drag) return;
+      if (!drag.active) {
+        setDragPreview(null);
+        setDragTarget(null);
+        return;
+      }
+      suppressClick.current = true;
+      window.setTimeout(() => {
+        suppressClick.current = false;
+      }, 80);
+      const target = drop ? dragTargetRef.current : null;
+      setDragTarget(null);
+      dragTargetRef.current = null;
+      if (target !== null && target !== undefined && target !== drag.path && !(drag.isFolder && target.startsWith(`${drag.path}/`))) {
+        setDragPreview(null);
+        void moveToFolder(drag.path, drag.isFolder, target);
+      } else {
+        if (drop && target !== null && target !== undefined && drag.isFolder && target.startsWith(`${drag.path}/`)) {
+          onToast(tr(lang, "不能把目录移动到自己的子目录", "Cannot move a folder into itself"), "error");
+        }
+        setDragPreview((current) =>
+          current ? { ...current, canceling: true, x: current.originX, y: current.originY } : null,
+        );
+        window.setTimeout(() => setDragPreview(null), 180);
+      }
+    };
+
+    const onMove = (event: PointerEvent) => {
+      const drag = dragRef.current;
+      if (!drag) return;
+      lastPointer.current = { x: event.clientX, y: event.clientY };
+      if (!drag.active) {
+        const dx = event.clientX - drag.startX;
+        const dy = event.clientY - drag.startY;
+        if (Math.hypot(dx, dy) > 8) {
+          if (dragTimer.current !== null) window.clearTimeout(dragTimer.current);
+          dragTimer.current = null;
+          dragRef.current = null;
+          setDragPreview(null);
+        }
+        return;
+      }
+      event.preventDefault();
+      setDragPreview((current) =>
+        current && !current.canceling ? { ...current, x: event.clientX, y: event.clientY } : current,
+      );
+      const element = document.elementFromPoint(event.clientX, event.clientY);
+      const dropElement = element?.closest("[data-folder-drop]");
+      const target = dropElement?.getAttribute("data-folder-drop") ?? null;
+      dragTargetRef.current = target;
+      setDragTarget(target);
+    };
+    const onUp = () => finishDrag(true);
+    const onCancel = () => finishDrag(false);
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && dragRef.current?.active) {
+        event.preventDefault();
+        finishDrag(false);
+      }
+    };
+    window.addEventListener("pointermove", onMove, { passive: false });
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onCancel);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onCancel);
+      window.removeEventListener("keydown", onKey);
+      if (dragTimer.current !== null) window.clearTimeout(dragTimer.current);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lang, onToast]);
+
+  function startPointerDrag(event: React.PointerEvent, path: string, isFolder: boolean) {
+    if (event.pointerType === "mouse" && event.button !== 0) return;
+    const target = event.target as Element;
+    if (target.closest(".tree-row-actions") || target.closest(".tree-twist")) return;
+    if (dragPreview) return;
+    const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
+    dragRef.current = {
+      path,
+      isFolder,
+      startX: event.clientX,
+      startY: event.clientY,
+      originX: rect.left,
+      originY: rect.top,
+      active: false,
+      pointerId: event.pointerId,
+    };
+    lastPointer.current = { x: event.clientX, y: event.clientY };
+    if (dragTimer.current !== null) window.clearTimeout(dragTimer.current);
+    dragTimer.current = window.setTimeout(() => {
+      const drag = dragRef.current;
+      if (!drag) return;
+      drag.active = true;
+      dragTargetRef.current = null;
+      setMenuPath(null);
+      setDragTarget(null);
+      setDragPreview({
+        path: drag.path,
+        isFolder: drag.isFolder,
+        x: lastPointer.current.x,
+        y: lastPointer.current.y,
+        originX: drag.originX,
+        originY: drag.originY,
+        canceling: false,
+      });
+    }, 320);
+  }
+
+  function entryClickCapture(event: React.MouseEvent) {
+    if (suppressClick.current) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+  }
+
   const toggle = (path: string) => {
     setExpanded((current) => {
       const next = new Set(current);
@@ -163,6 +346,44 @@ export function FileTree({
     }
   }
 
+  async function moveToFolder(path: string, isFolder: boolean, targetFolder: string) {
+    if (path === targetFolder) return;
+    if (isFolder && targetFolder.startsWith(`${path}/`)) {
+      onToast(tr(lang, "不能把目录移动到自己的子目录", "Cannot move a folder into itself"), "error");
+      return;
+    }
+    const basename = path.split("/").pop() ?? path;
+    const destination = targetFolder || basename;
+    try {
+      await apiClient.move(path, destination);
+      onToast(tr(lang, "已移动", "Moved"), "success");
+      onRefresh();
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : "Move failed", "error");
+    }
+  }
+
+  async function toggleFavorite(path: string, favorite: boolean) {
+    try {
+      await apiClient.favoriteNote(path, favorite);
+      onRefresh();
+      onToast(favorite ? tr(lang, "已加入收藏", "Added to favorites") : tr(lang, "已取消收藏", "Removed from favorites"), "success");
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : "Favorite failed", "error");
+    }
+  }
+
+  async function duplicateNote(path: string) {
+    try {
+      const created = await apiClient.duplicateNote(path);
+      onRefresh();
+      onOpen(created.path);
+      onToast(tr(lang, "已创建副本", "Duplicate created"), "success");
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : "Duplicate failed", "error");
+    }
+  }
+
   function openNewNote(folder: string) {
     setNewTitle("");
     setNewTemplate("");
@@ -173,45 +394,34 @@ export function FileTree({
   const inputValue =
     activeDialog?.kind === "rename-folder" ||
     activeDialog?.kind === "rename-note" ||
-    activeDialog?.kind === "save-template"
+    activeDialog?.kind === "save-template" ||
+    activeDialog?.kind === "folder-icon"
       ? activeDialog.value
       : "";
 
   function updateDialogValue(value: string) {
     if (!dialog) return;
-    if (dialog.kind === "rename-folder" || dialog.kind === "rename-note" || dialog.kind === "save-template") {
+    if (
+      dialog.kind === "rename-folder" ||
+      dialog.kind === "rename-note" ||
+      dialog.kind === "save-template" ||
+      dialog.kind === "folder-icon"
+    ) {
       setDialog({ ...dialog, value });
     }
   }
 
-  function dropInto(targetFolder: string, event: React.DragEvent) {
-    event.preventDefault();
-    event.stopPropagation();
-    setDragTarget(null);
-    const raw = event.dataTransfer.getData("application/x-mica-entry");
-    if (!raw) return;
-    let payload: { path: string; isFolder: boolean };
-    try {
-      payload = JSON.parse(raw) as { path: string; isFolder: boolean };
-    } catch {
-      return;
-    }
-    if (payload.path === targetFolder) return;
-    if (payload.isFolder && targetFolder.startsWith(`${payload.path}/`)) {
-      onToast(tr(lang, "不能把目录移动到自己的子目录", "Cannot move a folder into itself"), "error");
-      return;
-    }
-    const basename = payload.path.split("/").pop() ?? payload.path;
-    const destination = targetFolder || basename;
-    void run(
-      () => apiClient.move(payload.path, destination).then(() => undefined),
-      tr(lang, "已移动", "Moved"),
-    );
-  }
+  const startDragProps = {
+    onPointerDown: startPointerDrag,
+    onClickCapture: entryClickCapture,
+  };
 
   return (
     <div className="tree-wrap">
-      <div className="tree-head">
+      <div
+        className={cn("tree-head", dragTarget === "" && "drag-over")}
+        data-folder-drop=""
+      >
         <span>{tr(lang, "笔记", "Notes")}</span>
         <div className="tree-actions">
           <IconButton title={tr(lang, "在根目录新建笔记", "New note in root")} onClick={() => openNewNote("")}>
@@ -238,15 +448,7 @@ export function FileTree({
         </div>
       </div>
 
-      <div
-        className="tree-scroll"
-        onDragOver={(event) => {
-          if (event.dataTransfer.types.includes("application/x-mica-entry")) event.preventDefault();
-        }}
-        onDrop={(event) => {
-          if (event.target === event.currentTarget) dropInto("", event);
-        }}
-      >
+      <div ref={scrollRef} className={cn("tree-scroll", dragActive && "dragging")}>
         {tree.dirs.map((dir) => (
           <TreeDir
             key={dir.path}
@@ -256,6 +458,9 @@ export function FileTree({
             selected={selected}
             expanded={expanded}
             menuPath={menuPath}
+            folderIcons={folderIcons}
+            dragTarget={dragTarget}
+            startDragProps={startDragProps}
             onMenu={setMenuPath}
             onToggle={toggle}
             onOpen={onOpen}
@@ -266,11 +471,10 @@ export function FileTree({
             onDelete={(path, isFolder) => setDialog({ kind: "delete", path, isFolder })}
             onRenameNote={(path, title) => setDialog({ kind: "rename-note", path, value: title })}
             onSaveTemplate={(path) => setDialog({ kind: "save-template", path, value: path.split("/").pop()?.replace(/\.md$/i, "") ?? "" })}
+            onSetFolderIcon={(path) => setDialog({ kind: "folder-icon", path, value: folderIcons[path] ?? "" })}
             onOpenHistory={onOpenHistory}
-            dragTarget={dragTarget}
-            setDragTarget={setDragTarget}
-            dropInto={dropInto}
-            onToast={onToast}
+            onToggleFavorite={(path, favorite) => void toggleFavorite(path, favorite)}
+            onDuplicate={(path) => void duplicateNote(path)}
           />
         ))}
         {tree.notes.map((note) => (
@@ -281,6 +485,7 @@ export function FileTree({
             lang={lang}
             selected={selected}
             menuOpen={menuPath === note.path}
+            startDragProps={startDragProps}
             onMenu={setMenuPath}
             onOpen={onOpen}
             onRename={(path, title) => setDialog({ kind: "rename-note", path, value: title })}
@@ -288,14 +493,24 @@ export function FileTree({
             onDelete={(path) => setDialog({ kind: "delete", path, isFolder: false })}
             onSaveTemplate={(path) => setDialog({ kind: "save-template", path, value: path.split("/").pop()?.replace(/\.md$/i, "") ?? "" })}
             onHistory={onOpenHistory}
-            setDragTarget={setDragTarget}
-            onToast={onToast}
+            onToggleFavorite={(path, favorite) => void toggleFavorite(path, favorite)}
+            onDuplicate={(path) => void duplicateNote(path)}
           />
         ))}
         {tree.dirs.length === 0 && tree.notes.length === 0 && (
           <p className="tree-empty">{tr(lang, "还没有笔记", "No notes yet")}</p>
         )}
       </div>
+
+      {dragPreview && (
+        <div
+          className={cn("tree-drag-ghost", dragPreview.canceling && "canceling")}
+          style={{ left: dragPreview.x, top: dragPreview.y }}
+        >
+          {dragPreview.isFolder ? <Folder className="size-4" /> : <FileText className="size-4" />}
+          <span>{dragPreview.path.split("/").pop()}</span>
+        </div>
+      )}
 
       <Modal
         open={dialog?.kind === "new-note"}
@@ -394,25 +609,44 @@ export function FileTree({
         open={
           dialog?.kind === "rename-folder" ||
           dialog?.kind === "rename-note" ||
-          dialog?.kind === "save-template"
+          dialog?.kind === "save-template" ||
+          dialog?.kind === "folder-icon"
         }
         title={
           dialog?.kind === "rename-folder"
             ? tr(lang, "重命名目录", "Rename folder")
             : dialog?.kind === "rename-note"
               ? tr(lang, "重命名笔记", "Rename note")
-              : tr(lang, "存为模板", "Save as template")
+              : dialog?.kind === "folder-icon"
+                ? tr(lang, "更换目录图标", "Change folder icon")
+                : tr(lang, "存为模板", "Save as template")
         }
+        subtitle={dialog?.kind === "folder-icon" ? dialog.path : undefined}
         onClose={() => setDialog(null)}
         footer={
           <>
+            {dialog?.kind === "folder-icon" && (
+              <button
+                type="button"
+                className="btn btn-outline"
+                onClick={() => {
+                  if (dialog.kind !== "folder-icon") return;
+                  void run(
+                    () => apiClient.setFolderIcon(dialog.path, null).then(() => undefined),
+                    tr(lang, "已清除目录图标", "Folder icon cleared"),
+                  );
+                }}
+              >
+                <X className="size-3.5" /> {tr(lang, "清除图标", "Clear")}
+              </button>
+            )}
             <button type="button" className="btn btn-outline" onClick={() => setDialog(null)}>
               {tr(lang, "取消", "Cancel")}
             </button>
             <button
               type="button"
               className="btn btn-primary"
-              disabled={busy || !inputValue.trim()}
+              disabled={busy || (dialog?.kind !== "folder-icon" && !inputValue.trim())}
               onClick={() => {
                 if (!dialog) return;
                 if (dialog.kind === "rename-folder") {
@@ -423,6 +657,12 @@ export function FileTree({
                   void run(() => apiClient.renameTitle(dialog.path, inputValue.trim()).then(() => undefined), tr(lang, "标题已更新", "Title updated"));
                 } else if (dialog.kind === "save-template") {
                   void run(() => apiClient.saveTemplate(dialog.path, inputValue.trim()).then(() => undefined), tr(lang, "已存为模板", "Saved as template"));
+                } else if (dialog.kind === "folder-icon") {
+                  const value = dialog.value.trim();
+                  void run(
+                    () => apiClient.setFolderIcon(dialog.path, value || null).then(() => undefined),
+                    value ? tr(lang, "目录图标已更新", "Folder icon updated") : tr(lang, "已清除目录图标", "Folder icon cleared"),
+                  );
                 }
               }}
             >
@@ -436,14 +676,32 @@ export function FileTree({
             ? tr(lang, "新目录名称", "New folder name")
             : dialog?.kind === "rename-note"
               ? tr(lang, "新的标题（文件名保持不变）", "New title (file name stays the same)")
-              : tr(lang, "模板名称", "Template name")}
+              : dialog?.kind === "folder-icon"
+                ? tr(lang, "图标（emoji 或短文本）", "Icon (emoji or short text)")
+                : tr(lang, "模板名称", "Template name")}
         </label>
         <input
           className="setting-input"
           value={inputValue}
           onChange={(e) => updateDialogValue(e.target.value)}
           autoFocus
+          placeholder={dialog?.kind === "folder-icon" ? "📁" : undefined}
+          maxLength={dialog?.kind === "folder-icon" ? 16 : undefined}
         />
+        {dialog?.kind === "folder-icon" && (
+          <div className="emoji-presets">
+            {EMOJI_PRESETS.map((emoji) => (
+              <button
+                key={emoji}
+                type="button"
+                className={cn("emoji-preset", dialog.value === emoji && "active")}
+                onClick={() => updateDialogValue(emoji)}
+              >
+                {emoji}
+              </button>
+            ))}
+          </div>
+        )}
       </Modal>
 
       <Modal
@@ -459,10 +717,9 @@ export function FileTree({
               if (dialog?.kind !== "move") return;
               void run(
                 () =>
-                  (dialog.isFolder
-                    ? apiClient.move(dialog.path, dialog.path.split("/").pop() ?? dialog.path)
-                    : apiClient.move(dialog.path, dialog.path.split("/").pop() ?? dialog.path)
-                  ).then(() => undefined),
+                  apiClient
+                    .move(dialog.path, dialog.path.split("/").pop() ?? dialog.path)
+                    .then(() => undefined),
                 tr(lang, "已移动", "Moved"),
               );
             }}
@@ -481,7 +738,7 @@ export function FileTree({
                   void run(() => apiClient.move(dialog.path, folder).then(() => undefined), tr(lang, "已移动", "Moved"));
                 }}
               >
-                <Folder className="size-4" /> {folder}
+                <span>{folderIcons[folder] ?? "📁"}</span> {folder}
               </button>
             ))}
         </div>
@@ -515,16 +772,17 @@ export function FileTree({
         }
       >
         <p className="text-sm text-[var(--muted-foreground)]">
-          {tr(
-            lang,
-            "移到回收站后可以随时恢复。",
-            "You can restore it from the trash at any time.",
-          )}
+          {tr(lang, "移到回收站后可以随时恢复。", "You can restore it from the trash at any time.")}
         </p>
       </Modal>
     </div>
   );
 }
+
+type StartDragProps = {
+  onPointerDown: (event: React.PointerEvent, path: string, isFolder: boolean) => void;
+  onClickCapture: (event: React.MouseEvent) => void;
+};
 
 function TreeDir({
   node,
@@ -533,6 +791,9 @@ function TreeDir({
   selected,
   expanded,
   menuPath,
+  folderIcons,
+  dragTarget,
+  startDragProps,
   onMenu,
   onToggle,
   onOpen,
@@ -543,11 +804,10 @@ function TreeDir({
   onDelete,
   onRenameNote,
   onSaveTemplate,
+  onSetFolderIcon,
   onOpenHistory,
-  dragTarget,
-  setDragTarget,
-  dropInto,
-  onToast,
+  onToggleFavorite,
+  onDuplicate,
 }: {
   node: DirNode;
   depth: number;
@@ -555,6 +815,9 @@ function TreeDir({
   selected: string | null;
   expanded: Set<string>;
   menuPath: string | null;
+  folderIcons: Record<string, string>;
+  dragTarget: string | null;
+  startDragProps: StartDragProps;
   onMenu: (path: string | null) => void;
   onToggle: (path: string) => void;
   onOpen: (path: string) => void;
@@ -565,42 +828,29 @@ function TreeDir({
   onDelete: (path: string, isFolder: boolean) => void;
   onRenameNote: (path: string, title: string) => void;
   onSaveTemplate: (path: string) => void;
+  onSetFolderIcon: (path: string) => void;
   onOpenHistory: (path: string) => void;
-  dragTarget: string | null;
-  setDragTarget: (path: string | null) => void;
-  dropInto: (targetFolder: string, event: React.DragEvent) => void;
-  onToast: (text: string, tone?: "info" | "error" | "success") => void;
+  onToggleFavorite: (path: string, favorite: boolean) => void;
+  onDuplicate: (path: string) => void;
 }) {
   const isOpen = expanded.has(node.path);
   const menuOpen = menuPath === `dir:${node.path}`;
+  const icon = folderIcons[node.path];
   return (
     <div>
       <div
         className={cn("tree-row", dragTarget === node.path && "drag-over")}
         style={{ paddingLeft: depth * 12 + 4 }}
-        draggable
-        onDragStart={(event) => {
-          event.dataTransfer.setData(
-            "application/x-mica-entry",
-            JSON.stringify({ path: node.path, isFolder: true }),
-          );
-          event.dataTransfer.effectAllowed = "move";
-        }}
-        onDragOver={(event) => {
-          if (!event.dataTransfer.types.includes("application/x-mica-entry")) return;
-          event.preventDefault();
-          event.stopPropagation();
-          setDragTarget(node.path);
-        }}
-        onDragLeave={() => setDragTarget(null)}
-        onDrop={(event) => dropInto(node.path, event)}
+        data-folder-drop={node.path}
+        onPointerDown={(event) => startDragProps.onPointerDown(event, node.path, true)}
+        onClickCapture={startDragProps.onClickCapture}
       >
         <button type="button" className="tree-twist" onClick={() => onToggle(node.path)} aria-label={isOpen ? "Collapse" : "Expand"}>
           {isOpen ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />}
         </button>
         <button type="button" className="tree-label" onClick={() => onToggle(node.path)}>
-          {isOpen ? <FolderOpen className="size-4" /> : <Folder className="size-4" />}
-          <span>{node.name}</span>
+          {icon ? <span className="folder-icon">{icon}</span> : isOpen ? <FolderOpen className="size-4" /> : <Folder className="size-4" />}
+          <span className="truncate">{node.name}</span>
         </button>
         <div className="tree-row-actions">
           <button type="button" className="mini-btn" title={tr(lang, "新建笔记", "New note")} onClick={() => onNewNote(node.path)}>
@@ -620,9 +870,8 @@ function TreeDir({
               <button type="button" className="menu-item" onClick={() => { onMenu(null); onMove(node.path, true); }}>
                 <Move className="size-3.5" /> {tr(lang, "移动", "Move")}
               </button>
-              <button type="button" className="menu-item" disabled title={tr(lang, "即将推出", "Coming soon")}>
+              <button type="button" className="menu-item" onClick={() => { onMenu(null); onSetFolderIcon(node.path); }}>
                 <Sparkles className="size-3.5" /> {tr(lang, "更换图标", "Change icon")}
-                <span className="scope-badge ml-auto">{tr(lang, "即将推出", "Coming soon")}</span>
               </button>
               <div className="menu-sep" />
               <button type="button" className="menu-item danger" onClick={() => { onMenu(null); onDelete(node.path, true); }}>
@@ -643,6 +892,9 @@ function TreeDir({
               selected={selected}
               expanded={expanded}
               menuPath={menuPath}
+              folderIcons={folderIcons}
+              dragTarget={dragTarget}
+              startDragProps={startDragProps}
               onMenu={onMenu}
               onToggle={onToggle}
               onOpen={onOpen}
@@ -653,11 +905,10 @@ function TreeDir({
               onDelete={onDelete}
               onRenameNote={onRenameNote}
               onSaveTemplate={onSaveTemplate}
+              onSetFolderIcon={onSetFolderIcon}
               onOpenHistory={onOpenHistory}
-              dragTarget={dragTarget}
-              setDragTarget={setDragTarget}
-              dropInto={dropInto}
-              onToast={onToast}
+              onToggleFavorite={onToggleFavorite}
+              onDuplicate={onDuplicate}
             />
           ))}
           {node.notes.map((note) => (
@@ -668,6 +919,7 @@ function TreeDir({
               lang={lang}
               selected={selected}
               menuOpen={menuPath === note.path}
+              startDragProps={startDragProps}
               onMenu={onMenu}
               onOpen={onOpen}
               onRename={onRenameNote}
@@ -675,8 +927,8 @@ function TreeDir({
               onDelete={(path) => onDelete(path, false)}
               onSaveTemplate={onSaveTemplate}
               onHistory={onOpenHistory}
-              setDragTarget={setDragTarget}
-              onToast={onToast}
+              onToggleFavorite={onToggleFavorite}
+              onDuplicate={onDuplicate}
             />
           ))}
         </div>
@@ -691,6 +943,7 @@ function NoteRow({
   lang,
   selected,
   menuOpen,
+  startDragProps,
   onMenu,
   onOpen,
   onRename,
@@ -698,14 +951,15 @@ function NoteRow({
   onDelete,
   onSaveTemplate,
   onHistory,
-  setDragTarget,
-  onToast,
+  onToggleFavorite,
+  onDuplicate,
 }: {
   note: NoteSummary;
   depth: number;
   lang: Lang;
   selected: string | null;
   menuOpen: boolean;
+  startDragProps: StartDragProps;
   onMenu: (path: string | null) => void;
   onOpen: (path: string) => void;
   onRename: (path: string, title: string) => void;
@@ -713,27 +967,21 @@ function NoteRow({
   onDelete: (path: string) => void;
   onSaveTemplate: (path: string) => void;
   onHistory: (path: string) => void;
-  setDragTarget: (path: string | null) => void;
-  onToast: (text: string, tone?: "info" | "error" | "success") => void;
+  onToggleFavorite: (path: string, favorite: boolean) => void;
+  onDuplicate: (path: string) => void;
 }) {
   const path = note.path || note.id;
   return (
     <div
       className={cn("tree-row note-row", selected === path && "active")}
       style={{ paddingLeft: depth * 12 + 20 }}
-      draggable
-      onDragStart={(event) => {
-        event.dataTransfer.setData(
-          "application/x-mica-entry",
-          JSON.stringify({ path, isFolder: false }),
-        );
-        event.dataTransfer.effectAllowed = "move";
-      }}
-      onDragEnd={() => setDragTarget(null)}
+      onPointerDown={(event) => startDragProps.onPointerDown(event, path, false)}
+      onClickCapture={startDragProps.onClickCapture}
     >
       <button type="button" className="tree-label" onClick={() => onOpen(path)}>
         {note.icon ? <span className="note-icon">{note.icon}</span> : <FileText className="size-4" />}
         <span className="truncate">{note.title || path}</span>
+        {note.favorite && <Star className="size-3 shrink-0 fill-current text-[var(--brand3)]" />}
       </button>
       <div className="tree-row-actions">
         <div className="relative">
@@ -747,15 +995,18 @@ function NoteRow({
             <button type="button" className="menu-item" onClick={() => { onMenu(null); onMove(path); }}>
               <Move className="size-3.5" /> {tr(lang, "移动", "Move")}
             </button>
+            <button type="button" className="menu-item" onClick={() => { onMenu(null); onToggleFavorite(path, !note.favorite); }}>
+              <Star className={cn("size-3.5", note.favorite && "fill-current text-[var(--brand3)]")} />
+              {note.favorite ? tr(lang, "取消收藏", "Remove favorite") : tr(lang, "加入收藏", "Add favorite")}
+            </button>
+            <button type="button" className="menu-item" onClick={() => { onMenu(null); onDuplicate(path); }}>
+              <Copy className="size-3.5" /> {tr(lang, "创建副本", "Duplicate")}
+            </button>
             <button type="button" className="menu-item" onClick={() => { onMenu(null); onHistory(path); }}>
               <History className="size-3.5" /> {tr(lang, "版本历史", "Version history")}
             </button>
             <button type="button" className="menu-item" onClick={() => { onMenu(null); onSaveTemplate(path); }}>
               <LayoutTemplate className="size-3.5" /> {tr(lang, "存为模板", "Save as template")}
-            </button>
-            <button type="button" className="menu-item" onClick={() => { onMenu(null); onToast(tr(lang, "复制笔记即将推出", "Duplicate note is coming soon")); }}>
-              <Copy className="size-3.5" /> {tr(lang, "创建副本", "Duplicate")}
-              <span className="scope-badge ml-auto">{tr(lang, "即将推出", "Coming soon")}</span>
             </button>
             <div className="menu-sep" />
             <button type="button" className="menu-item danger" onClick={() => { onMenu(null); onDelete(path); }}>

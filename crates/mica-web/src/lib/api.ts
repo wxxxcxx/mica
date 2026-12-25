@@ -1,7 +1,9 @@
 import type {
+  ActivityEvent,
   AttachmentInfo,
   AuditReport,
   AuthMe,
+  FolderInfo,
   GraphNode,
   HistoryCommit,
   HistoryRestoreReport,
@@ -13,6 +15,7 @@ import type {
   LinkMentionReport,
   NoteDetail,
   NoteSummary,
+  RepairReport,
   ResolvedConfig,
   SearchHit,
   TagMetadata,
@@ -87,14 +90,25 @@ export const apiClient = {
       body: JSON.stringify({ username, password }),
     }),
   logout: () => api<void>("/api/auth/logout", { method: "POST", raw: true }),
-  notes: (params?: { tag?: string; path_prefix?: string; sort?: string }) => {
+  notes: (params?: { tag?: string; favorite?: boolean; path_prefix?: string; sort?: string }) => {
     const qs = new URLSearchParams();
     if (params?.tag) qs.set("tag", params.tag);
+    if (params?.favorite) qs.set("favorite", "true");
     if (params?.path_prefix) qs.set("path_prefix", params.path_prefix);
     if (params?.sort) qs.set("sort", params.sort);
     const query = qs.toString();
     return api<NoteSummary[]>(`/api/notes${query ? `?${query}` : ""}`);
   },
+  favoriteNote: (path: string, favorite: boolean) =>
+    api<NoteSummary>(`/api/notes/${encodePath(path)}/favorite`, {
+      method: "POST",
+      body: JSON.stringify({ favorite }),
+    }),
+  duplicateNote: (path: string, locale?: string) =>
+    api<NoteSummary>(`/api/notes/${encodePath(path)}/duplicate`, {
+      method: "POST",
+      body: JSON.stringify(locale ? { locale } : {}),
+    }),
   note: (path: string) => api<NoteDetail>(`/api/note/${encodePath(path)}`),
   createNote: (body: {
     title?: string;
@@ -143,6 +157,12 @@ export const apiClient = {
       body: JSON.stringify({ from, to, dry_run: false }),
     }),
   folders: () => api<string[]>("/api/folders"),
+  folderTree: () => api<FolderInfo[]>("/api/folders/tree"),
+  setFolderIcon: (path: string, icon: string | null) =>
+    api<{ path: string; icon?: string | null }>("/api/folders/icon", {
+      method: "PUT",
+      body: JSON.stringify({ path, icon }),
+    }),
   createFolder: (path: string) =>
     api<{ path: string }>("/api/folders", {
       method: "POST",
@@ -157,7 +177,15 @@ export const apiClient = {
   },
   tags: () => api<Record<string, number>>("/api/tags"),
   tagDetails: () => api<TagMetadata[]>("/api/tags/details"),
-  inbox: () => api<InboxGroup[]>("/api/inbox"),
+  inbox: (archived = false) => api<InboxGroup[]>(`/api/inbox${archived ? "?archived=true" : ""}`),
+  archiveInbox: (id: string) =>
+    api<{ from: string; to: string }>(`/api/inbox/${encodeURIComponent(id)}/archive`, {
+      method: "POST",
+    }),
+  unarchiveInbox: (id: string) =>
+    api<{ from: string; to: string }>(`/api/inbox/${encodeURIComponent(id)}/unarchive`, {
+      method: "POST",
+    }),
   capture: (body: { text: string; title?: string; tags?: string[] }) =>
     api<InboxItem>("/api/inbox", { method: "POST", body: JSON.stringify(body) }),
   promoteInbox: (id: string, body: { folder?: string; title?: string }) =>
@@ -249,10 +277,27 @@ export const apiClient = {
       body: JSON.stringify({ source_id: sourceId, span }),
     }),
   audit: () => api<AuditReport>("/api/audit"),
-  graph: (center?: string, depth = 2) => {
+  repairAudit: (issueId: string, action: string, expectedHash?: string) =>
+    api<RepairReport>("/api/audit/repair", {
+      method: "POST",
+      body: JSON.stringify({
+        issue_id: issueId,
+        action,
+        ...(expectedHash ? { expected_hash: expectedHash } : {}),
+      }),
+    }),
+  activity: (limit = 20) => api<ActivityEvent[]>(`/api/activity?limit=${limit}`),
+  graph: (options: {
+    scope?: "local" | "global";
+    center?: string;
+    depth?: number;
+    limit?: number;
+  }) => {
     const qs = new URLSearchParams();
-    if (center) qs.set("center", center);
-    if (center) qs.set("depth", String(depth));
+    if (options.scope) qs.set("scope", options.scope);
+    if (options.center) qs.set("center", options.center);
+    if (options.scope !== "global" && options.center) qs.set("depth", String(options.depth ?? 2));
+    if (options.limit) qs.set("limit", String(options.limit));
     const query = qs.toString();
     return api<VaultGraph>(`/api/graph${query ? `?${query}` : ""}`);
   },

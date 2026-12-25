@@ -78,7 +78,7 @@ export function RightPanel({
     let cancelled = false;
     setGraphError(null);
     void apiClient
-      .graph(note.path, depth)
+      .graph({ scope: "local", center: note.path, depth })
       .then((result) => {
         if (!cancelled) setGraph(result);
       })

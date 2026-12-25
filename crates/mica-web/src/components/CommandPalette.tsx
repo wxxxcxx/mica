@@ -16,7 +16,7 @@ import {
   Moon,
   Sun,
 } from "lucide-react";
-import { apiClient } from "@/lib/api";
+import { apiClient, encodePath } from "@/lib/api";
 import type { NoteSummary, SearchHit, TagMetadata } from "@/lib/types";
 import type { Lang } from "@/lib/i18n";
 import { tr } from "@/lib/i18n";
@@ -139,6 +139,26 @@ export function CommandPalette({
     ? tags.filter((tag) => tag.tag.toLowerCase().includes(query.trim().slice(1).toLowerCase())).slice(0, 8)
     : [];
 
+  function hitItem(hit: SearchHit): PaletteItem {
+    const isAttachment = hit.kind === "attachment";
+    const path = hit.attachment_path ?? hit.path;
+    return {
+      key: `${isAttachment ? "attachment" : "hit"}-${path}`,
+      group: isAttachment ? "attachments" : "notes",
+      label: hit.title || path,
+      hint: hit.snippet ? `${path} · ${hit.snippet}` : path,
+      icon: isAttachment ? <Paperclip className="size-4" /> : <FileText className="size-4" />,
+      run: () => {
+        onClose();
+        if (isAttachment) {
+          window.open(`/api/asset/${encodePath(path)}`, "_blank", "noopener,noreferrer");
+        } else {
+          onOpenNote(path);
+        }
+      },
+    };
+  }
+
   const items: PaletteItem[] = [];
   if (tagMode) {
     for (const tag of matchingTags) {
@@ -155,32 +175,10 @@ export function CommandPalette({
       });
     }
     for (const hit of hits) {
-      items.push({
-        key: `hit-${hit.path}`,
-        group: "notes",
-        label: hit.title || hit.path,
-        hint: hit.path,
-        icon: <FileText className="size-4" />,
-        run: () => {
-          onClose();
-          onOpenNote(hit.path);
-        },
-      });
+      if (hit.kind !== "attachment") items.push(hitItem(hit));
     }
   } else if (trimmed) {
-    for (const hit of hits) {
-      items.push({
-        key: `hit-${hit.path}`,
-        group: "notes",
-        label: hit.title || hit.path,
-        hint: hit.snippet ? `${hit.path} · ${hit.snippet}` : hit.path,
-        icon: <FileText className="size-4" />,
-        run: () => {
-          onClose();
-          onOpenNote(hit.path);
-        },
-      });
-    }
+    for (const hit of hits) items.push(hitItem(hit));
     for (const item of matchedCommands) items.push(item);
   } else {
     const recent = [...notes]
@@ -261,9 +259,11 @@ export function CommandPalette({
                 ? tr(lang, "标签", "Tags")
                 : item.group === "notes"
                   ? tr(lang, "笔记", "Notes")
-                  : item.group === "recent"
-                    ? tr(lang, "最近编辑", "Recently edited")
-                    : tr(lang, "命令", "Commands");
+                  : item.group === "attachments"
+                    ? tr(lang, "附件", "Attachments")
+                    : item.group === "recent"
+                      ? tr(lang, "最近编辑", "Recently edited")
+                      : tr(lang, "命令", "Commands");
             return (
               <div key={item.key}>
                 {showGroup && <div className="cmd-group">{groupLabel}</div>}

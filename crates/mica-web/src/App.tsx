@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { apiClient, ApiError, encodePath, setUnauthorizedHandler } from "@/lib/api";
 import type {
+  ActivityEvent,
   AttachmentInfo,
   AuditReport,
   AuthMe,
@@ -47,7 +48,9 @@ export default function App() {
   const [note, setNote] = useState<NoteDetail | null>(null);
   const [notes, setNotes] = useState<NoteSummary[]>([]);
   const [folders, setFolders] = useState<string[]>([]);
+  const [folderIcons, setFolderIcons] = useState<Record<string, string>>({});
   const [tags, setTags] = useState<TagMetadata[]>([]);
+  const [activity, setActivity] = useState<ActivityEvent[]>([]);
   const [attachments, setAttachments] = useState<AttachmentInfo[]>([]);
   const [templates, setTemplates] = useState<TemplateInfo[]>([]);
   const [indexStatus, setIndexStatus] = useState<IndexStatus | null>(null);
@@ -163,10 +166,10 @@ export default function App() {
 
   const refreshData = useCallback(async () => {
     try {
-      const [notesRes, foldersRes, tagsRes, attachmentsRes, indexRes, auditRes, inboxRes, templatesRes, trashRes] =
+      const [notesRes, folderTreeRes, tagsRes, attachmentsRes, indexRes, auditRes, inboxRes, templatesRes, trashRes, activityRes] =
         await Promise.all([
           apiClient.notes(),
-          apiClient.folders(),
+          apiClient.folderTree(),
           apiClient.tagDetails(),
           apiClient.attachments(),
           apiClient.indexStatus(),
@@ -174,10 +177,19 @@ export default function App() {
           apiClient.inbox(),
           apiClient.templates(),
           apiClient.trash(),
+          apiClient.activity(20),
         ]);
       setNotes(notesRes);
-      setFolders(foldersRes);
+      setFolders(folderTreeRes.map((folder) => folder.path));
+      setFolderIcons(
+        Object.fromEntries(
+          folderTreeRes
+            .filter((folder) => folder.icon)
+            .map((folder) => [folder.path, folder.icon as string]),
+        ),
+      );
       setTags(tagsRes);
+      setActivity(activityRes);
       setAttachments(attachmentsRes);
       setIndexStatus(indexRes);
       setAudit(auditRes);
@@ -439,6 +451,7 @@ export default function App() {
         view={view}
         notes={notes}
         folders={folders}
+        folderIcons={folderIcons}
         tags={tags}
         selected={selected}
         indexStatus={indexStatus}
@@ -471,6 +484,7 @@ export default function App() {
           view={view}
           noteTitle={note?.title}
           notePath={selected}
+          favorite={note?.favorite}
           saveState={saveState}
           rightOpen={rightOpen}
           mobileNavOpen={mobileSidebar}
@@ -496,6 +510,25 @@ export default function App() {
           }}
           onNavigate={navigate}
           onReindex={() => void reindex()}
+          onToggleFavorite={
+            view === "editor" && note
+              ? () => {
+                  void apiClient
+                    .favoriteNote(note.path, !note.favorite)
+                    .then((updated) => {
+                      setNote((current) => (current ? { ...current, favorite: updated.favorite } : current));
+                      void refreshData();
+                      toast(
+                        updated.favorite
+                          ? tr(lang, "已加入收藏", "Added to favorites")
+                          : tr(lang, "已取消收藏", "Removed from favorites"),
+                        "success",
+                      );
+                    })
+                    .catch((err) => toast(err instanceof Error ? err.message : "Favorite failed", "error"));
+                }
+              : undefined
+          }
         />
 
         <div className="main-area">
@@ -509,6 +542,7 @@ export default function App() {
                 tags={tags}
                 inboxCount={inboxCount}
                 audit={audit}
+                activity={activity}
                 onOpenNote={openNote}
                 onOpenTag={openTagSearch}
                 onNavigate={navigate}
@@ -575,7 +609,14 @@ export default function App() {
                 onToast={toast}
               />
             )}
-            {view === "health" && <HealthView lang={lang} onOpenNote={openNote} onToast={toast} />}
+            {view === "health" && (
+              <HealthView
+                lang={lang}
+                onOpenNote={openNote}
+                onRefresh={() => void refreshData()}
+                onToast={toast}
+              />
+            )}
             {view === "attachments" && (
               <AttachmentsView
                 lang={lang}
@@ -594,7 +635,14 @@ export default function App() {
               />
             )}
             {view === "graph" && (
-              <GraphView lang={lang} notes={notes} selected={selected} onOpenNote={openNote} onToast={toast} />
+              <GraphView
+                lang={lang}
+                notes={notes}
+                selected={selected}
+                onOpenNote={openNote}
+                onOpenTag={openTagSearch}
+                onToast={toast}
+              />
             )}
             {view === "settings" && (
               <SettingsView

@@ -28,6 +28,7 @@ export function Topbar({
   view,
   noteTitle,
   notePath,
+  favorite,
   saveState,
   rightOpen,
   mobileNavOpen,
@@ -44,6 +45,7 @@ export function Topbar({
   onOpenMobileSidebar,
   onNavigate,
   onReindex,
+  onToggleFavorite,
 }: {
   lang: Lang;
   prefs: Prefs;
@@ -51,6 +53,7 @@ export function Topbar({
   view: ViewName;
   noteTitle?: string;
   notePath?: string | null;
+  favorite?: boolean;
   saveState: SaveState;
   rightOpen: boolean;
   mobileNavOpen: boolean;
@@ -67,6 +70,7 @@ export function Topbar({
   onOpenMobileSidebar: () => void;
   onNavigate: (view: ViewName) => void;
   onReindex: () => void;
+  onToggleFavorite?: () => void;
 }) {
   const viewLabels: Record<ViewName, [string, string]> = {
     home: ["主页", "Home"],
@@ -138,7 +142,16 @@ export function Topbar({
       <IconButton title={tr(lang, "搜索", "Search")} onClick={onOpenSearch} className="desktop-only">
         <Search className="size-4" />
       </IconButton>
-      <IconButton title={tr(lang, "收藏即将推出", "Favorites coming soon")} disabled>
+      <IconButton
+        title={
+          favorite
+            ? tr(lang, "取消收藏", "Remove from favorites")
+            : tr(lang, "加入收藏", "Add to favorites")
+        }
+        onClick={onToggleFavorite}
+        active={favorite}
+        disabled={!onToggleFavorite}
+      >
         <Star className="size-4" />
       </IconButton>
       <IconButton

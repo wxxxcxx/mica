@@ -45,6 +45,7 @@ export function Sidebar({
   view,
   notes,
   folders,
+  folderIcons,
   tags,
   selected,
   indexStatus,
@@ -71,6 +72,7 @@ export function Sidebar({
   view: ViewName;
   notes: NoteSummary[];
   folders: string[];
+  folderIcons: Record<string, string>;
   tags: TagMetadata[];
   selected: string | null;
   indexStatus: IndexStatus | null;
@@ -96,6 +98,7 @@ export function Sidebar({
   const displayName = auth.nickname || auth.username || "mica";
   const visibleTags = showAllTags ? tags : tags.slice(0, 12);
   const maxCount = Math.max(1, ...tags.map((tag) => tag.count));
+  const favorites = notes.filter((note) => note.favorite).slice(0, 6);
 
   const navItems: { id: ViewName; label: string; icon: React.ReactNode; count?: number }[] = [
     { id: "home", label: tr(lang, "主页", "Home"), icon: <Home className="size-4" /> },
@@ -151,19 +154,33 @@ export function Sidebar({
 
         <div className="sb-section-label">
           {tr(lang, "收藏", "Favorites")}
-          <span className="scope-badge" title={tr(lang, "即将推出", "Coming soon")}>
-            {tr(lang, "即将推出", "Coming soon")}
-          </span>
+          {favorites.length > 0 && <span className="nav-count">{notes.filter((note) => note.favorite).length}</span>}
         </div>
-        <button type="button" className="fav-placeholder" disabled>
-          <Star className="size-3.5" />
-          <span>{tr(lang, "收藏夹即将推出", "Favorites are coming soon")}</span>
-        </button>
+        <div className="sb-favorites">
+          {favorites.map((note) => (
+            <button
+              key={note.path}
+              type="button"
+              className={cn("fav-item", selected === note.path && "active")}
+              onClick={() => {
+                onOpenNote(note.path);
+                onCloseMobile();
+              }}
+            >
+              <Star className="size-3.5 fill-current" />
+              <span className="truncate">{note.title || note.path}</span>
+            </button>
+          ))}
+          {favorites.length === 0 && (
+            <span className="fav-empty">{tr(lang, "还没有收藏", "No favorites yet")}</span>
+          )}
+        </div>
 
         <FileTree
           lang={lang}
           notes={notes}
           folders={folders}
+          folderIcons={folderIcons}
           selected={selected}
           onOpen={(path) => {
             onOpenNote(path);

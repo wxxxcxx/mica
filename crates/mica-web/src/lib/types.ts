@@ -18,6 +18,7 @@ export type NoteSummary = {
   aliases?: string[];
   cover?: string | null;
   icon?: string | null;
+  favorite?: boolean;
   extra?: Record<string, unknown>;
 };
 
@@ -41,6 +42,8 @@ export type SearchHit = {
   tags: string[];
   score: number;
   snippet: string | null;
+  kind?: string;
+  attachment_path?: string | null;
 };
 
 export type TagMetadata = {
@@ -109,6 +112,7 @@ export type ResolvedConfig = {
     tokenizer: ConfigField<string>;
     aliases: ConfigField<boolean>;
     tags: ConfigField<boolean>;
+    attachments: ConfigField<boolean>;
   };
   naming: { template: ConfigField<string> };
   attachments: {
@@ -122,14 +126,21 @@ export type ResolvedConfig = {
   };
 };
 
-export type GraphNode = { id: string; title: string; tags: string[]; resolved: boolean };
+export type GraphNode = {
+  id: string;
+  title: string;
+  tags: string[];
+  resolved: boolean;
+  kind?: string;
+};
 export type GraphEdge = {
   source: string;
   target: string;
   kind: string;
   status: string;
+  relation?: string;
 };
-export type VaultGraph = { nodes: GraphNode[]; edges: GraphEdge[] };
+export type VaultGraph = { nodes: GraphNode[]; edges: GraphEdge[]; truncated?: boolean };
 
 export type AuditReport = {
   summary: {
@@ -141,11 +152,12 @@ export type AuditReport = {
     missing_asset_count: number;
     diagnostic_count: number;
   };
-  broken_links: { source_id: string; raw_target: string; span?: unknown }[];
-  ambiguous_links: { source_id: string; raw_target: string; candidates: string[] }[];
+  broken_links: { id: string; source_id: string; raw_target: string; span?: unknown }[];
+  ambiguous_links: { id: string; source_id: string; raw_target: string; candidates: string[] }[];
   orphan_notes: string[];
+  orphan_issues?: { id: string; note_id: string }[];
   isolated_notes: string[];
-  missing_assets: { source_id: string; target: string }[];
+  missing_assets: { id: string; source_id: string; target: string }[];
   parse_diagnostics: { path: string; message: string }[];
   file_diagnostics?: { path: string; message: string }[];
 };
@@ -213,5 +225,25 @@ export type LinkMentionReport = {
   target_id: string;
   replacement: string;
   span: { start: number; end: number };
+  index_warning?: string;
+};
+
+export type ActivityEvent = {
+  kind: string;
+  note_id: string;
+  title: string;
+  timestamp: string;
+};
+
+export type FolderInfo = {
+  path: string;
+  icon?: string | null;
+};
+
+export type RepairReport = {
+  issue_id: string;
+  action: string;
+  changed: boolean;
+  note_id?: string;
   index_warning?: string;
 };

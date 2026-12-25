@@ -778,3 +778,55 @@ html[data-theme="dark"] .inline-tag { color: #b3a1ff; }
   .editor-toolbar { flex-wrap: wrap; }
   .sel-toolbar button { min-width: 36px; height: 36px; }
 }
+
+/* Batch D3 additions */
+.sb-favorites { display: flex; flex-direction: column; gap: 1px; padding: 0 4px 6px; max-height: 150px; overflow-y: auto; }
+.fav-item { display: flex; align-items: center; gap: 7px; min-height: 27px; padding: 0 6px; border-radius: 5px; font-size: 12.5px; text-align: left; color: var(--foreground); }
+.fav-item svg { color: var(--brand3); flex: none; }
+.fav-item:hover { background: var(--sidebar-hover); }
+.fav-item.active { background: var(--sidebar-active); }
+.fav-empty { font-size: 11.5px; color: var(--muted-foreground); padding: 3px 6px 6px; }
+.folder-icon { width: 16px; text-align: center; font-size: 14px; line-height: 1; flex: none; }
+.tree-row { touch-action: pan-y; user-select: none; -webkit-touch-callout: none; }
+.tree-scroll.dragging { user-select: none; }
+.tree-head.drag-over { outline: 2px solid var(--brand1); outline-offset: -2px; border-radius: 5px; }
+.tree-drag-ghost { position: fixed; z-index: 220; transform: translate(-50%, -50%); display: flex; align-items: center; gap: 6px; max-width: 210px; padding: 5px 9px; border-radius: 8px; background: var(--popover); border: 1px solid var(--border-strong); box-shadow: var(--shadow-md); font-size: 12px; pointer-events: none; overflow: hidden; white-space: nowrap; }
+.tree-drag-ghost.canceling { transition: left 0.18s ease, top 0.18s ease, opacity 0.18s ease; opacity: 0; }
+.emoji-presets { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 9px; }
+.emoji-preset { width: 34px; height: 34px; border-radius: 7px; border: 1px solid var(--border); background: var(--card); font-size: 18px; display: inline-flex; align-items: center; justify-content: center; }
+.emoji-preset:hover, .emoji-preset.active { border-color: var(--brand1); background: color-mix(in srgb, var(--brand1) 10%, var(--card)); }
+.activity-list { display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: 10px; background: var(--card); overflow: hidden; }
+.activity-item { display: flex; align-items: flex-start; gap: 8px; padding: 8px 10px; border-bottom: 1px solid var(--border); font-size: 12px; }
+.activity-item:last-child { border-bottom: 0; }
+.activity-item:hover { background: var(--sidebar-hover); }
+.activity-dot { width: 7px; height: 7px; border-radius: 50%; margin-top: 5px; flex: none; background: var(--brand2); }
+.activity-dot.created { background: #0f7b6c; }
+.activity-dot.updated { background: var(--brand1); }
+.health-actions { margin-left: auto; display: flex; align-items: center; gap: 5px; flex-wrap: wrap; justify-content: flex-end; }
+.inbox-actions { flex-wrap: wrap; }
+.icon-btn.on svg { fill: currentColor; }
+.graph-meta .badge { margin-left: 6px; }
+.graph-toolbar { row-gap: 8px; }
+.graph-legend { row-gap: 4px; }
+.tpl-editor-pane, .tpl-preview-pane { min-width: 0; }
+@media (max-width: 1024px) {
+  .sb-favorites { max-height: 110px; }
+  .health-actions { margin-left: 0; justify-content: flex-start; }
+  .health-row { align-items: flex-start; }
+  .tree-row { min-height: 42px; }
+}
+@media (max-width: 720px) {
+  .utility-actions { width: 100%; }
+  .utility-actions .btn { flex: 1 1 auto; }
+  .health-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .graph-toolbar .seg-control { width: 100%; }
+  .graph-toolbar .seg-control button { flex: 1; }
+  .graph-tools { width: 100%; flex-wrap: wrap; }
+  .graph-tools input[type="range"] { flex: 1; min-width: 80px; }
+  .graph-meta { margin-left: 0; width: 100%; }
+  .inbox-actions .btn { min-height: 38px; }
+  .health-actions .btn { min-height: 38px; }
+  .sb-favorites { max-height: 90px; }
+  .tpl-editor-grid { min-height: 0; }
+  .tpl-editor-pane, .tpl-preview-pane { min-height: 0; }
+}

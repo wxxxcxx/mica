@@ -3,6 +3,8 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { stripFrontmatter } from "@/lib/markdown";
 import {
+  Archive,
+  ArchiveRestore,
   Check,
   FileText,
   FolderInput,
@@ -56,17 +58,21 @@ export function InboxView({
   const [folder, setFolder] = useState("");
   const [promoteTitle, setPromoteTitle] = useState("");
   const [deleteItem, setDeleteItem] = useState<string | null>(null);
+  const [archivedView, setArchivedView] = useState(false);
   const [loading, setLoading] = useState(true);
 
-  const load = () => {
+  const load = (archived = archivedView) => {
     setLoading(true);
     void apiClient
-      .inbox()
+      .inbox(archived)
       .then(setGroups)
       .catch((err) => onToast(err instanceof Error ? err.message : "Inbox unavailable", "error"))
       .finally(() => setLoading(false));
   };
-  useEffect(load, []);
+  useEffect(() => {
+    load(archivedView);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [archivedView]);
 
   async function capture() {
     if (!text.trim()) return;
@@ -88,8 +94,16 @@ export function InboxView({
           <h1>{tr(lang, "收件箱", "Inbox")}</h1>
           <p>{tr(lang, "先把想法放进来，之后再整理成笔记。", "Capture first, organize into notes later.")}</p>
         </div>
+        <div className="filter-row mb-0">
+          <button type="button" className={cn("chip-btn", !archivedView && "active")} onClick={() => setArchivedView(false)}>
+            {tr(lang, "待整理", "Active")}
+          </button>
+          <button type="button" className={cn("chip-btn", archivedView && "active")} onClick={() => setArchivedView(true)}>
+            <Archive className="size-3.5" /> {tr(lang, "已归档", "Archived")}
+          </button>
+        </div>
       </div>
-      <div className="quick">
+      {!archivedView && <div className="quick">
         <Inbox className="size-4" />
         <input
           value={text}
@@ -102,13 +116,13 @@ export function InboxView({
         <button type="button" className="btn btn-primary" onClick={() => void capture()} disabled={!text.trim()}>
           {tr(lang, "捕获", "Capture")}
         </button>
-      </div>
+      </div>}
       {loading && <p className="muted-text mt-4">{tr(lang, "加载中…", "Loading…")}</p>}
       {!loading && groups.length === 0 && (
         <div className="empty-state small">
           <div className="empty-icon">📥</div>
-          <h3>{tr(lang, "收件箱是空的", "Inbox is empty")}</h3>
-          <p>{tr(lang, "快速捕获的想法会出现在这里。", "Quick captures will show up here.")}</p>
+          <h3>{archivedView ? tr(lang, "没有已归档的捕获", "No archived captures") : tr(lang, "收件箱是空的", "Inbox is empty")}</h3>
+          <p>{archivedView ? tr(lang, "归档后的捕获会保留在这里，可随时移回收件箱。", "Archived captures stay here and can be moved back anytime.") : tr(lang, "快速捕获的想法会出现在这里。", "Quick captures will show up here.")}</p>
         </div>
       )}
       {groups.map((group) => (
@@ -133,20 +147,57 @@ export function InboxView({
                   ))}
                 </div>
                 <div className="inbox-actions">
-                  <button
-                    type="button"
-                    className="btn btn-primary btn-xs"
-                    onClick={() => {
-                      setPromoteItem({ id: item.id, title: item.title });
-                      setPromoteTitle(item.title);
-                      setFolder("");
-                    }}
-                  >
-                    <FolderInput className="size-3.5" /> {tr(lang, "转为笔记", "Promote")}
-                  </button>
+                  {!archivedView && (
+                    <button
+                      type="button"
+                      className="btn btn-primary btn-xs"
+                      onClick={() => {
+                        setPromoteItem({ id: item.id, title: item.title });
+                        setPromoteTitle(item.title);
+                        setFolder("");
+                      }}
+                    >
+                      <FolderInput className="size-3.5" /> {tr(lang, "转为笔记", "Promote")}
+                    </button>
+                  )}
                   <button type="button" className="btn btn-outline btn-xs" onClick={() => onOpenNote(item.path)}>
                     {tr(lang, "打开", "Open")}
                   </button>
+                  {archivedView ? (
+                    <button
+                      type="button"
+                      className="btn btn-outline btn-xs"
+                      onClick={() => {
+                        void apiClient
+                          .unarchiveInbox(item.id)
+                          .then(() => {
+                            load(true);
+                            onRefresh();
+                            onToast(tr(lang, "已移回收件箱", "Moved back to inbox"), "success");
+                          })
+                          .catch((err) => onToast(err instanceof Error ? err.message : "Unarchive failed", "error"));
+                      }}
+                    >
+                      <ArchiveRestore className="size-3.5" /> {tr(lang, "取消归档", "Unarchive")}
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className="btn btn-outline btn-xs"
+                      onClick={() => {
+                        void apiClient
+                          .archiveInbox(item.id)
+                          .then(() => {
+                            load(false);
+                            onRefresh();
+                            onToast(tr(lang, "已归档", "Archived"), "success");
+                          })
+                          .catch((err) => onToast(err instanceof Error ? err.message : "Archive failed", "error"));
+                      }}
+                    >
+                      <Archive className="size-3.5" /> {tr(lang, "归档", "Archive")}
+                    </button>
+                  )}
                   <button type="button" className="btn btn-ghost btn-xs" onClick={() => setDeleteItem(item.path)}>
                     <Trash2 className="size-3.5" />
                   </button>
@@ -338,36 +389,65 @@ export function TrashView({
   );
 }
 
+type RepairPrompt = {
+  issueId: string;
+  action: string;
+  title: string;
+  message: string;
+};
+
 export function HealthView({
   lang,
   onOpenNote,
+  onRefresh,
   onToast,
 }: {
   lang: Lang;
   onOpenNote: (path: string) => void;
+  onRefresh: () => void;
   onToast: (text: string, tone?: "info" | "error" | "success") => void;
 }) {
   const [report, setReport] = useState<AuditReport | null>(null);
   const [loading, setLoading] = useState(true);
-  useEffect(() => {
+  const [repairPrompt, setRepairPrompt] = useState<RepairPrompt | null>(null);
+  const [repairing, setRepairing] = useState(false);
+
+  const load = () => {
     setLoading(true);
     void apiClient
       .audit()
       .then(setReport)
       .catch((err) => onToast(err instanceof Error ? err.message : "Health check unavailable", "error"))
       .finally(() => setLoading(false));
-  }, [onToast]);
+  };
+  useEffect(() => {
+    load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  async function applyRepair() {
+    if (!repairPrompt) return;
+    setRepairing(true);
+    try {
+      await apiClient.repairAudit(repairPrompt.issueId, repairPrompt.action);
+      setRepairPrompt(null);
+      load();
+      onRefresh();
+      onToast(tr(lang, "修复已完成", "Repair applied"), "success");
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : "Repair failed", "error");
+    } finally {
+      setRepairing(false);
+    }
+  }
 
   return (
     <div className="utility">
       <div className="utility-head">
         <div>
           <h1>{tr(lang, "库健康", "Vault health")}</h1>
-          <p>{tr(lang, "死链、孤儿、缺失附件与解析错误集中查看。", "Broken links, orphans, missing attachments and parse errors in one place.")}</p>
+          <p>{tr(lang, "死链、孤儿、缺失附件与解析错误集中查看与修复。", "Review and repair broken links, orphans, missing attachments and parse errors in one place.")}</p>
         </div>
-        <span className="scope-badge">
-          {tr(lang, "一键修复即将推出", "One-click fixes coming soon")}
-        </span>
       </div>
       {loading && <p className="muted-text">{tr(lang, "检查中…", "Checking…")}</p>}
       {report && (
@@ -381,25 +461,79 @@ export function HealthView({
             <HealthStat label={tr(lang, "解析错误", "Parse errors")} value={report.summary.diagnostic_count} warn={report.summary.diagnostic_count > 0} />
           </div>
           <HealthSection title={tr(lang, "死链", "Broken links")} count={report.broken_links.length}>
-            {report.broken_links.map((item, index) => (
-              <div key={index} className="health-row">
+            {report.broken_links.map((item) => (
+              <div key={item.id} className="health-row">
                 <button type="button" className="link-btn mono" onClick={() => onOpenNote(item.source_id)}>{item.source_id}</button>
                 <span className="mono text-xs">{item.raw_target}</span>
+                <div className="health-actions">
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-xs"
+                    onClick={() => setRepairPrompt({
+                      issueId: item.id,
+                      action: "remove-link",
+                      title: tr(lang, "移除死链", "Remove broken link"),
+                      message: tr(lang, `会移除 ${item.source_id} 中指向「${item.raw_target}」的链接，保留链接文字。`, `Removes the link to “${item.raw_target}” in ${item.source_id} while keeping its text.`),
+                    })}
+                  >
+                    {tr(lang, "移除链接", "Remove link")}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-xs"
+                    onClick={() => setRepairPrompt({
+                      issueId: item.id,
+                      action: "create-note",
+                      title: tr(lang, "创建目标笔记", "Create target note"),
+                      message: tr(lang, `会创建缺失的目标笔记「${item.raw_target}」。`, `Creates the missing target note “${item.raw_target}”.`),
+                    })}
+                  >
+                    {tr(lang, "创建目标笔记", "Create note")}
+                  </button>
+                </div>
               </div>
             ))}
           </HealthSection>
           <HealthSection title={tr(lang, "歧义链接", "Ambiguous links")} count={report.ambiguous_links.length}>
-            {report.ambiguous_links.map((item, index) => (
-              <div key={index} className="health-row">
+            {report.ambiguous_links.map((item) => (
+              <div key={item.id} className="health-row">
                 <button type="button" className="link-btn mono" onClick={() => onOpenNote(item.source_id)}>{item.source_id}</button>
                 <span className="mono text-xs">{item.raw_target} → {item.candidates.join(", ")}</span>
+                <div className="health-actions">
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-xs"
+                    onClick={() => setRepairPrompt({
+                      issueId: item.id,
+                      action: "full-path",
+                      title: tr(lang, "改为全路径链接", "Use full-path link"),
+                      message: tr(lang, `会把链接改为指向「${item.candidates[0] ?? item.raw_target}」的全路径。`, `Rewrites the link to the full path of “${item.candidates[0] ?? item.raw_target}”.`),
+                    })}
+                  >
+                    {tr(lang, "改为全路径", "Use full path")}
+                  </button>
+                </div>
               </div>
             ))}
           </HealthSection>
           <HealthSection title={tr(lang, "孤儿笔记", "Orphan notes")} count={report.orphan_notes.length}>
-            {report.orphan_notes.map((id) => (
-              <div key={id} className="health-row">
-                <button type="button" className="link-btn mono" onClick={() => onOpenNote(id)}>{id}</button>
+            {(report.orphan_issues ?? report.orphan_notes.map((id) => ({ id: `orphan:${id}:`, note_id: id }))).map((issue) => (
+              <div key={issue.id} className="health-row">
+                <button type="button" className="link-btn mono" onClick={() => onOpenNote(issue.note_id)}>{issue.note_id}</button>
+                <div className="health-actions">
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-xs"
+                    onClick={() => setRepairPrompt({
+                      issueId: issue.id,
+                      action: "dismiss",
+                      title: tr(lang, "标记为已处理", "Mark as handled"),
+                      message: tr(lang, `暂时忽略「${issue.note_id}」的孤儿提示；笔记内容变化后会重新检查。`, `Dismiss the orphan warning for “${issue.note_id}”; it returns if the note content changes.`),
+                    })}
+                  >
+                    {tr(lang, "标记已处理", "Dismiss")}
+                  </button>
+                </div>
               </div>
             ))}
           </HealthSection>
@@ -411,10 +545,24 @@ export function HealthView({
             ))}
           </HealthSection>
           <HealthSection title={tr(lang, "缺失附件", "Missing assets")} count={report.missing_assets.length}>
-            {report.missing_assets.map((item, index) => (
-              <div key={index} className="health-row">
+            {report.missing_assets.map((item) => (
+              <div key={item.id} className="health-row">
                 <button type="button" className="link-btn mono" onClick={() => onOpenNote(item.source_id)}>{item.source_id}</button>
                 <span className="mono text-xs">{item.target}</span>
+                <div className="health-actions">
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-xs"
+                    onClick={() => setRepairPrompt({
+                      issueId: item.id,
+                      action: "remove-reference",
+                      title: tr(lang, "移除缺失引用", "Remove missing reference"),
+                      message: tr(lang, `会从 ${item.source_id} 中移除对「${item.target}」的引用。`, `Removes the reference to “${item.target}” from ${item.source_id}.`),
+                    })}
+                  >
+                    {tr(lang, "移除引用", "Remove reference")}
+                  </button>
+                </div>
               </div>
             ))}
           </HealthSection>
@@ -438,6 +586,14 @@ export function HealthView({
           )}
         </>
       )}
+      <ConfirmModal
+        open={!!repairPrompt}
+        title={repairPrompt?.title ?? ""}
+        message={repairPrompt?.message ?? ""}
+        confirmLabel={repairing ? tr(lang, "修复中…", "Repairing…") : tr(lang, "确认修复", "Apply repair")}
+        onClose={() => setRepairPrompt(null)}
+        onConfirm={() => void applyRepair()}
+      />
     </div>
   );
 }
@@ -1087,15 +1243,18 @@ export function GraphView({
   notes,
   selected,
   onOpenNote,
+  onOpenTag,
   onToast,
 }: {
   lang: Lang;
   notes: NoteSummary[];
   selected: string | null;
   onOpenNote: (path: string) => void;
+  onOpenTag: (tag: string) => void;
   onToast: (text: string, tone?: "info" | "error" | "success") => void;
 }) {
   const center = selected && notes.some((note) => note.path === selected) ? selected : notes[0]?.path ?? null;
+  const [scope, setScope] = useState<"local" | "global">("local");
   const [depth, setDepth] = useState(2);
   const [graph, setGraph] = useState<VaultGraph | null>(null);
   const [loading, setLoading] = useState(false);
@@ -1114,18 +1273,22 @@ export function GraphView({
   hoverRef.current = hoverId;
 
   const load = () => {
-    if (!center) {
+    if (scope === "local" && !center) {
       setGraph(null);
       return;
     }
     setLoading(true);
     void apiClient
-      .graph(center, depth)
+      .graph({
+        scope,
+        center: scope === "local" ? (center ?? undefined) : undefined,
+        depth: scope === "local" ? depth : undefined,
+      })
       .then(setGraph)
       .catch((err) => onToast(err instanceof Error ? err.message : "Graph unavailable", "error"))
       .finally(() => setLoading(false));
   };
-  useEffect(load, [center, depth]);
+  useEffect(load, [center, depth, scope]);
 
   // Initialize layout whenever graph/layout changes.
   useEffect(() => {
@@ -1135,15 +1298,14 @@ export function GraphView({
       return;
     }
     const next: Record<string, { x: number; y: number; vx: number; vy: number }> = {};
-    const others = graph.nodes.filter((node) => node.id !== center);
-    graph.nodes.forEach((node) => {
-      if (node.id === center) {
-        next[node.id] = { x: 420, y: 280, vx: 0, vy: 0 };
-      }
-    });
+    const anchor = scope === "local" ? center : null;
+    const others = graph.nodes.filter((node) => node.id !== anchor);
+    if (anchor) {
+      next[anchor] = { x: 420, y: 280, vx: 0, vy: 0 };
+    }
     others.forEach((node, index) => {
       const angle = (Math.PI * 2 * index) / Math.max(1, others.length);
-      const ring = 120 + (index % 3) * 45;
+      const ring = scope === "global" ? 90 + (index % 4) * 50 : 120 + (index % 3) * 45;
       next[node.id] = {
         x: 420 + Math.cos(angle) * ring,
         y: 280 + Math.sin(angle) * ring * 0.8,
@@ -1159,7 +1321,7 @@ export function GraphView({
     setPositions(snapshot);
     setTransform({ x: 0, y: 0, k: 1 });
     alphaRef.current = 1;
-  }, [graph, center, layoutTick]);
+  }, [graph, center, scope, layoutTick]);
 
   // Force simulation loop: repulsion + edge springs + gentle centering.
   useEffect(() => {
@@ -1227,7 +1389,7 @@ export function GraphView({
         force[node.id].y += (centerY - p.y) * 0.0045;
         p.vx = (p.vx + force[node.id].x * alpha) * 0.86;
         p.vy = (p.vy + force[node.id].y * alpha) * 0.86;
-        if (node.id === center && !dragRef.current) {
+        if (scope === "local" && node.id === center && !dragRef.current) {
           p.vx += (centerX - p.x) * 0.08;
           p.vy += (centerY - p.y) * 0.08;
         }
@@ -1245,7 +1407,7 @@ export function GraphView({
     };
     raf = requestAnimationFrame(step);
     return () => cancelAnimationFrame(raf);
-  }, [graph, center]);
+  }, [graph, center, scope]);
 
   const hoverNeighbors = useMemo(() => {
     const set = new Set<string>();
@@ -1295,14 +1457,21 @@ export function GraphView({
     if (dragRef.current) {
       const drag = dragRef.current;
       dragRef.current = null;
-      if (!drag.moved) onOpenNote(drag.id);
+      if (!drag.moved) {
+        const node = graph?.nodes.find((item) => item.id === drag.id);
+        if (node?.kind === "tag" || drag.id.startsWith("#")) {
+          onOpenTag(drag.id.replace(/^#/, ""));
+        } else {
+          onOpenNote(drag.id);
+        }
+      }
       alphaRef.current = 1;
     }
     if (panRef.current) panRef.current = null;
     event.currentTarget.releasePointerCapture?.(event.pointerId);
   }
 
-  if (!center) {
+  if (scope === "local" && !center) {
     return (
       <div className="utility">
         <div className="empty-state">
@@ -1318,15 +1487,23 @@ export function GraphView({
     <div className="graph-view">
       <div className="graph-toolbar">
         <div className="seg-control">
-          <button type="button" className="active">{tr(lang, "局部图谱", "Local graph")}</button>
-          <button type="button" disabled title={tr(lang, "全局图谱即将推出", "Global graph is coming soon")}>
-            {tr(lang, "全局图谱 · 即将推出", "Global graph · Coming soon")}
+          <button type="button" className={scope === "local" ? "active" : undefined} onClick={() => setScope("local")}>
+            {tr(lang, "局部图谱", "Local graph")}
+          </button>
+          <button type="button" className={scope === "global" ? "active" : undefined} onClick={() => setScope("global")}>
+            {tr(lang, "全局图谱", "Global graph")}
           </button>
         </div>
         <div className="graph-tools">
-          <span>{tr(lang, "深度", "Depth")}</span>
-          <input type="range" min={1} max={3} value={depth} onChange={(e) => setDepth(Number(e.target.value))} />
-          <span>{depth}</span>
+          {scope === "local" ? (
+            <>
+              <span>{tr(lang, "深度", "Depth")}</span>
+              <input type="range" min={1} max={3} value={depth} onChange={(e) => setDepth(Number(e.target.value))} />
+              <span>{depth}</span>
+            </>
+          ) : (
+            <span className="muted-text">{tr(lang, "全部笔记与标签 · 全部深度", "All notes and tags · full depth")}</span>
+          )}
           <button type="button" className="btn btn-outline btn-xs" onClick={() => setLayoutTick((v) => v + 1)}>
             <RefreshCw className="size-3.5" /> {tr(lang, "重新布局", "Relayout")}
           </button>
@@ -1340,6 +1517,7 @@ export function GraphView({
         </div>
         <div className="graph-meta">
           {graph?.nodes.length ?? 0} {tr(lang, "个节点", "nodes")} · {graph?.edges.length ?? 0} {tr(lang, "条连线", "edges")}
+          {graph?.truncated && <span className="badge amber ml-2">{tr(lang, "已截断", "Truncated")}</span>}
         </div>
       </div>
       <div className="graph-canvas">
@@ -1349,7 +1527,7 @@ export function GraphView({
             ref={svgRef}
             viewBox="0 0 840 560"
             role="img"
-            aria-label={tr(lang, "局部图谱", "Local graph")}
+            aria-label={tr(lang, scope === "global" ? "全局图谱" : "局部图谱", scope === "global" ? "Global graph" : "Local graph")}
             onPointerMove={onPointerMove}
             onPointerUp={onPointerUp}
             onPointerLeave={onPointerUp}
@@ -1377,7 +1555,14 @@ export function GraphView({
                     y1={from.y}
                     x2={to.x}
                     y2={to.y}
-                    stroke={edge.status === "resolved" ? "var(--border-strong)" : "rgba(224,62,62,.35)"}
+                    stroke={
+                      edge.status === "resolved"
+                        ? edge.relation === "tag"
+                          ? "rgba(124, 92, 255, 0.35)"
+                          : "var(--border-strong)"
+                        : "rgba(224,62,62,.35)"
+                    }
+                    strokeDasharray={edge.relation === "tag" ? "4 3" : undefined}
                     strokeWidth={active ? 2.2 : 1.3}
                     opacity={hoverId && !active ? 0.2 : 0.9}
                   />
@@ -1386,9 +1571,10 @@ export function GraphView({
               {graph.nodes.map((node) => {
                 const pos = positions[node.id];
                 if (!pos) return null;
-                const isCenter = node.id === center;
+                const isCenter = scope === "local" && node.id === center;
+                const isTag = node.kind === "tag" || node.id.startsWith("#");
                 const degree = graph.edges.filter((edge) => edge.source === node.id || edge.target === node.id).length;
-                const radius = isCenter ? 15 : Math.min(11, 5.5 + degree * 1.2);
+                const radius = isCenter ? 15 : isTag ? 8 : Math.min(11, 5.5 + degree * 1.2);
                 const dim = hoverId && !hoverNeighbors.has(node.id);
                 return (
                   <g
@@ -1407,7 +1593,15 @@ export function GraphView({
                   >
                     <circle
                       r={radius}
-                      fill={isCenter ? "var(--brand1)" : node.resolved ? "var(--brand2)" : "var(--muted-foreground)"}
+                      fill={
+                        isCenter
+                          ? "var(--brand1)"
+                          : isTag
+                            ? "var(--brand3)"
+                            : node.resolved
+                              ? "var(--brand2)"
+                              : "var(--muted-foreground)"
+                      }
                       stroke={isCenter ? "var(--card)" : "transparent"}
                       strokeWidth={2}
                     />
@@ -1429,6 +1623,7 @@ export function GraphView({
         <span><i style={{ background: "var(--brand1)" }} /> {tr(lang, "当前笔记", "Current note")}</span>
         <span><i style={{ background: "var(--brand2)" }} /> {tr(lang, "已解析链接", "Resolved link")}</span>
         <span><i style={{ background: "var(--muted-foreground)" }} /> {tr(lang, "未解析", "Unresolved")}</span>
+        <span><i style={{ background: "var(--brand3)" }} /> {tr(lang, "标签", "Tag")}</span>
         <span className="ml-auto">{tr(lang, "拖拽节点 / 拖拽空白平移 / 滚轮缩放", "Drag nodes · drag canvas to pan · scroll to zoom")}</span>
       </div>
     </div>
