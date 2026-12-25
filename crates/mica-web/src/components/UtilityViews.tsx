@@ -37,7 +37,8 @@ import { tr } from "@/lib/i18n";
 import type { Prefs } from "@/lib/prefs";
 import { formatBytes, formatDateTime, formatDisplay } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { ConfirmModal, Modal } from "./ui";
+import { ConfirmModal, Modal, Segmented } from "./ui";
+import { useNumberTicker } from "@/lib/motion";
 
 export function InboxView({
   lang,
@@ -599,19 +600,21 @@ export function HealthView({
 }
 
 function HealthStat({ label, value, warn }: { label: string; value: number; warn?: boolean }) {
+  const display = useNumberTicker(value);
   return (
     <div className={cn("stat-card", warn && "warn")}>
-      <div className="stat-num">{value}</div>
+      <div className="stat-num">{display.toLocaleString()}</div>
       <div className="stat-label">{label}</div>
     </div>
   );
 }
 
 function HealthSection({ title, count, children }: { title: string; count: number; children: React.ReactNode }) {
+  const display = useNumberTicker(count);
   if (count === 0) return null;
   return (
     <section className="health-section">
-      <h2>{title} <span className="cnt">{count}</span></h2>
+      <h2>{title} <span className="cnt">{display.toLocaleString()}</span></h2>
       <div className="health-list">{children}</div>
     </section>
   );
@@ -969,14 +972,16 @@ export function TemplatesView({
             </div>
           </div>
           <div className="utility-actions">
-            <div className="seg-control tpl-mobile-toggle">
-              <button type="button" className={mobileTab === "edit" ? "active" : undefined} onClick={() => setMobileTab("edit")}>
-                {tr(lang, "编辑", "Edit")}
-              </button>
-              <button type="button" className={mobileTab === "preview" ? "active" : undefined} onClick={() => setMobileTab("preview")}>
-                {tr(lang, "预览", "Preview")}
-              </button>
-            </div>
+            <Segmented
+              className="tpl-mobile-toggle"
+              label={tr(lang, "编辑或预览", "Edit or preview")}
+              value={mobileTab}
+              onChange={setMobileTab}
+              options={[
+                { value: "edit", label: tr(lang, "编辑", "Edit") },
+                { value: "preview", label: tr(lang, "预览", "Preview") },
+              ]}
+            />
             <button type="button" className="btn btn-outline" onClick={() => setEditing(null)}>
               {tr(lang, "取消", "Cancel")}
             </button>
@@ -1486,14 +1491,15 @@ export function GraphView({
   return (
     <div className="graph-view">
       <div className="graph-toolbar">
-        <div className="seg-control">
-          <button type="button" className={scope === "local" ? "active" : undefined} onClick={() => setScope("local")}>
-            {tr(lang, "局部图谱", "Local graph")}
-          </button>
-          <button type="button" className={scope === "global" ? "active" : undefined} onClick={() => setScope("global")}>
-            {tr(lang, "全局图谱", "Global graph")}
-          </button>
-        </div>
+        <Segmented
+          label={tr(lang, "图谱范围", "Graph scope")}
+          value={scope}
+          onChange={setScope}
+          options={[
+            { value: "local", label: tr(lang, "局部图谱", "Local graph") },
+            { value: "global", label: tr(lang, "全局图谱", "Global graph") },
+          ]}
+        />
         <div className="graph-tools">
           {scope === "local" ? (
             <>

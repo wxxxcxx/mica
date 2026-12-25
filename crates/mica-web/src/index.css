@@ -1265,3 +1265,74 @@ html[data-theme="dark"] .callout-danger { background: rgba(224, 62, 62, 0.12); }
   .search-page-head { padding: 8px 12px 0; }
   .search-page-body { padding-left: 12px; padding-right: 12px; }
 }
+
+/* ============================================================
+   Motion kit B1: foundations (design ui-design.html Controls Kit /
+   Magic UI selection). Appended section; later motion tickets extend
+   this block instead of scattering rules through the file.
+   Motion only reports state; everything respects reduced motion.
+   ============================================================ */
+:root {
+  --ease-spring: cubic-bezier(.34, 1.35, .64, 1);
+  --ease-spring-soft: cubic-bezier(.34, 1.18, .64, 1);
+  --ease-out: cubic-bezier(.22, .61, .36, 1);
+  --ctl-radius: 8px;
+  --ctl-radius-lg: 9px;
+}
+:where(button, a, [tabindex]):focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
+
+/* BlurFade / AnimatedList entrance keyframes */
+@keyframes blur-fade { from { opacity: 0; filter: blur(6px); transform: translateY(8px); } to { opacity: 1; filter: blur(0); transform: none; } }
+.bf { animation: blur-fade .55s var(--ease-out) both; animation-delay: var(--d, 0ms); }
+.view-in { animation: blur-fade .36s var(--ease-out) both; }
+@keyframes act-in { from { opacity: 0; transform: translateY(-10px) scale(.97); filter: blur(3px); } to { opacity: 1; transform: none; filter: none; } }
+.al-item { animation: act-in .5s var(--ease-out) both; animation-delay: calc(var(--i, 0) * 45ms); }
+.stat-num, .health-section .cnt { font-variant-numeric: tabular-nums; }
+
+/* Segmented / Tabs: measured sliding thumb (Animated Tabs).
+   Buttons drop their own active background once the thumb is measured
+   (.kit-on); before that the original active style avoids a flash. */
+.seg-control, .rp-tabs { position: relative; border-radius: 10px; }
+.rp-tabs { background: var(--secondary); margin: 10px 12px 4px; padding: 3px; border-bottom: 0; }
+.kit-thumb {
+  position: absolute; left: 0; top: 0; width: 0; height: 0; border-radius: 7px;
+  pointer-events: none; z-index: 0; background: var(--card);
+  box-shadow: var(--shadow-sm), 0 0 0 1px var(--border);
+}
+.seg-control.kit-ready .kit-thumb, .rp-tabs.kit-ready .kit-thumb {
+  transition: transform .38s var(--ease-spring), width .38s var(--ease-spring), height .38s var(--ease-spring), opacity .18s;
+}
+.seg-control > button, .rp-tabs > button {
+  position: relative; z-index: 1; border-radius: 7px;
+  transition: color .16s, transform .14s var(--ease-out);
+}
+.seg-control > button:active, .rp-tabs > button:active { transform: scale(.95); }
+.seg-control.kit-on > button.active, .rp-tabs.kit-on > button.active {
+  background: transparent; box-shadow: none; color: var(--foreground); font-weight: 650;
+}
+.rp-tabs > button.rp-close { flex: none; margin-left: auto; }
+
+/* Tooltip: delayed, grows from the anchor, flips above near the edge */
+#kit-tip {
+  position: fixed; z-index: 150; pointer-events: none; max-width: min(280px, 86vw);
+  background: var(--foreground); color: var(--background);
+  font-size: 12px; font-weight: 550; line-height: 1.45; padding: 5px 9px; border-radius: 7px;
+  box-shadow: var(--shadow-md); opacity: 0; transform: translateY(3px) scale(.94);
+  transition: opacity .16s, transform .22s var(--ease-spring-soft);
+}
+#kit-tip.show { opacity: 1; transform: none; }
+#kit-tip.above { transform: translateY(-3px) scale(.94); }
+#kit-tip.above.show { transform: none; }
+
+/* Reduced motion, complete: zero durations AND iteration counts so
+   infinite animations (beam, shimmer, pulse) stop instead of strobing;
+   beam and lens zoom are removed outright. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .001s !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .001s !important;
+  }
+  .beam::before { display: none; }
+  .lens:hover img { transform: none; }
+}

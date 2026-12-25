@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { X } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -57,21 +57,63 @@ export function Switch({
   );
 }
 
+/**
+ * Animated Tabs sliding indicator: render as the first child of a
+ * .seg-control / .rp-tabs container; it measures the active button and
+ * springs to it (CSS transition on transform/width/height). The first
+ * measure lands without a transition so there is no slide-in on mount.
+ */
+export function SlidingThumb({ deps }: { deps: unknown[] }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const readyRef = useRef(false);
+  useLayoutEffect(() => {
+    const thumb = ref.current;
+    const parent = thumb?.parentElement;
+    if (!thumb || !parent) return;
+    const measure = () => {
+      const btn = parent.querySelector<HTMLElement>(":scope > button.active:not(.rp-close)");
+      if (!btn || !btn.offsetWidth) {
+        thumb.style.opacity = "0";
+        return;
+      }
+      parent.classList.add("kit-on");
+      thumb.style.opacity = "1";
+      thumb.style.width = `${btn.offsetWidth}px`;
+      thumb.style.height = `${btn.offsetHeight}px`;
+      thumb.style.transform = `translate(${btn.offsetLeft}px, ${btn.offsetTop}px)`;
+      if (!readyRef.current) {
+        readyRef.current = true;
+        requestAnimationFrame(() => parent.classList.add("kit-ready"));
+      }
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(parent);
+    parent.querySelectorAll("button").forEach((btn) => observer.observe(btn));
+    return () => observer.disconnect();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, deps);
+  return <span ref={ref} className="kit-thumb" aria-hidden="true" />;
+}
+
 export function Segmented<T extends string>({
   value,
   options,
   onChange,
   label,
   disabled = false,
+  className,
 }: {
   value: T;
   options: { value: T; label: string }[];
   onChange: (next: T) => void;
   label: string;
   disabled?: boolean;
+  className?: string;
 }) {
   return (
-    <div className="seg-control" role="group" aria-label={label}>
+    <div className={cn("seg-control", className)} role="group" aria-label={label}>
+      <SlidingThumb deps={[value, options.length, disabled]} />
       {options.map((option) => (
         <button
           key={option.value}

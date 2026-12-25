@@ -16,6 +16,7 @@ import type { Lang } from "@/lib/i18n";
 import { tr } from "@/lib/i18n";
 import { loadPrefs, matchesShortcut, savePrefs, type Prefs } from "@/lib/prefs";
 import { cn } from "@/lib/utils";
+import { installMotionKit } from "@/lib/motion";
 import { Login } from "@/components/Login";
 import { Sidebar, type ViewName } from "@/components/Sidebar";
 import { Topbar, type SaveState } from "@/components/Topbar";
@@ -109,6 +110,8 @@ export default function App() {
   useEffect(() => {
     document.documentElement.lang = prefs.language === "zh" ? "zh-CN" : "en";
   }, [prefs.language]);
+
+  useEffect(() => installMotionKit(), []);
 
   useEffect(() => {
     const media = window.matchMedia("(prefers-color-scheme: dark)");

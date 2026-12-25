@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useNumberTicker } from "@/lib/motion";
 import { Activity, ArrowRight, Clock, Hash, HeartPulse, Inbox, Link2, PenLine, StickyNote, Tag, FilePlus2 } from "lucide-react";
 import type { ActivityEvent, AuditReport, InboxItem, NoteSummary, TagMetadata } from "@/lib/types";
 import type { Lang } from "@/lib/i18n";
@@ -264,11 +265,12 @@ function StatCard({
   label: string;
   tone: "green" | "teal" | "violet" | "amber";
 }) {
+  const display = useNumberTicker(value);
   return (
     <div className="stat-card">
       <div className={cn("stat-icon", tone)}>{icon}</div>
       <div>
-        <div className="stat-num">{value}</div>
+        <div className="stat-num">{display.toLocaleString()}</div>
         <div className="stat-label">{label}</div>
       </div>
     </div>

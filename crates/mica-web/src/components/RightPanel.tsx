@@ -5,6 +5,7 @@ import type { AttachmentInfo, NoteDetail, UnlinkedMention, VaultGraph } from "@/
 import type { Lang } from "@/lib/i18n";
 import { tr } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
+import { SlidingThumb } from "./ui";
 
 type Tab = "outline" | "backlinks" | "attachments" | "graph";
 
@@ -125,6 +126,7 @@ export function RightPanel({
   return (
     <aside className="right-panel">
       <div className="rp-tabs" role="tablist">
+        <SlidingThumb deps={[tab, note.backlinks.length, noteAttachments.length]} />
         <button type="button" className={cn(tab === "outline" && "active")} onClick={() => setTab("outline")}>
           <List className="size-3.5" /> {tr(lang, "大纲", "Outline")}
         </button>
