@@ -3,6 +3,8 @@ import { apiClient, ApiError } from "@/lib/api";
 import type { AuthMe } from "@/lib/types";
 import type { Lang } from "@/lib/i18n";
 import { tr } from "@/lib/i18n";
+import { Input } from "@/components/ui/input";
+import { ShimmerButton } from "@/components/ui/shimmer-button";
 
 export function Login({
   lang,
@@ -65,7 +67,7 @@ export function Login({
           </div>
         )}
         <label htmlFor="login-username">{tr(lang, "用户名", "Username")}</label>
-        <input
+        <Input
           id="login-username"
           name="username"
           autoComplete="username"
@@ -75,7 +77,7 @@ export function Login({
           autoFocus
         />
         <label htmlFor="login-password">{tr(lang, "密码", "Password")}</label>
-        <input
+        <Input
           id="login-password"
           name="password"
           type="password"
@@ -83,9 +85,15 @@ export function Login({
           value={password}
           onChange={(e) => setPassword(e.target.value)}
         />
-        <button type="submit" className="btn btn-primary login-submit" disabled={pending}>
+        <ShimmerButton
+          type="submit"
+          className="btn btn-primary login-submit"
+          background="var(--primary)"
+          borderRadius="8px"
+          disabled={pending}
+        >
           {pending ? tr(lang, "正在登录…", "Signing in…") : tr(lang, "登录", "Sign in")}
-        </button>
+        </ShimmerButton>
         <p className="login-foot">
           {tr(lang, "忘记密码？请联系部署者重置。", "Forgot your password? Ask the person who deployed this vault to reset it.")}
         </p>

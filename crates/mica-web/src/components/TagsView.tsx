@@ -7,7 +7,9 @@ import { tr } from "@/lib/i18n";
 import type { Prefs } from "@/lib/prefs";
 import { formatDisplay } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { ConfirmModal, Modal } from "./ui";
+import { ConfirmModal, Modal, SettingSelect } from "./ui";
+import { Badge } from "./ui/badge";
+import { Input } from "./ui/input";
 
 type SortKey = "usage" | "name" | "recent" | "family";
 type PreviewState = {
@@ -192,9 +194,9 @@ export function TagsView({
           <p>{tr(lang, "按家族整理标签：重命名、合并或删除标签，只改标签不删除笔记。", "Organize tags by family: rename, merge or remove tags without deleting notes.")}</p>
         </div>
         <div className="tag-summary">
-          <span className="badge">{tags.length} {tr(lang, "个标签", "tags")}</span>
-          <span className="badge">{totalUses} {tr(lang, "次使用", "uses")}</span>
-          <span className="badge">{nestedCount} {tr(lang, "个嵌套", "nested")}</span>
+          <Badge variant="secondary" className="badge">{tags.length} {tr(lang, "个标签", "tags")}</Badge>
+          <Badge variant="secondary" className="badge">{totalUses} {tr(lang, "次使用", "uses")}</Badge>
+          <Badge variant="secondary" className="badge">{nestedCount} {tr(lang, "个嵌套", "nested")}</Badge>
         </div>
       </div>
 
@@ -210,12 +212,18 @@ export function TagsView({
         </div>
         <div className="tag-sort">
           <ArrowDownUp className="size-3.5" />
-          <select value={sort} onChange={(e) => setSort(e.target.value as SortKey)} aria-label={tr(lang, "排序", "Sort")}>
-            <option value="usage">{tr(lang, "按用量", "Usage")}</option>
-            <option value="name">{tr(lang, "按名称", "Name")}</option>
-            <option value="recent">{tr(lang, "按最近使用", "Recently used")}</option>
-            <option value="family">{tr(lang, "按家族", "Family")}</option>
-          </select>
+          <SettingSelect
+            className="tag-sort-select"
+            value={sort}
+            onChange={(value) => setSort(value as SortKey)}
+            ariaLabel={tr(lang, "排序", "Sort")}
+            options={[
+              { value: "usage", label: tr(lang, "按用量", "Usage") },
+              { value: "name", label: tr(lang, "按名称", "Name") },
+              { value: "recent", label: tr(lang, "按最近使用", "Recently used") },
+              { value: "family", label: tr(lang, "按家族", "Family") },
+            ]}
+          />
         </div>
         {selected.size > 0 && (
           <div className="batch-bar">
@@ -346,7 +354,7 @@ export function TagsView({
         }
       >
         <label className="field-label">{tr(lang, "新标签名（可含 / 表示嵌套）", "New tag name (use / for nesting)")}</label>
-        <input
+        <Input
           className="setting-input"
           value={renameState?.value ?? ""}
           onChange={(e) => renameState && setRenameState({ ...renameState, value: e.target.value })}
@@ -378,7 +386,7 @@ export function TagsView({
         }
       >
         <label className="field-label">{tr(lang, "合并到", "Merge into")}</label>
-        <input
+        <Input
           className="setting-input"
           list="mica-tag-targets"
           value={mergeState?.target ?? ""}

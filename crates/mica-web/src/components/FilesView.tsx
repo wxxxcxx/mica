@@ -25,6 +25,7 @@ import { formatDisplay } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { Dropdown, Modal } from "./ui";
 import { NewNoteModal } from "./NewNoteModal";
+import { Input } from "./ui/input";
 
 type DirNode = { name: string; path: string; dirs: DirNode[]; notes: NoteSummary[] };
 
@@ -911,7 +912,7 @@ export function FilesView({
         }
       >
         <label className="field-label">{tr(lang, "图标（emoji 或短文本）", "Icon (emoji or short text)")}</label>
-        <input
+        <Input
           className="setting-input"
           value={dialog?.kind === "folder-icon" ? dialog.value : ""}
           onChange={(event) => {
@@ -961,7 +962,7 @@ export function FilesView({
         }
       >
         <label className="field-label">{tr(lang, "模板名称", "Template name")}</label>
-        <input
+        <Input
           className="setting-input"
           value={dialog?.kind === "save-template" ? dialog.value : ""}
           onChange={(event) => {

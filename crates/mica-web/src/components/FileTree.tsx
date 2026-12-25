@@ -24,8 +24,9 @@ import type { NoteSummary, TemplateInfo } from "@/lib/types";
 import type { Lang } from "@/lib/i18n";
 import { tr } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
-import { BodyPortal, Dropdown, IconButton, Modal } from "./ui";
+import { BodyPortal, Dropdown, IconButton, Modal, Tip } from "./ui";
 import { NewNoteModal } from "./NewNoteModal";
+import { Input } from "./ui/input";
 
 type DirNode = {
   name: string;
@@ -565,7 +566,7 @@ export function FileTree({
         }
       >
         <label className="field-label">{tr(lang, "目录名称", "Folder name")}</label>
-        <input
+        <Input
           className="setting-input"
           value={newTitle}
           onChange={(e) => setNewTitle(e.target.value)}
@@ -649,7 +650,7 @@ export function FileTree({
                 ? tr(lang, "图标（emoji 或短文本）", "Icon (emoji or short text)")
                 : tr(lang, "模板名称", "Template name")}
         </label>
-        <input
+        <Input
           className="setting-input"
           value={inputValue}
           onChange={(e) => updateDialogValue(e.target.value)}
@@ -837,16 +838,22 @@ function TreeDir({
           <span className="truncate">{node.name}</span>
         </button>
         <div className="tree-row-actions">
-          <button type="button" className="mini-btn" title={tr(lang, "新建笔记", "New note")} onClick={() => onNewNote(node.path)}>
-            <FilePlus2 className="size-3.5" />
-          </button>
-          <button type="button" className="mini-btn" title={tr(lang, "新建子目录", "New subfolder")} onClick={() => onNewFolder(node.path)}>
-            <FolderPlus className="size-3.5" />
-          </button>
-          <div className="relative">
-            <button type="button" className="mini-btn" data-dropdown-trigger title={tr(lang, "更多", "More")} aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => onMenu(menuOpen ? null : `dir:${node.path}`)}>
-              <MoreHorizontal className="size-3.5" />
+          <Tip label={tr(lang, "新建笔记", "New note")}>
+            <button type="button" className="mini-btn" aria-label={tr(lang, "新建笔记", "New note")} onClick={() => onNewNote(node.path)}>
+              <FilePlus2 className="size-3.5" />
             </button>
+          </Tip>
+          <Tip label={tr(lang, "新建子目录", "New subfolder")}>
+            <button type="button" className="mini-btn" aria-label={tr(lang, "新建子目录", "New subfolder")} onClick={() => onNewFolder(node.path)}>
+              <FolderPlus className="size-3.5" />
+            </button>
+          </Tip>
+          <div className="relative">
+            <Tip label={tr(lang, "更多", "More")}>
+              <button type="button" className="mini-btn" data-dropdown-trigger aria-label={tr(lang, "更多", "More")} aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => onMenu(menuOpen ? null : `dir:${node.path}`)}>
+                <MoreHorizontal className="size-3.5" />
+              </button>
+            </Tip>
             <Dropdown open={menuOpen} onClose={() => onMenu(null)} className="context-menu">
               <button type="button" className="menu-item" onClick={() => { onMenu(null); onRenameFolder(node.path); }}>
                 <Pencil className="size-3.5" /> {tr(lang, "重命名", "Rename")}
@@ -971,9 +978,11 @@ function NoteRow({
       </button>
       <div className="tree-row-actions">
         <div className="relative">
-          <button type="button" className="mini-btn" data-dropdown-trigger title={tr(lang, "更多", "More")} aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => onMenu(menuOpen ? null : path)}>
-            <MoreHorizontal className="size-3.5" />
-          </button>
+          <Tip label={tr(lang, "更多", "More")}>
+            <button type="button" className="mini-btn" data-dropdown-trigger aria-label={tr(lang, "更多", "More")} aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => onMenu(menuOpen ? null : path)}>
+              <MoreHorizontal className="size-3.5" />
+            </button>
+          </Tip>
           <Dropdown open={menuOpen} onClose={() => onMenu(null)} className="context-menu right">
             <button type="button" className="menu-item" onClick={() => { onMenu(null); onRename(path, note.title); }}>
               <Pencil className="size-3.5" /> {tr(lang, "重命名标题", "Rename title")}

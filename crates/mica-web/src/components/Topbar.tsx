@@ -4,11 +4,9 @@ import {
   ArrowRight,
   Check,
   Menu,
-  Moon,
   PanelRight,
   Search,
   Star,
-  Sun,
   AlertTriangle,
   CloudOff,
   Loader2,
@@ -26,7 +24,8 @@ import type { Lang } from "@/lib/i18n";
 import { tr } from "@/lib/i18n";
 import type { Prefs } from "@/lib/prefs";
 import type { AuthMe, IndexStatus } from "@/lib/types";
-import { Dropdown, IconButton } from "./ui";
+import { Dropdown, IconButton, Tip } from "./ui";
+import { AnimatedThemeToggler } from "./ui/animated-theme-toggler";
 import type { ViewName } from "./Sidebar";
 import { cn } from "@/lib/utils";
 
@@ -85,7 +84,7 @@ export function Topbar({
   onBack: () => void;
   onForward: () => void;
   onOpenSearch: () => void;
-  onToggleTheme: (anchor?: HTMLElement | null) => void;
+  onToggleTheme: (next: "light" | "dark") => void;
   onToggleRight: () => void;
   onOpenMobileSidebar: () => void;
   onNavigate: (view: ViewName) => void;
@@ -189,14 +188,15 @@ export function Topbar({
       >
         <Star className="size-4" />
       </IconButton>
-      <IconButton
-        title={tr(lang, theme === "dark" ? "切换到浅色" : "切换到深色", theme === "dark" ? "Switch to light" : "Switch to dark")}
-        onClick={(event) => onToggleTheme(event.currentTarget)}
-        className="theme-btn theme-toggler"
-      >
-        <span className="tt-icon tt-moon" aria-hidden="true"><Moon className="size-4" /></span>
-        <span className="tt-icon tt-sun" aria-hidden="true"><Sun className="size-4" /></span>
-      </IconButton>
+      <Tip label={tr(lang, theme === "dark" ? "切换到浅色" : "切换到深色", theme === "dark" ? "Switch to light" : "Switch to dark")}>
+        <AnimatedThemeToggler
+          theme={theme}
+          onThemeChange={onToggleTheme}
+          duration={520}
+          aria-label={tr(lang, theme === "dark" ? "切换到浅色" : "切换到深色", theme === "dark" ? "Switch to light" : "Switch to dark")}
+          className="icon-btn theme-btn [&_svg]:size-4"
+        />
+      </Tip>
       <IconButton title={tr(lang, "右侧面板", "Right panel")} onClick={onToggleRight} active={rightOpen} className="right-btn">
         <PanelRight className="size-4" />
       </IconButton>

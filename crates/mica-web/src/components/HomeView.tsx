@@ -1,5 +1,11 @@
 import { useState } from "react";
-import { useNumberTicker } from "@/lib/motion";
+import { useReducedMotion } from "motion/react";
+import { AnimatedListItem } from "@/components/ui/animated-list";
+import { Badge } from "@/components/ui/badge";
+import { BlurFade } from "@/components/ui/blur-fade";
+import { MagicCard } from "@/components/ui/magic-card";
+import { NumberTicker } from "@/components/ui/number-ticker";
+import { RippleButton } from "@/components/ui/ripple-button";
 import { Activity, ArrowRight, Clock, Hash, HeartPulse, Inbox, Link2, PenLine, StickyNote, Tag, FilePlus2 } from "lucide-react";
 import type { ActivityEvent, AuditReport, InboxItem, NoteSummary, TagMetadata } from "@/lib/types";
 import type { Lang } from "@/lib/i18n";
@@ -40,6 +46,7 @@ export function HomeView({
   onToast: (text: string, tone?: "info" | "error" | "success") => void;
   onNewNote: () => void;
 }) {
+  const reducedMotion = useReducedMotion();
   const [quick, setQuick] = useState("");
   const [capturing, setCapturing] = useState(false);
   const hour = new Date().getHours();
@@ -103,9 +110,9 @@ export function HomeView({
             )}
           </p>
           <div className="empty-actions">
-            <button type="button" className="btn btn-primary" onClick={onNewNote}>
+            <RippleButton type="button" className="btn btn-primary ripple-btn" onClick={onNewNote}>
               <FilePlus2 className="size-4" /> {tr(lang, "新建第一篇", "New note")}
-            </button>
+            </RippleButton>
             <button type="button" className="btn btn-outline" onClick={() => onNavigate("inbox")}>
               <Inbox className="size-4" /> {tr(lang, "去收件箱捕获", "Open inbox")}
             </button>
@@ -117,10 +124,12 @@ export function HomeView({
 
   return (
     <div className="home">
-      <h1 className="greet">
-        {greeting}，{nickname}
-      </h1>
-      <p className="sub">{tr(lang, "今天想写点什么？", "What would you like to write today?")}</p>
+      <BlurFade duration={reducedMotion ? 0 : 0.4} offset={8}>
+        <h1 className="greet">
+          {greeting}，{nickname}
+        </h1>
+        <p className="sub">{tr(lang, "今天想写点什么？", "What would you like to write today?")}</p>
+      </BlurFade>
       <div className="quick">
         <PenLine className="size-4" />
         <input
@@ -132,17 +141,19 @@ export function HomeView({
           placeholder={tr(lang, "快速捕获：写一句话，回车放进收件箱…", "Quick capture: jot a line and press Enter for the inbox…")}
           aria-label={tr(lang, "快速捕获", "Quick capture")}
         />
-        <button type="button" className="btn btn-primary" onClick={() => void capture()} disabled={capturing || !quick.trim()} aria-busy={capturing || undefined}>
+        <RippleButton type="button" className="btn btn-primary ripple-btn" onClick={() => void capture()} disabled={capturing || !quick.trim()} aria-busy={capturing || undefined}>
           {capturing ? tr(lang, "捕获中…", "Capturing…") : tr(lang, "捕获", "Capture")}
-        </button>
+        </RippleButton>
       </div>
 
+      <BlurFade duration={reducedMotion ? 0 : 0.4} delay={0.06} offset={8}>
       <div className="stat-grid">
         <StatCard icon={<StickyNote className="size-4" />} value={notes.length} label={tr(lang, "篇笔记", "Notes")} tone="green" />
         <StatCard icon={<Link2 className="size-4" />} value={linkCount} label={tr(lang, "条双链", "Links")} tone="teal" />
         <StatCard icon={<Tag className="size-4" />} value={tagCount} label={tr(lang, "个标签", "Tags")} tone="violet" />
         <StatCard icon={<Inbox className="size-4" />} value={inboxCount} label={tr(lang, "篇待整理", "In inbox")} tone="amber" />
       </div>
+      </BlurFade>
 
       <div className="home-cols">
         <div>
@@ -152,7 +163,16 @@ export function HomeView({
           </h2>
           <div className="card-grid">
             {recent.map((note) => (
-              <button key={note.path} type="button" className="magic-card" onClick={() => onOpenNote(note.path)}>
+              <MagicCard
+                key={note.path}
+                className="recent-magic-card rounded-[11px]"
+                gradientSize={240}
+                gradientFrom="var(--brand1)"
+                gradientTo="var(--brand2)"
+                gradientColor="var(--cover-a)"
+                gradientOpacity={1}
+              >
+              <button type="button" className="magic-card" onClick={() => onOpenNote(note.path)}>
                 <div className="mc-icon">{note.icon || "📄"}</div>
                 <div className="mc-title">{note.title || note.path}</div>
                 <div className="mc-path mono">{note.path}</div>
@@ -165,6 +185,7 @@ export function HomeView({
                   <span className="mc-time">{formatDisplay(note.updated ?? note.created, prefs)}</span>
                 </div>
               </button>
+              </MagicCard>
             ))}
           </div>
 
@@ -188,9 +209,9 @@ export function HomeView({
           <button type="button" className="index-card health-card" onClick={() => onNavigate("health")}>
             <span className="row">
               <span className="font-semibold">{tr(lang, "检查结果", "Checkup")}</span>
-              <span className={cn("badge", healthTotal ? "amber" : "green")}>
+              <Badge variant="secondary" className={cn("badge", healthTotal ? "amber" : "green")}>
                 {healthTotal ? tr(lang, `${healthTotal} 项待处理`, `${healthTotal} item(s)`) : tr(lang, "无问题", "All clear")}
-              </span>
+              </Badge>
             </span>
             <span className="health-card-sub">
               {tr(lang, "死链 · 孤儿 · 缺失附件 · 解析错误", "Broken links · orphans · missing assets · parse errors")}
@@ -230,11 +251,10 @@ export function HomeView({
               <span className="muted-text">{tr(lang, "还没有动态", "No activity yet")}</span>
             )}
             {activity.slice(0, 8).map((event, index) => (
+              <AnimatedListItem key={`${event.note_id}-${event.kind}-${event.timestamp}-${index}`}>
               <button
-                key={`${event.note_id}-${event.kind}-${event.timestamp}-${index}`}
                 type="button"
-                className="activity-item al-item"
-                style={{ "--i": index } as React.CSSProperties}
+                className="activity-item w-full"
                 onClick={() => onOpenNote(event.note_id)}
               >
                 <span className={cn("activity-dot", event.kind === "created" ? "created" : "updated")} />
@@ -247,6 +267,7 @@ export function HomeView({
                   </span>
                 </span>
               </button>
+              </AnimatedListItem>
             ))}
           </div>
         </div>
@@ -266,12 +287,18 @@ function StatCard({
   label: string;
   tone: "green" | "teal" | "violet" | "amber";
 }) {
-  const display = useNumberTicker(value);
+  const reducedMotion = useReducedMotion();
   return (
     <div className="stat-card">
       <div className={cn("stat-icon", tone)}>{icon}</div>
       <div>
-        <div className="stat-num">{display.toLocaleString()}</div>
+        <div className="stat-num">
+          {reducedMotion ? (
+            value.toLocaleString()
+          ) : (
+            <NumberTicker value={value} className="tracking-normal text-inherit dark:text-inherit" />
+          )}
+        </div>
         <div className="stat-label">{label}</div>
       </div>
     </div>
