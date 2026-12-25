@@ -23,8 +23,7 @@ import katex from "katex";
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState, type MutableRefObject } from "react";
 import { encodePath } from "@/lib/api";
 import { tr, type Lang } from "@/lib/i18n";
-import { CALLOUT_TYPES, isRemoteUrl } from "@/lib/blockTools";
-import { CALLOUT_STYLES } from "../ExtensionBlocks";
+import { CALLOUT_STYLES, CALLOUT_TYPES, isRemoteUrl } from "@/lib/blockTools";
 import {
   DropdownMenu,
   DropdownMenuContent,

@@ -10,10 +10,87 @@ import { NodeViewContent, NodeViewWrapper, ReactNodeViewRenderer, type ReactNode
 // codeBlock contentDOM must be the <code> element inside <pre>.
 const CodeContent = NodeViewContent as React.ElementType;
 import { Check, Copy, Eye, WrapText } from "lucide-react";
-import { tr } from "@/lib/i18n";
+import { tr, type Lang } from "@/lib/i18n";
 import { CODE_LANGUAGES, loadCodeWrap, saveCodeWrap } from "@/lib/blockTools";
-import { MermaidBlock } from "../ExtensionBlocks";
 import type { CtxRef } from "./extensions";
+
+let mermaidCounter = 0;
+
+function MermaidBlock({
+  block,
+  code,
+  lang,
+  onDoubleClick,
+}: {
+  block: string;
+  code: string;
+  lang: Lang;
+  onDoubleClick: () => void;
+}) {
+  const [svg, setSvg] = useState<string>("");
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const idRef = useRef(`mica-mermaid-${++mermaidCounter}`);
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    setError(null);
+    if (!code.trim()) {
+      setSvg("");
+      setError(tr(lang, "Mermaid 源码为空", "Mermaid source is empty"));
+      setLoading(false);
+      return;
+    }
+    void (async () => {
+      try {
+        const mod = await import("mermaid");
+        const mermaid = mod.default;
+        const dark = document.documentElement.dataset.theme === "dark";
+        mermaid.initialize({
+          startOnLoad: false,
+          securityLevel: "strict",
+          theme: dark ? "dark" : "default",
+        });
+        const rendered = await mermaid.render(idRef.current, code);
+        if (!cancelled) {
+          setSvg(rendered.svg);
+          setLoading(false);
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setSvg("");
+          setError(err instanceof Error ? err.message : String(err));
+          setLoading(false);
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [code, lang]);
+
+  if (error) {
+    return (
+      <div className="mermaid-block error" onDoubleClick={onDoubleClick}>
+        <pre className="mermaid-source">{block}</pre>
+        <p className="mermaid-error">{error}</p>
+      </div>
+    );
+  }
+  if (loading || !svg) {
+    return (
+      <div className="mermaid-block loading" onDoubleClick={onDoubleClick}>
+        <pre className="mermaid-source">{block}</pre>
+      </div>
+    );
+  }
+  return (
+    <div className="mermaid-block" onDoubleClick={onDoubleClick}>
+      <div className="mermaid-svg" dangerouslySetInnerHTML={{ __html: svg }} />
+    </div>
+  );
+}
 
 function CodeBlockView({ node, updateAttributes, ctxRef }: ReactNodeViewProps & { ctxRef: CtxRef }) {
   const ctx = ctxRef.current;
