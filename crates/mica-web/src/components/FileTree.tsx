@@ -163,6 +163,36 @@ export function FileTree({
     });
   }, [allFolders]);
 
+  // Reveal the selected note: entering via URL (or search/link) must expand
+  // its ancestor folders so the sidebar shows where the note lives.
+  useEffect(() => {
+    if (!selected) return;
+    const parts = selected.split("/");
+    if (parts.length < 2) return;
+    setExpanded((current) => {
+      const next = new Set(current);
+      for (let i = 1; i < parts.length; i += 1) {
+        next.add(parts.slice(0, i).join("/"));
+      }
+      return next.size === current.size ? current : next;
+    });
+  }, [selected]);
+
+  const revealedRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!selected || revealedRef.current === selected) return;
+    const row = scrollRef.current?.querySelector<HTMLElement>(
+      `[data-note-path="${CSS.escape(selected)}"]`,
+    );
+    if (!row) return;
+    revealedRef.current = selected;
+    // Wait for the expand height animation, then bring the row into view.
+    const timer = window.setTimeout(() => {
+      row.scrollIntoView({ block: "nearest" });
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [selected, expanded, notes]);
+
   useEffect(() => {
     let cancelled = false;
     void apiClient
@@ -967,6 +997,7 @@ function NoteRow({
   return (
     <div
       className={cn("tree-row note-row", selected === path && "active")}
+      data-note-path={path}
       style={{ paddingLeft: depth * 12 + 20 }}
       onPointerDown={(event) => startDragProps.onPointerDown(event, path, false)}
       onClickCapture={startDragProps.onClickCapture}
