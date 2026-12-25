@@ -10,8 +10,8 @@ use mica_core::{
 };
 
 use crate::commands::{
-    CommandError, dir_or_current, fail_core, load_config_and_store, open_vault,
-    open_vault_with_config, print_json, to_json,
+    CommandError, dir_or_current, fail_core, load_config_and_store, open_vault_for_write,
+    open_vault_with_config_for_write, print_json, to_json,
 };
 
 /// Arguments for `mica inbox`.
@@ -109,7 +109,7 @@ fn run_list(args: InboxListArgs) -> Result<(), CommandError> {
 
 fn run_promote(args: InboxPromoteArgs) -> Result<(), CommandError> {
     let dir = dir_or_current(args.dir);
-    let (config, store, mut index) = open_vault_with_config(&dir)?;
+    let (config, store, mut index) = open_vault_with_config_for_write(&dir)?;
     let request = InboxPromoteRequest {
         folder: args.folder,
         title: args.title,
@@ -131,7 +131,7 @@ fn run_promote(args: InboxPromoteArgs) -> Result<(), CommandError> {
 
 fn run_archive(args: InboxArchiveArgs, archive: bool) -> Result<(), CommandError> {
     let dir = dir_or_current(args.dir);
-    let (store, mut index) = open_vault(&dir)?;
+    let (store, mut index) = open_vault_for_write(&dir)?;
     let report = if archive {
         fail_core(archive_inbox_note(&store, &mut index, &args.note))?
     } else {

@@ -54,10 +54,16 @@ impl AllowedHosts {
     }
 }
 
-/// Normalize a Host header or host entry to a lowercase host without port or brackets.
-fn normalize_host(raw: &str) -> Option<String> {
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Authority {
+    host: String,
+    port: Option<u16>,
+}
+
+/// Parse a Host header or authority value into a lowercase host and optional port.
+fn parse_authority(raw: &str) -> Option<Authority> {
     let trimmed = raw.trim();
-    if trimmed.is_empty() {
+    if trimmed.is_empty() || trimmed.contains(char::is_whitespace) {
         return None;
     }
     if let Some(rest) = trimmed.strip_prefix('[') {
@@ -65,31 +71,51 @@ fn normalize_host(raw: &str) -> Option<String> {
         if host.is_empty() {
             return None;
         }
-        if !after.is_empty() {
+        let port = if after.is_empty() {
+            None
+        } else {
             let port = after.strip_prefix(':')?;
-            if port.is_empty() || !port.chars().all(|ch| ch.is_ascii_digit()) {
-                return None;
-            }
-        }
-        return Some(host.to_ascii_lowercase());
+            Some(parse_port(port)?)
+        };
+        return Some(Authority {
+            host: host.to_ascii_lowercase(),
+            port,
+        });
     }
     if let Ok(ip) = trimmed.parse::<Ipv6Addr>() {
-        return Some(ip.to_string());
+        return Some(Authority {
+            host: ip.to_string(),
+            port: None,
+        });
     }
-    let host = match trimmed.split_once(':') {
+    let (host, port) = match trimmed.split_once(':') {
         Some((host, port)) => {
-            if host.contains(':') || port.is_empty() || !port.chars().all(|ch| ch.is_ascii_digit())
-            {
+            if host.contains(':') {
                 return None;
             }
-            host
+            (host, Some(parse_port(port)?))
         }
-        None => trimmed,
+        None => (trimmed, None),
     };
     if host.is_empty() {
         return None;
     }
-    Some(host.to_ascii_lowercase())
+    Some(Authority {
+        host: host.to_ascii_lowercase(),
+        port,
+    })
+}
+
+fn parse_port(raw: &str) -> Option<u16> {
+    if raw.is_empty() || !raw.chars().all(|ch| ch.is_ascii_digit()) {
+        return None;
+    }
+    raw.parse::<u16>().ok()
+}
+
+/// Normalize a Host header or host entry to a lowercase host without port or brackets.
+fn normalize_host(raw: &str) -> Option<String> {
+    parse_authority(raw).map(|authority| authority.host)
 }
 
 fn is_write_method(method: &Method) -> bool {
@@ -99,17 +125,39 @@ fn is_write_method(method: &Method) -> bool {
     )
 }
 
-fn origin_host(value: &str) -> Option<String> {
+fn parse_origin(value: &str) -> Option<(String, Authority)> {
     let trimmed = value.trim();
     if trimmed.eq_ignore_ascii_case("null") {
         return None;
     }
-    let (_, rest) = trimmed.split_once("://")?;
-    let authority = rest.split('/').next()?;
-    normalize_host(authority)
+    let (scheme, rest) = trimmed.split_once("://")?;
+    let scheme = scheme.to_ascii_lowercase();
+    if scheme != "http" && scheme != "https" {
+        return None;
+    }
+    let authority = rest.split(['/', '?', '#']).next()?;
+    Some((scheme, parse_authority(authority)?))
 }
 
-/// Reject requests whose Host or write-request Origin is not allowlisted.
+#[cfg(test)]
+fn origin_host(value: &str) -> Option<String> {
+    parse_origin(value).map(|(_, authority)| authority.host)
+}
+
+fn request_scheme(headers: &HeaderMap) -> &'static str {
+    let https = headers
+        .get("x-forwarded-proto")
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.split(',').next())
+        .is_some_and(|proto| proto.trim().eq_ignore_ascii_case("https"));
+    if https { "https" } else { "http" }
+}
+
+fn default_port(scheme: &str) -> u16 {
+    if scheme == "https" { 443 } else { 80 }
+}
+
+/// Reject requests whose Host or write-request Origin is not allowlisted or not same-origin.
 pub(crate) async fn host_origin_guard(
     State(state): State<Arc<AppState>>,
     request: Request,
@@ -136,11 +184,35 @@ fn origin_allowed(headers: &HeaderMap, allowed: &AllowedHosts) -> bool {
     let Some(origin) = headers.get(header::ORIGIN) else {
         return true;
     };
-    origin
-        .to_str()
-        .ok()
-        .and_then(origin_host)
-        .is_some_and(|host| allowed.is_allowed(&host))
+    let Ok(origin_value) = origin.to_str() else {
+        return false;
+    };
+    let Some((scheme, origin_authority)) = parse_origin(origin_value) else {
+        return false;
+    };
+    let Some(host_authority) = headers
+        .get(header::HOST)
+        .and_then(|value| value.to_str().ok())
+        .and_then(parse_authority)
+    else {
+        return false;
+    };
+    let expected_scheme = request_scheme(headers);
+    if scheme != expected_scheme
+        || !origin_authority
+            .host
+            .eq_ignore_ascii_case(&host_authority.host)
+        || !allowed.is_allowed(&origin_authority.host)
+    {
+        return false;
+    }
+    let origin_port = origin_authority
+        .port
+        .unwrap_or_else(|| default_port(&scheme));
+    let host_port = host_authority
+        .port
+        .unwrap_or_else(|| default_port(expected_scheme));
+    origin_port == host_port
 }
 
 #[cfg(test)]
@@ -163,6 +235,14 @@ mod tests {
             Some("evil.example")
         );
         assert_eq!(origin_host("null"), None);
+        assert_eq!(
+            parse_origin("http://127.0.0.1:7717").map(|(_, a)| a),
+            Some(Authority {
+                host: "127.0.0.1".to_owned(),
+                port: Some(7717)
+            })
+        );
+        assert_eq!(parse_origin("ftp://127.0.0.1:7717"), None);
     }
 
     #[test]

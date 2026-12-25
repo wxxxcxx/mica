@@ -1,6 +1,7 @@
 //! Vault configuration (`.mica.toml`): schema, defaults, validation and load/save.
 
 mod diff;
+mod dirs;
 mod patch;
 mod resolved;
 
@@ -16,6 +17,7 @@ use crate::model::FrontmatterFormat;
 
 pub use diff::apply_config_patch;
 pub(crate) use diff::{persist_config_rendered, plan_config_patch};
+pub(crate) use dirs::{validate_special_dir_layout, validate_special_dir_symlinks};
 pub use patch::{
     AttachmentsConfigPatch, HistoryConfigPatch, NamingConfigPatch, SearchConfigPatch,
     TemplatesConfigPatch, VaultConfigPatch,
@@ -246,8 +248,8 @@ impl VaultConfig {
                 "naming.template must not be empty".to_owned(),
             ));
         }
-        validate_attachments_dir(&self.attachments.dir)?;
-        validate_templates_dir(&self.templates.dir)?;
+        validate_special_dir_layout(vault_root, &self.attachments.dir, &self.templates.dir)?;
+        validate_special_dir_symlinks(vault_root, &self.attachments.dir, &self.templates.dir)?;
         validate_ignore_globs(vault_root, &self.ignore)
     }
 }

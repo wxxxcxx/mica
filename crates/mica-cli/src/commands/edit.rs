@@ -9,8 +9,8 @@ use mica_core::{
 };
 
 use crate::commands::{
-    CommandError, dir_or_current, fail_core, open_vault_with_config, parse_note_id, print_json,
-    to_json,
+    CommandError, dir_or_current, fail_core, open_vault_with_config_for_write, parse_note_id,
+    print_json, to_json,
 };
 
 /// Arguments for `mica edit`.
@@ -74,7 +74,7 @@ pub fn run(args: EditArgs) -> Result<(), CommandError> {
             "no edits requested; pass at least one edit flag",
         ));
     }
-    let (config, store, mut index) = open_vault_with_config(&dir)?;
+    let (config, store, mut index) = open_vault_with_config_for_write(&dir)?;
     if let Some(task_index) = args.toggle_task {
         fail_core(validate_task_index(&store, &id, task_index))?;
     }

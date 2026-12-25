@@ -6,8 +6,8 @@ use clap::{Args, Subcommand};
 use mica_core::{AuditReport, audit_vault, repair_issue_with_hash};
 
 use crate::commands::{
-    CommandError, dir_or_current, fail_core, open_vault, open_vault_with_config, print_json,
-    to_json,
+    CommandError, dir_or_current, fail_core, open_vault, open_vault_with_config_for_write,
+    print_json, to_json,
 };
 
 /// Arguments for `mica audit`.
@@ -67,7 +67,7 @@ pub fn run(args: AuditArgs) -> Result<(), CommandError> {
 
 fn run_repair(args: AuditRepairArgs) -> Result<(), CommandError> {
     let dir = dir_or_current(args.dir);
-    let (config, store, mut index) = open_vault_with_config(&dir)?;
+    let (config, store, mut index) = open_vault_with_config_for_write(&dir)?;
     let report = fail_core(repair_issue_with_hash(
         &store,
         &mut index,

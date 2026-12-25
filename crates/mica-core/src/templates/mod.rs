@@ -204,7 +204,13 @@ pub fn delete_template(
     config: &VaultConfig,
     name: &str,
 ) -> Result<TrashDeleteReport, MicaError> {
+    let _lock = store.lock_writes()?;
     let (entry, _) = files::load_template(store, config, name)?;
+    let dir = templates_dir(config)?;
+    let target = store.verify_under_special_dir(&dir, &entry.rel_path)?;
+    if !target.is_file() {
+        return Err(MicaError::TemplateNotFound(entry.name));
+    }
     let id = NoteId::new(entry.rel_path)?;
     let report = trash_note(store, index, &id)?;
     let _ = usage::remove_count(store, &entry.name);

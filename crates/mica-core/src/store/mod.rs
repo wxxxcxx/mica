@@ -9,12 +9,14 @@ use ignore::WalkBuilder;
 use ignore::overrides::{Override, OverrideBuilder};
 
 use crate::config::{
-    CONFIG_FILE_NAME, VaultConfig, validate_attachments_dir, validate_templates_dir,
+    CONFIG_FILE_NAME, VaultConfig, validate_attachments_dir, validate_special_dir_layout,
+    validate_templates_dir,
 };
 use crate::error::MicaError;
 use crate::model::{NoteId, NoteTimestamps};
 
 mod lock;
+mod special;
 mod txn;
 pub mod watcher;
 mod write;
@@ -56,6 +58,7 @@ impl VaultStore {
         })?;
         validate_templates_dir(&config.templates.dir)?;
         validate_attachments_dir(&config.attachments.dir)?;
+        validate_special_dir_layout(&root, &config.attachments.dir, &config.templates.dir)?;
         let attachments_dir = config
             .attachments
             .dir

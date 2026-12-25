@@ -121,11 +121,15 @@ fn cli_writes_register_pending_and_next_invocation_commits_when_due() {
     );
     assert_eq!(git(root, &["rev-list", "--count", "HEAD"]).trim(), "1");
 
-    // Simulate the debounce window having elapsed, then open the vault via any CLI command.
+    // Read-only CLI commands must not trigger auto-commit or push.
     fs::write(&pending, "0").unwrap();
     run(&["list", dir_str(&dir)]);
+    assert_eq!(git(root, &["rev-list", "--count", "HEAD"]).trim(), "1");
+    assert!(pending.exists());
+
+    // A mutating CLI command flushes the due pending commit before writing.
+    run(&["favorite", "second.md", dir_str(&dir)]);
     assert_eq!(git(root, &["rev-list", "--count", "HEAD"]).trim(), "2");
-    assert!(!pending.exists());
     let message = git(root, &["log", "-1", "--format=%s"]);
     assert!(message.trim().starts_with("mica: "), "{message}");
     let committed = git(root, &["show", "--name-only", "--format=", "HEAD"]);

@@ -10,8 +10,8 @@ use mica_core::{
 };
 
 use crate::commands::{
-    CommandError, dir_or_current, fail_core, open_vault_with_config, print_json, to_json,
-    with_synced_vault,
+    CommandError, dir_or_current, fail_core, open_vault_with_config,
+    open_vault_with_config_for_write, print_json, to_json, with_synced_vault,
 };
 
 /// Arguments for `mica tags`.
@@ -161,7 +161,11 @@ fn run_tag_op(
     plan: impl FnOnce(&VaultIndex, &VaultStore) -> Result<TagOpPlan, MicaError>,
     execute: impl FnOnce(&VaultStore, &mut VaultIndex, &VaultConfig) -> Result<TagOpReport, MicaError>,
 ) -> Result<(), CommandError> {
-    let (config, store, mut index) = open_vault_with_config(dir)?;
+    let (config, store, mut index) = if dry_run {
+        open_vault_with_config(dir)?
+    } else {
+        open_vault_with_config_for_write(dir)?
+    };
     if dry_run {
         fail_core(index.sync(&store))?;
         let plan = fail_core(plan(&index, &store))?;

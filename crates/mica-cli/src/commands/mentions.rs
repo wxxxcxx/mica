@@ -6,7 +6,8 @@ use clap::{Args, Subcommand};
 use mica_core::{NoteId, Span, UnlinkedMention, find_unlinked_mentions, link_mention};
 
 use crate::commands::{
-    CommandError, dir_or_current, fail_core, open_vault, print_json, to_json, with_synced_vault,
+    CommandError, dir_or_current, fail_core, open_vault_for_write, print_json, to_json,
+    with_synced_vault,
 };
 
 /// Arguments for `mica mentions`.
@@ -92,7 +93,7 @@ fn run_link(args: MentionsLinkArgs) -> Result<(), CommandError> {
     let source = parse_note(&args.source)?;
     let span = parse_span(args.span.as_deref(), args.start, args.end)?;
     let dir = dir_or_current(args.dir);
-    let (store, mut index) = open_vault(&dir)?;
+    let (store, mut index) = open_vault_for_write(&dir)?;
     fail_core(index.sync(&store))?;
     let report = fail_core(link_mention(&store, &mut index, &target, &source, span))?;
     if args.json {

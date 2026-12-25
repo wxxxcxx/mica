@@ -1,6 +1,6 @@
 //! Scoped git staging/commit helpers and tracked sensitive-file warnings.
 
-use std::path::Path;
+use std::path::{Component, Path};
 
 use crate::error::MicaError;
 
@@ -25,6 +25,11 @@ fn is_allowed_commit_path(path: &str, include_gitignore: bool) -> bool {
         return true;
     }
     if path.starts_with(".mica/") || path.starts_with(".git/") {
+        return false;
+    }
+    if Path::new(path).components().any(|component| {
+        matches!(component, Component::Normal(name) if name.to_str().is_some_and(|text| text.starts_with('.')))
+    }) {
         return false;
     }
     Path::new(path)

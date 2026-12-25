@@ -399,6 +399,48 @@ fn host_and_origin_validation_blocks_rebinding_and_cross_site_writes() {
 
     let missing_origin = send(server.port, "POST", "/api/reindex", &[], None);
     assert_eq!(missing_origin.status, 200, "{}", missing_origin.body);
+
+    let other_port = send(
+        server.port,
+        "POST",
+        "/api/reindex",
+        &[(
+            "Origin",
+            &format!("http://127.0.0.1:{}", server.port.saturating_add(1)),
+        )],
+        None,
+    );
+    assert_eq!(other_port.status, 403, "{}", other_port.body);
+
+    let other_host = send(
+        server.port,
+        "POST",
+        "/api/reindex",
+        &[("Origin", &format!("http://localhost:{}", server.port))],
+        None,
+    );
+    assert_eq!(other_host.status, 403, "{}", other_host.body);
+
+    let wrong_scheme = send(
+        server.port,
+        "POST",
+        "/api/reindex",
+        &[("Origin", &format!("https://127.0.0.1:{}", server.port))],
+        None,
+    );
+    assert_eq!(wrong_scheme.status, 403, "{}", wrong_scheme.body);
+
+    let forwarded_https = send(
+        server.port,
+        "POST",
+        "/api/reindex",
+        &[
+            ("X-Forwarded-Proto", "https"),
+            ("Origin", &format!("https://127.0.0.1:{}", server.port)),
+        ],
+        None,
+    );
+    assert_eq!(forwarded_https.status, 200, "{}", forwarded_https.body);
     drop(server);
 
     let allowed = TestServer::start_with_env(

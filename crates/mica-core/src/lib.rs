@@ -60,8 +60,9 @@ pub use history::{
     HistoryRestoreReport, HistoryRevisionContent, HistoryStatus, auto_commit_vault,
     auto_commit_vault_at, clear_auto_commit_pending, history_status, init_history,
     mark_auto_commit_pending, mark_auto_commit_pending_at, note_history, notify_vault_write,
-    pending_auto_commit_since, read_note_revision, restore_note_revision, run_due_auto_commit,
-    sync_mica_gitignore, tracked_sensitive_warnings,
+    pending_auto_commit_since, push_vault_remote, read_note_revision, restore_note_revision,
+    run_due_auto_commit, run_due_auto_commit_local, sync_mica_gitignore,
+    tracked_sensitive_warnings,
 };
 pub use inbox::{
     INBOX_ARCHIVE_DIR, INBOX_DIR, InboxCaptureRequest, InboxDateGroup, InboxItem,

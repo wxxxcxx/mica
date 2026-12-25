@@ -8,7 +8,7 @@ use crate::parse::extract_frontmatter;
 use crate::query::mentions::str_eq_ignore_case;
 use crate::query::{LinkMentionReport, NoteSummary};
 use crate::resolve::strip_md_suffix;
-use crate::store::VaultStore;
+use crate::store::{NoteWrite, VaultStore};
 
 use super::body::apply_span_edits;
 use super::index_warning;
@@ -68,7 +68,15 @@ pub fn link_mention(
         format!("[[{wiki_dest}|{matched_text}]]")
     };
     let updated = apply_span_edits(&content, &[(span, replacement.clone())])?;
-    store.write_note_atomic(source_id, &updated)?;
+    store.commit_transaction(
+        None,
+        vec![NoteWrite {
+            id: source_id.clone(),
+            content: updated,
+            create_only: false,
+            expected_hash: Some(VaultStore::hash_content(&content)),
+        }],
+    )?;
     let index_warning = index
         .upsert_note(store, source_id)
         .err()

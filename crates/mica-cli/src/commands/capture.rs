@@ -6,7 +6,7 @@ use clap::Args;
 use mica_core::{InboxCaptureRequest, capture_inbox_note};
 
 use crate::commands::{
-    CommandError, dir_or_current, fail_core, open_vault_with_config, print_json, to_json,
+    CommandError, dir_or_current, fail_core, open_vault_with_config_for_write, print_json, to_json,
 };
 
 /// Arguments for `mica capture`.
@@ -30,7 +30,7 @@ pub struct CaptureArgs {
 /// Entry point for `mica capture`.
 pub fn run(args: CaptureArgs) -> Result<(), CommandError> {
     let dir = dir_or_current(args.dir);
-    let (config, store, mut index) = open_vault_with_config(&dir)?;
+    let (config, store, mut index) = open_vault_with_config_for_write(&dir)?;
     let request = InboxCaptureRequest {
         text: args.text,
         title: args.title,

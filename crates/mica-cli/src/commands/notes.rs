@@ -6,8 +6,8 @@ use clap::Args;
 use mica_core::{NoteFilter, NoteSort, duplicate_note, list_notes, set_favorite};
 
 use crate::commands::{
-    CommandError, dir_or_current, fail_core, open_vault_with_config, parse_note_id, print_json,
-    to_json,
+    CommandError, dir_or_current, fail_core, open_vault_with_config_for_write, parse_note_id,
+    print_json, to_json,
 };
 
 /// Arguments for `mica list`.
@@ -104,7 +104,7 @@ pub fn run_list(args: ListArgs) -> Result<(), CommandError> {
 pub fn run_favorite(args: FavoriteArgs) -> Result<(), CommandError> {
     let id = parse_note_id(&args.note_id)?;
     let dir = dir_or_current(args.dir);
-    let (config, store, mut index) = open_vault_with_config(&dir)?;
+    let (config, store, mut index) = open_vault_with_config_for_write(&dir)?;
     let summary = fail_core(set_favorite(&store, &mut index, &config, &id, !args.off))?;
     if args.json {
         print_json(&to_json(&summary)?);
@@ -123,7 +123,7 @@ pub fn run_duplicate(args: DuplicateArgs) -> Result<(), CommandError> {
         None => None,
     };
     let dir = dir_or_current(args.dir);
-    let (config, store, mut index) = open_vault_with_config(&dir)?;
+    let (config, store, mut index) = open_vault_with_config_for_write(&dir)?;
     let summary = fail_core(duplicate_note(&store, &mut index, &config, &id, locale))?;
     if args.json {
         print_json(&to_json(&summary)?);

@@ -2,6 +2,7 @@
 //! and protected deletion.
 
 mod cleanup;
+mod paths;
 mod refs;
 
 pub use cleanup::cleanup_orphan_attachments;
@@ -9,17 +10,21 @@ pub use cleanup::cleanup_orphan_attachments;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io::Write;
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 use serde::{Deserialize, Serialize};
 use tempfile::NamedTempFile;
 
-use crate::config::{VaultConfig, validate_attachments_dir};
+use crate::config::VaultConfig;
 use crate::error::MicaError;
 use crate::index::VaultIndex;
 use crate::model::NoteId;
 use crate::store::{VaultStore, has_ignored_segment, system_time_to_iso8601};
+use paths::{
+    attachment_dir_and_base, normalized_attachments_dir, resolve_attachment_target,
+    validate_rel_path,
+};
 
 use refs::{build_ref_map, relative_slash_path};
 
@@ -100,50 +105,6 @@ fn io_error(path: impl Into<PathBuf>, source: std::io::Error) -> MicaError {
         path: path.into(),
         source,
     }
-}
-
-/// Validate an attachments directory and return it normalized (no trailing slash).
-fn normalized_attachments_dir(config: &VaultConfig) -> Result<String, MicaError> {
-    validate_attachments_dir(&config.attachments.dir)?;
-    let normalized = config
-        .attachments
-        .dir
-        .trim()
-        .trim_end_matches('/')
-        .to_owned();
-    if normalized.is_empty() {
-        return Err(MicaError::InvalidOperation(
-            "attachments.dir must not be empty".to_owned(),
-        ));
-    }
-    Ok(normalized)
-}
-
-/// Validate a vault-relative path, rejecting traversal, absolute and hidden segments.
-fn validate_rel_path(rel_path: &str) -> Result<&Path, MicaError> {
-    let rel = Path::new(rel_path);
-    if rel_path.trim().is_empty() || rel.components().next().is_none() {
-        return Err(MicaError::InvalidOperation(
-            "attachment path must not be empty".to_owned(),
-        ));
-    }
-    let unsafe_component = rel.components().any(|component| {
-        matches!(
-            component,
-            Component::ParentDir | Component::RootDir | Component::Prefix(_)
-        )
-    });
-    if unsafe_component {
-        return Err(MicaError::InvalidOperation(format!(
-            "attachment path contains an unsafe component: {rel_path}"
-        )));
-    }
-    if has_ignored_segment(rel) {
-        return Err(MicaError::InvalidOperation(format!(
-            "attachment path targets a hidden or ignored path: {rel_path}"
-        )));
-    }
-    Ok(rel)
 }
 
 /// Map a content type to a file extension for unnamed paste uploads.
@@ -227,13 +188,12 @@ pub fn save_attachment(
     bytes: &[u8],
 ) -> Result<AttachmentUploadReport, MicaError> {
     let _lock = store.lock_writes()?;
-    let dir = normalized_attachments_dir(config)?;
     let root = store.root();
-    let (_, target_dir) = store.resolve_folder_path(&dir)?;
+    let (_, target_dir) = attachment_dir_and_base(store, config)?;
     fs::create_dir_all(&target_dir).map_err(|source| io_error(&target_dir, source))?;
     let canonical_dir =
         fs::canonicalize(&target_dir).map_err(|source| io_error(&target_dir, source))?;
-    if !canonical_dir.starts_with(root) {
+    if canonical_dir != target_dir || !canonical_dir.starts_with(root) {
         return Err(MicaError::PathOutsideVault(canonical_dir));
     }
     let is_paste = original_filename.map(str::trim).is_none_or(str::is_empty);
@@ -339,12 +299,12 @@ pub fn list_attachments(
 ) -> Result<Vec<AttachmentInfo>, MicaError> {
     let dir = normalized_attachments_dir(config)?;
     let root = store.root();
-    let base = root.join(&dir);
+    let base = store.special_dir_path(&dir)?;
     if !base.is_dir() {
         return Ok(Vec::new());
     }
     let canonical_base = fs::canonicalize(&base).map_err(|source| io_error(&base, source))?;
-    if !canonical_base.starts_with(root) {
+    if canonical_base != base || !canonical_base.starts_with(root) {
         return Err(MicaError::PathOutsideVault(canonical_base));
     }
     let ref_map = build_ref_map(store, index)?;
@@ -392,37 +352,15 @@ pub fn read_asset_bytes(
     rel_path: &str,
 ) -> Result<Vec<u8>, MicaError> {
     let dir = normalized_attachments_dir(config)?;
-    let rel = validate_rel_path(rel_path)?;
-    let within_dir = rel_path == dir
-        || rel_path
-            .strip_prefix(&dir)
-            .is_some_and(|rest| rest.starts_with('/'));
-    if !within_dir {
-        return Err(MicaError::InvalidOperation(format!(
-            "asset path is outside attachments.dir `{dir}`: {rel_path}"
-        )));
-    }
-    let root = store.root();
-    let abs = root.join(rel);
-    let canonical = match fs::canonicalize(&abs) {
-        Ok(canonical) => canonical,
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
-            return Err(MicaError::AttachmentNotFound(rel_path.to_owned()));
-        }
-        Err(source) => return Err(io_error(&abs, source)),
-    };
-    if !canonical.starts_with(root) {
-        return Err(MicaError::PathOutsideVault(canonical));
-    }
-    let base = root.join(&dir);
-    let canonical_base = fs::canonicalize(&base).map_err(|source| io_error(&base, source))?;
-    if !canonical.starts_with(&canonical_base) {
-        return Err(MicaError::PathOutsideVault(canonical));
-    }
-    if !canonical.is_file() {
-        return Err(MicaError::AttachmentNotFound(rel_path.to_owned()));
-    }
+    let canonical = resolve_attachment_target(store, &dir, rel_path)?;
     fs::read(&canonical).map_err(|source| io_error(&canonical, source))
+}
+
+fn fresh_ready_index(store: &VaultStore, index: &VaultIndex) -> Result<VaultIndex, MicaError> {
+    index.ensure_destructive_ready()?;
+    let (fresh, _) = VaultIndex::build(store, index.tokenizer())?;
+    fresh.ensure_destructive_ready()?;
+    Ok(fresh)
 }
 
 /// Delete an attachment, refusing to remove referenced files unless `force` is set.
@@ -434,40 +372,31 @@ pub fn delete_attachment(
     force: bool,
 ) -> Result<AttachmentDeleteReport, MicaError> {
     let _lock = store.lock_writes()?;
+    let fresh = fresh_ready_index(store, index)?;
+    delete_attachment_with_index(store, &fresh, config, rel_path, force)
+}
+
+fn delete_attachment_with_index(
+    store: &VaultStore,
+    index: &VaultIndex,
+    config: &VaultConfig,
+    rel_path: &str,
+    force: bool,
+) -> Result<AttachmentDeleteReport, MicaError> {
+    let _lock = store.lock_writes()?;
     let dir = normalized_attachments_dir(config)?;
     let rel = validate_rel_path(rel_path)?;
-    let within_dir = rel_path == dir
-        || rel_path
-            .strip_prefix(&dir)
-            .is_some_and(|rest| rest.starts_with('/'));
-    if !within_dir {
-        return Err(MicaError::InvalidOperation(format!(
-            "attachment path is outside attachments.dir `{dir}`: {rel_path}"
-        )));
-    }
-    let root = store.root();
-    let abs = root.join(rel);
-    let canonical = match fs::canonicalize(&abs) {
-        Ok(canonical) => canonical,
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
-            return Err(MicaError::AttachmentNotFound(rel_path.to_owned()));
-        }
-        Err(source) => return Err(io_error(&abs, source)),
-    };
-    if !canonical.starts_with(root) {
-        return Err(MicaError::PathOutsideVault(canonical));
-    }
-    let base = root.join(&dir);
-    if let Ok(canonical_base) = fs::canonicalize(&base)
-        && !canonical.starts_with(&canonical_base)
+    let abs = store.root().join(rel);
+    if fs::symlink_metadata(&abs)
+        .map(|meta| meta.file_type().is_symlink())
+        .unwrap_or(false)
     {
         return Err(MicaError::InvalidOperation(format!(
-            "attachment path resolves outside attachments.dir: {rel_path}"
+            "attachment must not be a symlink: {rel_path}"
         )));
     }
-    if !canonical.is_file() {
-        return Err(MicaError::AttachmentNotFound(rel_path.to_owned()));
-    }
+    let canonical = resolve_attachment_target(store, &dir, rel_path)?;
+    let root = store.root();
     let canonical_rel =
         relative_slash_path(root, &canonical).unwrap_or_else(|| rel_path.to_owned());
     let ref_map: BTreeMap<String, BTreeSet<NoteId>> = build_ref_map(store, index)?;

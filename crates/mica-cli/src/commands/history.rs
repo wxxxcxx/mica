@@ -9,8 +9,8 @@ use mica_core::{
 };
 
 use crate::commands::{
-    CommandError, dir_or_current, display_timestamp, fail_core, open_vault, open_vault_with_config,
-    print_json, to_json,
+    CommandError, dir_or_current, display_timestamp, fail_core, open_vault, open_vault_for_write,
+    open_vault_with_config_for_write, print_json, to_json,
 };
 
 /// Arguments for `mica history`.
@@ -130,7 +130,7 @@ fn run_status(args: HistoryStatusArgs) -> Result<(), CommandError> {
 
 fn run_init(args: HistoryInitArgs) -> Result<(), CommandError> {
     let dir = dir_or_current(args.dir);
-    let (config, store, _) = open_vault_with_config(&dir)?;
+    let (config, store, _) = open_vault_with_config_for_write(&dir)?;
     let status = fail_core(init_history(store.root(), &config))?;
     if args.json {
         print_json(&to_json(&status)?);
@@ -177,7 +177,7 @@ fn run_restore(args: HistoryRestoreArgs) -> Result<(), CommandError> {
     }
     let id = parse_note(&args.note_id)?;
     let dir = dir_or_current(args.dir);
-    let (store, mut index) = open_vault(&dir)?;
+    let (store, mut index) = open_vault_for_write(&dir)?;
     fail_core(index.sync(&store))?;
     let report = fail_core(restore_note_revision(&store, &mut index, &id, &args.rev))?;
     if args.json {

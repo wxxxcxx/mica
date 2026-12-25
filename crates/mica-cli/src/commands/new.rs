@@ -9,8 +9,8 @@ use mica_core::{
 };
 
 use crate::commands::{
-    CommandError, dir_or_current, fail_core, open_vault_with_config, parse_note_id, print_json,
-    to_json,
+    CommandError, dir_or_current, fail_core, open_vault_with_config_for_write, parse_note_id,
+    print_json, to_json,
 };
 
 /// Arguments for `mica new`.
@@ -76,7 +76,7 @@ pub fn run(args: NewArgs) -> Result<(), CommandError> {
         Some(raw) => Some(parse_note_id(raw)?),
         None => None,
     };
-    let (config, store, mut index) = open_vault_with_config(&dir)?;
+    let (config, store, mut index) = open_vault_with_config_for_write(&dir)?;
     let (tz_offset_minutes, locale) =
         resolve_tz_and_locale(args.tz.as_deref(), args.locale.as_deref())?;
     let options = CreateNoteOptions {

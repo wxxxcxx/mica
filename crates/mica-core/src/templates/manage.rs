@@ -45,6 +45,7 @@ pub fn create_template(
 ) -> Result<TemplateInfo, MicaError> {
     let normalized = files::validate_template_name(name)?;
     let dir = templates_dir(config)?;
+    store.special_dir_path(&dir)?;
     let rel_path = format!("{dir}/{normalized}.md");
     let id = NoteId::new(rel_path.clone())?;
     let base = content.unwrap_or("# {{title}}\n");
@@ -70,6 +71,8 @@ pub fn update_template(
 ) -> Result<TemplateDetail, MicaError> {
     let (entry, _) = files::load_template(store, config, name)?;
     let id = NoteId::new(entry.rel_path.clone())?;
+    let dir = templates_dir(config)?;
+    store.verify_under_special_dir(&dir, &entry.rel_path)?;
     let stored = apply_description(&id, content, description)?;
     let extraction = extract_frontmatter(&stored);
     if let Some(diagnostic) = extraction.diagnostics.first() {
@@ -146,7 +149,9 @@ pub fn save_note_as_template(
     } else {
         content.clone()
     };
-    let rel_path = format!("{}/{normalized}.md", templates_dir(config)?);
+    let dir = templates_dir(config)?;
+    store.special_dir_path(&dir)?;
+    let rel_path = format!("{dir}/{normalized}.md");
     let id = NoteId::new(rel_path.clone())?;
     store.create_note_atomic(&id, &stored)?;
     let counts = usage::load_counts(store).unwrap_or_default();

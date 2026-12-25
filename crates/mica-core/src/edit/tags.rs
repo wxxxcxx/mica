@@ -100,6 +100,7 @@ impl OpSpec {
 struct PendingTagWrite {
     id: NoteId,
     content: String,
+    expected_hash: Option<String>,
     summary: TagEditSummary,
 }
 
@@ -253,6 +254,7 @@ fn execute_op(
     let mut pending = Vec::new();
     for id in candidate_ids(index, spec) {
         let content = store.read_existing_note(&id)?;
+        let expected_hash = Some(VaultStore::hash_content(&content));
         let parsed = parse_note(id.clone(), &content, None);
         let (matched_frontmatter, inline) = classify(&parsed, spec);
         let frontmatter_changed = !matched_frontmatter.is_empty();
@@ -274,6 +276,7 @@ fn execute_op(
         pending.push(PendingTagWrite {
             id: id.clone(),
             content: updated,
+            expected_hash,
             summary: TagEditSummary {
                 note_id: id,
                 frontmatter_changed,
@@ -298,6 +301,7 @@ fn execute_op(
             id: write.id,
             content: write.content,
             create_only: false,
+            expected_hash: write.expected_hash,
         })
         .collect();
     store.commit_transaction(None, writes)?;

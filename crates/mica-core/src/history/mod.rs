@@ -4,8 +4,10 @@ mod auto_commit;
 mod gitignore;
 mod scope;
 
+use std::io::Read;
 use std::path::Path;
-use std::process::{Command, Output};
+use std::process::{Command, Output, Stdio};
+use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 
@@ -18,7 +20,8 @@ use crate::store::VaultStore;
 pub use auto_commit::{
     AUTO_COMMIT_DEBOUNCE_SECS, AUTO_COMMIT_PENDING_FILE, auto_commit_vault, auto_commit_vault_at,
     clear_auto_commit_pending, mark_auto_commit_pending, mark_auto_commit_pending_at,
-    notify_vault_write, pending_auto_commit_since, run_due_auto_commit,
+    notify_vault_write, pending_auto_commit_since, push_vault_remote, run_due_auto_commit,
+    run_due_auto_commit_local,
 };
 pub use gitignore::sync_mica_gitignore;
 pub use scope::tracked_sensitive_warnings;
@@ -303,19 +306,83 @@ fn detect_git_in_progress(vault_root: &Path) -> Option<String> {
         .find_map(|(marker, name)| git_dir.join(marker).exists().then(|| (*name).to_owned()))
 }
 
+const GIT_TIMEOUT: Duration = Duration::from_secs(15);
+const GIT_POLL: Duration = Duration::from_millis(20);
+
 fn git_available() -> bool {
-    Command::new("git")
-        .arg("--version")
-        .output()
-        .is_ok_and(|output| output.status.success())
+    let mut command = Command::new("git");
+    command.arg("--version");
+    run_git_command(&mut command).is_ok_and(|output| output.status.success())
 }
 
 fn git(vault_root: &Path, args: &[&str]) -> Result<Output, MicaError> {
-    Command::new("git")
-        .current_dir(vault_root)
-        .args(args)
-        .output()
-        .map_err(|err| MicaError::InvalidOperation(format!("failed to run git: {err}")))
+    let mut command = Command::new("git");
+    command.current_dir(vault_root).args(args);
+    run_git_command(&mut command)
+}
+
+fn run_git_command(command: &mut Command) -> Result<Output, MicaError> {
+    command
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    let mut child = command
+        .spawn()
+        .map_err(|err| MicaError::InvalidOperation(format!("failed to run git: {err}")))?;
+    let stdout = child.stdout.take();
+    let stderr = child.stderr.take();
+    let stdout_reader = std::thread::spawn(move || {
+        let mut buffer = Vec::new();
+        if let Some(mut pipe) = stdout {
+            let _ = pipe.read_to_end(&mut buffer);
+        }
+        buffer
+    });
+    let stderr_reader = std::thread::spawn(move || {
+        let mut buffer = Vec::new();
+        if let Some(mut pipe) = stderr {
+            let _ = pipe.read_to_end(&mut buffer);
+        }
+        buffer
+    });
+    let deadline = Instant::now() + GIT_TIMEOUT;
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break status,
+            Ok(None) if Instant::now() >= deadline => {
+                let _ = child.kill();
+                let _ = child.wait();
+                let _ = stdout_reader.join();
+                let _ = stderr_reader.join();
+                return Err(MicaError::InvalidOperation(format!(
+                    "git command timed out after {}s",
+                    GIT_TIMEOUT.as_secs()
+                )));
+            }
+            Ok(None) => {
+                let remaining = deadline.saturating_duration_since(Instant::now());
+                std::thread::sleep(GIT_POLL.min(remaining));
+            }
+            Err(err) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(MicaError::InvalidOperation(format!(
+                    "failed to wait for git: {err}"
+                )));
+            }
+        }
+    };
+    let stdout = stdout_reader
+        .join()
+        .map_err(|_| MicaError::InvalidOperation("git stdout reader failed".to_owned()))?;
+    let stderr = stderr_reader
+        .join()
+        .map_err(|_| MicaError::InvalidOperation("git stderr reader failed".to_owned()))?;
+    Ok(Output {
+        status,
+        stdout,
+        stderr,
+    })
 }
 
 fn git_ok(vault_root: &Path, args: &[&str]) -> Result<Output, MicaError> {

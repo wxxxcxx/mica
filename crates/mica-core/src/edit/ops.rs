@@ -9,7 +9,7 @@ use crate::index::VaultIndex;
 use crate::model::NoteId;
 use crate::parse::{extract_frontmatter, parse_note};
 use crate::query::{NoteSummary, get_note, note_detail_from_disk};
-use crate::store::{VaultStore, system_time_to_iso8601};
+use crate::store::{NoteWrite, VaultStore, system_time_to_iso8601};
 use crate::templates::{
     TemplateContext, TemplateDateTime, TemplateLocale, parse_date_baseline,
     render_template_with_created, validate_tz_offset_minutes,
@@ -274,7 +274,15 @@ pub fn apply_note_edits_with_body(
     if let Some(text) = append {
         updated = append_body(&updated, text);
     }
-    store.write_note_atomic(id, &updated)?;
+    store.commit_transaction(
+        None,
+        vec![NoteWrite {
+            id: id.clone(),
+            content: updated.clone(),
+            create_only: false,
+            expected_hash: expected_hash.map(str::to_owned),
+        }],
+    )?;
     let template = store.is_template_id(id);
     let index_warning = update_index_after_write(store, index, id, template);
     let summary = if template || index_warning.is_some() {

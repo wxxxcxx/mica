@@ -6,7 +6,8 @@ use clap::{Args, Subcommand};
 use mica_core::{FolderReport, set_folder_icon, trash_folder};
 
 use crate::commands::{
-    CommandError, dir_or_current, fail_core, open_vault, print_json, to_json, with_synced_vault,
+    CommandError, dir_or_current, fail_core, open_vault_for_write, print_json, to_json,
+    with_synced_vault,
 };
 
 /// Arguments for `mica folder`.
@@ -91,7 +92,7 @@ pub fn run(args: FolderArgs) -> Result<(), CommandError> {
 
 fn run_create(args: FolderCreateArgs) -> Result<(), CommandError> {
     let dir = dir_or_current(args.dir);
-    let (store, _index) = open_vault(&dir)?;
+    let (store, _index) = open_vault_for_write(&dir)?;
     let path = fail_core(store.create_folder(&args.path))?;
     let report = FolderReport { path };
     if args.json {
@@ -119,7 +120,7 @@ fn run_list(args: FolderListArgs) -> Result<(), CommandError> {
 
 fn run_delete(args: FolderDeleteArgs) -> Result<(), CommandError> {
     let dir = dir_or_current(args.dir);
-    let (store, mut index) = open_vault(&dir)?;
+    let (store, mut index) = open_vault_for_write(&dir)?;
     fail_core(index.sync(&store))?;
     let report = fail_core(trash_folder(&store, &mut index, &args.path))?;
     if args.json {
@@ -145,7 +146,7 @@ fn run_icon(args: FolderIconArgs) -> Result<(), CommandError> {
         (Some(icon), args.rest.get(1).map(PathBuf::from))
     };
     let dir = dir_or_current(dir);
-    let (store, _index) = open_vault(&dir)?;
+    let (store, _index) = open_vault_for_write(&dir)?;
     let entry = fail_core(set_folder_icon(&store, &args.path, icon.as_deref()))?;
     if args.json {
         print_json(&to_json(&entry)?);

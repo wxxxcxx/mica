@@ -8,8 +8,8 @@ use mica_core::{
 };
 
 use crate::commands::{
-    CommandError, dir_or_current, fail_core, open_vault, open_vault_with_config, parse_note_id,
-    print_json, to_json,
+    CommandError, dir_or_current, fail_core, open_vault, open_vault_for_write,
+    open_vault_with_config_for_write, parse_note_id, print_json, to_json,
 };
 
 /// Arguments for `mica rename`.
@@ -42,7 +42,7 @@ pub fn run(args: RenameArgs) -> Result<(), CommandError> {
             ));
         }
         let dir = dir_or_current(args.dir.or_else(|| args.to.map(PathBuf::from)));
-        let (config, store, mut index) = open_vault_with_config(&dir)?;
+        let (config, store, mut index) = open_vault_with_config_for_write(&dir)?;
         let summary = fail_core(rename_note_title(
             &store, &mut index, &config, &from, &title,
         ))?;
@@ -60,7 +60,11 @@ pub fn run(args: RenameArgs) -> Result<(), CommandError> {
     };
     let to = parse_note_id(&to)?;
     let dir = dir_or_current(args.dir);
-    let (store, mut index) = open_vault(&dir)?;
+    let (store, mut index) = if args.dry_run {
+        open_vault(&dir)?
+    } else {
+        open_vault_for_write(&dir)?
+    };
     if args.dry_run {
         fail_core(index.sync(&store))?;
         let plan = fail_core(plan_rename(&index, &store, &from, &to))?;

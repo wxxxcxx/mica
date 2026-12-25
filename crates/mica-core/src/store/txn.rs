@@ -13,6 +13,7 @@ pub(crate) struct NoteWrite {
     pub(crate) id: NoteId,
     pub(crate) content: String,
     pub(crate) create_only: bool,
+    pub(crate) expected_hash: Option<String>,
 }
 
 /// Optional move executed as part of a multi-file transaction.
@@ -79,6 +80,20 @@ impl VaultStore {
     }
 
     fn commit_writes_after_move(&self, writes: &[NoteWrite]) -> Result<(), MicaError> {
+        for write in writes {
+            let Some(expected) = &write.expected_hash else {
+                continue;
+            };
+            let dest = self.resolve_write_path(&write.id)?;
+            let current = match fs::read_to_string(&dest) {
+                Ok(content) => VaultStore::hash_content(&content),
+                Err(err) if err.kind() == std::io::ErrorKind::NotFound => String::new(),
+                Err(source) => return Err(io_error(&dest, source)),
+            };
+            if !current.eq_ignore_ascii_case(expected.trim()) {
+                return Err(MicaError::ContentHashMismatch { current });
+            }
+        }
         let mut prepared = Vec::with_capacity(writes.len());
         for write in writes {
             let dest = self.resolve_write_path(&write.id)?;

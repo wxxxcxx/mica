@@ -113,12 +113,35 @@ pub fn open_vault_with_config(
     Ok((config, store, index))
 }
 
+/// Open a vault for a mutating command and flush any due debounced auto-commit.
+pub fn open_vault_with_config_for_write(
+    dir: &Path,
+) -> Result<(VaultConfig, VaultStore, VaultIndex), CommandError> {
+    let (config, store) = load_config_and_store_for_write(dir)?;
+    let index = fail_core(VaultIndex::new(config.search.tokenizer))?;
+    Ok((config, store, index))
+}
+
+/// Open a vault for a mutating command and flush any due debounced auto-commit.
+pub fn open_vault_for_write(dir: &Path) -> Result<(VaultStore, VaultIndex), CommandError> {
+    let (_, store, index) = open_vault_with_config_for_write(dir)?;
+    Ok((store, index))
+}
+
 pub(crate) fn load_config_and_store(dir: &Path) -> Result<(VaultConfig, VaultStore), CommandError> {
     let (config, _) = fail_core(resolve_vault_config_from_env(
         dir,
         &ConfigOverrides::default(),
     ))?;
     let store = fail_core(VaultStore::new(dir, &config))?;
+    Ok((config, store))
+}
+
+/// Read-only commands call this only if they intentionally write to the vault.
+pub(crate) fn load_config_and_store_for_write(
+    dir: &Path,
+) -> Result<(VaultConfig, VaultStore), CommandError> {
+    let (config, store) = load_config_and_store(dir)?;
     let _ = run_due_auto_commit(
         store.root(),
         &config,

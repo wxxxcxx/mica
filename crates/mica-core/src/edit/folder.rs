@@ -61,6 +61,7 @@ pub struct MoveReport {
 struct PendingWrite {
     id: NoteId,
     content: String,
+    expected_hash: Option<String>,
 }
 
 /// Compute what moving folder `from` to `to` would rewrite without touching disk.
@@ -166,6 +167,7 @@ pub fn move_folder(
             id: write.id,
             content: write.content,
             create_only: false,
+            expected_hash: write.expected_hash,
         })
         .collect();
     let move_op = MoveOp::Folder {
@@ -322,6 +324,7 @@ fn prepare_writes(
     let mut pending = Vec::new();
     for (source_id, mut edits) in grouped {
         let content = store.read_existing_note(&source_id)?;
+        let expected_hash = Some(VaultStore::hash_content(&content));
         edits.sort_by_key(|edit| Reverse(edit.span.start));
         validate_non_overlapping(&edits)?;
         validate_planned_edits(&content, &edits)?;
@@ -339,6 +342,7 @@ fn prepare_writes(
         pending.push(PendingWrite {
             id: target_id,
             content: updated,
+            expected_hash,
         });
     }
     Ok(pending)

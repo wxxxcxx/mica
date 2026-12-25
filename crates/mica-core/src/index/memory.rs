@@ -192,6 +192,23 @@ impl VaultIndex {
         self.needs_rebuild
     }
 
+    /// Refuse destructive operations while the index is stale or has diagnostics.
+    pub(crate) fn ensure_destructive_ready(&self) -> Result<(), MicaError> {
+        if self.needs_rebuild {
+            return Err(MicaError::InvalidOperation(
+                "index needs rebuild before destructive operations; run `mica index rebuild`"
+                    .to_owned(),
+            ));
+        }
+        if !self.file_diagnostics.is_empty() {
+            return Err(MicaError::InvalidOperation(format!(
+                "index has {} diagnostic(s); rebuild the index before destructive operations",
+                self.file_diagnostics.len()
+            )));
+        }
+        Ok(())
+    }
+
     fn apply_parsed(&mut self, parsed: ParsedFile) -> Result<(NoteId, bool, bool), MicaError> {
         let id = parsed.note.summary.id.clone();
         let title = parsed.note.summary.title.clone();

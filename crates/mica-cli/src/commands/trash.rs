@@ -9,7 +9,8 @@ use mica_core::{
 };
 
 use crate::commands::{
-    CommandError, dir_or_current, display_timestamp, fail_core, open_vault, print_json, to_json,
+    CommandError, dir_or_current, display_timestamp, fail_core, open_vault, open_vault_for_write,
+    print_json, to_json,
 };
 
 /// Arguments for `mica trash`.
@@ -110,7 +111,7 @@ fn run_list(args: TrashListArgs) -> Result<(), CommandError> {
 
 fn run_restore(args: TrashRestoreArgs) -> Result<(), CommandError> {
     let dir = dir_or_current(args.dir);
-    let (store, mut index) = open_vault(&dir)?;
+    let (store, mut index) = open_vault_for_write(&dir)?;
     let report = fail_core(restore_trash_entry(&store, &mut index, &args.id))?;
     if args.json {
         print_json(&to_json(&report)?);
@@ -122,7 +123,7 @@ fn run_restore(args: TrashRestoreArgs) -> Result<(), CommandError> {
 
 fn run_purge(args: TrashPurgeArgs) -> Result<(), CommandError> {
     let dir = dir_or_current(args.dir);
-    let (store, _) = open_vault(&dir)?;
+    let (store, _) = open_vault_for_write(&dir)?;
     let entry = fail_core(purge_trash_entry(&store, &args.id))?;
     if args.json {
         print_json(&to_json(&entry)?);
@@ -134,7 +135,7 @@ fn run_purge(args: TrashPurgeArgs) -> Result<(), CommandError> {
 
 fn run_empty(args: TrashEmptyArgs) -> Result<(), CommandError> {
     let dir = dir_or_current(args.dir);
-    let (store, _index) = open_vault(&dir)?;
+    let (store, _index) = open_vault_for_write(&dir)?;
     let report = fail_core(empty_trash(&store))?;
     if args.json {
         print_json(&to_json(&report)?);

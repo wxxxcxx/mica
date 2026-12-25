@@ -1,8 +1,11 @@
 //! Batch orphan attachment cleanup.
 
+use std::path::Path;
+
+use super::paths::{normalized_attachments_dir, resolve_attachment_target};
 use super::{
-    AttachmentCleanupReport, VaultConfig, VaultIndex, VaultStore, delete_attachment,
-    list_orphan_attachments,
+    AttachmentCleanupReport, VaultConfig, VaultIndex, VaultStore, delete_attachment_with_index,
+    fresh_ready_index, list_orphan_attachments,
 };
 use crate::error::MicaError;
 
@@ -13,11 +16,18 @@ pub fn cleanup_orphan_attachments(
     config: &VaultConfig,
 ) -> Result<AttachmentCleanupReport, MicaError> {
     let _lock = store.lock_writes()?;
-    let orphans = list_orphan_attachments(store, index, config)?;
+    let fresh = fresh_ready_index(store, index)?;
+    let dir = normalized_attachments_dir(config)?;
+    let orphans = list_orphan_attachments(store, &fresh, config)?;
     let mut removed = Vec::new();
     let mut freed_bytes = 0u64;
     for item in orphans {
-        let report = delete_attachment(store, index, config, &item.path, false)?;
+        let lower = item.path.to_ascii_lowercase();
+        if lower.ends_with(".md") || store.is_template_rel(Path::new(&item.path)) {
+            continue;
+        }
+        resolve_attachment_target(store, &dir, &item.path)?;
+        let report = delete_attachment_with_index(store, &fresh, config, &item.path, false)?;
         if report.deleted {
             freed_bytes = freed_bytes.saturating_add(item.size);
             removed.push(report.path);

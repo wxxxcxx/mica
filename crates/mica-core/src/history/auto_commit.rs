@@ -108,25 +108,56 @@ pub fn run_due_auto_commit(
     debounce: Duration,
     now: SystemTime,
 ) -> Result<AutoCommitOutcome, MicaError> {
-    if !vault_root.join(".git").exists() {
+    let Some(outcome) = due_auto_commit_local(vault_root, config, debounce, now)? else {
         return Ok(skipped("not_enabled"));
+    };
+    let mut outcome = outcome;
+    if outcome.committed
+        && config.history.auto_push
+        && let Some(remote) = &config.history.remote
+    {
+        outcome.push_error = push_vault_remote(vault_root, remote);
+    }
+    Ok(outcome)
+}
+
+/// Like [`run_due_auto_commit`], but performs only the local commit so callers
+/// holding a vault write lock can push remotely after releasing it.
+pub fn run_due_auto_commit_local(
+    vault_root: &Path,
+    config: &VaultConfig,
+    debounce: Duration,
+    now: SystemTime,
+) -> Result<AutoCommitOutcome, MicaError> {
+    due_auto_commit_local(vault_root, config, debounce, now)
+        .map(|outcome| outcome.unwrap_or_else(|| skipped("not_enabled")))
+}
+
+fn due_auto_commit_local(
+    vault_root: &Path,
+    config: &VaultConfig,
+    debounce: Duration,
+    now: SystemTime,
+) -> Result<Option<AutoCommitOutcome>, MicaError> {
+    if !vault_root.join(".git").exists() {
+        return Ok(None);
     }
     if !config.history.auto_commit {
         clear_auto_commit_pending(vault_root)?;
-        return Ok(skipped("disabled"));
+        return Ok(Some(skipped("disabled")));
     }
     let Some(since) = pending_auto_commit_since(vault_root)? else {
-        return Ok(skipped("no_pending"));
+        return Ok(Some(skipped("no_pending")));
     };
     let elapsed = now.duration_since(since).unwrap_or(Duration::ZERO);
     if elapsed < debounce {
-        return Ok(skipped("debouncing"));
+        return Ok(Some(skipped("debouncing")));
     }
-    let outcome = auto_commit_vault_at(vault_root, config, now)?;
+    let outcome = auto_commit_vault_local_at(vault_root, config, now)?;
     if outcome.committed || outcome.skipped_reason.as_deref() == Some("clean") {
         clear_auto_commit_pending(vault_root)?;
     }
-    Ok(outcome)
+    Ok(Some(outcome))
 }
 
 fn skipped(reason: &str) -> AutoCommitOutcome {
@@ -157,6 +188,21 @@ pub fn auto_commit_vault_at(
     config: &VaultConfig,
     now: SystemTime,
 ) -> Result<AutoCommitOutcome, MicaError> {
+    let mut outcome = auto_commit_vault_local_at(vault_root, config, now)?;
+    if outcome.committed
+        && config.history.auto_push
+        && let Some(remote) = &config.history.remote
+    {
+        outcome.push_error = push_vault_remote(vault_root, remote);
+    }
+    Ok(outcome)
+}
+
+fn auto_commit_vault_local_at(
+    vault_root: &Path,
+    config: &VaultConfig,
+    now: SystemTime,
+) -> Result<AutoCommitOutcome, MicaError> {
     let _lock = crate::store::lock_vault_root(vault_root)?;
     if !vault_root.join(".git").exists() {
         return Ok(skipped("not_enabled"));
@@ -180,21 +226,29 @@ pub fn auto_commit_vault_at(
     let rev = String::from_utf8_lossy(&rev_output.stdout)
         .trim()
         .to_owned();
-    let mut push_error = None;
-    if config.history.auto_push
-        && let Some(remote) = &config.history.remote
-    {
-        let push = git(vault_root, &["push", remote, "HEAD"])?;
-        if !push.status.success() {
-            push_error = Some(String::from_utf8_lossy(&push.stderr).trim().to_owned());
-        }
-    }
     clear_auto_commit_pending(vault_root)?;
     Ok(AutoCommitOutcome {
         committed: true,
         changed_files,
         rev: Some(rev),
         skipped_reason: None,
-        push_error,
+        push_error: None,
     })
+}
+
+/// Push `HEAD` to `remote` outside the vault write lock; failures are returned
+/// as a string so callers can record them without failing the local commit.
+pub fn push_vault_remote(vault_root: &Path, remote: &str) -> Option<String> {
+    match git(vault_root, &["push", remote, "HEAD"]) {
+        Ok(output) if output.status.success() => None,
+        Ok(output) => {
+            let message = String::from_utf8_lossy(&output.stderr).trim().to_owned();
+            Some(if message.is_empty() {
+                "git push failed".to_owned()
+            } else {
+                message
+            })
+        }
+        Err(err) => Some(err.to_string()),
+    }
 }

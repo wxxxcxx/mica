@@ -52,6 +52,7 @@ pub struct RenameReport {
 struct PendingWrite {
     id: NoteId,
     content: String,
+    expected_hash: Option<String>,
 }
 
 pub(super) fn validate_non_overlapping(edits: &[PlannedLinkEdit]) -> Result<(), MicaError> {
@@ -150,6 +151,7 @@ pub(crate) fn rename_note_with_patch(
     let mut pending: Vec<PendingWrite> = Vec::new();
     for (source_id, mut edits) in grouped {
         let content = store.read_existing_note(&source_id)?;
+        let expected_hash = Some(VaultStore::hash_content(&content));
         edits.sort_by_key(|edit| Reverse(edit.span.start));
         validate_non_overlapping(&edits)?;
         validate_planned_edits(&content, &edits)?;
@@ -174,6 +176,7 @@ pub(crate) fn rename_note_with_patch(
         pending.push(PendingWrite {
             id: target_id,
             content: updated,
+            expected_hash,
         });
     }
     let updated_notes: Vec<NoteId> = pending
@@ -188,6 +191,7 @@ pub(crate) fn rename_note_with_patch(
             id: write.id,
             content: write.content,
             create_only: false,
+            expected_hash: write.expected_hash,
         })
         .collect();
     let move_op = MoveOp::Note {

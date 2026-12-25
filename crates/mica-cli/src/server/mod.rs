@@ -26,7 +26,8 @@ use axum::response::{IntoResponse, Response};
 use clap::Args;
 use mica_core::{
     AutoCommitOutcome, LiveVault, MicaError, VaultConfig, VaultIndex, VaultStore, VaultWatchEvent,
-    VaultWatcher, mark_auto_commit_pending, run_due_auto_commit, system_time_to_iso8601,
+    VaultWatcher, mark_auto_commit_pending, push_vault_remote, run_due_auto_commit_local,
+    system_time_to_iso8601,
 };
 
 use crate::commands::CommandError;
@@ -323,20 +324,52 @@ fn spawn_auto_commit_task(
                 _ = ticker.tick() => {
                     let task_vault = Arc::clone(&vault);
                     let result = tokio::task::spawn_blocking(move || {
-                        task_vault.with_write(|store, _, config| {
-                            run_due_auto_commit(
+                        let outcome = task_vault.with_write(|store, _, config| {
+                            run_due_auto_commit_local(
                                 store.root(),
                                 config,
                                 debounce,
                                 SystemTime::now(),
                             )
-                            .map(Some)
-                        })
+                        })?;
+                        let push_target = if outcome.committed {
+                            task_vault
+                                .with_read(|_, _, config| {
+                                    Ok(if config.history.auto_push {
+                                        config.history.remote.clone()
+                                    } else {
+                                        None
+                                    })
+                                })
+                                .ok()
+                                .flatten()
+                        } else {
+                            None
+                        };
+                        Ok::<_, MicaError>((outcome, push_target))
                     })
                     .await;
                     match result {
-                        Ok(Ok(Some(outcome))) => record_auto_commit(&runtime, &outcome),
-                        Ok(Ok(None)) => {}
+                        Ok(Ok((outcome, push_target))) => {
+                            record_auto_commit(&runtime, &outcome);
+                            if let Some(remote) = push_target {
+                                let root = vault.root().to_path_buf();
+                                let runtime = Arc::clone(&runtime);
+                                tokio::spawn(async move {
+                                    let push = tokio::task::spawn_blocking(move || {
+                                        push_vault_remote(&root, &remote)
+                                    })
+                                    .await;
+                                    let error = match push {
+                                        Ok(error) => error,
+                                        Err(err) => Some(format!("push task failed: {err}")),
+                                    };
+                                    if let Ok(mut guard) = runtime.lock() {
+                                        guard.last_push_error = error;
+                                    }
+                                });
+                            }
+                        }
                         Ok(Err(err)) => eprintln!("mica: auto-commit failed: {err}"),
                         Err(err) => eprintln!("mica: auto-commit task failed: {err}"),
                     }

@@ -10,7 +10,8 @@ use mica_core::{
 };
 
 use crate::commands::{
-    CommandError, dir_or_current, fail_core, open_vault_with_config, print_json, to_json,
+    CommandError, dir_or_current, fail_core, open_vault_with_config,
+    open_vault_with_config_for_write, print_json, to_json,
 };
 
 /// Arguments for `mica attachments`.
@@ -172,7 +173,7 @@ fn run_upload(args: AttachmentsUploadArgs) -> Result<(), CommandError> {
     let (files, dir) = resolve_upload_args(&args.files, args.dir);
     let dir = dir_or_current(dir);
     let uploads = read_upload_files(&files)?;
-    let (config, store, _index) = open_vault_with_config(&dir)?;
+    let (config, store, _index) = open_vault_with_config_for_write(&dir)?;
     let mut reports = Vec::with_capacity(uploads.len());
     for (filename, content_type, bytes) in uploads {
         reports.push(fail_core(save_attachment(
@@ -198,7 +199,7 @@ fn run_upload(args: AttachmentsUploadArgs) -> Result<(), CommandError> {
 
 fn run_delete(args: AttachmentsDeleteArgs) -> Result<(), CommandError> {
     let dir = dir_or_current(args.dir);
-    let (config, store, mut index) = open_vault_with_config(&dir)?;
+    let (config, store, mut index) = open_vault_with_config_for_write(&dir)?;
     fail_core(index.sync(&store))?;
     let report = fail_core(delete_attachment(
         &store, &index, &config, &args.path, args.force,
@@ -213,7 +214,7 @@ fn run_delete(args: AttachmentsDeleteArgs) -> Result<(), CommandError> {
 
 fn run_cleanup(args: AttachmentsCleanupArgs) -> Result<(), CommandError> {
     let dir = dir_or_current(args.dir);
-    let (config, store, mut index) = open_vault_with_config(&dir)?;
+    let (config, store, mut index) = open_vault_with_config_for_write(&dir)?;
     fail_core(index.sync(&store))?;
     let report = fail_core(cleanup_orphan_attachments(&store, &index, &config))?;
     if args.json {

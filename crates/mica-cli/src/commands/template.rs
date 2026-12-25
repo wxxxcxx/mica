@@ -9,7 +9,8 @@ use mica_core::{
 };
 
 use crate::commands::{
-    CommandError, dir_or_current, fail_core, load_config_and_store, parse_note_id, print_json,
+    CommandError, dir_or_current, fail_core, load_config_and_store,
+    load_config_and_store_for_write, open_vault_with_config_for_write, parse_note_id, print_json,
     to_json,
 };
 
@@ -200,7 +201,7 @@ fn run_show(args: TemplateShowArgs) -> Result<(), CommandError> {
 fn run_save(args: TemplateSaveArgs) -> Result<(), CommandError> {
     let dir = dir_or_current(args.dir);
     let id = parse_note_id(&args.note_path)?;
-    let (config, store) = load_config_and_store(&dir)?;
+    let (config, store) = load_config_and_store_for_write(&dir)?;
     let info = fail_core(save_note_as_template(&store, &config, &id, &args.name))?;
     if args.json {
         print_json(&to_json(&info)?);
@@ -212,7 +213,7 @@ fn run_save(args: TemplateSaveArgs) -> Result<(), CommandError> {
 
 fn run_delete(args: TemplateDeleteArgs) -> Result<(), CommandError> {
     let dir = dir_or_current(args.dir);
-    let (config, store, mut index) = crate::commands::open_vault_with_config(&dir)?;
+    let (config, store, mut index) = open_vault_with_config_for_write(&dir)?;
     let report = fail_core(delete_template(&store, &mut index, &config, &args.name))?;
     if args.json {
         print_json(&to_json(&report)?);
@@ -227,7 +228,7 @@ fn run_delete(args: TemplateDeleteArgs) -> Result<(), CommandError> {
 
 fn run_new(args: TemplateNewArgs) -> Result<(), CommandError> {
     let dir = dir_or_current(args.dir);
-    let (config, store) = load_config_and_store(&dir)?;
+    let (config, store) = load_config_and_store_for_write(&dir)?;
     let info = fail_core(create_template(
         &store,
         &config,
@@ -250,7 +251,7 @@ fn run_edit(args: TemplateEditArgs) -> Result<(), CommandError> {
         ));
     }
     let dir = dir_or_current(args.dir);
-    let (config, store) = load_config_and_store(&dir)?;
+    let (config, store) = load_config_and_store_for_write(&dir)?;
     let content = if let Some(text) = args.content {
         text
     } else if let Some(path) = args.from_file {
@@ -277,7 +278,7 @@ fn run_edit(args: TemplateEditArgs) -> Result<(), CommandError> {
 
 fn run_copy(args: TemplateCopyArgs) -> Result<(), CommandError> {
     let dir = dir_or_current(args.dir);
-    let (config, store) = load_config_and_store(&dir)?;
+    let (config, store) = load_config_and_store_for_write(&dir)?;
     let info = fail_core(copy_template(&store, &config, &args.from, &args.to))?;
     if args.json {
         print_json(&to_json(&info)?);

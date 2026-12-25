@@ -60,7 +60,7 @@ pub(super) fn scan_templates(
     config: &VaultConfig,
 ) -> Result<TemplateScan, MicaError> {
     let dir_name = templates_dir(config)?;
-    let base = store.root().join(&dir_name);
+    let base = store.special_dir_path(&dir_name)?;
     let mut scan = TemplateScan {
         dir_name,
         base_canonical: None,
@@ -74,7 +74,7 @@ pub(super) fn scan_templates(
         path: base.clone(),
         source,
     })?;
-    if !canonical.starts_with(store.root()) {
+    if canonical != base || !canonical.starts_with(store.root()) {
         return Err(MicaError::PathOutsideVault(canonical));
     }
     let mut visited = BTreeSet::new();

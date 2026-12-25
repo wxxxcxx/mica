@@ -518,3 +518,25 @@ fn note_history_follows_git_renames() {
             .any(|commit| commit.message.contains("rename note"))
     );
 }
+
+#[test]
+fn auto_commit_excludes_hidden_directory_markdown() {
+    let dir = TempDir::new().unwrap();
+    let root = dir.path();
+    write_file(root, "note.md", "# Note\n");
+    write_file(root, ".obsidian/plugins/demo.md", "# Plugin\n");
+    write_file(root, "notes/.hidden/secret.md", "# Secret\n");
+    let config = VaultConfig::default();
+    init_history(root, &config).unwrap();
+    let tracked = git_out(root, &["ls-files"]);
+    assert!(tracked.contains("note.md"), "{tracked}");
+    assert!(!tracked.contains(".obsidian"), "{tracked}");
+    assert!(!tracked.contains(".hidden"), "{tracked}");
+
+    write_file(root, ".obsidian/plugins/demo.md", "# Plugin v2\n");
+    write_file(root, "notes/.hidden/secret.md", "# Secret v2\n");
+    let outcome = auto_commit_vault(root, &config).unwrap();
+    assert!(!outcome.committed, "{outcome:?}");
+    assert_eq!(outcome.skipped_reason.as_deref(), Some("clean"));
+    assert_eq!(git_out(root, &["rev-list", "--count", "HEAD"]).trim(), "1");
+}

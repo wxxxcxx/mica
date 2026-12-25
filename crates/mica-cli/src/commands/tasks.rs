@@ -6,7 +6,8 @@ use clap::{Args, Subcommand};
 use mica_core::{NoteId, TaskFilter, TaskRecord, TaskToggleReport, list_tasks, toggle_note_task};
 
 use crate::commands::{
-    CommandError, dir_or_current, fail_core, open_vault, print_json, to_json, with_synced_vault,
+    CommandError, dir_or_current, fail_core, open_vault_for_write, print_json, to_json,
+    with_synced_vault,
 };
 
 /// Arguments for `mica tasks`.
@@ -92,7 +93,7 @@ fn run_list(args: TasksListArgs) -> Result<(), CommandError> {
 fn run_toggle(args: TasksToggleArgs) -> Result<(), CommandError> {
     let note_id = fail_core(NoteId::new(args.note_id.trim().to_owned()))?;
     let dir = dir_or_current(args.dir);
-    let (store, mut index) = open_vault(&dir)?;
+    let (store, mut index) = open_vault_for_write(&dir)?;
     fail_core(index.sync(&store))?;
     let checked = fail_core(toggle_note_task(
         &store,

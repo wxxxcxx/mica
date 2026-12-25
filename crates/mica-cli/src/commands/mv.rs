@@ -5,7 +5,9 @@ use std::path::PathBuf;
 use clap::Args;
 use mica_core::{AmbiguousLink, MicaError, MovePlan, MoveReport, move_entry, plan_move_entry};
 
-use crate::commands::{CommandError, dir_or_current, fail_core, open_vault, print_json, to_json};
+use crate::commands::{
+    CommandError, dir_or_current, fail_core, open_vault, open_vault_for_write, print_json, to_json,
+};
 
 /// Arguments for `mica mv`.
 #[derive(Debug, Args)]
@@ -27,7 +29,11 @@ pub struct MvArgs {
 /// Entry point for `mica mv`.
 pub fn run(args: MvArgs) -> Result<(), CommandError> {
     let dir = dir_or_current(args.dir);
-    let (store, mut index) = open_vault(&dir)?;
+    let (store, mut index) = if args.dry_run {
+        open_vault(&dir)?
+    } else {
+        open_vault_for_write(&dir)?
+    };
     if args.dry_run {
         fail_core(index.sync(&store))?;
         let plan = fail_core(plan_move_entry(&index, &store, &args.from, &args.to))?;
