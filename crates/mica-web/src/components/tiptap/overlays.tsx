@@ -1,6 +1,6 @@
 // Overlay tools that must never take layout space: fold triangles for
-// headings / nested list items (localStorage view state, doc §6-7) and
-// add/delete buttons for the current list item (doc §7).
+// nested list items (localStorage view state, doc §6-7) and add/delete
+// buttons for the current list item (doc §7).
 import { useEffect, useRef, useState } from "react";
 import type { Editor } from "@tiptap/core";
 import { ChevronDown, ChevronRight, Plus, Trash2 } from "lucide-react";

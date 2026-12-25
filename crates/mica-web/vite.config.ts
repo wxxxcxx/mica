@@ -19,7 +19,12 @@ export default defineConfig({
     alias: { "@": path.resolve(__dirname, "./src") },
   },
   server: {
-    proxy: { "/api": "http://127.0.0.1:7717" },
+    proxy: {
+      // changeOrigin must stay false: the Rust server enforces Host/Origin
+      // same-origin on writes, and rewriting Host to the backend port makes
+      // every mutation fail with 403.
+      "/api": { target: "http://127.0.0.1:7717", changeOrigin: false },
+    },
   },
   build: { outDir: "dist", emptyOutDir: true },
 });

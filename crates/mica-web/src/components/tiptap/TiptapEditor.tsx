@@ -484,11 +484,7 @@ export function TiptapEditor(props: TiptapEditorProps) {
         }}
       >
         <span
-          className={
-            hoverBlock?.node.type.name === "heading"
-              ? "mica-handle-tools mica-handle-tools-foldable"
-              : "mica-handle-tools"
-          }
+          className="mica-handle-tools"
           style={{ transform: `translateY(${handleOffset}px)` }}
         >
           <Tooltip>

@@ -121,18 +121,17 @@
      baseline; sliding between blocks is transform-only. */
   transition: transform 0.14s ease;
 }
-/* Headings carry a fold triangle in the lane next to the text;
-   shift the handle tools one lane further left to avoid overlap. */
-.mica-handle-tools-foldable { margin-left: -76px; }
 /* Invisible bridge from the handle buttons to the text edge: crossing
    the gap keeps the pointer inside the handle element, so the plugin
-   does not hide it mid-approach. Headings keep it short so it never
-   covers the fold triangle in the next lane. */
+   does not hide it mid-approach. The bridge must not take pointer
+   events: with the default `auto` it covered the start of the first
+   line and swallowed clicks meant to place the caret there (lane hover
+   is already forwarded to the plugin by TiptapEditor). */
 .mica-handle-tools::after {
   content: ""; position: absolute; left: 100%; top: 50%;
   width: 34px; height: 28px; transform: translateY(-50%);
+  pointer-events: none;
 }
-.mica-handle-tools-foldable::after { width: 10px; }
 .mica-grip { cursor: grab; }
 .mica-grip:active { cursor: grabbing; }
 .mica-floating-plus-btn {
@@ -155,11 +154,55 @@
   position: absolute; border: 1px dashed var(--border-strong, var(--border));
   border-radius: 6px; color: var(--muted-foreground); padding: 0; opacity: 0.55;
 }
-.mica-table-add.col { width: 18px; }
-.mica-table-add.row { height: 18px; }
+.mica-table-add.col { width: 10px; }
+.mica-table-add.row { height: 10px; }
 .mica-table-add:hover { opacity: 1; }
-.mica-table-handle { position: absolute; cursor: grab; padding: 0; color: var(--muted-foreground); }
-.mica-table-handle:active { cursor: grabbing; }
+/* Row/column handles overlay the table border lines (Notion-style) so
+   they never take layout space: each button is centred on the border,
+   shows only for the row/column currently under the pointer
+   (TableOverlay toggles .is-visible), fades/scales in as a short thick
+   bar straddling the line, and turns into the grip button with the
+   row/column menu on hover. */
+.mica-table-overlay .mica-table-handle {
+  position: absolute; display: flex; align-items: center; justify-content: center;
+  padding: 0; border: 1px solid transparent; border-radius: 5px;
+  background: transparent; color: var(--muted-foreground); cursor: grab;
+  opacity: 0; transform: scale(0.7); pointer-events: none;
+  transition: opacity 0.14s ease, transform 0.14s ease,
+    background-color 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+}
+.mica-table-overlay .mica-table-handle.is-visible,
+.mica-table-overlay .mica-table-handle[data-state="open"] {
+  opacity: 1; transform: none; pointer-events: auto;
+}
+.mica-table-overlay .mica-table-handle svg { display: none; }
+/* Column handles are centred on the table's top border line (the row
+   handles stay inside the left edge so they never overlap the block
+   drag handle in the document lane; their bar is pulled back onto the
+   border line). Both bars sit at the button centre. */
+.mica-table-overlay .mica-table-handle::before {
+  content: ""; position: absolute; left: 50%; top: 50%;
+  transform: translate(-50%, -50%); border-radius: 999px;
+  background: var(--muted-foreground); opacity: 0.55;
+  transition: opacity 0.12s ease;
+}
+.mica-table-overlay .mica-table-handle.row::before {
+  width: 4px; height: 24px;
+  transform: translate(calc(-50% - 11px), -50%);
+}
+.mica-table-overlay .mica-table-handle.col::before {
+  width: 24px; height: 4px;
+}
+.mica-table-overlay .mica-table-handle:hover,
+.mica-table-overlay .mica-table-handle[data-state="open"] {
+  background: var(--background); border-color: var(--border);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.18);
+}
+.mica-table-overlay .mica-table-handle:hover::before,
+.mica-table-overlay .mica-table-handle[data-state="open"]::before { opacity: 0; }
+.mica-table-overlay .mica-table-handle:hover svg,
+.mica-table-overlay .mica-table-handle[data-state="open"] svg { display: block; }
+.mica-table-overlay .mica-table-handle:active { cursor: grabbing; }
 .mica-code-block { position: relative; }
 .mica-code-head {
   position: absolute; top: 6px; left: 10px; right: 10px; z-index: 3;
@@ -208,7 +251,6 @@
     border-top: 1px solid var(--border);
   }
   .mica-handle-tools { margin-left: -46px; }
-  .mica-handle-tools-foldable { margin-left: -70px; }
 }
 
 /* Missing-features batch: fold, multi-select, cards, TOC, corner drag,
@@ -233,8 +275,8 @@
 .mica-list-item-tools button:hover { color: var(--foreground); background: var(--muted); }
 .mica-table-corner {
   position: absolute; display: flex; align-items: center; justify-content: center;
-  width: 20px; height: 20px; border: 1px dashed var(--border-strong, var(--border));
-  border-radius: 6px; background: transparent; color: var(--muted-foreground);
+  width: 16px; height: 16px; border: 1px dashed var(--border-strong, var(--border));
+  border-radius: 5px; background: transparent; color: var(--muted-foreground);
   cursor: nwse-resize; padding: 0; opacity: 0.55; touch-action: none;
 }
 .mica-table-corner:hover { opacity: 1; background: var(--muted); color: var(--foreground); }

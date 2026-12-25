@@ -95,17 +95,12 @@ describe("pure helpers", () => {
     expect(joinCalloutEmoji("💡", "Title")).toBe("💡 Title");
     expect(joinCalloutEmoji("", "Title")).toBe("Title");
   });
-  test("heading fold hides until same-level heading", () => {
+  test("headings are not foldable", () => {
     const schema = getSchema(buildExtensions(props, ctxRef));
     const doc = schema.nodeFromJSON(
       manager.parse("# A\n\none\n\n## B\n\ntwo\n\n# C\n\nthree") as never,
     );
-    const foldables = foldablesIn(doc);
-    const a = foldables.find((f) => f.key.startsWith("h1:A"));
-    expect(a).toBeTruthy();
-    const ranges = foldedRanges(doc, new Set([a!.key]));
-    // one, ## B, two hidden; # C and three stay visible.
-    expect(ranges.length).toBe(3);
+    expect(foldablesIn(doc)).toEqual([]);
   });
   test("list fold hides nested list only", () => {
     const schema = getSchema(buildExtensions(props, ctxRef));

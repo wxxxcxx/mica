@@ -82,6 +82,14 @@ export function TableOverlay({
   const dragCleanupRef = useRef<(() => void) | null>(null);
   useEffect(() => () => dragCleanupRef.current?.(), []);
   const [cornerPreview, setCornerPreview] = useState<{ rows: number; cols: number } | null>(null);
+  // Only the handle for the row and column under the pointer is shown
+  // (Notion-style); the pointer near the border lines counts as hover
+  // so the handle can be reached once it appears.
+  const [hoverHandle, setHoverHandle] = useState<{ row: number | null; col: number | null }>({
+    row: null,
+    col: null,
+  });
+  const hoverHandleRef = useRef(hoverHandle);
   useEffect(() => {
     const update = () => setTick((value) => value + 1);
     editor.on("selectionUpdate", update);
@@ -93,6 +101,36 @@ export function TableOverlay({
       window.removeEventListener("resize", update);
     };
   }, [editor]);
+  useEffect(() => {
+    const wrap = wrapRef.current;
+    if (!wrap) return;
+    const HANDLE_TOLERANCE = 12;
+    const apply = (next: { row: number | null; col: number | null }) => {
+      const prev = hoverHandleRef.current;
+      if (prev.row === next.row && prev.col === next.col) return;
+      hoverHandleRef.current = next;
+      setHoverHandle(next);
+    };
+    const onMove = (event: PointerEvent) => {
+      const geo = measure(editor, wrap);
+      if (!geo) return;
+      const rect = wrap.getBoundingClientRect();
+      const x = event.clientX - rect.left;
+      const y = event.clientY - rect.top;
+      const inX = x >= geo.left - HANDLE_TOLERANCE && x <= geo.left + geo.width + HANDLE_TOLERANCE;
+      const inY = y >= geo.top - HANDLE_TOLERANCE && y <= geo.top + geo.height + HANDLE_TOLERANCE;
+      const row = inX ? geo.rows.findIndex((r) => y >= r.top && y <= r.top + r.height) : -1;
+      const col = inY ? geo.cols.findIndex((c) => x >= c.left && x <= c.left + c.width) : -1;
+      apply({ row: row >= 0 ? row : null, col: col >= 0 ? col : null });
+    };
+    const onLeave = () => apply({ row: null, col: null });
+    wrap.addEventListener("pointermove", onMove);
+    wrap.addEventListener("pointerleave", onLeave);
+    return () => {
+      wrap.removeEventListener("pointermove", onMove);
+      wrap.removeEventListener("pointerleave", onLeave);
+    };
+  }, [editor, wrapRef]);
 
   const wrap = wrapRef.current;
   if (!wrap) return null;
@@ -183,35 +221,38 @@ export function TableOverlay({
 
   return (
     <div className="mica-table-overlay" aria-hidden={false}>
-      {/* bottom-right corner: drag to add/remove rows+columns (doc §8) */}
+      {/* bottom-right corner: drag to add/remove rows+columns (doc §8).
+          Anchored to the corner so it fits inside the table's own 10px
+          vertical margin and never reaches the next block. */}
       <button
         type="button"
         className="mica-table-corner"
-        style={{ left: geo.left + geo.width + 2, top: geo.top + geo.height + 2 }}
+        style={{ left: geo.left + geo.width - 8, top: geo.top + geo.height - 8 }}
         title={tr(ctx.lang, "拖拽增删行列", "Drag to add/remove rows and columns")}
         aria-label={tr(ctx.lang, "拖拽增删行列", "Drag to add/remove rows and columns")}
         onPointerDown={cornerDrag}
         onMouseDown={(event) => event.preventDefault()}
       >
-        <Maximize2 className="size-3.5" />
+        <Maximize2 className="size-3" />
       </button>
       {cornerPreview && (
         <span
           className="mica-table-corner-preview mono"
-          style={{ left: geo.left + geo.width + 24, top: geo.top + geo.height + 2 }}
+          style={{ left: geo.left + geo.width - 78, top: geo.top + geo.height - 26 }}
           aria-live="polite"
         >
           {cornerPreview.rows} × {cornerPreview.cols}
         </span>
       )}
-      {/* add column (right) / add row (bottom) bars */}
+      {/* add column (right) / add row (bottom) bars: sit in the table's
+          own margin (10px) instead of projecting over the next block. */}
       <Tooltip>
         <TooltipTrigger asChild>
       <Button
         type="button"
         variant="ghost"
         className="mica-table-add col transition-[opacity,background-color,color,transform] motion-safe:active:scale-95"
-        style={{ left: geo.left + geo.width + 4, top: geo.top, height: geo.height }}
+        style={{ left: geo.left + geo.width, top: geo.top, height: geo.height }}
         aria-label={tr(ctx.lang, "添加列", "Add column")}
         onMouseDown={(event) => event.preventDefault()}
         onClick={() => {
@@ -219,7 +260,7 @@ export function TableOverlay({
           editor.chain().focus().addColumnAfter().run();
         }}
       >
-        <Plus className="size-3.5" />
+        <Plus className="size-2.5" />
       </Button>
         </TooltipTrigger>
         <TooltipContent side="right" sideOffset={6}>
@@ -232,7 +273,7 @@ export function TableOverlay({
         type="button"
         variant="ghost"
         className="mica-table-add row transition-[opacity,background-color,color,transform] motion-safe:active:scale-95"
-        style={{ left: geo.left, top: geo.top + geo.height + 4, width: geo.width }}
+        style={{ left: geo.left, top: geo.top + geo.height, width: geo.width }}
         aria-label={tr(ctx.lang, "添加行", "Add row")}
         onMouseDown={(event) => event.preventDefault()}
         onClick={() => {
@@ -240,7 +281,7 @@ export function TableOverlay({
           editor.chain().focus().addRowAfter().run();
         }}
       >
-        <Plus className="size-3.5" />
+        <Plus className="size-2.5" />
       </Button>
         </TooltipTrigger>
         <TooltipContent side="bottom" sideOffset={6}>
@@ -255,10 +296,10 @@ export function TableOverlay({
           <DropdownMenuTrigger asChild>
             <Button
               type="button"
-              variant="outline"
+              variant="ghost"
               size="icon-xs"
-              className="mica-table-handle row size-[22px] transition-[background-color,color,transform] motion-safe:active:scale-90"
-              style={{ left: geo.left - 22, top: row.top + row.height / 2 - 11 }}
+              className={`mica-table-handle row size-[22px] motion-safe:active:scale-90 ${hoverHandle.row === rowIndex ? "is-visible" : ""}`}
+              style={{ left: geo.left, top: row.top + row.height / 2 - 11 }}
               aria-label={tr(ctx.lang, `第 ${rowIndex + 1} 行操作`, `Row ${rowIndex + 1} actions`)}
               onPointerDown={dragReorder("row", rowIndex)}
               onMouseDown={() => selectCell(rowIndex, table.col)}
@@ -302,10 +343,10 @@ export function TableOverlay({
           <DropdownMenuTrigger asChild>
             <Button
               type="button"
-              variant="outline"
+              variant="ghost"
               size="icon-xs"
-              className="mica-table-handle col size-[22px] transition-[background-color,color,transform] motion-safe:active:scale-90"
-              style={{ left: col.left + col.width / 2 - 11, top: geo.top - 22 }}
+              className={`mica-table-handle col size-[22px] motion-safe:active:scale-90 ${hoverHandle.col === colIndex ? "is-visible" : ""}`}
+              style={{ left: col.left + col.width / 2 - 11, top: geo.top - 11 }}
               aria-label={tr(ctx.lang, `第 ${colIndex + 1} 列操作`, `Column ${colIndex + 1} actions`)}
               onPointerDown={dragReorder("col", colIndex)}
               onMouseDown={() => selectCell(table.row, colIndex)}

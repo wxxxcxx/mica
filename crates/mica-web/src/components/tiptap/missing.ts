@@ -10,7 +10,7 @@ import type { Node as PMNode } from "@tiptap/pm/model";
 // ------------------------------------------------------------ fold state
 export type Foldable = {
   key: string;
-  kind: "heading" | "list";
+  kind: "list";
   pos: number;
   node: PMNode;
   level: number;
@@ -38,7 +38,7 @@ export function saveFolded(notePath: string, folded: Set<string>): void {
   }
 }
 
-/** Headings (fold following blocks) and list items with a nested list. */
+/** List items with a nested list (headings are not foldable). */
 export function foldablesIn(doc: PMNode): Foldable[] {
   const out: Foldable[] = [];
   const seen = new Map<string, number>();
@@ -47,18 +47,6 @@ export function foldablesIn(doc: PMNode): Foldable[] {
     seen.set(base, n + 1);
     return `${base}#${n}`;
   };
-  doc.forEach((node, offset) => {
-    if (node.type.name === "heading") {
-      const level = Number(node.attrs.level ?? 1);
-      out.push({
-        key: keyFor(`h${level}:${node.textContent.trim()}`),
-        kind: "heading",
-        pos: offset,
-        node,
-        level,
-      });
-    }
-  });
   doc.descendants((node, pos) => {
     if (node.type.name !== "listItem" && node.type.name !== "taskItem") return true;
     let hasNested = false;
@@ -76,36 +64,20 @@ export function foldablesIn(doc: PMNode): Foldable[] {
   return out;
 }
 
-/** Ranges hidden by the folded set (heading sections + nested lists). */
+/** Ranges hidden by the folded set (nested lists only). */
 export function foldedRanges(doc: PMNode, folded: Set<string>): { from: number; to: number }[] {
   if (!folded.size) return [];
   const ranges: { from: number; to: number }[] = [];
-  const blocks: { pos: number; node: PMNode }[] = [];
-  doc.forEach((node, offset) => blocks.push({ pos: offset, node }));
   for (const item of foldablesIn(doc)) {
     if (!folded.has(item.key)) continue;
-    if (item.kind === "heading") {
-      const index = blocks.findIndex((b) => b.pos === item.pos);
-      for (let i = index + 1; i < blocks.length; i += 1) {
-        const next = blocks[i];
-        if (
-          next.node.type.name === "heading" &&
-          Number(next.node.attrs.level ?? 1) <= item.level
-        ) {
-          break;
-        }
-        ranges.push({ from: next.pos, to: next.pos + next.node.nodeSize });
+    item.node.forEach((child, offset, index) => {
+      if (index > 0 && ["bulletList", "orderedList", "taskList"].includes(child.type.name)) {
+        ranges.push({
+          from: item.pos + 1 + offset,
+          to: item.pos + 1 + offset + child.nodeSize,
+        });
       }
-    } else {
-      item.node.forEach((child, offset, index) => {
-        if (index > 0 && ["bulletList", "orderedList", "taskList"].includes(child.type.name)) {
-          ranges.push({
-            from: item.pos + 1 + offset,
-            to: item.pos + 1 + offset + child.nodeSize,
-          });
-        }
-      });
-    }
+    });
   }
   return ranges;
 }
