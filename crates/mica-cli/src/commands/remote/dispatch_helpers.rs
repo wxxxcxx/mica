@@ -11,7 +11,7 @@ use crate::commands::index::IndexArgs;
 
 pub(super) fn reject_remote_dir(dir: Option<&PathBuf>, command: &str) -> Result<(), CommandError> {
     if let Some(dir) = dir {
-        return Err(CommandError::failure(format!(
+        return Err(CommandError::usage(format!(
             "{command}: local directory argument `{}` is not supported in remote mode; \
              omit DIR when using --server/MICA_SERVER",
             dir.display()

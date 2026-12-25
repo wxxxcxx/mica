@@ -12,10 +12,26 @@ embedded web panel plus JSON API via `mica serve`.
 
 - `--json` prints pretty-printed JSON on stdout and nothing else on stdout.
 - Without `--json`, commands print concise human lines (tabs between columns).
-- Runtime failures print one line `mica: <message>` to stderr and exit with code 1; stdout stays
-  empty, so `--json` output can be piped straight into `jq` or `python3`.
-- Remote HTTP failures surface as `mica: server returned <status>: <body>` with exit code 1.
-- Malformed CLI usage is rejected by clap with a usage error on stderr before the command runs.
+- Failures print one line `mica: <message>` to stderr and leave stdout empty, so `--json` output
+  can be piped straight into `jq` or `python3`.
+- Exit codes:
+  - `0`: success.
+  - `1`: generic or internal error (unclassified failures such as local I/O, config, or
+    serialization errors).
+  - `2`: usage error, including clap errors, post-clap argument/combination validation errors,
+    local-only commands in remote mode, invalid/unsupported server URLs, and remote HTTP `400`.
+  - `3`: not found (note, folder, template, trash entry, attachment); remote HTTP `404`.
+  - `4`: conflict (already exists, CAS hash mismatch, ambiguous rename, trash restore conflict,
+    attachment in use); remote HTTP `409`.
+  - `5`: authentication failure (remote HTTP `401`/`403`), including a missing or empty
+    `MICA_API_TOKEN` in remote mode.
+  - `6`: network or service unavailable (DNS/connect/send/read/timeout failures, malformed HTTP
+    responses, remote HTTP `500`–`599`).
+- Remote HTTP failures surface as `mica: server returned <status>: <body>`; the exit code follows
+  the status mapping above (`400` -> 2, `401`/`403` -> 5, `404` -> 3, `409` -> 4, `5xx` -> 6,
+  other non-2xx -> 1).
+- Malformed CLI usage is rejected by clap with a usage error on stderr before the command runs
+  and exits 2.
 
 ## Local vs remote mode
 
@@ -345,7 +361,7 @@ mica history status ./notes --json
 ```
 
 Inspect `ambiguous_blockers` in the dry-run plan before executing; ambiguous links abort the
-real operation (exit 1 locally, HTTP 409 remotely). File moves that hit an existing destination
+real operation (exit 4 locally, HTTP 409 remotely). File moves that hit an existing destination
 append `-2`/`-3`... automatically; use `mica rename NOTE --title "..."` when only the frontmatter
 title should change. The canonical HTTP paths are `/api/history/...` and `/api/mentions/...`
 (the older `/api/note/<path>/history|mentions` sketch was never shipped).
@@ -363,7 +379,8 @@ mica audit ./notes --json | jq '.broken_links[] | {source_id, raw_target}'
 ## JSON parsing tips for shell agents
 
 - Always pass `--json` and parse stdout with `jq` or `python3`; never scrape human output.
-- Check the exit status first: failures exit 1 with `mica: ...` on stderr and empty stdout.
+- Check the exit status first: failures exit with category code `1`–`6` (see Output and exit
+  conventions) and `mica: ...` on stderr with empty stdout.
 - Note ids are vault-relative paths ending in `.md` (`inbox/2025-01-01-thought.md`). They are
   the `NOTE_ID` / `FROM` / `TO` arguments and the `path` / `id` / `source_id` / `backlinks`
   values in JSON.

@@ -58,10 +58,10 @@ pub fn dispatch(client: &RemoteClient, command: Command) -> Result<(), CommandEr
         Command::Template(args) => template_command(client, args),
         Command::Reindex(args) => reindex::run_with_client(client, args.json),
         Command::Index(args) => index_command(client, args),
-        Command::Parse(_) => Err(CommandError::failure(
+        Command::Parse(_) => Err(CommandError::usage(
             "command is only available in local mode: parse reads a local filesystem path and has no remote API",
         )),
-        Command::Serve(_) => Err(CommandError::failure(
+        Command::Serve(_) => Err(CommandError::usage(
             "command is only available in local mode",
         )),
     }
@@ -125,7 +125,7 @@ fn edit_note(client: &RemoteClient, args: EditArgs) -> Result<(), CommandError> 
     let id = parse_note_id(&args.note_id)?;
     let patch = edit::build_patch(&args)?;
     if !edit::patch_is_active(&patch) && args.toggle_task.is_none() && args.append.is_none() {
-        return Err(CommandError::failure(
+        return Err(CommandError::usage(
             "no edits requested; pass at least one edit flag",
         ));
     }
@@ -166,7 +166,7 @@ fn edit_note(client: &RemoteClient, args: EditArgs) -> Result<(), CommandError> 
 
 fn rename_note(client: &RemoteClient, args: RenameArgs) -> Result<(), CommandError> {
     if args.title.is_some() && args.dry_run {
-        return Err(CommandError::failure(
+        return Err(CommandError::usage(
             "--dry-run is not supported with --title",
         ));
     }
@@ -191,7 +191,7 @@ fn rename_note(client: &RemoteClient, args: RenameArgs) -> Result<(), CommandErr
     }
     reject_remote_dir(args.dir.as_ref(), "rename")?;
     let to = args.to.as_deref().ok_or_else(|| {
-        CommandError::failure(
+        CommandError::usage(
             "destination note id is required (or use --title to rename only the title)",
         )
     })?;

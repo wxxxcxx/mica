@@ -51,7 +51,7 @@ impl RemoteClient {
         let trimmed = url.trim();
         validate_no_control("server URL", trimmed)?;
         let rest = trimmed.strip_prefix("http://").ok_or_else(|| {
-            CommandError::failure(format!(
+            CommandError::usage(format!(
                 "unsupported server URL (expected http://host:port): {trimmed}"
             ))
         })?;
@@ -70,12 +70,12 @@ impl RemoteClient {
         validate_no_control("Host", authority)?;
         validate_no_control("base path", &base_path)?;
         if authority.is_empty() {
-            return Err(CommandError::failure(format!(
+            return Err(CommandError::usage(format!(
                 "invalid server URL (expected http://host:port): {trimmed}"
             )));
         }
         if authority.contains('@') {
-            return Err(CommandError::failure(
+            return Err(CommandError::usage(
                 "server URL must not contain userinfo (user@host is not supported)",
             ));
         }
@@ -199,7 +199,7 @@ impl RemoteClient {
         files: &[(String, String, Vec<u8>)],
     ) -> Result<String, CommandError> {
         if files.is_empty() {
-            return Err(CommandError::failure(
+            return Err(CommandError::usage(
                 "multipart upload requires at least one file",
             ));
         }
@@ -245,10 +245,10 @@ impl RemoteClient {
         let mut stream = self.connect()?;
         stream
             .set_read_timeout(Some(IO_TIMEOUT))
-            .map_err(|err| CommandError::failure(format!("cannot set read timeout: {err}")))?;
+            .map_err(|err| CommandError::unavailable(format!("cannot set read timeout: {err}")))?;
         stream
             .set_write_timeout(Some(IO_TIMEOUT))
-            .map_err(|err| CommandError::failure(format!("cannot set write timeout: {err}")))?;
+            .map_err(|err| CommandError::unavailable(format!("cannot set write timeout: {err}")))?;
         let mut head = format!(
             "{method} {full_path} HTTP/1.1\r\nHost: {}\r\nConnection: close\r\n",
             self.host_header
@@ -263,15 +263,15 @@ impl RemoteClient {
         stream
             .write_all(head.as_bytes())
             .and_then(|()| stream.write_all(payload))
-            .map_err(|err| CommandError::failure(format!("cannot send request: {err}")))?;
+            .map_err(|err| CommandError::unavailable(format!("cannot send request: {err}")))?;
         let raw = read_limited(&mut stream, MAX_RESPONSE_SIZE)
-            .map_err(|err| CommandError::failure(format!("cannot read response: {err}")))?;
+            .map_err(|err| CommandError::unavailable(format!("cannot read response: {err}")))?;
         parse_response(&raw)
     }
 
     fn connect(&self) -> Result<TcpStream, CommandError> {
         let addrs = self.address.to_socket_addrs().map_err(|err| {
-            CommandError::failure(format!("cannot resolve {}: {err}", self.base_url))
+            CommandError::unavailable(format!("cannot resolve {}: {err}", self.base_url))
         })?;
         let mut last_error = None;
         for addr in addrs {
@@ -280,7 +280,7 @@ impl RemoteClient {
                 Err(err) => last_error = Some(err),
             }
         }
-        Err(CommandError::failure(format!(
+        Err(CommandError::unavailable(format!(
             "cannot connect to {}: {}",
             self.base_url,
             last_error
@@ -292,7 +292,7 @@ impl RemoteClient {
 
 fn parse_json<Resp: DeserializeOwned>(text: &str) -> Result<Resp, CommandError> {
     serde_json::from_str(text)
-        .map_err(|err| CommandError::failure(format!("cannot parse server response: {err}")))
+        .map_err(|err| CommandError::unavailable(format!("cannot parse server response: {err}")))
 }
 
 fn read_limited<R: Read>(reader: &mut R, limit: usize) -> std::io::Result<Vec<u8>> {
@@ -314,18 +314,31 @@ fn read_limited<R: Read>(reader: &mut R, limit: usize) -> std::io::Result<Vec<u8
     Ok(out)
 }
 
+/// Map a non-2xx HTTP status code to its CLI error category.
+pub(crate) fn error_kind_from_http_status(status: u16) -> crate::commands::ErrorKind {
+    use crate::commands::ErrorKind;
+    match status {
+        400 => ErrorKind::Usage,
+        401 | 403 => ErrorKind::Auth,
+        404 => ErrorKind::NotFound,
+        409 => ErrorKind::Conflict,
+        500..=599 => ErrorKind::Unavailable,
+        _ => ErrorKind::Generic,
+    }
+}
+
 fn parse_response(raw: &[u8]) -> Result<String, CommandError> {
     let split = raw
         .windows(4)
         .position(|window| window == b"\r\n\r\n")
-        .ok_or_else(|| CommandError::failure("malformed HTTP response from server"))?;
+        .ok_or_else(|| CommandError::unavailable("malformed HTTP response from server"))?;
     let head = String::from_utf8_lossy(&raw[..split]);
     let status = head
         .lines()
         .next()
         .and_then(|line| line.split_whitespace().nth(1))
         .and_then(|code| code.parse::<u16>().ok())
-        .ok_or_else(|| CommandError::failure("missing HTTP status in server response"))?;
+        .ok_or_else(|| CommandError::unavailable("missing HTTP status in server response"))?;
     let body_bytes = &raw[split + 4..];
     let decoded = if head
         .to_ascii_lowercase()
@@ -336,16 +349,16 @@ fn parse_response(raw: &[u8]) -> Result<String, CommandError> {
         body_bytes.to_vec()
     };
     if decoded.len() > MAX_RESPONSE_SIZE {
-        return Err(CommandError::failure(format!(
+        return Err(CommandError::unavailable(format!(
             "server response exceeds {MAX_RESPONSE_SIZE} bytes"
         )));
     }
     let body = String::from_utf8_lossy(&decoded).into_owned();
     if !(200..300).contains(&status) {
-        return Err(CommandError::failure(format!(
-            "server returned {status}: {}",
-            sanitize_terminal(&body)
-        )));
+        return Err(CommandError::with_kind(
+            error_kind_from_http_status(status),
+            format!("server returned {status}: {}", sanitize_terminal(&body)),
+        ));
     }
     Ok(body)
 }
@@ -393,19 +406,20 @@ fn decode_chunked(raw: &[u8]) -> Result<Vec<u8>, CommandError> {
     let mut rest = raw;
     loop {
         let Some(split) = rest.windows(2).position(|window| window == b"\r\n") else {
-            return Err(CommandError::failure(
+            return Err(CommandError::unavailable(
                 "malformed chunked response: missing chunk size line",
             ));
         };
         let size_line = String::from_utf8_lossy(&rest[..split]);
         let size_text = size_line.split(';').next().unwrap_or_default().trim();
         if size_text.is_empty() || !size_text.chars().all(|ch| ch.is_ascii_hexdigit()) {
-            return Err(CommandError::failure(format!(
+            return Err(CommandError::unavailable(format!(
                 "malformed chunked response: invalid chunk size `{size_text}`"
             )));
         }
-        let size = usize::from_str_radix(size_text, 16)
-            .map_err(|_| CommandError::failure("malformed chunked response: invalid chunk size"))?;
+        let size = usize::from_str_radix(size_text, 16).map_err(|_| {
+            CommandError::unavailable("malformed chunked response: invalid chunk size")
+        })?;
         let start = split + 2;
         if size == 0 {
             let mut tail = &rest[start..];
@@ -414,7 +428,7 @@ fn decode_chunked(raw: &[u8]) -> Result<Vec<u8>, CommandError> {
             }
             while !tail.is_empty() {
                 let Some(end) = tail.windows(2).position(|window| window == b"\r\n") else {
-                    return Err(CommandError::failure(
+                    return Err(CommandError::unavailable(
                         "malformed chunked response: truncated trailer",
                     ));
                 };
@@ -425,26 +439,26 @@ fn decode_chunked(raw: &[u8]) -> Result<Vec<u8>, CommandError> {
                 }
             }
             if !tail.is_empty() {
-                return Err(CommandError::failure(
+                return Err(CommandError::unavailable(
                     "malformed chunked response: trailing data after terminator",
                 ));
             }
             return Ok(out);
         }
         if rest.len() < start + size + 2 {
-            return Err(CommandError::failure(
+            return Err(CommandError::unavailable(
                 "malformed chunked response: truncated chunk body",
             ));
         }
         out.extend_from_slice(&rest[start..start + size]);
         if out.len() > MAX_RESPONSE_SIZE {
-            return Err(CommandError::failure(format!(
+            return Err(CommandError::unavailable(format!(
                 "server response exceeds {MAX_RESPONSE_SIZE} bytes"
             )));
         }
         let after = &rest[start + size..];
         if !after.starts_with(b"\r\n") {
-            return Err(CommandError::failure(
+            return Err(CommandError::unavailable(
                 "malformed chunked response: missing CRLF after chunk",
             ));
         }

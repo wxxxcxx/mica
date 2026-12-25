@@ -203,7 +203,7 @@ pub async fn run(args: ServeArgs) -> Result<(), CommandError> {
     let ip = args
         .host
         .parse::<IpAddr>()
-        .map_err(|err| CommandError::failure(format!("invalid --host '{}': {err}", args.host)))?;
+        .map_err(|err| CommandError::usage(format!("invalid --host '{}': {err}", args.host)))?;
     let auth_config = auth::load_auth_config(&args);
     auth::warn_startup(&root, &args, &auth_config);
     match mica_core::tracked_sensitive_warnings(&root) {
@@ -215,7 +215,7 @@ pub async fn run(args: ServeArgs) -> Result<(), CommandError> {
         Err(err) => eprintln!("mica: warning: cannot inspect tracked sensitive files: {err}"),
     }
     if !ip.is_loopback() && auth_config.token.is_none() {
-        return Err(CommandError::failure(
+        return Err(CommandError::auth(
             "refusing to bind non-loopback address without API token \
              (set MICA_API_TOKEN in the environment)",
         ));
@@ -446,7 +446,7 @@ async fn shutdown_signal() {
 }
 
 fn core_error(err: MicaError) -> CommandError {
-    CommandError::failure(err.to_string())
+    CommandError::from_core(err)
 }
 
 #[cfg(test)]

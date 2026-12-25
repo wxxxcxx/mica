@@ -85,7 +85,7 @@ fn trash_restore_reports_success_json_and_conflict_exit_code() {
     let conflict = seed_trash(dir.path(), "note.md");
     write_file(dir.path(), "note.md", "# Blocking\n");
     let failed = mica(&["trash", "restore", &conflict.id, dir_str(&dir)]);
-    assert_eq!(failed.status.code(), Some(1));
+    assert_eq!(failed.status.code(), Some(4));
     assert!(
         stderr(&failed).contains("destination already exists"),
         "stderr: {}",
@@ -95,7 +95,7 @@ fn trash_restore_reports_success_json_and_conflict_exit_code() {
     assert_eq!(trash_entries(dir.path()).len(), 1);
 
     let failed_json = mica(&["trash", "restore", &conflict.id, dir_str(&dir), "--json"]);
-    assert_eq!(failed_json.status.code(), Some(1));
+    assert_eq!(failed_json.status.code(), Some(4));
     assert!(
         stderr(&failed_json).contains("destination already exists"),
         "stderr: {}",

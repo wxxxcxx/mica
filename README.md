@@ -168,6 +168,20 @@ mica serve ./vault --host 127.0.0.1 --port 7717 --reindex-interval 0 --auto-comm
 MICA_SERVER=http://127.0.0.1:7717 MICA_API_TOKEN=secret mica search "#rust" --json
 ```
 
+### Exit codes
+
+Failures always print one line `mica: <message>` to stderr and leave stdout empty (including `--json` output). The process exit code classifies the failure:
+
+| Exit code | Meaning | Remote HTTP status |
+| --- | --- | --- |
+| `0` | Success | 2xx |
+| `1` | Generic or internal error (unclassified failures such as local I/O, config, or serialization errors) | other non-2xx statuses |
+| `2` | Usage error: clap parse errors, post-clap argument/combination validation errors, local-only commands in remote mode, invalid/unsupported server URLs | 400 |
+| `3` | Not found (note, folder, template, trash entry, or attachment) | 404 |
+| `4` | Conflict (already exists, CAS hash mismatch, ambiguous rename, trash restore conflict, attachment in use) | 409 |
+| `5` | Authentication failure, including missing or empty `MICA_API_TOKEN` in remote mode | 401, 403 |
+| `6` | Network or service unavailable (DNS/connect/send/read/timeout failures, malformed HTTP response, server errors) | 500–599 |
+
 For the complete command reference, `--json` output schemas, and agent workflows, see [`docs/skills/mica-cli/SKILL.md`](./docs/skills/mica-cli/SKILL.md).
 
 ### Templates

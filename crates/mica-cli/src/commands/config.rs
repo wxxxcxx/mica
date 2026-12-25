@@ -103,7 +103,7 @@ fn parse_bool(key: &str, raw: &str) -> Result<bool, CommandError> {
     match raw.trim().to_ascii_lowercase().as_str() {
         "true" | "1" | "yes" | "on" => Ok(true),
         "false" | "0" | "no" | "off" => Ok(false),
-        other => Err(CommandError::failure(format!(
+        other => Err(CommandError::usage(format!(
             "invalid boolean for {key}: {other}"
         ))),
     }
@@ -111,7 +111,7 @@ fn parse_bool(key: &str, raw: &str) -> Result<bool, CommandError> {
 
 pub(crate) fn parse_patch(tokens: &[String]) -> Result<VaultConfigPatch, CommandError> {
     if tokens.is_empty() {
-        return Err(CommandError::failure(
+        return Err(CommandError::usage(
             "config set requires at least one KEY=VALUE assignment",
         ));
     }
@@ -124,7 +124,7 @@ pub(crate) fn parse_patch(tokens: &[String]) -> Result<VaultConfigPatch, Command
             (key.to_owned(), value.to_owned())
         } else {
             let Some(value) = tokens.get(index + 1) else {
-                return Err(CommandError::failure(format!(
+                return Err(CommandError::usage(format!(
                     "missing value for config key `{token}`"
                 )));
             };
@@ -156,9 +156,8 @@ fn apply_assignment(
             );
         }
         "search.tokenizer" => {
-            let tokenizer = TokenizerKind::parse(value).ok_or_else(|| {
-                CommandError::failure(format!("invalid search.tokenizer: {value}"))
-            })?;
+            let tokenizer = TokenizerKind::parse(value)
+                .ok_or_else(|| CommandError::usage(format!("invalid search.tokenizer: {value}")))?;
             patch
                 .search
                 .get_or_insert_with(SearchConfigPatch::default)
@@ -225,9 +224,7 @@ fn apply_assignment(
                 .auto_commit = Some(parse_bool(key, value)?);
         }
         other => {
-            return Err(CommandError::failure(format!(
-                "unknown config key: {other}"
-            )));
+            return Err(CommandError::usage(format!("unknown config key: {other}")));
         }
     }
     Ok(())

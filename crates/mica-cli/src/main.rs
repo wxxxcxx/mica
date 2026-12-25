@@ -109,7 +109,7 @@ async fn run(
     let remote_url = cli_server.clone().or_else(|| env_server.clone());
     match command {
         Command::Serve(args) => match remote_url {
-            Some(_) => Err(CommandError::failure(
+            Some(_) => Err(CommandError::usage(
                 "command is only available in local mode",
             )),
             None => server::run(args).await,
@@ -119,14 +119,14 @@ async fn run(
             match url {
                 Some(url) => {
                     if let Some(dir) = &args.dir {
-                        return Err(CommandError::failure(format!(
+                        return Err(CommandError::usage(format!(
                             "reindex: local directory argument `{}` is not supported in remote mode; \
                              omit DIR when using --server/MICA_SERVER",
                             dir.display()
                         )));
                     }
                     let token = commands::remote::env_api_token().ok_or_else(|| {
-                        CommandError::failure(
+                        CommandError::auth(
                             "MICA_API_TOKEN environment variable is required in remote mode",
                         )
                     })?;
@@ -145,7 +145,7 @@ async fn run(
 
 fn run_remote(url: &str, command: Command) -> Result<(), CommandError> {
     let token = commands::remote::env_api_token().ok_or_else(|| {
-        CommandError::failure("MICA_API_TOKEN environment variable is required in remote mode")
+        CommandError::auth("MICA_API_TOKEN environment variable is required in remote mode")
     })?;
     let client = RemoteClient::new(url, Some(token))?;
     commands::remote::dispatch(&client, command)

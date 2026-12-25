@@ -144,7 +144,7 @@ pub(crate) fn read_upload_files(
     files: &[PathBuf],
 ) -> Result<Vec<(String, String, Vec<u8>)>, CommandError> {
     if files.is_empty() {
-        return Err(CommandError::failure(
+        return Err(CommandError::usage(
             "attachments upload requires at least one file",
         ));
     }
@@ -157,7 +157,7 @@ pub(crate) fn read_upload_files(
             .file_name()
             .and_then(|name| name.to_str())
             .ok_or_else(|| {
-                CommandError::failure(format!("invalid attachment filename: {}", path.display()))
+                CommandError::usage(format!("invalid attachment filename: {}", path.display()))
             })?
             .to_owned();
         let content_type = mime_guess::from_path(path)
@@ -214,7 +214,7 @@ fn run_delete(args: AttachmentsDeleteArgs) -> Result<(), CommandError> {
 
 fn run_cleanup(args: AttachmentsCleanupArgs) -> Result<(), CommandError> {
     if !args.confirm {
-        return Err(CommandError::failure(
+        return Err(CommandError::usage(
             "cleanup-orphans requires --confirm (this permanently deletes all orphan attachments)",
         ));
     }

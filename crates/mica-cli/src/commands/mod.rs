@@ -36,23 +36,119 @@ use mica_core::{
     resolve_vault_config_from_env, run_due_auto_commit,
 };
 
+/// Process exit-code category for a [`CommandError`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ErrorKind {
+    /// Generic or internal failure (exit 1).
+    Generic,
+    /// Usage or argument-combination error, including remote HTTP 400 (exit 2).
+    Usage,
+    /// Requested resource does not exist, including remote HTTP 404 (exit 3).
+    NotFound,
+    /// Existing-resource conflict or stale CAS hash, including remote HTTP 409 (exit 4).
+    Conflict,
+    /// Authentication or authorization failure, including remote HTTP 401/403 (exit 5).
+    Auth,
+    /// Network failure, unreachable server or remote HTTP 5xx (exit 6).
+    Unavailable,
+}
+
+impl ErrorKind {
+    /// Map this category to the documented process exit code.
+    pub fn exit_code(self) -> u8 {
+        match self {
+            Self::Generic => 1,
+            Self::Usage => 2,
+            Self::NotFound => 3,
+            Self::Conflict => 4,
+            Self::Auth => 5,
+            Self::Unavailable => 6,
+        }
+    }
+}
+
 /// Error raised by a subcommand, mapped to a process exit code.
 #[derive(Debug)]
 pub struct CommandError {
     message: String,
+    kind: ErrorKind,
 }
 
 impl CommandError {
-    /// Build a runtime failure.
+    /// Build a generic runtime failure (exit 1).
     pub fn failure(message: impl Into<String>) -> Self {
+        Self::with_kind(ErrorKind::Generic, message)
+    }
+
+    /// Build an error with an explicit exit-code category.
+    pub fn with_kind(kind: ErrorKind, message: impl Into<String>) -> Self {
         Self {
             message: message.into(),
+            kind,
         }
+    }
+
+    /// Build a usage or argument-combination failure (exit 2).
+    pub fn usage(message: impl Into<String>) -> Self {
+        Self::with_kind(ErrorKind::Usage, message)
+    }
+
+    /// Build a not-found failure (exit 3).
+    pub fn not_found(message: impl Into<String>) -> Self {
+        Self::with_kind(ErrorKind::NotFound, message)
+    }
+
+    /// Build a conflict failure (exit 4).
+    pub fn conflict(message: impl Into<String>) -> Self {
+        Self::with_kind(ErrorKind::Conflict, message)
+    }
+
+    /// Build an authentication failure (exit 5).
+    pub fn auth(message: impl Into<String>) -> Self {
+        Self::with_kind(ErrorKind::Auth, message)
+    }
+
+    /// Build an unavailable network/service failure (exit 6).
+    pub fn unavailable(message: impl Into<String>) -> Self {
+        Self::with_kind(ErrorKind::Unavailable, message)
     }
 
     /// Human-readable error message.
     pub fn message(&self) -> &str {
         &self.message
+    }
+
+    /// Process exit code of this error.
+    pub fn exit_code(&self) -> u8 {
+        self.kind.exit_code()
+    }
+
+    /// Build a command error from a core error using the same category mapping as the server.
+    pub fn from_core(err: MicaError) -> Self {
+        let kind = match &err {
+            MicaError::NoteNotFound(_)
+            | MicaError::FolderNotFound(_)
+            | MicaError::TrashEntryNotFound(_)
+            | MicaError::AttachmentNotFound(_)
+            | MicaError::TemplateNotFound(_) => ErrorKind::NotFound,
+            MicaError::NoteAlreadyExists(_)
+            | MicaError::FolderAlreadyExists(_)
+            | MicaError::AmbiguousRename { .. }
+            | MicaError::ConfigConflict(_)
+            | MicaError::TrashRestoreConflict { .. }
+            | MicaError::AttachmentInUse { .. }
+            | MicaError::ContentHashMismatch { .. } => ErrorKind::Conflict,
+            MicaError::InvalidNoteId(_)
+            | MicaError::MalformedFrontmatter { .. }
+            | MicaError::InvalidOperation(_)
+            | MicaError::PathOutsideVault(_)
+            | MicaError::InternalPathSymlink(_) => ErrorKind::Usage,
+            MicaError::Io { .. }
+            | MicaError::Config { .. }
+            | MicaError::Index(_)
+            | MicaError::Watch(_) => ErrorKind::Generic,
+        };
+        Self::with_kind(kind, err.to_string())
     }
 }
 
@@ -62,14 +158,14 @@ pub fn finish(result: Result<(), CommandError>) -> ExitCode {
         Ok(()) => ExitCode::SUCCESS,
         Err(err) => {
             eprintln!("mica: {}", err.message());
-            ExitCode::FAILURE
+            ExitCode::from(err.exit_code())
         }
     }
 }
 
-/// Map a core error into a runtime command failure.
+/// Map a core error into a runtime command failure with the matching exit-code category.
 pub fn fail_core<T>(result: Result<T, MicaError>) -> Result<T, CommandError> {
-    result.map_err(|err| CommandError::failure(err.to_string()))
+    result.map_err(CommandError::from_core)
 }
 
 /// Serialize a value as pretty JSON or map the failure to a command error.
@@ -174,7 +270,7 @@ pub fn with_synced_vault<T>(
 pub fn parse_note_id(raw: &str) -> Result<NoteId, CommandError> {
     let id = fail_core(NoteId::new(raw.to_string()))?;
     if !id.as_str().to_ascii_lowercase().ends_with(".md") {
-        return Err(CommandError::failure(format!(
+        return Err(CommandError::usage(format!(
             "note id must end with .md: {}",
             id.as_str()
         )));
@@ -186,3 +282,7 @@ pub fn parse_note_id(raw: &str) -> Result<NoteId, CommandError> {
 pub fn dir_or_current(dir: Option<PathBuf>) -> PathBuf {
     dir.unwrap_or_else(|| PathBuf::from("."))
 }
+
+#[cfg(test)]
+#[path = "mod_tests.rs"]
+mod tests;

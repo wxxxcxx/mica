@@ -502,7 +502,7 @@ fn rename_ambiguous_link_refuses_and_leaves_disk_untouched() {
     assert_eq!(plan["ambiguous_blockers"][0]["source_id"], "index.md");
 
     let out = mica(&["rename", "one/dup.md", "one/renamed.md", dir_str(&dir)]);
-    assert_eq!(out.status.code(), Some(1));
+    assert_eq!(out.status.code(), Some(4));
     let err = stderr(&out);
     assert!(
         err.contains("ambiguous links block renaming one/dup.md"),
@@ -625,7 +625,7 @@ fn edit_supports_expected_hash_cas() {
         "--expected-hash",
         "deadbeef",
     ]);
-    assert_eq!(mismatch.status.code(), Some(1));
+    assert_eq!(mismatch.status.code(), Some(4));
     assert!(
         stderr(&mismatch).contains(&current),
         "stderr: {}",

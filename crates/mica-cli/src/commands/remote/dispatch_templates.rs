@@ -100,7 +100,7 @@ fn template_new(client: &RemoteClient, args: TemplateNewArgs) -> Result<(), Comm
 fn template_edit(client: &RemoteClient, args: TemplateEditArgs) -> Result<(), CommandError> {
     reject_remote_dir(args.dir.as_ref(), "template edit")?;
     if args.content.is_some() && args.from_file.is_some() {
-        return Err(CommandError::failure(
+        return Err(CommandError::usage(
             "use either --content or --from-file, not both",
         ));
     }

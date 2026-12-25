@@ -373,7 +373,7 @@ fn attachments_upload(
     let uploads = attachments::read_upload_files(&files)?;
     let text = client.post_multipart("/api/attachments", &uploads)?;
     let value: serde_json::Value = serde_json::from_str(&text)
-        .map_err(|err| CommandError::failure(format!("cannot parse server response: {err}")))?;
+        .map_err(|err| CommandError::unavailable(format!("cannot parse server response: {err}")))?;
     if args.json {
         emit(&value)
     } else if let Some(all) = value.get("files").and_then(|v| v.as_array()) {
@@ -424,7 +424,7 @@ fn attachments_cleanup(
 ) -> Result<(), CommandError> {
     reject_remote_dir(args.dir.as_ref(), "attachments cleanup-orphans")?;
     if !args.confirm {
-        return Err(CommandError::failure(
+        return Err(CommandError::usage(
             "cleanup-orphans requires --confirm (this permanently deletes all orphan attachments)",
         ));
     }

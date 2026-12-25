@@ -112,7 +112,7 @@ fn has_path(value: &Value, path: &str) -> bool {
 }
 
 #[test]
-fn remote_mode_without_api_token_exits_one() {
+fn remote_mode_without_api_token_exits_five() {
     let dir = TempDir::new().unwrap();
     let output = mica_with_env(
         &[
@@ -123,7 +123,7 @@ fn remote_mode_without_api_token_exits_one() {
         ],
         &[],
     );
-    assert_eq!(output.status.code(), Some(1));
+    assert_eq!(output.status.code(), Some(5));
     let text = stderr(&output);
     assert!(
         text.contains("MICA_API_TOKEN environment variable is required in remote mode"),
@@ -393,7 +393,7 @@ fn remote_edit_rename_move_tags_backlinks_and_graph_forward() {
     assert_eq!(emptied["removed_count"], 0, "emptied: {emptied}");
 
     let output = mica_with_env(&["--server", &url, "parse", "beta.md"], &envs);
-    assert_eq!(output.status.code(), Some(1));
+    assert_eq!(output.status.code(), Some(2));
     let text = stderr(&output);
     assert!(
         text.contains("command is only available in local mode"),
@@ -525,7 +525,7 @@ fn remote_rename_title_with_dry_run_is_rejected_without_http_request() {
         ],
         &[("MICA_API_TOKEN", "tok")],
     );
-    assert_eq!(output.status.code(), Some(1));
+    assert_eq!(output.status.code(), Some(2));
     assert_eq!(
         stderr(&output),
         "mica: --dry-run is not supported with --title\n"
@@ -553,7 +553,7 @@ fn remote_cleanup_orphans_requires_and_forwards_confirm() {
         ],
         &envs,
     );
-    assert_eq!(output.status.code(), Some(1));
+    assert_eq!(output.status.code(), Some(2));
     let text = stderr(&output);
     assert!(text.contains("--confirm"), "stderr: {text}");
     assert!(
@@ -571,7 +571,7 @@ fn remote_cleanup_orphans_requires_and_forwards_confirm() {
         &["--server", &url, "attachments", "cleanup-orphans", "--json"],
         &envs,
     );
-    assert_eq!(output.status.code(), Some(1));
+    assert_eq!(output.status.code(), Some(2));
     let text = stderr(&output);
     assert!(text.contains("--confirm"), "stderr: {text}");
     assert!(dir.path().join("assets/orphan.png").is_file());
