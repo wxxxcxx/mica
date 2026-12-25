@@ -58,6 +58,8 @@ import {
   saveFolded,
 } from "@/lib/blockOps";
 import { TableBlockEditor } from "./TableBlockEditor";
+import { TiptapEditor } from "./tiptap/TiptapEditor";
+import { scanGuard } from "./tiptap/guard";
 import {
   SLASH_ITEMS,
   filterSlashItems,
@@ -306,6 +308,14 @@ export function EditorView({
   const [body, setBody] = useState(initialBody);
   const [baseline, setBaseline] = useState<SavedSnapshot>(() => snapshotFromNote(note));
   const [sourceMode, setSourceMode] = useState(false);
+  // ADR 0019 guard: bodies with constructs Tiptap would corrupt open in
+  // source mode until the user explicitly opts into block editing.
+  const [guardOverride, setGuardOverride] = useState(false);
+  // Dual-run: the legacy source-fragment editor stays available until the
+  // migration gates (docs/design/tiptap-migration.md §7) pass.
+  const [legacyEditor, setLegacyEditor] = useState(
+    () => typeof window !== "undefined" && window.localStorage.getItem("mica:legacy-editor") === "1",
+  );
   const [editingBlock, setEditingBlock] = useState<number | null>(null);
   const [simpleSessionKey, setSimpleSessionKey] = useState(0);
   const [simpleInitialFocus, setSimpleInitialFocus] = useState<SimpleInitialFocus | null>(null);
@@ -458,6 +468,10 @@ export function EditorView({
     JSON.stringify(aliases) !== JSON.stringify(baseline.aliases) ||
     mergedBody !== baseline.body;
 
+  const guardHits = useMemo(() => scanGuard(baseline.body), [baseline.body]);
+  const guarded = guardHits.length > 0 && !guardOverride;
+  const effectiveSource = sourceMode || guarded;
+
   function setBaselineSnapshot(next: SavedSnapshot) {
     baselineRef.current = next;
     setBaseline(next);
@@ -507,6 +521,7 @@ export function EditorView({
     touchDragRef.current = null;
     touchStartRef.current = null;
     setConflict(false);
+    setGuardOverride(false);
     setSaveState("saved");
     retryDelayRef.current = 1000;
   }, [note.path, note.content_hash]);
@@ -3489,6 +3504,7 @@ export function EditorView({
           className={cn("btn btn-ghost btn-xs", sourceMode && "active")}
           onClick={() => {
             commitPendingSourceDraft();
+            if (effectiveSource) setGuardOverride(true);
             setSourceMode((v) => {
               const next = !v;
               if (next) {
@@ -3505,7 +3521,20 @@ export function EditorView({
           }}
         >
           <FileCode2 className="size-3.5" />
-          {sourceMode ? tr(lang, "块编辑", "Blocks") : tr(lang, "源码模式", "Source")}
+          {effectiveSource ? tr(lang, "块编辑", "Blocks") : tr(lang, "源码模式", "Source")}
+        </button>
+        <button
+          type="button"
+          className={cn("btn btn-ghost btn-xs", legacyEditor && "active")}
+          title={tr(lang, "旧块编辑器（迁移双跑）", "Legacy block editor (migration dual-run)")}
+          onClick={() =>
+            setLegacyEditor((value) => {
+              window.localStorage.setItem("mica:legacy-editor", value ? "0" : "1");
+              return !value;
+            })
+          }
+        >
+          {tr(lang, "旧编辑器", "Legacy")}
         </button>
         {onToggleRight && (
           <button
@@ -3761,7 +3790,21 @@ export function EditorView({
             </div>
           )}
           <div className="props-sep" aria-hidden="true" />
-          {sourceMode ? (
+          {guarded && (
+            <div className="guard-banner" role="note">
+              <span>
+                {tr(
+                  lang,
+                  `此笔记含块编辑会损坏的构造（${guardHits.map((hit) => hit.zh).join("、")}），已在源码模式打开。`,
+                  `This note contains constructs block editing would corrupt (${guardHits.map((hit) => hit.en).join(", ")}); opened in source mode.`,
+                )}
+              </span>
+              <button type="button" className="btn btn-outline btn-xs" onClick={() => setGuardOverride(true)}>
+                {tr(lang, "仍用块编辑", "Use block editor anyway")}
+              </button>
+            </div>
+          )}
+          {effectiveSource ? (
             <textarea
               ref={sourceRef}
               className="source-editor"
@@ -3771,6 +3814,24 @@ export function EditorView({
               onKeyUp={(e) => detectCompletion("source", e)}
               spellCheck={prefs.spellcheck}
               aria-label={tr(lang, "Markdown 源码", "Markdown source")}
+            />
+          ) : !legacyEditor ? (
+            <TiptapEditor
+              lang={lang}
+              prefs={prefs}
+              notePath={note.path}
+              value={body}
+              allNotes={allNotes}
+              attachments={attachments}
+              onChange={setBody}
+              onWiki={onWiki}
+              onOpenTag={onOpenTag}
+              isWikiResolved={isWikiResolved}
+              uploadFiles={async (files) => {
+                const result = await apiClient.uploadAttachments(files);
+                return result.files?.map((file) => file.path) ?? [result.path];
+              }}
+              onToast={onToast}
             />
           ) : (
             <div className="blocks">
@@ -4087,7 +4148,7 @@ export function EditorView({
         </BodyPortal>
       )}
 
-      {isPhone && sourceEditingBlock === null && !sourceMode && (
+      {isPhone && legacyEditor && sourceEditingBlock === null && !effectiveSource && (
         <BodyPortal>
         <div className="editor-mobile-toolbar" role="toolbar" aria-label={tr(lang, "编辑工具栏", "Editor toolbar")}>
           <button type="button" onPointerDown={(event) => event.preventDefault()} onClick={() => insertToolbarItem("h2")}>
@@ -4127,7 +4188,7 @@ export function EditorView({
         </BodyPortal>
       )}
 
-      {isNarrow && (sourceEditingBlock !== null || sourceMode) && (
+      {isNarrow && (sourceEditingBlock !== null || effectiveSource) && (
         <BodyPortal>
         <div
           className="source-symbolbar"
