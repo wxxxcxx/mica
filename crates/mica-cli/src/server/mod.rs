@@ -26,7 +26,7 @@ use axum::response::{IntoResponse, Response};
 use clap::Args;
 use mica_core::{
     AutoCommitOutcome, LiveVault, MicaError, VaultConfig, VaultIndex, VaultStore, VaultWatchEvent,
-    VaultWatcher, auto_commit_vault, system_time_to_iso8601,
+    VaultWatcher, mark_auto_commit_pending, run_due_auto_commit, system_time_to_iso8601,
 };
 
 use crate::commands::CommandError;
@@ -305,32 +305,42 @@ fn spawn_auto_commit_task(
     }
     let debounce = Duration::from_secs(debounce_secs);
     tokio::spawn(async move {
-        while dirty.recv().await.is_some() {
-            loop {
-                tokio::select! {
-                    signal = dirty.recv() => {
-                        if signal.is_none() {
-                            return;
-                        }
+        let mut ticker = tokio::time::interval(Duration::from_millis(500));
+        loop {
+            tokio::select! {
+                signal = dirty.recv() => {
+                    if signal.is_none() {
+                        return;
                     }
-                    () = tokio::time::sleep(debounce) => break,
+                    let task_vault = Arc::clone(&vault);
+                    let _ = tokio::task::spawn_blocking(move || {
+                        task_vault.with_read(|store, _, _| {
+                            mark_auto_commit_pending(store.root())
+                        })
+                    })
+                    .await;
                 }
-            }
-            let task_vault = Arc::clone(&vault);
-            let result = tokio::task::spawn_blocking(move || {
-                task_vault.with_write(|store, _, config| {
-                    if !config.history.auto_commit {
-                        return Ok(None);
+                _ = ticker.tick() => {
+                    let task_vault = Arc::clone(&vault);
+                    let result = tokio::task::spawn_blocking(move || {
+                        task_vault.with_write(|store, _, config| {
+                            run_due_auto_commit(
+                                store.root(),
+                                config,
+                                debounce,
+                                SystemTime::now(),
+                            )
+                            .map(Some)
+                        })
+                    })
+                    .await;
+                    match result {
+                        Ok(Ok(Some(outcome))) => record_auto_commit(&runtime, &outcome),
+                        Ok(Ok(None)) => {}
+                        Ok(Err(err)) => eprintln!("mica: auto-commit failed: {err}"),
+                        Err(err) => eprintln!("mica: auto-commit task failed: {err}"),
                     }
-                    auto_commit_vault(store.root(), config).map(Some)
-                })
-            })
-            .await;
-            match result {
-                Ok(Ok(Some(outcome))) => record_auto_commit(&runtime, &outcome),
-                Ok(Ok(None)) => {}
-                Ok(Err(err)) => eprintln!("mica: auto-commit failed: {err}"),
-                Err(err) => eprintln!("mica: auto-commit task failed: {err}"),
+                }
             }
         }
     });

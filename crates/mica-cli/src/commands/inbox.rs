@@ -4,13 +4,14 @@ use std::path::PathBuf;
 
 use clap::{Args, Subcommand};
 use mica_core::{
-    InboxDateGroup, InboxPromoteRequest, archive_inbox_note, list_archived_inbox_groups,
-    list_inbox_groups, promote_inbox_note, unarchive_inbox_note,
+    InboxDateGroup, InboxPromoteRequest, archive_inbox_note,
+    list_archived_inbox_groups_with_config, list_inbox_groups_with_config, promote_inbox_note,
+    unarchive_inbox_note,
 };
 
 use crate::commands::{
-    CommandError, dir_or_current, fail_core, open_vault, open_vault_with_config, print_json,
-    to_json, with_synced_vault,
+    CommandError, dir_or_current, fail_core, load_config_and_store, open_vault,
+    open_vault_with_config, print_json, to_json,
 };
 
 /// Arguments for `mica inbox`.
@@ -88,13 +89,16 @@ pub fn run(args: InboxArgs) -> Result<(), CommandError> {
 
 fn run_list(args: InboxListArgs) -> Result<(), CommandError> {
     let dir = dir_or_current(args.dir);
-    let groups = with_synced_vault(&dir, |_store, index| {
-        Ok(if args.archived {
-            list_archived_inbox_groups(index)
-        } else {
-            list_inbox_groups(index)
-        })
-    })?;
+    let (config, store) = load_config_and_store(&dir)?;
+    let (index, _) = fail_core(mica_core::VaultIndex::build(
+        &store,
+        config.search.tokenizer,
+    ))?;
+    let groups = if args.archived {
+        list_archived_inbox_groups_with_config(&index, &config)
+    } else {
+        list_inbox_groups_with_config(&index, &config)
+    };
     if args.json {
         print_json(&to_json(&groups)?);
     } else {

@@ -309,6 +309,8 @@ fn diff_write_supports_all_fields_and_removes_empty_file() {
     let root = dir.path();
     let cli = ConfigOverrides::default();
     let patch = VaultConfigPatch {
+        timezone: None,
+        locale: None,
         frontmatter_format: Some("toml".to_owned()),
         ignore: Some(vec!["drafts".to_owned(), "*.tmp.md".to_owned()]),
         search: Some(SearchConfigPatch {
@@ -334,6 +336,8 @@ fn diff_write_supports_all_fields_and_removes_empty_file() {
     assert_eq!(resolved.frontmatter_format.source, ConfigSource::File);
 
     let reset = VaultConfigPatch {
+        timezone: None,
+        locale: None,
         frontmatter_format: Some("yaml".to_owned()),
         ignore: Some(Vec::new()),
         search: Some(SearchConfigPatch {

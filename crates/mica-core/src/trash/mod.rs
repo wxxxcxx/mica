@@ -109,6 +109,7 @@ pub fn trash_note(
         return Err(err);
     }
     index.remove_note(id)?;
+    let _ = crate::history::notify_vault_write(store.root());
     Ok(TrashDeleteReport {
         entry,
         backlink_count,
@@ -161,6 +162,7 @@ pub fn trash_folder(
     for id in affected {
         let _ = index.remove_note(&id);
     }
+    let _ = crate::history::notify_vault_write(store.root());
     Ok(TrashDeleteReport {
         entry,
         backlink_count,
@@ -253,6 +255,7 @@ pub fn restore_trash_entry(
             index.sync(store)?;
         }
     }
+    let _ = crate::history::notify_vault_write(store.root());
     Ok(TrashRestoreReport {
         id: trash_id.to_owned(),
         restored_path: entry.original_path,

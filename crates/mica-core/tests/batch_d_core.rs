@@ -24,7 +24,10 @@ fn write_file(root: &Path, rel: &str, content: &str) {
 }
 
 fn open_vault(root: &Path) -> (VaultConfig, VaultStore, VaultIndex) {
-    let config = VaultConfig::default();
+    let config = VaultConfig {
+        timezone: "UTC".to_owned(),
+        ..VaultConfig::default()
+    };
     let store = VaultStore::new(root, &config).unwrap();
     let (index, _) = VaultIndex::build(&store, config.search.tokenizer).unwrap();
     (config, store, index)

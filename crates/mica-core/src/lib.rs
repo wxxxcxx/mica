@@ -17,6 +17,7 @@ pub mod query;
 pub mod resolve;
 pub mod store;
 pub mod templates;
+pub mod timezone;
 pub mod trash;
 
 pub use activity::{ActivityEvent, activity_events};
@@ -43,27 +44,30 @@ pub use edit::{
     NoteMovePair, PatchField, PlannedLinkEdit, RenamePlan, RenameReport, TagEditSummary, TagOpPlan,
     TagOpReport, WriteOutcome, append_body, append_note_body, append_note_body_outcome,
     apply_note_edits, apply_note_edits_with_body, apply_span_edits, create_note,
-    create_note_with_cursor, create_note_with_cursor_outcome, delete_tag, duplicate_note,
-    link_mention, merge_tags, move_entry, move_folder, normalize_tag_name, patch_frontmatter,
-    patch_frontmatter_outcome, plan_delete_tag, plan_merge_tags, plan_move_entry, plan_move_folder,
-    plan_rename, plan_rename_tag, rename_note, rename_note_title, rename_tag, render_new_note,
-    rewrite_link_span, set_favorite, slugify, toggle_note_task, toggle_note_task_outcome,
-    toggle_task, update_frontmatter,
+    create_note_with_cursor, create_note_with_cursor_outcome, create_note_with_cursor_outcome_at,
+    delete_tag, duplicate_note, link_mention, merge_tags, move_entry, move_folder,
+    normalize_tag_name, patch_frontmatter, patch_frontmatter_outcome, plan_delete_tag,
+    plan_merge_tags, plan_move_entry, plan_move_folder, plan_rename, plan_rename_tag, rename_note,
+    rename_note_title, rename_tag, render_new_note, rewrite_link_span, set_favorite, slugify,
+    toggle_note_task, toggle_note_task_outcome, toggle_task, update_frontmatter,
 };
 pub use error::{Diagnostic, DiagnosticKind, MicaError};
 pub use folders::{
     FolderIconEntry, FolderInfo, list_folder_icons, list_folders_with_icons, set_folder_icon,
 };
 pub use history::{
-    AutoCommitOutcome, HistoryCommit, HistoryRestoreReport, HistoryRevisionContent, HistoryStatus,
-    auto_commit_vault, history_status, init_history, note_history, read_note_revision,
-    restore_note_revision, sync_mica_gitignore, tracked_sensitive_warnings,
+    AUTO_COMMIT_DEBOUNCE_SECS, AUTO_COMMIT_PENDING_FILE, AutoCommitOutcome, HistoryCommit,
+    HistoryRestoreReport, HistoryRevisionContent, HistoryStatus, auto_commit_vault,
+    auto_commit_vault_at, clear_auto_commit_pending, history_status, init_history,
+    mark_auto_commit_pending, mark_auto_commit_pending_at, note_history, notify_vault_write,
+    pending_auto_commit_since, read_note_revision, restore_note_revision, run_due_auto_commit,
+    sync_mica_gitignore, tracked_sensitive_warnings,
 };
 pub use inbox::{
     INBOX_ARCHIVE_DIR, INBOX_DIR, InboxCaptureRequest, InboxDateGroup, InboxItem,
     InboxPromoteReport, InboxPromoteRequest, archive_inbox_note, capture_inbox_note,
-    capture_inbox_note_at, list_archived_inbox_groups, list_inbox_groups, promote_inbox_note,
-    unarchive_inbox_note,
+    capture_inbox_note_at, list_archived_inbox_groups, list_archived_inbox_groups_with_config,
+    list_inbox_groups, list_inbox_groups_with_config, promote_inbox_note, unarchive_inbox_note,
 };
 pub use index::{FileDiagnostic, IndexStatus, LiveVault, SyncReport, VaultIndex};
 pub use model::{
@@ -90,6 +94,11 @@ pub use templates::{
     local_tz_offset_minutes, parse_date_baseline, parse_tz_offset, render_template,
     save_note_as_template, system_locale, update_template, validate_tz_offset_minutes,
     weekday_name,
+};
+pub use timezone::{
+    format_system_time_in_timezone, format_utc_in_timezone, local_date_in_timezone, parse_utc_iso,
+    parse_vault_locale, timezone_offset_minutes, timezone_offset_minutes_at, validate_timezone,
+    vault_locale_str,
 };
 pub use trash::{
     TrashDeleteReport, TrashEmptyReport, TrashEntry, TrashItemKind, TrashRestoreReport,

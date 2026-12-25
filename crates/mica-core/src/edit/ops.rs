@@ -11,8 +11,8 @@ use crate::parse::{extract_frontmatter, parse_note};
 use crate::query::{NoteSummary, get_note, note_detail_from_disk};
 use crate::store::{VaultStore, system_time_to_iso8601};
 use crate::templates::{
-    TemplateContext, TemplateDateTime, TemplateLocale, local_tz_offset_minutes,
-    parse_date_baseline, render_template_with_created, system_locale, validate_tz_offset_minutes,
+    TemplateContext, TemplateDateTime, TemplateLocale, parse_date_baseline,
+    render_template_with_created, validate_tz_offset_minutes,
 };
 
 use super::body::{append_body, replace_body, toggle_task};
@@ -65,16 +65,29 @@ pub fn create_note_with_cursor_outcome(
     config: &VaultConfig,
     options: &CreateNoteOptions,
 ) -> Result<WriteOutcome<(NoteSummary, Option<usize>)>, MicaError> {
-    let now = SystemTime::now();
+    create_note_with_cursor_outcome_at(store, index, config, options, SystemTime::now())
+}
+
+/// Create a note using an explicit clock value for deterministic template rendering.
+pub fn create_note_with_cursor_outcome_at(
+    store: &VaultStore,
+    index: &mut VaultIndex,
+    config: &VaultConfig,
+    options: &CreateNoteOptions,
+    now: SystemTime,
+) -> Result<WriteOutcome<(NoteSummary, Option<usize>)>, MicaError> {
     let created = system_time_to_iso8601(now);
     let offset = match options.tz_offset_minutes {
         Some(offset) => {
             validate_tz_offset_minutes(offset)?;
             offset
         }
-        None => local_tz_offset_minutes(),
+        None => crate::timezone::timezone_offset_minutes(&config.timezone, now)?,
     };
-    let locale = options.locale.unwrap_or_else(system_locale);
+    let locale = match options.locale {
+        Some(locale) => locale,
+        None => crate::timezone::parse_vault_locale(&config.locale)?,
+    };
     let template_now = options
         .date
         .as_deref()
@@ -358,7 +371,11 @@ pub fn duplicate_note(
         });
     }
     let parsed = parse_note(id.clone(), &content, None);
-    let suffix = match locale.unwrap_or_else(system_locale) {
+    let resolved_locale = match locale {
+        Some(locale) => locale,
+        None => crate::timezone::parse_vault_locale(&config.locale)?,
+    };
+    let suffix = match resolved_locale {
         TemplateLocale::Zh => " 副本",
         TemplateLocale::En => " copy",
     };

@@ -9,8 +9,8 @@ use mica_core::{
 };
 
 use crate::commands::{
-    CommandError, dir_or_current, fail_core, open_vault, open_vault_with_config, print_json,
-    to_json,
+    CommandError, dir_or_current, display_timestamp, fail_core, open_vault, open_vault_with_config,
+    print_json, to_json,
 };
 
 /// Arguments for `mica history`.
@@ -197,7 +197,7 @@ pub(crate) fn print_status(status: &HistoryStatus) {
         println!("in_progress_op: {op}");
     }
     if let Some(at) = &status.last_auto_commit_at {
-        println!("last_auto_commit_at: {at}");
+        println!("last_auto_commit_at: {}", display_timestamp(at));
     }
     if let Some(err) = &status.last_push_error {
         println!("last_push_error: {err}");
@@ -216,7 +216,7 @@ pub(crate) fn print_commits(commits: &[HistoryCommit]) {
         println!(
             "{} {} {} <{}> {}",
             commit.short_rev,
-            commit.timestamp,
+            display_timestamp(&commit.timestamp),
             commit.author_name,
             commit.author_email,
             commit.message

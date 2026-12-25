@@ -142,6 +142,8 @@ fn apply_assignment(
     value: &str,
 ) -> Result<(), CommandError> {
     match key {
+        "timezone" => patch.timezone = Some(value.to_owned()),
+        "locale" => patch.locale = Some(value.to_owned()),
         "frontmatter_format" => patch.frontmatter_format = Some(value.to_owned()),
         "ignore" => {
             patch.ignore = Some(
@@ -232,6 +234,18 @@ fn apply_assignment(
 }
 
 pub(crate) fn print_resolved(config: &mica_core::ResolvedVaultConfig) {
+    print_field(
+        "timezone",
+        &config.timezone.value,
+        config.timezone.source,
+        config.timezone.env_var.as_deref(),
+    );
+    print_field(
+        "locale",
+        &config.locale.value,
+        config.locale.source,
+        config.locale.env_var.as_deref(),
+    );
     print_field(
         "frontmatter_format",
         &config.frontmatter_format.value,

@@ -58,6 +58,9 @@ impl VaultStore {
                 "transaction failed: {original}; rollback of move failed: {undo_err}"
             )));
         }
+        if result.is_ok() {
+            let _ = crate::history::notify_vault_write(&self.root);
+        }
         result
     }
 

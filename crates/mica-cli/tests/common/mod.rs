@@ -22,6 +22,8 @@ const ISOLATED_ENV: &[&str] = &[
     "MICA_SEARCH_TAGS",
     "MICA_SEARCH_ATTACHMENTS",
     "MICA_ATTACHMENTS_PASTE_IMAGE",
+    "MICA_TIMEZONE",
+    "MICA_LOCALE",
 ];
 
 pub fn mica(args: &[&str]) -> Output {

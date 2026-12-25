@@ -28,10 +28,12 @@ pub mod trash;
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::time::{Duration, SystemTime};
 
 use mica_core::{
-    ConfigOverrides, MicaError, NoteId, SyncReport, VaultConfig, VaultIndex, VaultStore,
-    resolve_vault_config_from_env,
+    AUTO_COMMIT_DEBOUNCE_SECS, ConfigOverrides, MicaError, NoteId, SyncReport, TemplateDateTime,
+    VaultConfig, VaultIndex, VaultStore, format_date, local_tz_offset_minutes, parse_utc_iso,
+    resolve_vault_config_from_env, run_due_auto_commit,
 };
 
 /// Error raised by a subcommand, mapped to a process exit code.
@@ -117,7 +119,22 @@ pub(crate) fn load_config_and_store(dir: &Path) -> Result<(VaultConfig, VaultSto
         &ConfigOverrides::default(),
     ))?;
     let store = fail_core(VaultStore::new(dir, &config))?;
+    let _ = run_due_auto_commit(
+        store.root(),
+        &config,
+        Duration::from_secs(AUTO_COMMIT_DEBOUNCE_SECS),
+        SystemTime::now(),
+    );
     Ok((config, store))
+}
+
+/// Render a stored UTC ISO timestamp in the system display time zone for human CLI output.
+pub fn display_timestamp(raw: &str) -> String {
+    let Some(time) = parse_utc_iso(raw) else {
+        return raw.to_owned();
+    };
+    let dt = TemplateDateTime::from_system_time_offset(time, local_tz_offset_minutes());
+    format_date(dt, "YYYY-MM-DD HH:mm:ss")
 }
 
 /// Open the vault at `dir`, build the index, and hand both to `f`.

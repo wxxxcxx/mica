@@ -39,6 +39,8 @@ import type { ViewName } from "./Sidebar";
 type Tab = "general" | "appearance" | "editor" | "shortcuts" | "index" | "files" | "about";
 
 type VaultDraft = {
+  vaultTimezone: string;
+  vaultLocale: string;
   searchAliases: boolean;
   searchTags: boolean;
   searchAttachments: boolean;
@@ -82,6 +84,8 @@ export function SettingsView({
   const [mobileDetail, setMobileDetail] = useState(false);
   const [config, setConfig] = useState<ResolvedConfig | null>(null);
   const [draft, setDraft] = useState<VaultDraft>({
+    vaultTimezone: "Asia/Shanghai",
+    vaultLocale: "zh-CN",
     searchAliases: true,
     searchTags: true,
     searchAttachments: false,
@@ -113,6 +117,8 @@ export function SettingsView({
         if (cancelled) return;
         setConfig(resolved);
         setDraft({
+          vaultTimezone: resolved.timezone.value,
+          vaultLocale: resolved.locale.value,
           searchAliases: resolved.search.aliases.value,
           searchTags: resolved.search.tags.value,
           searchAttachments: resolved.search.attachments.value,
@@ -206,6 +212,8 @@ export function SettingsView({
   const dirtyKeys = useMemo(() => {
     if (!config) return [] as (keyof VaultDraft)[];
     const keys: (keyof VaultDraft)[] = [];
+    if (draft.vaultTimezone !== config.timezone.value) keys.push("vaultTimezone");
+    if (draft.vaultLocale !== config.locale.value) keys.push("vaultLocale");
     if (draft.searchAliases !== config.search.aliases.value) keys.push("searchAliases");
     if (draft.searchTags !== config.search.tags.value) keys.push("searchTags");
     if (draft.searchAttachments !== config.search.attachments.value) keys.push("searchAttachments");
@@ -222,6 +230,8 @@ export function SettingsView({
     setSaving(true);
     try {
       const patch: Record<string, unknown> = {};
+      if (dirtyKeys.includes("vaultTimezone")) patch.timezone = draft.vaultTimezone;
+      if (dirtyKeys.includes("vaultLocale")) patch.locale = draft.vaultLocale;
       if (
         dirtyKeys.includes("searchAliases") ||
         dirtyKeys.includes("searchTags") ||
@@ -253,6 +263,8 @@ export function SettingsView({
       const resolved = await apiClient.patchConfig(patch);
       setConfig(resolved);
       setDraft({
+        vaultTimezone: resolved.timezone.value,
+        vaultLocale: resolved.locale.value,
         searchAliases: resolved.search.aliases.value,
         searchTags: resolved.search.tags.value,
         searchAttachments: resolved.search.attachments.value,
@@ -813,6 +825,44 @@ export function SettingsView({
                   {healthCount > 0 ? ` (${healthCount})` : ""}
                 </button>
               </SettingRow>
+              <h4 className="setting-subhead">{tr(lang, "库语义", "Vault semantics")}</h4>
+              <SettingRow
+                title={tr(lang, "库时区", "Vault time zone")}
+                desc={tr(lang, "决定模板日期、星期与收件箱命名，所有设备与命令行共用同一口径；只影响日期语义，不改变时间的本机显示。", "Defines template dates, weekdays and inbox naming across devices and the CLI; it does not change local display of timestamps.")}
+              >
+                <div className="flex items-center gap-2">
+                  {sourceBadge(config?.timezone.source, config?.timezone.env_var)}
+                  <select
+                    className="setting-input"
+                    value={draft.vaultTimezone}
+                    disabled={!config || overrideDisabled(config.timezone.source)}
+                    onChange={(e) => setDraft({ ...draft, vaultTimezone: e.target.value })}
+                    aria-label={tr(lang, "库时区", "Vault time zone")}
+                  >
+                    {timezoneList().map(([zone, label]) => (
+                      <option key={zone} value={zone}>{label}</option>
+                    ))}
+                  </select>
+                </div>
+              </SettingRow>
+              <SettingRow
+                title={tr(lang, "库语言", "Vault language")}
+                desc={tr(lang, "模板里星期等文字的语言，跟着笔记库走；界面语言在「通用」里单独选，只影响这台设备。", "Language for weekday text in templates; travels with the vault. Interface language is separate, under General.")}
+              >
+                <div className="flex items-center gap-2">
+                  {sourceBadge(config?.locale.source, config?.locale.env_var)}
+                  <Segmented
+                    label={tr(lang, "库语言", "Vault language")}
+                    value={draft.vaultLocale}
+                    options={[
+                      { value: "zh-CN", label: "中文" },
+                      { value: "en", label: "English" },
+                    ]}
+                    disabled={!config || overrideDisabled(config.locale.source)}
+                    onChange={(value) => setDraft({ ...draft, vaultLocale: value })}
+                  />
+                </div>
+              </SettingRow>
               <h4 className="setting-subhead">{tr(lang, "附件", "Attachments")}</h4>
               <SettingRow
                 title={tr(lang, "附件目录", "Attachment folder")}
@@ -1073,6 +1123,8 @@ export function SettingsView({
               onClick={() => {
                 if (!config) return;
                 setDraft({
+                  vaultTimezone: config.timezone.value,
+                  vaultLocale: config.locale.value,
                   searchAliases: config.search.aliases.value,
                   searchTags: config.search.tags.value,
                   searchAttachments: config.search.attachments.value,

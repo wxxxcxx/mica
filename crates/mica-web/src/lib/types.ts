@@ -106,6 +106,8 @@ export type IndexStatus = {
 
 export type ConfigField<T> = { value: T; source: string; env_var?: string };
 export type ResolvedConfig = {
+  timezone: ConfigField<string>;
+  locale: ConfigField<string>;
   frontmatter_format: ConfigField<string>;
   ignore: ConfigField<string[]>;
   search: {

@@ -9,7 +9,8 @@ use axum::extract::{Path as AxumPath, Query, State};
 use axum::http::StatusCode;
 use mica_core::{
     InboxCaptureRequest, InboxDateGroup, InboxItem, InboxPromoteReport, InboxPromoteRequest,
-    capture_inbox_note, list_archived_inbox_groups, list_inbox_groups, promote_inbox_note,
+    capture_inbox_note, list_archived_inbox_groups_with_config, list_inbox_groups_with_config,
+    promote_inbox_note,
 };
 use serde::Deserialize;
 
@@ -43,11 +44,11 @@ pub(super) async fn api_list_inbox(
     Query(query): Query<InboxListQuery>,
 ) -> Result<Json<Vec<InboxDateGroup>>, ApiError> {
     let archived = query.archived.unwrap_or(false);
-    let groups = run_read(&state, move |_store, index, _config| {
+    let groups = run_read(&state, move |_store, index, config| {
         Ok(if archived {
-            list_archived_inbox_groups(index)
+            list_archived_inbox_groups_with_config(index, config)
         } else {
-            list_inbox_groups(index)
+            list_inbox_groups_with_config(index, config)
         })
     })
     .await?;

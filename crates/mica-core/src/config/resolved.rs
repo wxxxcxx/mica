@@ -7,12 +7,15 @@ use serde::{Deserialize, Serialize};
 
 use crate::error::MicaError;
 
+pub use super::patch::VaultConfigPatch;
 use super::{
     AttachmentsConfig, CONFIG_FILE_NAME, HistoryConfig, NamingConfig, SearchConfig,
     TemplatesConfig, TokenizerKind, VaultConfig, parse_frontmatter_format,
     validate_attachments_dir, validate_templates_dir,
 };
 
+const ENV_TIMEZONE: &str = "MICA_TIMEZONE";
+const ENV_LOCALE: &str = "MICA_LOCALE";
 const ENV_FRONTMATTER_FORMAT: &str = "MICA_FRONTMATTER_FORMAT";
 const ENV_IGNORE: &str = "MICA_IGNORE";
 const ENV_SEARCH_TOKENIZER: &str = "MICA_SEARCH_TOKENIZER";
@@ -85,6 +88,8 @@ pub struct ResolvedHistoryConfig {
 /// Effective vault configuration with per-field origin metadata.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ResolvedVaultConfig {
+    pub timezone: ConfigField<String>,
+    pub locale: ConfigField<String>,
     pub frontmatter_format: ConfigField<String>,
     pub ignore: ConfigField<Vec<String>>,
     pub search: ResolvedSearchConfig,
@@ -105,63 +110,11 @@ pub struct ConfigOverrides {
     pub templates_dir: Option<String>,
 }
 
-/// Partial config update accepted by `PUT /api/config`.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct VaultConfigPatch {
-    pub frontmatter_format: Option<String>,
-    pub ignore: Option<Vec<String>>,
-    pub search: Option<SearchConfigPatch>,
-    pub naming: Option<NamingConfigPatch>,
-    pub attachments: Option<AttachmentsConfigPatch>,
-    pub templates: Option<TemplatesConfigPatch>,
-    pub history: Option<HistoryConfigPatch>,
-}
-
-/// Partial `[search]` patch.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct SearchConfigPatch {
-    pub tokenizer: Option<TokenizerKind>,
-    pub aliases: Option<bool>,
-    pub tags: Option<bool>,
-    pub attachments: Option<bool>,
-}
-
-/// Partial `[naming]` patch.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct NamingConfigPatch {
-    pub template: Option<String>,
-}
-
-/// Partial `[attachments]` patch.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct AttachmentsConfigPatch {
-    pub dir: Option<String>,
-    pub paste_image: Option<bool>,
-}
-
-/// Partial `[templates]` patch.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct TemplatesConfigPatch {
-    pub dir: Option<String>,
-}
-
-/// Partial `[history]` patch.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct HistoryConfigPatch {
-    pub remote: Option<String>,
-    pub auto_push: Option<bool>,
-    pub auto_commit: Option<bool>,
-}
-
 /// Which keys are explicitly present in `.mica.toml` on disk.
 #[derive(Debug, Clone, Copy, Default)]
 struct FileKeys {
+    timezone: bool,
+    locale: bool,
     frontmatter_format: bool,
     ignore: bool,
     tokenizer: bool,
@@ -198,6 +151,8 @@ impl FileKeys {
                 .is_some_and(|t| t.contains_key(key))
         };
         Ok(Self {
+            timezone: has("timezone"),
+            locale: has("locale"),
             frontmatter_format: has("frontmatter_format"),
             ignore: has("ignore"),
             tokenizer: has_nested("search", "tokenizer"),
@@ -225,6 +180,31 @@ pub fn resolve_vault_config(
     let keys = FileKeys::load(vault_root)?;
     let defaults = VaultConfig::default();
 
+    let timezone = resolve_field(
+        None,
+        ENV_TIMEZONE,
+        &env_lookup,
+        |raw| {
+            let trimmed = raw.trim().to_owned();
+            crate::timezone::validate_timezone(&trimmed)?;
+            Ok(trimmed)
+        },
+        file.timezone.clone(),
+        keys.timezone,
+        defaults.timezone.clone(),
+    )?;
+    let locale = resolve_field(
+        None,
+        ENV_LOCALE,
+        &env_lookup,
+        |raw| {
+            let parsed = crate::timezone::parse_vault_locale(&raw)?;
+            Ok(crate::timezone::vault_locale_str(parsed).to_owned())
+        },
+        file.locale.clone(),
+        keys.locale,
+        defaults.locale.clone(),
+    )?;
     let frontmatter_format = resolve_field(
         cli.frontmatter_format,
         ENV_FRONTMATTER_FORMAT,
@@ -378,6 +358,8 @@ pub fn resolve_vault_config(
     )?;
 
     let config = VaultConfig {
+        timezone: timezone.value.clone(),
+        locale: locale.value.clone(),
         frontmatter_format: frontmatter_format.value,
         ignore: ignore.value.clone(),
         search: SearchConfig {
@@ -401,9 +383,12 @@ pub fn resolve_vault_config(
             auto_push: history_auto_push.value,
             auto_commit: history_auto_commit.value,
         },
+        folders: file.folders.clone(),
     };
     config.validate(vault_root)?;
     let resolved = ResolvedVaultConfig {
+        timezone,
+        locale,
         frontmatter_format: ConfigField {
             value: super::frontmatter_format_str(frontmatter_format.value).to_owned(),
             source: frontmatter_format.source,

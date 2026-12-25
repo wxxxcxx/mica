@@ -8,7 +8,9 @@ use mica_core::{
     restore_trash_entry,
 };
 
-use crate::commands::{CommandError, dir_or_current, fail_core, open_vault, print_json, to_json};
+use crate::commands::{
+    CommandError, dir_or_current, display_timestamp, fail_core, open_vault, print_json, to_json,
+};
 
 /// Arguments for `mica trash`.
 #[derive(Debug, Args)]
@@ -150,6 +152,10 @@ fn print_entry(entry: &TrashEntry) {
     let title = entry.title.as_deref().unwrap_or("-");
     println!(
         "{} {} {} deleted_at={} title={}",
-        entry.id, kind, entry.original_path, entry.deleted_at, title
+        entry.id,
+        kind,
+        entry.original_path,
+        display_timestamp(&entry.deleted_at),
+        title
     );
 }

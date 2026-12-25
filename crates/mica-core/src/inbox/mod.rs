@@ -98,7 +98,7 @@ pub fn capture_inbox_note_at(
         ));
     }
     let created = system_time_to_iso8601(now);
-    let stamp = inbox_stamp(&created);
+    let stamp = inbox_stamp(now, &config.timezone)?;
     let title = capture_title(req, &stamp);
     let mut suffix = 1u32;
     loop {
@@ -139,11 +139,13 @@ pub fn capture_inbox_note_at(
     }
 }
 
-fn inbox_stamp(iso: &str) -> String {
-    let date = iso.get(..10).unwrap_or_default();
-    let hour = iso.get(11..13).unwrap_or_default();
-    let minute = iso.get(14..16).unwrap_or_default();
-    format!("{date}-{hour}{minute}")
+fn inbox_stamp(now: SystemTime, timezone: &str) -> Result<String, MicaError> {
+    let offset = crate::timezone::timezone_offset_minutes(timezone, now)?;
+    let dt = crate::templates::TemplateDateTime::from_system_time_offset(now, offset);
+    Ok(format!(
+        "{:04}-{:02}-{:02}-{:02}{:02}",
+        dt.year, dt.month, dt.day, dt.hour, dt.minute
+    ))
 }
 
 fn capture_title(req: &InboxCaptureRequest, stamp: &str) -> String {
@@ -170,17 +172,35 @@ fn capture_title(req: &InboxCaptureRequest, stamp: &str) -> String {
     }
 }
 
-/// Group active inbox notes by calendar date, newest first within each date.
+/// Group active inbox notes by vault-time-zone calendar date, newest first.
 pub fn list_inbox_groups(index: &VaultIndex) -> Vec<InboxDateGroup> {
-    list_inbox_groups_in(index, INBOX_DIR)
+    let config = VaultConfig::default();
+    list_inbox_groups_with_config(index, &config)
 }
 
-/// Group archived inbox notes by calendar date, newest first within each date.
+/// Group active inbox notes by calendar date in the configured vault time zone.
+pub fn list_inbox_groups_with_config(
+    index: &VaultIndex,
+    config: &VaultConfig,
+) -> Vec<InboxDateGroup> {
+    list_inbox_groups_in(index, INBOX_DIR, &config.timezone)
+}
+
+/// Group archived inbox notes by calendar date in the default vault time zone.
 pub fn list_archived_inbox_groups(index: &VaultIndex) -> Vec<InboxDateGroup> {
-    list_inbox_groups_in(index, INBOX_ARCHIVE_DIR)
+    let config = VaultConfig::default();
+    list_archived_inbox_groups_with_config(index, &config)
 }
 
-fn list_inbox_groups_in(index: &VaultIndex, folder: &str) -> Vec<InboxDateGroup> {
+/// Group archived inbox notes by calendar date in the configured vault time zone.
+pub fn list_archived_inbox_groups_with_config(
+    index: &VaultIndex,
+    config: &VaultConfig,
+) -> Vec<InboxDateGroup> {
+    list_inbox_groups_in(index, INBOX_ARCHIVE_DIR, &config.timezone)
+}
+
+fn list_inbox_groups_in(index: &VaultIndex, folder: &str, timezone: &str) -> Vec<InboxDateGroup> {
     let mut groups: BTreeMap<String, Vec<InboxItem>> = BTreeMap::new();
     for note in index.notes().values() {
         let summary = &note.summary;
@@ -192,9 +212,8 @@ fn list_inbox_groups_in(index: &VaultIndex, folder: &str) -> Vec<InboxDateGroup>
             .clone()
             .or_else(|| summary.updated.clone())
             .unwrap_or_default();
-        let date = created
-            .get(..10)
-            .map(str::to_owned)
+        let date = crate::timezone::local_date_in_timezone(&created, timezone)
+            .or_else(|| created.get(..10).map(str::to_owned))
             .unwrap_or_else(|| "unknown".to_string());
         let item = InboxItem {
             id: summary.id.stem().to_owned(),

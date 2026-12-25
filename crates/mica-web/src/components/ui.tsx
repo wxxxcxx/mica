@@ -62,11 +62,13 @@ export function Segmented<T extends string>({
   options,
   onChange,
   label,
+  disabled = false,
 }: {
   value: T;
   options: { value: T; label: string }[];
   onChange: (next: T) => void;
   label: string;
+  disabled?: boolean;
 }) {
   return (
     <div className="seg-control" role="group" aria-label={label}>
@@ -76,6 +78,7 @@ export function Segmented<T extends string>({
           type="button"
           className={cn(value === option.value && "active")}
           aria-pressed={value === option.value}
+          disabled={disabled}
           onClick={() => onChange(option.value)}
         >
           {option.label}

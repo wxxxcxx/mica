@@ -302,6 +302,7 @@ impl VaultStore {
         if let Some(parent) = from_abs.parent() {
             sync_dir(parent)?;
         }
+        let _ = crate::history::notify_vault_write(&self.root);
         Ok((from_norm, to_norm))
     }
 
@@ -331,6 +332,7 @@ impl VaultStore {
         temp.persist(&dest)
             .map_err(|err| io_error(&dest, err.error))?;
         sync_dir(&parent)?;
+        let _ = crate::history::notify_vault_write(&self.root);
         Ok(dest)
     }
 
@@ -351,6 +353,7 @@ impl VaultStore {
             }
         })?;
         sync_dir(&parent)?;
+        let _ = crate::history::notify_vault_write(&self.root);
         Ok(dest)
     }
 
@@ -371,6 +374,7 @@ impl VaultStore {
         if let Some(parent) = src.parent() {
             sync_dir(parent)?;
         }
+        let _ = crate::history::notify_vault_write(&self.root);
         Ok(dst)
     }
 
@@ -382,6 +386,7 @@ impl VaultStore {
             return Err(MicaError::NoteNotFound(id.clone()));
         }
         fs::remove_file(&dest).map_err(|source| io_error(&dest, source))?;
+        let _ = crate::history::notify_vault_write(&self.root);
         Ok(())
     }
 }

@@ -41,6 +41,8 @@ fn missing_config_loads_defaults() {
 fn config_round_trips_through_disk() {
     let dir = TempDir::new().unwrap();
     let config = VaultConfig {
+        timezone: "UTC".to_owned(),
+        locale: "en".to_owned(),
         frontmatter_format: FrontmatterFormat::Toml,
         ignore: vec!["drafts".to_owned(), "private/**".to_owned()],
         search: SearchConfig {
@@ -60,6 +62,7 @@ fn config_round_trips_through_disk() {
             dir: "templates/custom".to_owned(),
         },
         history: mica_core::HistoryConfig::default(),
+        folders: Default::default(),
     };
     let path = config.save(dir.path()).unwrap();
     assert_eq!(path, dir.path().join(CONFIG_FILE_NAME));

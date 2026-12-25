@@ -1,8 +1,10 @@
 //! Vault configuration (`.mica.toml`): schema, defaults, validation and load/save.
 
 mod diff;
+mod patch;
 mod resolved;
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::io::Write;
 use std::path::{Component, Path, PathBuf};
@@ -14,11 +16,14 @@ use crate::model::FrontmatterFormat;
 
 pub use diff::apply_config_patch;
 pub(crate) use diff::{persist_config_rendered, plan_config_patch};
+pub use patch::{
+    AttachmentsConfigPatch, HistoryConfigPatch, NamingConfigPatch, SearchConfigPatch,
+    TemplatesConfigPatch, VaultConfigPatch,
+};
 pub use resolved::{
-    AttachmentsConfigPatch, ConfigField, ConfigOverrides, ConfigSource, HistoryConfigPatch,
-    NamingConfigPatch, ResolvedAttachmentsConfig, ResolvedHistoryConfig, ResolvedNamingConfig,
-    ResolvedSearchConfig, ResolvedTemplatesConfig, ResolvedVaultConfig, SearchConfigPatch,
-    TemplatesConfigPatch, VaultConfigPatch, resolve_vault_config, resolve_vault_config_from_env,
+    ConfigField, ConfigOverrides, ConfigSource, ResolvedAttachmentsConfig, ResolvedHistoryConfig,
+    ResolvedNamingConfig, ResolvedSearchConfig, ResolvedTemplatesConfig, ResolvedVaultConfig,
+    resolve_vault_config, resolve_vault_config_from_env,
 };
 
 /// Name of the vault configuration file at the vault root.
@@ -157,6 +162,10 @@ impl Default for HistoryConfig {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct VaultConfig {
+    /// Vault time zone (IANA name) used for template dates, inbox naming and grouping.
+    pub timezone: String,
+    /// Vault language used for localized template text such as weekdays.
+    pub locale: String,
     #[serde(with = "frontmatter_format_serde")]
     pub frontmatter_format: FrontmatterFormat,
     pub ignore: Vec<String>,
@@ -165,11 +174,16 @@ pub struct VaultConfig {
     pub attachments: AttachmentsConfig,
     pub templates: TemplatesConfig,
     pub history: HistoryConfig,
+    /// Folder path -> icon mapping stored under `[folders]` in `.mica.toml`.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub folders: BTreeMap<String, String>,
 }
 
 impl Default for VaultConfig {
     fn default() -> Self {
         Self {
+            timezone: "Asia/Shanghai".to_owned(),
+            locale: "zh-CN".to_owned(),
             frontmatter_format: FrontmatterFormat::Yaml,
             ignore: Vec::new(),
             search: SearchConfig::default(),
@@ -177,6 +191,7 @@ impl Default for VaultConfig {
             attachments: AttachmentsConfig::default(),
             templates: TemplatesConfig::default(),
             history: HistoryConfig::default(),
+            folders: BTreeMap::new(),
         }
     }
 }
@@ -218,11 +233,14 @@ impl VaultConfig {
         if let Ok(dir) = fs::File::open(vault_root) {
             let _ = dir.sync_all();
         }
+        let _ = crate::history::notify_vault_write(vault_root);
         Ok(path)
     }
 
     /// Validate naming, attachments and ignore glob settings against the vault root.
     pub fn validate(&self, vault_root: &Path) -> Result<(), MicaError> {
+        crate::timezone::validate_timezone(&self.timezone)?;
+        crate::timezone::parse_vault_locale(&self.locale)?;
         if self.naming.template.trim().is_empty() {
             return Err(MicaError::InvalidOperation(
                 "naming.template must not be empty".to_owned(),
@@ -232,6 +250,56 @@ impl VaultConfig {
         validate_templates_dir(&self.templates.dir)?;
         validate_ignore_globs(vault_root, &self.ignore)
     }
+}
+
+/// Replace the `[folders]` icon table in `.mica.toml` without touching other keys.
+pub(crate) fn persist_folder_icons(
+    vault_root: &Path,
+    icons: &BTreeMap<String, String>,
+) -> Result<(), MicaError> {
+    let _lock = crate::store::lock_vault_root(vault_root)?;
+    let path = vault_root.join(CONFIG_FILE_NAME);
+    let mut doc = match fs::read_to_string(&path) {
+        Ok(raw) => raw
+            .parse::<toml_edit::DocumentMut>()
+            .map_err(|err| MicaError::Config {
+                path: path.clone(),
+                message: err.to_string(),
+            })?,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => toml_edit::DocumentMut::new(),
+        Err(source) => return Err(MicaError::Io { path, source }),
+    };
+    let root = doc.as_table_mut();
+    if icons.is_empty() {
+        root.remove("folders");
+    } else {
+        let mut table = toml_edit::Table::new();
+        for (folder, icon) in icons {
+            table[folder.as_str()] = toml_edit::value(icon.as_str());
+        }
+        root["folders"] = toml_edit::Item::Table(table);
+    }
+    let rendered = doc.to_string();
+    if rendered.trim().is_empty() {
+        return match fs::remove_file(&path) {
+            Ok(()) => Ok(()),
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            Err(source) => Err(MicaError::Io { path, source }),
+        };
+    }
+    let io_err = |source: std::io::Error| MicaError::Io {
+        path: path.clone(),
+        source,
+    };
+    let mut temp = tempfile::NamedTempFile::new_in(vault_root).map_err(io_err)?;
+    temp.write_all(rendered.as_bytes()).map_err(io_err)?;
+    temp.flush().map_err(io_err)?;
+    temp.persist(&path).map_err(|err| MicaError::Io {
+        path: path.clone(),
+        source: err.error,
+    })?;
+    let _ = crate::history::notify_vault_write(vault_root);
+    Ok(())
 }
 
 /// Validate and normalize a vault-relative directory path to `a/b` form.

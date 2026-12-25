@@ -4,7 +4,7 @@ use mica_core::{AttachmentInfo, AuditReport, TrashEntry, TrashItemKind, VaultGra
 use serde::Serialize;
 use serde_json::Value;
 
-use crate::commands::{CommandError, print_json, to_json};
+use crate::commands::{CommandError, display_timestamp, print_json, to_json};
 
 pub(super) fn emit<T: Serialize>(value: &T) -> Result<(), CommandError> {
     print_json(&to_json(value)?);
@@ -202,7 +202,11 @@ pub(super) fn print_trash_entry(entry: &TrashEntry) {
     let title = entry.title.as_deref().unwrap_or("-");
     println!(
         "{} {} {} deleted_at={} title={}",
-        entry.id, kind, entry.original_path, entry.deleted_at, title,
+        entry.id,
+        kind,
+        entry.original_path,
+        display_timestamp(&entry.deleted_at),
+        title,
     );
 }
 

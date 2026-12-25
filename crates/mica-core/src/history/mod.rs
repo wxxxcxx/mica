@@ -1,11 +1,11 @@
 //! Git-backed version history: status, manual init, note history, restore and auto-commit.
 
+mod auto_commit;
 mod gitignore;
 mod scope;
 
 use std::path::Path;
 use std::process::{Command, Output};
-use std::time::SystemTime;
 
 use serde::{Deserialize, Serialize};
 
@@ -13,8 +13,13 @@ use crate::config::VaultConfig;
 use crate::error::MicaError;
 use crate::index::VaultIndex;
 use crate::model::NoteId;
-use crate::store::{VaultStore, system_time_to_iso8601};
+use crate::store::VaultStore;
 
+pub use auto_commit::{
+    AUTO_COMMIT_DEBOUNCE_SECS, AUTO_COMMIT_PENDING_FILE, auto_commit_vault, auto_commit_vault_at,
+    clear_auto_commit_pending, mark_auto_commit_pending, mark_auto_commit_pending_at,
+    notify_vault_write, pending_auto_commit_since, run_due_auto_commit,
+};
 pub use gitignore::sync_mica_gitignore;
 pub use scope::tracked_sensitive_warnings;
 
@@ -261,71 +266,6 @@ pub fn restore_note_revision(
 fn note_has_uncommitted_changes(vault_root: &Path, id: &NoteId) -> Result<bool, MicaError> {
     let output = git(vault_root, &["status", "--porcelain", "--", id.as_str()])?;
     Ok(output.status.success() && !String::from_utf8_lossy(&output.stdout).trim().is_empty())
-}
-
-/// Commit pending vault changes as `mica <mica@localhost>` and optionally push.
-///
-/// In-progress merge/rebase/cherry-pick/revert states and clean vaults are
-/// skipped. Push failures are reported in [`AutoCommitOutcome::push_error`] and
-/// never turn a successful local commit into an error.
-pub fn auto_commit_vault(
-    vault_root: &Path,
-    config: &VaultConfig,
-) -> Result<AutoCommitOutcome, MicaError> {
-    let _lock = crate::store::lock_vault_root(vault_root)?;
-    if !vault_root.join(".git").exists() {
-        return Ok(AutoCommitOutcome {
-            committed: false,
-            changed_files: 0,
-            rev: None,
-            skipped_reason: Some("not_enabled".to_owned()),
-            push_error: None,
-        });
-    }
-    if let Some(op) = detect_git_in_progress(vault_root) {
-        return Ok(AutoCommitOutcome {
-            committed: false,
-            changed_files: 0,
-            rev: None,
-            skipped_reason: Some(op),
-            push_error: None,
-        });
-    }
-    sync_mica_gitignore(vault_root, &config.attachments.dir)?;
-    let staged = stage_allowed_paths(vault_root, false)?;
-    let changed_files = staged.len();
-    if changed_files == 0 {
-        return Ok(AutoCommitOutcome {
-            committed: false,
-            changed_files: 0,
-            rev: None,
-            skipped_reason: Some("clean".to_owned()),
-            push_error: None,
-        });
-    }
-    let timestamp = system_time_to_iso8601(SystemTime::now());
-    let message = format!("mica: {timestamp}, {changed_files} files changed");
-    commit_paths(vault_root, &message, &staged)?;
-    let rev_output = git_ok(vault_root, &["rev-parse", "HEAD"])?;
-    let rev = String::from_utf8_lossy(&rev_output.stdout)
-        .trim()
-        .to_owned();
-    let mut push_error = None;
-    if config.history.auto_push
-        && let Some(remote) = &config.history.remote
-    {
-        let push = git(vault_root, &["push", remote, "HEAD"])?;
-        if !push.status.success() {
-            push_error = Some(String::from_utf8_lossy(&push.stderr).trim().to_owned());
-        }
-    }
-    Ok(AutoCommitOutcome {
-        committed: true,
-        changed_files,
-        rev: Some(rev),
-        skipped_reason: None,
-        push_error,
-    })
 }
 
 fn ensure_enabled(vault_root: &Path) -> Result<(), MicaError> {

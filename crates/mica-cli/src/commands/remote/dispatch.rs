@@ -101,8 +101,8 @@ fn create_note(client: &RemoteClient, args: NewArgs) -> Result<(), CommandError>
         icon: args.icon.as_deref(),
         template: args.template.as_deref(),
         clipboard: args.clipboard.as_deref(),
-        locale: Some(locale),
-        tz_offset_minutes: Some(tz_offset_minutes),
+        locale,
+        tz_offset_minutes,
     };
     let created: Value = client.post_json("/api/notes", &request)?;
     if args.json {

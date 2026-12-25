@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use clap::Args;
 use mica_core::{
     CreateNoteOptions, FrontmatterFormat, TemplateLocale, create_note_with_cursor_outcome,
-    local_tz_offset_minutes, parse_tz_offset, system_locale,
+    parse_tz_offset,
 };
 
 use crate::commands::{
@@ -53,10 +53,10 @@ pub struct NewArgs {
     /// Clipboard text available to `{{clipboard}}` in templates.
     #[arg(long)]
     pub clipboard: Option<String>,
-    /// Timezone offset for template dates, e.g. +08:00 (defaults to local timezone).
+    /// Timezone offset override for template dates, e.g. +08:00 (defaults to vault timezone).
     #[arg(long)]
     pub tz: Option<String>,
-    /// Template locale: en or zh (defaults to system locale).
+    /// Template locale override: en or zh (defaults to vault locale).
     #[arg(long)]
     pub locale: Option<String>,
     /// Emit the created note summary as JSON.
@@ -92,8 +92,8 @@ pub fn run(args: NewArgs) -> Result<(), CommandError> {
         icon: args.icon,
         template: args.template,
         clipboard: args.clipboard,
-        locale: Some(locale),
-        tz_offset_minutes: Some(tz_offset_minutes),
+        locale,
+        tz_offset_minutes,
     };
     let outcome = fail_core(create_note_with_cursor_outcome(
         &store, &mut index, &config, &options,
@@ -138,18 +138,18 @@ pub(crate) fn split_title_and_dir(
 pub(crate) fn resolve_tz_and_locale(
     tz: Option<&str>,
     locale: Option<&str>,
-) -> Result<(i32, TemplateLocale), CommandError> {
+) -> Result<(Option<i32>, Option<TemplateLocale>), CommandError> {
     let offset = match tz {
-        Some(raw) => parse_tz_offset(raw).ok_or_else(|| {
+        Some(raw) => Some(parse_tz_offset(raw).ok_or_else(|| {
             CommandError::failure(format!(
                 "invalid --tz value: {raw} (expected e.g. +08:00, -05:30, UTC or minutes within +/-840)"
             ))
-        })?,
-        None => local_tz_offset_minutes(),
+        })?),
+        None => None,
     };
     let locale = match locale {
-        Some(raw) => parse_locale(raw)?,
-        None => system_locale(),
+        Some(raw) => Some(parse_locale(raw)?),
+        None => None,
     };
     Ok((offset, locale))
 }

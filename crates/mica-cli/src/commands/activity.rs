@@ -6,7 +6,8 @@ use clap::Args;
 use mica_core::activity_events;
 
 use crate::commands::{
-    CommandError, dir_or_current, fail_core, load_config_and_store, print_json, to_json,
+    CommandError, dir_or_current, display_timestamp, fail_core, load_config_and_store, print_json,
+    to_json,
 };
 
 /// Arguments for `mica activity`.
@@ -39,7 +40,7 @@ pub fn run(args: ActivityArgs) -> Result<(), CommandError> {
         for event in &events {
             println!(
                 "{}\t{}\t{}\t{}",
-                event.timestamp,
+                display_timestamp(&event.timestamp),
                 event.kind,
                 event.note_id.as_str(),
                 event.title
@@ -53,7 +54,7 @@ pub(crate) fn print_events(events: &[mica_core::ActivityEvent]) {
     for event in events {
         println!(
             "{}\t{}\t{}\t{}",
-            event.timestamp,
+            display_timestamp(&event.timestamp),
             event.kind,
             event.note_id.as_str(),
             event.title

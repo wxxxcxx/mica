@@ -1,15 +1,15 @@
-//! Per-folder icon metadata stored under `.mica/folder-icons.toml`.
+//! Per-folder icon metadata stored in `.mica.toml` under `[folders]`.
 
 use std::collections::BTreeMap;
 use std::fs;
-use std::io::Write;
 
 use serde::{Deserialize, Serialize};
 
+use crate::config::{VaultConfig, persist_folder_icons};
 use crate::error::MicaError;
 use crate::store::VaultStore;
 
-const ICONS_FILE: &str = ".mica/folder-icons.toml";
+const LEGACY_ICONS_FILE: &str = ".mica/folder-icons.toml";
 
 #[derive(Debug, Default, Serialize, Deserialize)]
 struct IconsFile {
@@ -33,75 +33,44 @@ pub struct FolderInfo {
     pub icon: Option<String>,
 }
 
-fn icons_path(store: &VaultStore) -> std::path::PathBuf {
-    store.root().join(ICONS_FILE)
-}
-
 fn load_icons(store: &VaultStore) -> Result<BTreeMap<String, String>, MicaError> {
-    let path = icons_path(store);
-    match fs::read_to_string(&path) {
+    let config = VaultConfig::load(store.root())?;
+    let mut icons = config.folders;
+    let legacy_path = store.root().join(LEGACY_ICONS_FILE);
+    match fs::read_to_string(&legacy_path) {
         Ok(raw) => {
             let parsed: IconsFile = toml::from_str(&raw).map_err(|err| MicaError::Config {
-                path: path.clone(),
+                path: legacy_path.clone(),
                 message: format!("invalid folder icons state: {err}"),
             })?;
-            Ok(parsed.icons)
+            let mut changed = false;
+            for (path, icon) in parsed.icons {
+                if let std::collections::btree_map::Entry::Vacant(entry) = icons.entry(path) {
+                    entry.insert(icon);
+                    changed = true;
+                }
+            }
+            if changed {
+                persist_folder_icons(store.root(), &icons)?;
+            }
+            fs::remove_file(&legacy_path).map_err(|source| MicaError::Io {
+                path: legacy_path,
+                source,
+            })?;
         }
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(BTreeMap::new()),
-        Err(source) => Err(MicaError::Io { path, source }),
-    }
-}
-
-fn render_icons(icons: &BTreeMap<String, String>) -> String {
-    let mut out = String::from("[icons]\n");
-    for (path, icon) in icons {
-        out.push_str(&format!("{} = {}\n", quote_key(path), quote_string(icon)));
-    }
-    out
-}
-
-fn quote_key(value: &str) -> String {
-    format!("\"{}\"", value.replace('\\', "\\\\").replace('"', "\\\""))
-}
-
-fn quote_string(value: &str) -> String {
-    let mut out = String::from("\"");
-    for ch in value.chars() {
-        match ch {
-            '\\' => out.push_str("\\\\"),
-            '"' => out.push_str("\\\""),
-            '\n' => out.push_str("\\n"),
-            '\r' => out.push_str("\\r"),
-            '\t' => out.push_str("\\t"),
-            other => out.push(other),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
+        Err(source) => {
+            return Err(MicaError::Io {
+                path: legacy_path,
+                source,
+            });
         }
     }
-    out.push('"');
-    out
+    Ok(icons)
 }
 
 fn save_icons(store: &VaultStore, icons: &BTreeMap<String, String>) -> Result<(), MicaError> {
-    let path = icons_path(store);
-    let parent = path
-        .parent()
-        .ok_or_else(|| MicaError::InvalidOperation("invalid icons path".to_owned()))?;
-    fs::create_dir_all(parent).map_err(|source| MicaError::Io {
-        path: parent.to_path_buf(),
-        source,
-    })?;
-    let rendered = render_icons(icons);
-    let io_err = |source: std::io::Error| MicaError::Io {
-        path: path.clone(),
-        source,
-    };
-    let mut temp = tempfile::NamedTempFile::new_in(parent).map_err(io_err)?;
-    temp.write_all(rendered.as_bytes()).map_err(io_err)?;
-    temp.flush().map_err(io_err)?;
-    temp.persist(&path).map_err(|err| MicaError::Io {
-        path: path.clone(),
-        source: err.error,
-    })?;
-    Ok(())
+    persist_folder_icons(store.root(), icons)
 }
 
 /// List all stored folder icons keyed by normalized folder path.

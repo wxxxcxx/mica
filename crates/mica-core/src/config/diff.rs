@@ -65,6 +65,12 @@ fn check_conflicts(
     patch: &VaultConfigPatch,
     current: &super::ResolvedVaultConfig,
 ) -> Result<(), MicaError> {
+    if patch.timezone.is_some() {
+        reject_override("timezone", &current.timezone)?;
+    }
+    if patch.locale.is_some() {
+        reject_override("locale", &current.locale)?;
+    }
     if patch.frontmatter_format.is_some() {
         reject_override("frontmatter_format", &current.frontmatter_format)?;
     }
@@ -136,6 +142,13 @@ fn apply_patch_to_config(
     config: &mut VaultConfig,
     patch: &VaultConfigPatch,
 ) -> Result<(), MicaError> {
+    if let Some(timezone) = &patch.timezone {
+        config.timezone = timezone.trim().to_owned();
+    }
+    if let Some(locale) = &patch.locale {
+        let parsed = crate::timezone::parse_vault_locale(locale)?;
+        config.locale = crate::timezone::vault_locale_str(parsed).to_owned();
+    }
     if let Some(raw) = &patch.frontmatter_format {
         let parsed = parse_frontmatter_format(raw).ok_or_else(|| {
             MicaError::InvalidOperation(format!("invalid frontmatter_format: {raw}"))
@@ -214,6 +227,17 @@ fn load_document(path: &Path) -> Result<DocumentMut, MicaError> {
 fn write_diff(doc: &mut DocumentMut, file: &VaultConfig) {
     let defaults = VaultConfig::default();
     let root = doc.as_table_mut();
+
+    if file.timezone != defaults.timezone {
+        root["timezone"] = value(file.timezone.as_str());
+    } else {
+        root.remove("timezone");
+    }
+    if file.locale != defaults.locale {
+        root["locale"] = value(file.locale.as_str());
+    } else {
+        root.remove("locale");
+    }
 
     if file.frontmatter_format != defaults.frontmatter_format {
         root["frontmatter_format"] = value(frontmatter_format_str(file.frontmatter_format));
@@ -379,7 +403,7 @@ fn set_section_bool(root: &mut toml_edit::Table, section: &str, key: &str, enabl
 
 fn persist_rendered(vault_root: &Path, path: &Path, rendered: &str) -> Result<(), MicaError> {
     if rendered.trim().is_empty() {
-        return match fs::remove_file(path) {
+        let result = match fs::remove_file(path) {
             Ok(()) => Ok(()),
             Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(()),
             Err(source) => Err(MicaError::Io {
@@ -387,6 +411,10 @@ fn persist_rendered(vault_root: &Path, path: &Path, rendered: &str) -> Result<()
                 source,
             }),
         };
+        if result.is_ok() {
+            let _ = crate::history::notify_vault_write(vault_root);
+        }
+        return result;
     }
     let io_err = |source: std::io::Error| MicaError::Io {
         path: path.to_path_buf(),
@@ -399,5 +427,6 @@ fn persist_rendered(vault_root: &Path, path: &Path, rendered: &str) -> Result<()
         path: path.to_path_buf(),
         source: err.error,
     })?;
+    let _ = crate::history::notify_vault_write(vault_root);
     Ok(())
 }

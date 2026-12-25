@@ -7,7 +7,8 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use mica_core::{
     INBOX_DIR, InboxCaptureRequest, InboxPromoteRequest, MicaError, VaultConfig, VaultIndex,
-    VaultStore, audit_vault, capture_inbox_note_at, list_inbox_groups, promote_inbox_note,
+    VaultStore, audit_vault, capture_inbox_note_at, list_inbox_groups_with_config,
+    promote_inbox_note,
 };
 use tempfile::TempDir;
 
@@ -31,7 +32,10 @@ fn read_file(root: &Path, rel: &str) -> String {
 }
 
 fn open_vault(root: &Path) -> (VaultConfig, VaultStore, VaultIndex) {
-    let config = VaultConfig::default();
+    let config = VaultConfig {
+        timezone: "UTC".to_owned(),
+        ..VaultConfig::default()
+    };
     let store = VaultStore::new(root, &config).unwrap();
     let (index, _) = VaultIndex::build(&store, config.search.tokenizer).unwrap();
     (config, store, index)
@@ -142,9 +146,9 @@ fn list_inbox_groups_groups_by_date_descending_and_skips_non_inbox() {
         "notes/outside.md",
         "---\ntitle: Outside\ncreated: 2026-12-26T00:00:00Z\n---\n\n# Outside\n",
     );
-    let (_config, _store, index) = open_vault(root);
+    let (config, _store, index) = open_vault(root);
 
-    let groups = list_inbox_groups(&index);
+    let groups = list_inbox_groups_with_config(&index, &config);
     let dates: Vec<&str> = groups.iter().map(|group| group.date.as_str()).collect();
     assert_eq!(dates, vec!["2026-12-25", "2026-12-24"]);
 
