@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { encodePath } from "./api";
 import { formatMath } from "./math";
 import { Lens } from "@/components/ui";
+import { parseWikiImageAlias } from "./blockTools";
 
 export function stripFrontmatter(content: string): string {
   if (content.startsWith("---")) {
@@ -121,10 +122,10 @@ function markdownImageSrc(raw: string): string {
   return `/api/asset/${encodePath(url)}`;
 }
 
-export function renderInline(text: string, handlers: InlineHandlers, keyPrefix = "i"): ReactNode[] {
+export function renderInline(text: string, handlers: InlineHandlers, keyPrefix = "i", depth = 0): ReactNode[] {
   const out: ReactNode[] = [];
   const pattern =
-    /(!?\[\[[^\]]+\]\])|(!\[[^\]]*\]\([^)\s]+\))|(\[[^\]]+\]\([^)\s]+\))|(`[^`]+`)|(\*\*[^*]+\*\*)|(~~[^~]+~~)|(==[^=]+==)|(\*[^*]+\*)|((?<!\$)\$(?!\$)[^$\n]+?(?<!\$)\$(?!\$))|(#[^\s#]+)/g;
+    /(!?\[\[[^\]]+\]\])|(!\[[^\]]*\]\([^)\s]+\))|(\[[^\]]+\]\([^)\s]+\))|(`[^`]+`)|(\*\*[^*]+\*\*)|(~~[^~]+~~)|(==(?=\S)(?:[^=]|=(?!=))+?==)|(\*[^*]+\*)|((?<!\$)\$(?!\$)[^$\n]+?(?<!\$)\$(?!\$))|(#[^\s#]+)/g;
   let last = 0;
   let match: RegExpExecArray | null;
   let index = 0;
@@ -139,15 +140,22 @@ export function renderInline(text: string, handlers: InlineHandlers, keyPrefix =
       const label = alias || target;
       if (embed) {
         const lower = target.toLowerCase();
-        if (/\.(png|jpe?g|gif|webp|svg|bmp|ico)$/i.test(lower)) {
+        if (/\.(png|jpe?g|gif|webp|svg|bmp|ico|avif)$/i.test(lower)) {
+          const { caption, width } = parseWikiImageAlias(alias);
           out.push(
-            <Lens
+            <span
               key={key}
-              className="body-lens"
-              imgClassName="wiki-image"
-              src={`/api/asset/${encodePath(target)}`}
-              alt={label}
-            />,
+              className="inline-image"
+              title={caption || undefined}
+              style={width ? { width: `${width}px` } : undefined}
+            >
+              <Lens
+                className="body-lens"
+                imgClassName="wiki-image"
+                src={`/api/asset/${encodePath(target)}`}
+                alt={caption || target}
+              />
+            </span>,
           );
         } else {
           out.push(
@@ -174,13 +182,14 @@ export function renderInline(text: string, handlers: InlineHandlers, keyPrefix =
       const image = token.match(/^!\[([^\]]*)\]\(([^)\s]+)\)$/);
       if (image) {
         out.push(
-          <Lens
-            key={key}
-            className="body-lens"
-            imgClassName="md-image"
-            src={markdownImageSrc(image[2])}
-            alt={image[1]}
-          />,
+          <span key={key} className="inline-image" title={image[1] || undefined}>
+            <Lens
+              className="body-lens"
+              imgClassName="md-image"
+              src={markdownImageSrc(image[2])}
+              alt={image[1]}
+            />
+          </span>,
         );
       } else {
         out.push(token);
@@ -232,13 +241,23 @@ export function renderInline(text: string, handlers: InlineHandlers, keyPrefix =
         </code>,
       );
     } else if (token.startsWith("**")) {
-      out.push(<strong key={key}>{token.slice(2, -2)}</strong>);
+      const inner = token.slice(2, -2);
+      out.push(
+        <strong key={key}>{depth < 3 ? renderInline(inner, handlers, `${key}b`, depth + 1) : inner}</strong>,
+      );
     } else if (token.startsWith("~~")) {
-      out.push(<del key={key}>{token.slice(2, -2)}</del>);
+      const inner = token.slice(2, -2);
+      out.push(<del key={key}>{depth < 3 ? renderInline(inner, handlers, `${key}s`, depth + 1) : inner}</del>);
     } else if (token.startsWith("==")) {
-      out.push(<mark key={key} className="inline-mark">{token.slice(2, -2)}</mark>);
+      const inner = token.slice(2, -2);
+      out.push(
+        <mark key={key} className="inline-mark">
+          {depth < 3 ? renderInline(inner, handlers, `${key}h`, depth + 1) : inner}
+        </mark>,
+      );
     } else if (token.startsWith("*")) {
-      out.push(<em key={key}>{token.slice(1, -1)}</em>);
+      const inner = token.slice(1, -1);
+      out.push(<em key={key}>{depth < 3 ? renderInline(inner, handlers, `${key}e`, depth + 1) : inner}</em>);
     } else if (token.startsWith("$")) {
       const source = token.slice(1, -1);
       const rendered = formatMath(source);

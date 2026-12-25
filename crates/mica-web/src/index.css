@@ -2238,7 +2238,7 @@ html[data-magicui-theme-vt="active"]::view-transition-new(root) { clip-path: var
 /* Batch 1: Notion block editor base template (BlockShell) + list tools.
    All chrome is absolutely positioned: hover/menu/fold affordances never
    change a block's box, so edit/read/selected sizes stay identical. */
-.block-row > :not(.block-handle):not(.blk-src-chip):not(.block-fold-btn) { flex: 1; min-width: 0; }
+.block-row > :not(.block-handle):not(.blk-src-chip):not(.block-fold-btn):not(.image-tool) { flex: 1; min-width: 0; }
 .block-row:focus-within .block-handle, .block-row.selected .block-handle { opacity: 1; }
 .block-row.selected {
   background: color-mix(in srgb, var(--link) 7%, transparent);
@@ -2287,3 +2287,119 @@ html[data-magicui-theme-vt="active"]::view-transition-new(root) { clip-path: var
   .list-fold-btn { opacity: 0.55; }
   .block-fold-btn { opacity: 0.55; left: -6px; }
 }
+
+/* Batch 3 block tools: overlays only, never layout (size stability). */
+.tool-block { position: relative; }
+.tool-toolbar {
+  position: absolute; top: 6px; right: 6px; z-index: 8;
+  display: flex; align-items: center; gap: 2px; padding: 2px;
+  border: 1px solid var(--border); border-radius: 8px;
+  background: var(--popover); box-shadow: var(--shadow-sm);
+  opacity: 0; pointer-events: none; transition: opacity 0.12s;
+}
+.tool-block:hover .tool-toolbar, .tool-block:focus-within .tool-toolbar { opacity: 1; pointer-events: auto; }
+.tool-btn {
+  width: 26px; height: 26px; min-height: 26px; flex: none;
+  display: inline-flex; align-items: center; justify-content: center;
+  border-radius: 6px; color: var(--muted-foreground); background: transparent;
+}
+.tool-btn:hover { background: var(--sidebar-hover); color: var(--foreground); }
+.tool-popover {
+  position: absolute; top: 44px; right: 8px; z-index: 20; width: min(320px, calc(100% - 16px));
+  display: flex; flex-direction: column; gap: 8px; padding: 10px;
+  border: 1px solid var(--border); border-radius: 10px;
+  background: var(--popover); box-shadow: var(--shadow-sm);
+}
+.tool-popover-actions { display: flex; justify-content: flex-end; gap: 6px; }
+.tool-empty { padding: 6px 8px; font-size: 12.5px; color: var(--muted-foreground); }
+.tool-overlay-fill { position: absolute; inset: 0; z-index: 7; background: var(--card); }
+.tool-overlay-panel {
+  position: absolute; left: 0; right: 0; top: calc(100% + 6px); z-index: 20;
+  display: flex; flex-direction: column; gap: 8px; padding: 10px;
+  border: 1px solid var(--border); border-radius: 10px;
+  background: var(--popover); box-shadow: var(--shadow-sm);
+}
+.code-lang-btn { border: 1px solid transparent; cursor: pointer; font: inherit; }
+.code-lang-btn:focus-visible { border-color: var(--link); box-shadow: 0 0 0 3px var(--ring); outline: none; }
+.code-lang-menu { max-height: 320px; overflow-y: auto; }
+.code-lang-search { padding: 4px 4px 6px; position: sticky; top: 0; background: var(--popover); z-index: 1; }
+.cb-tool { display: inline-flex; align-items: center; gap: 5px; color: var(--muted-foreground); }
+.code-copy-btn.has-caption { color: var(--brand1); }
+.code-block pre.wrap, .code-edit.wrap { white-space: pre-wrap; word-break: break-word; overflow-x: hidden; }
+.code-block pre { cursor: text; }
+.code-edit {
+  display: block; width: 100%; margin: 0; padding: 15px 18px; border: 0; outline: none;
+  resize: none; background: transparent; color: inherit; overflow-x: auto;
+  font-family: var(--mono-font-family); font-size: 13.5px; line-height: 1.72; white-space: pre;
+}
+.callout-icon-btn { background: transparent; border: 0; padding: 0; cursor: pointer; font-size: 19px; line-height: 1.4; border-radius: 6px; }
+.callout-icon-btn:hover { background: color-mix(in srgb, var(--foreground) 8%, transparent); }
+.callout-type-id { margin-left: auto; font-family: var(--mono-font-family); font-size: 11px; color: var(--muted-foreground); }
+.math-tool { cursor: pointer; }
+.math-editor textarea { font-family: var(--mono-font-family); }
+.math-preview {
+  min-height: 34px; display: grid; place-items: center; padding: 6px 10px;
+  border: 1px dashed var(--border); border-radius: 8px;
+  font-family: "Cambria Math", "STIX Two Math", Georgia, serif; font-size: 1.05em;
+  color: var(--muted-foreground); overflow-x: auto; white-space: nowrap;
+}
+.mermaid-edit {
+  display: block; width: 100%; height: 100%; margin: 0; padding: 11px 13px;
+  border: 0; outline: none; resize: none; background: var(--code-bg); color: inherit;
+  font-family: var(--mono-font-family); font-size: 12.5px; line-height: 1.65; white-space: pre;
+}
+.mermaid-split { display: grid; grid-template-columns: 1fr 1fr; }
+.mermaid-split .mermaid-edit { border-right: 1px solid var(--border); }
+.mermaid-split-preview { overflow: auto; min-width: 0; }
+.mermaid-split-preview .mermaid-block { margin: 0; border: 0; border-radius: 0; height: 100%; }
+.image-tool { margin: 10px 0; max-width: 100%; }
+.image-tool > img { display: block; width: 100%; height: auto; border-radius: 8px; }
+.image-caption { display: block; margin-top: 6px; text-align: center; font-size: 13px; font-style: italic; color: var(--muted-foreground); }
+.inline-image { display: inline-block; max-width: 100%; vertical-align: top; }
+.image-handle {
+  position: absolute; top: 50%; z-index: 8; width: 10px; height: 44px;
+  transform: translateY(-50%); border: 1px solid var(--border-strong); border-radius: 999px;
+  background: var(--popover); box-shadow: var(--shadow-sm); cursor: ew-resize;
+  opacity: 0; transition: opacity 0.12s; touch-action: none; padding: 0;
+}
+.image-handle.left { left: 6px; }
+.image-handle.right { right: 6px; }
+.image-tool:hover .image-handle, .image-tool:focus-within .image-handle { opacity: 1; }
+.image-width-badge {
+  position: absolute; left: 50%; bottom: 10px; z-index: 8; transform: translateX(-50%);
+  padding: 1px 8px; border-radius: 999px; font-size: 11.5px;
+  background: var(--popover); border: 1px solid var(--border); color: var(--muted-foreground);
+  pointer-events: none;
+}
+.image-fullscreen { max-width: min(96vw, 1100px); }
+.image-fullscreen img { display: block; width: 100%; height: auto; max-height: 82vh; object-fit: contain; border-radius: 8px; }
+.link-card {
+  display: flex; align-items: center; gap: 12px; margin: 10px 0; padding: 12px 14px;
+  border: 1px solid var(--border); border-radius: 10px; background: var(--card);
+  color: inherit; text-decoration: none; box-shadow: var(--shadow-sm);
+}
+.link-card:hover { border-color: var(--border-strong); background: var(--sidebar-hover); }
+.link-card-avatar {
+  flex: none; width: 36px; height: 36px; display: grid; place-items: center;
+  border-radius: 9px; background: var(--muted); color: var(--muted-foreground);
+  font-weight: 700; font-size: 16px;
+}
+.link-card-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.link-card-title { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.link-card-domain { display: inline-flex; align-items: center; gap: 4px; font-size: 12.5px; color: var(--muted-foreground); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.link-card-open { flex: none; color: var(--muted-foreground); }
+@media (max-width: 1024px) {
+  .tool-toolbar { opacity: 1; pointer-events: auto; }
+  .image-handle { opacity: 1; width: 14px; }
+  .mermaid-split { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; }
+  .code-edit { padding: 13px 14px; font-size: 12.5px; }
+}
+/* Caption popover must escape the code frame; keep rounded corners per part. */
+.code-block.tool-block { overflow: visible; }
+.code-block.tool-block .cb-head { border-radius: 10px 10px 0 0; }
+.code-block.tool-block pre, .code-block.tool-block .code-edit { border-radius: 0 0 10px 10px; }
+/* Image width is the block width; do not let the row flex stretch it. */
+.block-row > .image-tool { flex: 0 1 auto; }
+
+.mermaid-edit { padding-top: 44px; }
+.code-edit { field-sizing: content; }
