@@ -5,7 +5,7 @@ mod common;
 
 use std::fs;
 
-use common::{TestServer, dir_str, mica_with_env, stdout, write_file};
+use common::{TestServer, dir_str, mica_with_env, stderr, stdout, write_file};
 use mica_core::CONFIG_FILE_NAME;
 use serde_json::{Value, json};
 use tempfile::TempDir;
@@ -128,7 +128,7 @@ fn env_override_reports_source_and_conflicts_on_put() {
 }
 
 #[test]
-fn cli_and_serve_resolve_same_env_overrides_and_mask_remote_password() {
+fn cli_and_serve_resolve_same_env_overrides_and_clean_remote() {
     let dir = TempDir::new().unwrap();
     write_file(dir.path(), "seed.md", "# Seed\n");
     let envs = [
@@ -137,10 +137,7 @@ fn cli_and_serve_resolve_same_env_overrides_and_mask_remote_password() {
         ("MICA_ATTACHMENTS_DIR", "env-assets/"),
         ("MICA_TEMPLATES_DIR", "env-templates"),
         ("MICA_HISTORY_AUTO_COMMIT", "false"),
-        (
-            "MICA_HISTORY_REMOTE",
-            "https://user:secret@example.com/repo.git",
-        ),
+        ("MICA_HISTORY_REMOTE", "https://example.com/repo.git"),
     ];
     let server = TestServer::start_with_env(dir.path(), &envs);
     let api = server.json("/api/config");
@@ -160,7 +157,27 @@ fn cli_and_serve_resolve_same_env_overrides_and_mask_remote_password() {
     assert_eq!(api["history"]["auto_commit"]["value"], false);
     assert_eq!(
         api["history"]["remote"]["value"],
-        "https://user:***@example.com/repo.git"
+        "https://example.com/repo.git"
     );
-    assert!(!api.to_string().contains("secret"));
+}
+
+#[test]
+fn cli_rejects_embedded_history_remote_credentials_without_leaking_secret() {
+    let dir = TempDir::new().unwrap();
+    for remote in [
+        "https://user:s3cr3tpass@example.com/repo.git",
+        "https://ghp_SECRETTOKEN@example.com/repo.git",
+        "https://example.com/repo.git?token=QUERYSECRET",
+    ] {
+        let output = mica_with_env(
+            &["config", "get", dir_str(&dir), "--json"],
+            &[("MICA_HISTORY_REMOTE", remote)],
+        );
+        assert!(!output.status.success());
+        let combined = format!("{}{}", stdout(&output), stderr(&output));
+        assert!(combined.contains("git credentials"), "{combined}");
+        assert!(!combined.contains("s3cr3tpass"), "{combined}");
+        assert!(!combined.contains("ghp_SECRETTOKEN"), "{combined}");
+        assert!(!combined.contains("QUERYSECRET"), "{combined}");
+    }
 }

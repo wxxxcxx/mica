@@ -332,7 +332,11 @@ pub fn resolve_vault_config(
         &env_lookup,
         |raw| {
             let trimmed = raw.trim();
-            Ok((!trimmed.is_empty()).then(|| trimmed.to_owned()))
+            if trimmed.is_empty() {
+                return Ok(None);
+            }
+            super::validate_history_remote_credentials(trimmed)?;
+            Ok(Some(trimmed.to_owned()))
         },
         file.history.remote.clone(),
         keys.history_remote,
