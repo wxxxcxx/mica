@@ -149,14 +149,15 @@ impl LiveVault {
             report.links_recomputed = true;
         }
         persist_config_rendered(&self.root, &rendered)?;
+        let (effective_config, resolved) =
+            resolve_vault_config_from_env(&self.root, &self.cli_overrides)?;
         *self.store.write().map_err(|_| lock_poisoned())? = store;
-        *self.config.write().map_err(|_| lock_poisoned())? = config.clone();
+        *self.config.write().map_err(|_| lock_poisoned())? = effective_config;
         self.current.store(Arc::new(RwLock::new(index)));
         self.record_rebuild(&report)?;
         if self.root.join(".git").exists() {
             crate::history::sync_mica_gitignore(&self.root, &config.attachments.dir)?;
         }
-        let (_, resolved) = resolve_vault_config_from_env(&self.root, &self.cli_overrides)?;
         Ok(resolved)
     }
 

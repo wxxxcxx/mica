@@ -117,6 +117,7 @@ pub fn run_due_auto_commit(
         return Ok(skipped("not_enabled"));
     };
     let mut outcome = outcome;
+    set_blocked_push_notice(&mut outcome, config);
     if outcome.committed
         && config.history.auto_push
         && let Some(remote) = &config.history.remote
@@ -134,8 +135,18 @@ pub fn run_due_auto_commit_local(
     debounce: Duration,
     now: SystemTime,
 ) -> Result<AutoCommitOutcome, MicaError> {
-    due_auto_commit_local(vault_root, config, debounce, now)
-        .map(|outcome| outcome.unwrap_or_else(|| skipped("not_enabled")))
+    let mut outcome = due_auto_commit_local(vault_root, config, debounce, now)?
+        .unwrap_or_else(|| skipped("not_enabled"));
+    set_blocked_push_notice(&mut outcome, config);
+    Ok(outcome)
+}
+
+fn set_blocked_push_notice(outcome: &mut AutoCommitOutcome, config: &VaultConfig) {
+    if outcome.committed
+        && let Some(reason) = &config.history_auto_push_blocked_reason
+    {
+        outcome.push_error = Some(reason.clone());
+    }
 }
 
 fn due_auto_commit_local(
@@ -195,6 +206,7 @@ pub fn auto_commit_vault_at(
     now: SystemTime,
 ) -> Result<AutoCommitOutcome, MicaError> {
     let mut outcome = auto_commit_vault_local_at(vault_root, config, now)?;
+    set_blocked_push_notice(&mut outcome, config);
     if outcome.committed
         && config.history.auto_push
         && let Some(remote) = &config.history.remote
@@ -248,7 +260,7 @@ pub fn push_vault_remote(vault_root: &Path, remote: &str) -> Option<String> {
     if let Err(err) = validate_history_remote_credentials(remote) {
         return Some(mask_sensitive_text(&err.to_string()));
     }
-    match git(vault_root, &["push", remote, "HEAD"]) {
+    match git(vault_root, &["push", "--", remote, "HEAD"]) {
         Ok(output) if output.status.success() => None,
         Ok(output) => {
             let message = mask_sensitive_text(String::from_utf8_lossy(&output.stderr).trim());

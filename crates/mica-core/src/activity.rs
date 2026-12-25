@@ -1,7 +1,6 @@
 //! Vault activity derived from Git history when available, with file timestamp fallback.
 
 use std::collections::BTreeSet;
-use std::process::Command;
 use std::time::{Duration, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
@@ -90,7 +89,7 @@ pub fn activity_events(
 }
 
 fn git_events(store: &VaultStore, index: &VaultIndex) -> Vec<(String, NoteId, String)> {
-    let output = Command::new("git")
+    let output = crate::history::git_command()
         .current_dir(store.root())
         .args([
             "log",

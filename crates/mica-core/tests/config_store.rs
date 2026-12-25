@@ -63,6 +63,7 @@ fn config_round_trips_through_disk() {
         },
         history: mica_core::HistoryConfig::default(),
         folders: Default::default(),
+        history_auto_push_blocked_reason: None,
     };
     let path = config.save(dir.path()).unwrap();
     assert_eq!(path, dir.path().join(CONFIG_FILE_NAME));
