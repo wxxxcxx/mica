@@ -672,7 +672,7 @@ export default function App() {
   if (authLoading) {
     return (
       <div className="boot-screen">
-        <div className="logo">🪨</div>
+        <img className="logo" src="/favicon.svg" alt="mica" />
         <p>{tr(lang, "正在打开笔记库…", "Opening your vault…")}</p>
       </div>
     );

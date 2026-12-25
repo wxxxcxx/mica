@@ -108,8 +108,8 @@ kbd {
 .sb-top { display: flex; align-items: center; justify-content: space-between; padding: 2px 6px 8px; }
 .brand { display: flex; align-items: center; gap: 8px; }
 .logo {
-  width: 28px; height: 28px; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center;
-  background: linear-gradient(135deg, var(--cover-a), var(--cover-b)); font-size: 15px;
+  width: 28px; height: 28px; border-radius: 8px; display: block; flex: none;
+  transition: transform 0.24s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 .brand-name { font-weight: 700; font-size: 16px; letter-spacing: -0.01em; }
 .icon-btn {
@@ -347,7 +347,9 @@ html[data-theme="dark"] .badge.amber { color: #fbbf24; }
 /* Login */
 .login-page { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 20px; background: var(--muted); }
 .login-card { width: min(380px, 100%); background: var(--card); border: 1px solid var(--border); border-radius: 16px; box-shadow: var(--shadow-lg); padding: 32px 30px 26px; }
-.login-card .logo { width: 40px; height: 40px; border-radius: 11px; font-size: 21px; margin-bottom: 15px; }
+.login-card .logo { width: 40px; height: 40px; border-radius: 11px; margin-bottom: 15px; }
+.brand:hover .logo, .login-card .logo:hover { transform: rotate(-6deg) scale(1.07); }
+@media (prefers-reduced-motion: reduce) { .logo { transition: none; } .brand:hover .logo, .login-card .logo:hover { transform: none; } }
 .login-card h1 { margin: 0 0 6px; font-size: 22px; font-weight: 720; letter-spacing: -0.01em; }
 .login-sub { margin: 0 0 20px; color: var(--muted-foreground); font-size: 13.5px; line-height: 1.6; }
 .login-card label { display: block; font-size: 13px; font-weight: 600; margin: 0 0 6px; }

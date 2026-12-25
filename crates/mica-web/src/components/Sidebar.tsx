@@ -120,7 +120,7 @@ export function Sidebar({
       <aside className={cn("sidebar", prefs.compact && "compact", mobileOpen && "mobile-open")}>
         <div className="sb-top">
           <button type="button" className="brand" onClick={() => onNavigate("home")}>
-            <span className="logo">🪨</span>
+            <img className="logo" src="/favicon.svg" alt="" aria-hidden="true" />
             <span className="brand-name">mica</span>
           </button>
           <div className="sb-top-actions">

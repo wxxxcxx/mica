@@ -50,7 +50,7 @@ export function Login({
   return (
     <div className="login-page">
       <form className="login-card" onSubmit={submit} autoComplete="on">
-        <div className="logo">🪨</div>
+        <img className="logo" src="/favicon.svg" alt="mica" />
         <h1>{tr(lang, "登录 mica", "Sign in to mica")}</h1>
         <p className="login-sub">
           {tr(
