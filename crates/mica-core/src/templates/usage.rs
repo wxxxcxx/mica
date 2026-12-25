@@ -18,12 +18,12 @@ struct UsageState {
     counts: BTreeMap<String, u64>,
 }
 
-fn usage_path(root: &Path) -> PathBuf {
-    root.join(USAGE_FILE)
+fn usage_path(root: &Path) -> Result<PathBuf, MicaError> {
+    crate::internal::internal_file_path(root, USAGE_FILE)
 }
 
 pub(super) fn load_counts(store: &VaultStore) -> Result<BTreeMap<String, u64>, MicaError> {
-    let path = usage_path(store.root());
+    let path = usage_path(store.root())?;
     match fs::read_to_string(&path) {
         Ok(raw) => {
             let state: UsageState =
@@ -38,8 +38,18 @@ pub(super) fn load_counts(store: &VaultStore) -> Result<BTreeMap<String, u64>, M
     }
 }
 
+/// Load usage counts for ancillary/read paths: propagate internal-path
+/// confinement rejections, but tolerate ordinary read/parse failures.
+pub(super) fn load_counts_lenient(store: &VaultStore) -> Result<BTreeMap<String, u64>, MicaError> {
+    match load_counts(store) {
+        Ok(counts) => Ok(counts),
+        Err(err) if err.is_confinement_rejection() => Err(err),
+        Err(_) => Ok(BTreeMap::new()),
+    }
+}
+
 fn write_counts(store: &VaultStore, counts: &BTreeMap<String, u64>) -> Result<(), MicaError> {
-    let path = usage_path(store.root());
+    let path = usage_path(store.root())?;
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).map_err(|source| MicaError::Io {
             path: parent.to_path_buf(),

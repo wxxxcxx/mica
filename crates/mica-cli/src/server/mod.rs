@@ -152,7 +152,8 @@ impl From<MicaError> for ApiError {
             MicaError::InvalidNoteId(_)
             | MicaError::MalformedFrontmatter { .. }
             | MicaError::InvalidOperation(_)
-            | MicaError::PathOutsideVault(_) => StatusCode::BAD_REQUEST,
+            | MicaError::PathOutsideVault(_)
+            | MicaError::InternalPathSymlink(_) => StatusCode::BAD_REQUEST,
             MicaError::Io { .. }
             | MicaError::Config { .. }
             | MicaError::Index(_)

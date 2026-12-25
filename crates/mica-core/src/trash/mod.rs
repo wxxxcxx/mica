@@ -10,6 +10,7 @@ use tempfile::NamedTempFile;
 
 use crate::error::MicaError;
 use crate::index::{FileDiagnostic, VaultIndex};
+use crate::internal::internal_path;
 use crate::model::NoteId;
 use crate::store::{VaultStore, system_time_to_iso8601};
 
@@ -86,7 +87,7 @@ pub fn trash_note(
     let title = index.get_note(id).map(|note| note.summary.title.clone());
     let original_path = id.as_str().to_owned();
     let now = SystemTime::now();
-    let root = trash_root(store);
+    let root = trash_root(store)?;
     fs::create_dir_all(&root).map_err(|source| io_error(&root, source))?;
     let entry_id = next_entry_id(&root, &original_path, now)?;
     let entry_dir = root.join(&entry_id);
@@ -136,7 +137,7 @@ pub fn trash_folder(
         .collect();
     let backlink_count: usize = affected.iter().map(|id| index.backlinks(id).len()).sum();
     let now = SystemTime::now();
-    let root = trash_root(store);
+    let root = trash_root(store)?;
     fs::create_dir_all(&root).map_err(|source| io_error(&root, source))?;
     let entry_id = next_entry_id(&root, &normalized, now)?;
     let entry_dir = root.join(&entry_id);
@@ -180,7 +181,7 @@ pub fn list_trash_with_diagnostics(
 ) -> Result<(Vec<TrashEntry>, Vec<FileDiagnostic>), MicaError> {
     let mut entries = Vec::new();
     let mut diagnostics = Vec::new();
-    for path in entry_dirs(&trash_root(store))? {
+    for path in entry_dirs(store)? {
         match read_meta(&path) {
             Ok(Some(entry)) => entries.push(entry),
             Ok(None) => diagnostics.push(FileDiagnostic {
@@ -218,9 +219,12 @@ pub fn restore_trash_entry(
 ) -> Result<TrashRestoreReport, MicaError> {
     let _lock = store.lock_writes()?;
     validate_trash_id(trash_id)?;
-    let entry_dir = trash_root(store).join(trash_id);
+    let entry_dir = trash_entry_dir(store, trash_id)?;
     let entry = load_meta(&entry_dir, trash_id)?;
-    let content = entry_dir.join(CONTENT_NAME);
+    let content = internal_path(
+        store.root(),
+        Path::new(".mica/trash").join(trash_id).join(CONTENT_NAME),
+    )?;
     if !content.exists() {
         return Err(MicaError::TrashEntryNotFound(trash_id.to_owned()));
     }
@@ -267,36 +271,60 @@ pub fn restore_trash_entry(
 pub fn purge_trash_entry(store: &VaultStore, trash_id: &str) -> Result<TrashEntry, MicaError> {
     let _lock = store.lock_writes()?;
     validate_trash_id(trash_id)?;
-    let entry_dir = trash_root(store).join(trash_id);
+    let entry_dir = trash_entry_dir(store, trash_id)?;
     let entry = load_meta(&entry_dir, trash_id)?;
-    fs::remove_dir_all(&entry_dir).map_err(|source| io_error(&entry_dir, source))?;
+    remove_entry_tree(&entry_dir)?;
     Ok(entry)
 }
 
 /// Permanently delete every trash entry.
 pub fn empty_trash(store: &VaultStore) -> Result<TrashEmptyReport, MicaError> {
     let _lock = store.lock_writes()?;
+    let root = trash_root(store)?;
     let mut removed_count = 0;
-    for path in entry_dirs(&trash_root(store))? {
-        fs::remove_dir_all(&path).map_err(|source| io_error(&path, source))?;
-        removed_count += 1;
+    let dir = match fs::read_dir(&root) {
+        Ok(dir) => dir,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+            return Ok(TrashEmptyReport { removed_count });
+        }
+        Err(source) => return Err(io_error(&root, source)),
+    };
+    let mut paths = Vec::new();
+    for item in dir {
+        let item = item.map_err(|source| io_error(&root, source))?;
+        paths.push(item.path());
+    }
+    for path in paths {
+        let meta = fs::symlink_metadata(&path).map_err(|source| io_error(&path, source))?;
+        if meta.file_type().is_symlink() {
+            fs::remove_file(&path).map_err(|source| io_error(&path, source))?;
+            removed_count += 1;
+        } else if meta.is_dir() {
+            fs::remove_dir_all(&path).map_err(|source| io_error(&path, source))?;
+            removed_count += 1;
+        }
     }
     Ok(TrashEmptyReport { removed_count })
 }
 
-fn trash_root(store: &VaultStore) -> PathBuf {
-    store.root().join(".mica").join("trash")
+fn trash_root(store: &VaultStore) -> Result<PathBuf, MicaError> {
+    crate::internal::internal_dir_path(store.root(), ".mica/trash")
 }
 
-fn entry_dirs(root: &Path) -> Result<Vec<PathBuf>, MicaError> {
-    let dir = match fs::read_dir(root) {
+fn trash_entry_dir(store: &VaultStore, trash_id: &str) -> Result<PathBuf, MicaError> {
+    crate::internal::internal_dir_path(store.root(), Path::new(".mica/trash").join(trash_id))
+}
+
+fn entry_dirs(store: &VaultStore) -> Result<Vec<PathBuf>, MicaError> {
+    let root = trash_root(store)?;
+    let dir = match fs::read_dir(&root) {
         Ok(dir) => dir,
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
-        Err(source) => return Err(io_error(root, source)),
+        Err(source) => return Err(io_error(&root, source)),
     };
     let mut paths = Vec::new();
     for item in dir {
-        let item = item.map_err(|source| io_error(root, source))?;
+        let item = item.map_err(|source| io_error(&root, source))?;
         let path = item.path();
         if item
             .file_type()
@@ -317,12 +345,19 @@ fn io_error(path: impl Into<PathBuf>, source: std::io::Error) -> MicaError {
 }
 
 fn cleanup_entry_dir(entry_dir: &Path) {
-    let _ = fs::remove_dir_all(entry_dir);
+    let _ = remove_entry_tree(entry_dir);
 }
 
 fn remove_entry_dir(entry_dir: &Path) -> Result<(), MicaError> {
-    match fs::remove_dir_all(entry_dir) {
-        Ok(()) => Ok(()),
+    remove_entry_tree(entry_dir)
+}
+
+fn remove_entry_tree(entry_dir: &Path) -> Result<(), MicaError> {
+    match fs::symlink_metadata(entry_dir) {
+        Ok(meta) if meta.file_type().is_symlink() => {
+            fs::remove_file(entry_dir).map_err(|source| io_error(entry_dir, source))
+        }
+        Ok(_) => fs::remove_dir_all(entry_dir).map_err(|source| io_error(entry_dir, source)),
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(()),
         Err(source) => Err(io_error(entry_dir, source)),
     }
@@ -379,6 +414,14 @@ fn write_meta(entry_dir: &Path, entry: &TrashEntry) -> Result<(), MicaError> {
 
 fn read_meta(entry_dir: &Path) -> Result<Option<TrashEntry>, MicaError> {
     let path = entry_dir.join(META_FILE);
+    match fs::symlink_metadata(&path) {
+        Ok(meta) if meta.file_type().is_symlink() => {
+            return Err(MicaError::InternalPathSymlink(path));
+        }
+        Ok(_) => {}
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(source) => return Err(io_error(&path, source)),
+    }
     match fs::read_to_string(&path) {
         Ok(text) => serde_json::from_str(&text).map(Some).map_err(|err| {
             MicaError::Index(format!(

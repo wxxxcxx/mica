@@ -39,6 +39,8 @@ pub enum MicaError {
     Config { path: PathBuf, message: String },
     #[error("path escapes vault root: {0}")]
     PathOutsideVault(PathBuf),
+    #[error("refusing symlink in internal path {0}: confinement requires a real path inside .mica")]
+    InternalPathSymlink(PathBuf),
     #[error("index error: {0}")]
     Index(String),
     #[error("watch error: {0}")]
@@ -77,4 +79,15 @@ pub enum MicaError {
         path: String,
         referenced_by: Vec<NoteId>,
     },
+}
+
+impl MicaError {
+    /// Whether this error is a symlink/confinement rejection rather than a
+    /// generic read or parse failure.
+    pub fn is_confinement_rejection(&self) -> bool {
+        matches!(
+            self,
+            Self::InternalPathSymlink(_) | Self::PathOutsideVault(_)
+        )
+    }
 }

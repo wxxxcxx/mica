@@ -17,12 +17,12 @@ struct DismissedFile {
     dismissed: BTreeMap<String, String>,
 }
 
-fn dismissed_path(store: &VaultStore) -> std::path::PathBuf {
-    store.root().join(DISMISSED_FILE)
+fn dismissed_path(store: &VaultStore) -> Result<std::path::PathBuf, MicaError> {
+    crate::internal::internal_file_path(store.root(), DISMISSED_FILE)
 }
 
 pub(super) fn load(store: &VaultStore) -> Result<BTreeMap<String, String>, MicaError> {
-    let path = dismissed_path(store);
+    let path = dismissed_path(store)?;
     match fs::read_to_string(&path) {
         Ok(raw) => {
             let parsed: DismissedFile = toml::from_str(&raw).map_err(|err| MicaError::Config {
@@ -53,7 +53,7 @@ fn quote(value: &str) -> String {
 }
 
 fn save(store: &VaultStore, dismissed: &BTreeMap<String, String>) -> Result<(), MicaError> {
-    let path = dismissed_path(store);
+    let path = dismissed_path(store)?;
     let parent = path
         .parent()
         .ok_or_else(|| MicaError::InvalidOperation("invalid dismissed state path".to_owned()))?;
