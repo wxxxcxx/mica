@@ -1,0 +1,293 @@
+// Block/table operations for the Tiptap UI layer (batch 3). All operations
+// are ProseMirror transactions on the document; Markdown is only produced
+// by the serializer on save, so nothing here can invent file syntax.
+import type { Editor } from "@tiptap/core";
+import { NodeSelection, TextSelection } from "@tiptap/pm/state";
+import type { Node as PMNode } from "@tiptap/pm/model";
+
+export type BlockRef = { pos: number; node: PMNode };
+
+/** Top-level block containing `pos` (or the block starting at `pos`). */
+export function blockAt(editor: Editor, pos: number): BlockRef | null {
+  const { doc } = editor.state;
+  const clamped = Math.max(0, Math.min(pos, doc.content.size));
+  let found: BlockRef | null = null;
+  doc.forEach((node, offset) => {
+    if (clamped >= offset && clamped <= offset + node.nodeSize) {
+      found = { pos: offset, node };
+    }
+  });
+  return found;
+}
+
+export function currentBlock(editor: Editor): BlockRef | null {
+  const { selection } = editor.state;
+  if (selection instanceof NodeSelection) {
+    return { pos: selection.from, node: selection.node };
+  }
+  return blockAt(editor, selection.from);
+}
+
+export function selectBlock(editor: Editor, pos: number): boolean {
+  const block = blockAt(editor, pos);
+  if (!block) return false;
+  const selection = NodeSelection.create(editor.state.doc, block.pos);
+  editor.view.dispatch(editor.state.tr.setSelection(selection));
+  editor.view.focus();
+  return true;
+}
+
+export function blockMarkdown(editor: Editor, block: BlockRef): string {
+  const manager = editor.markdown;
+  if (!manager) return block.node.textContent;
+  return manager
+    .serialize({ type: "doc", content: [block.node.toJSON()] })
+    .replace(/\n+$/, "");
+}
+
+export function replaceBlockWithMarkdown(editor: Editor, block: BlockRef, markdown: string) {
+  const manager = editor.markdown;
+  if (!manager) return false;
+  const parsed = manager.parse(markdown);
+  const nodes = (parsed.content ?? []).map((child) =>
+    editor.schema.nodeFromJSON(child),
+  );
+  const tr = editor.state.tr.replaceWith(
+    block.pos,
+    block.pos + block.node.nodeSize,
+    nodes.length ? nodes : editor.schema.nodes.paragraph.create(),
+  );
+  editor.view.dispatch(tr);
+  editor.view.focus();
+  return true;
+}
+
+export function duplicateBlock(editor: Editor, block: BlockRef) {
+  const at = block.pos + block.node.nodeSize;
+  editor.view.dispatch(editor.state.tr.insert(at, block.node));
+  selectBlock(editor, at);
+}
+
+export function deleteBlock(editor: Editor, block: BlockRef) {
+  const { doc } = editor.state;
+  if (doc.childCount <= 1) {
+    editor.chain().focus().clearContent().run();
+    return;
+  }
+  editor.view.dispatch(
+    editor.state.tr.delete(block.pos, block.pos + block.node.nodeSize),
+  );
+  editor.view.focus();
+}
+
+export function moveBlock(editor: Editor, block: BlockRef, direction: -1 | 1): boolean {
+  const { doc } = editor.state;
+  const blocks: BlockRef[] = [];
+  doc.forEach((node, offset) => blocks.push({ pos: offset, node }));
+  const index = blocks.findIndex((entry) => entry.pos === block.pos);
+  const target = blocks[index + direction];
+  if (!target) return false;
+  const tr = editor.state.tr;
+  if (direction === 1) {
+    tr.delete(block.pos, block.pos + block.node.nodeSize);
+    tr.insert(target.pos + target.node.nodeSize - block.node.nodeSize, block.node);
+    editor.view.dispatch(tr);
+    selectBlock(editor, target.pos + target.node.nodeSize - block.node.nodeSize);
+  } else {
+    tr.delete(block.pos, block.pos + block.node.nodeSize);
+    tr.insert(target.pos, block.node);
+    editor.view.dispatch(tr);
+    selectBlock(editor, target.pos);
+  }
+  return true;
+}
+
+export type TurnIntoId =
+  | "p" | "h1" | "h2" | "h3" | "ul" | "ol" | "todo" | "quote" | "callout" | "code";
+
+export function turnInto(editor: Editor, block: BlockRef, id: TurnIntoId) {
+  // Select inside the block first so chain commands apply to it.
+  const inside = Math.min(block.pos + 1, block.pos + block.node.nodeSize - 1);
+  editor.view.dispatch(
+    editor.state.tr.setSelection(TextSelection.create(editor.state.doc, inside)),
+  );
+  const chain = editor.chain().focus();
+  switch (id) {
+    case "p":
+      chain.setParagraph().run();
+      break;
+    case "h1":
+    case "h2":
+    case "h3":
+      chain.setHeading({ level: Number(id[1]) as 1 | 2 | 3 }).run();
+      break;
+    case "ul":
+      chain.toggleBulletList().run();
+      break;
+    case "ol":
+      chain.toggleOrderedList().run();
+      break;
+    case "todo":
+      chain.toggleTaskList().run();
+      break;
+    case "quote":
+      chain.toggleBlockquote().run();
+      break;
+    case "code":
+      chain.setCodeBlock().run();
+      break;
+    case "callout": {
+      const current = blockAt(editor, block.pos);
+      if (!current || current.node.type.name === "callout") break;
+      const callout = editor.schema.nodes.callout.create(
+        { kind: "note", title: "", inlineBody: false },
+        current.node.type.name === "paragraph"
+          ? [current.node]
+          : [editor.schema.nodes.paragraph.create(null, current.node.content)],
+      );
+      editor.view.dispatch(
+        editor.state.tr.replaceWith(
+          current.pos,
+          current.pos + current.node.nodeSize,
+          callout,
+        ),
+      );
+      editor.view.focus();
+      break;
+    }
+  }
+}
+
+// ------------------------------------------------------------------- table
+export type TableRef = { pos: number; node: PMNode; row: number; col: number };
+
+export function tableAt(editor: Editor): TableRef | null {
+  const { selection, doc } = editor.state;
+  const $pos = doc.resolve(selection.from);
+  for (let depth = $pos.depth; depth > 0; depth -= 1) {
+    const node = $pos.node(depth);
+    if (node.type.name === "table") {
+      const pos = $pos.before(depth);
+      // Row/col from the cell ancestors.
+      let row = 0;
+      let col = 0;
+      for (let d = $pos.depth; d > depth; d -= 1) {
+        const name = $pos.node(d).type.name;
+        if (name === "tableRow") row = $pos.index(depth);
+        if (name === "tableCell" || name === "tableHeader") col = $pos.index(d - 1);
+      }
+      return { pos, node, row, col };
+    }
+  }
+  return null;
+}
+
+function replaceTable(editor: Editor, table: TableRef, rows: PMNode[][]) {
+  const { schema } = editor;
+  const rowNodes = rows.map((cells, rowIndex) =>
+    schema.nodes.tableRow.create(
+      null,
+      cells.map((cell) => {
+        const wantHeader = rowIndex === 0;
+        const isHeader = cell.type.name === "tableHeader";
+        if (wantHeader === isHeader) return cell;
+        const type = wantHeader ? schema.nodes.tableHeader : schema.nodes.tableCell;
+        return type.create(cell.attrs, cell.content);
+      }),
+    ),
+  );
+  const next = schema.nodes.table.create(table.node.attrs, rowNodes);
+  editor.view.dispatch(
+    editor.state.tr.replaceWith(table.pos, table.pos + table.node.nodeSize, next),
+  );
+  editor.view.focus();
+}
+
+function tableGrid(table: PMNode): PMNode[][] {
+  const rows: PMNode[][] = [];
+  table.forEach((row) => {
+    const cells: PMNode[] = [];
+    row.forEach((cell) => cells.push(cell));
+    rows.push(cells);
+  });
+  return rows;
+}
+
+export function moveTableRow(editor: Editor, table: TableRef, from: number, to: number) {
+  const rows = tableGrid(table.node);
+  if (from === to || !rows[from] || to < 0 || to >= rows.length) return;
+  const [row] = rows.splice(from, 1);
+  rows.splice(to, 0, row);
+  replaceTable(editor, table, rows);
+}
+
+export function moveTableColumn(editor: Editor, table: TableRef, from: number, to: number) {
+  const rows = tableGrid(table.node);
+  if (from === to) return;
+  for (const row of rows) {
+    if (!row[from] || to < 0 || to >= row.length) return;
+    const [cell] = row.splice(from, 1);
+    row.splice(to, 0, cell);
+  }
+  replaceTable(editor, table, rows);
+}
+
+export function duplicateTableRow(editor: Editor, table: TableRef, row: number) {
+  const rows = tableGrid(table.node);
+  if (!rows[row]) return;
+  rows.splice(row + 1, 0, rows[row].map((cell) => cell.copy(cell.content)));
+  replaceTable(editor, table, rows);
+}
+
+export function duplicateTableColumn(editor: Editor, table: TableRef, col: number) {
+  const rows = tableGrid(table.node);
+  for (const row of rows) {
+    if (row[col]) row.splice(col + 1, 0, row[col].copy(row[col].content));
+  }
+  replaceTable(editor, table, rows);
+}
+
+export function clearTableRow(editor: Editor, table: TableRef, row: number) {
+  const rows = tableGrid(table.node);
+  if (!rows[row]) return;
+  rows[row] = rows[row].map((cell) =>
+    cell.type.create(cell.attrs, editor.schema.nodes.paragraph.create()),
+  );
+  replaceTable(editor, table, rows);
+}
+
+export function clearTableColumn(editor: Editor, table: TableRef, col: number) {
+  const rows = tableGrid(table.node);
+  for (const row of rows) {
+    if (row[col]) {
+      row[col] = row[col].type.create(
+        row[col].attrs,
+        editor.schema.nodes.paragraph.create(),
+      );
+    }
+  }
+  replaceTable(editor, table, rows);
+}
+
+export function alignTableColumn(
+  editor: Editor,
+  table: TableRef,
+  col: number,
+  align: "left" | "center" | "right" | null,
+) {
+  const rows = tableGrid(table.node);
+  for (const row of rows) {
+    if (row[col]) row[col] = row[col].type.create({ ...row[col].attrs, align }, row[col].content);
+  }
+  replaceTable(editor, table, rows);
+}
+
+/** Insert an empty paragraph after the block and put the cursor in it. */
+export function insertParagraphAfter(editor: Editor, block: BlockRef, before = false) {
+  const at = before ? block.pos : block.pos + block.node.nodeSize;
+  const paragraph = editor.schema.nodes.paragraph.create();
+  const tr = editor.state.tr.insert(at, paragraph);
+  tr.setSelection(TextSelection.create(tr.doc, at + 1));
+  editor.view.dispatch(tr);
+  editor.view.focus();
+}

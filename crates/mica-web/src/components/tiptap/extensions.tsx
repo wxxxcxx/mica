@@ -41,6 +41,10 @@ export type EditorCtx = {
   onOpenTag: (tag: string) => void;
   isWikiResolved: (target: string) => boolean;
   wikiComplete: boolean;
+  uploadFiles: (files: File[]) => Promise<string[]>;
+  onToast: (text: string, tone?: "info" | "error" | "success") => void;
+  /** Read-only excerpt of an embedded note; null when unresolvable. */
+  loadNotePreview: (target: string) => Promise<string | null>;
 };
 
 export type CtxRef = MutableRefObject<EditorCtx>;
@@ -148,7 +152,6 @@ export function makeWikiLink(ctxRef: CtxRef) {
 
 // --------------------------------------------------------------- WikiEmbed
 function WikiEmbedView({ node, ctxRef, updateAttributes, selected }: ReactNodeViewProps & { ctxRef: CtxRef }) {
-  const ctx = ctxRef.current;
   const target = String(node.attrs.target ?? "");
   const caption = String(node.attrs.caption ?? "");
   const width = node.attrs.width as number | null;
@@ -163,18 +166,7 @@ function WikiEmbedView({ node, ctxRef, updateAttributes, selected }: ReactNodeVi
       </NodeViewWrapper>
     );
   }
-  return (
-    <NodeViewWrapper as="span" className="mica-embed-wrap">
-      <button
-        type="button"
-        className="wikilink embed"
-        onMouseDown={(event) => event.preventDefault()}
-        onClick={() => ctx.onWiki(target, true)}
-      >
-        {String(node.attrs.alias || target)}
-      </button>
-    </NodeViewWrapper>
-  );
+  return <WikiEmbedMedia node={node} ctxRef={ctxRef} />;
 }
 
 /** Side handles that write the Obsidian `|width` convention. Overlay only:
@@ -211,6 +203,77 @@ export function EmbedResizeHandles({
       <span className="mica-resize-handle left" onPointerDown={begin(-1)} aria-hidden="true" />
       <span className="mica-resize-handle right" onPointerDown={begin(1)} aria-hidden="true" />
     </>
+  );
+}
+
+function WikiEmbedMedia({ node, ctxRef }: { node: ReactNodeViewProps["node"]; ctxRef: CtxRef }) {
+  const ctx = ctxRef.current;
+  const target = String(node.attrs.target ?? "");
+  const label = String(node.attrs.alias || target);
+  const [preview, setPreview] = useState<string | null>(null);
+  const isMedia = /\.(pdf|mp4|webm|mov|mp3|wav|ogg|m4a)$/i.test(target);
+  const isNote = !isMedia && !/\.[a-z0-9]+$/i.test(target);
+  useEffect(() => {
+    if (!isNote) return;
+    let cancelled = false;
+    void ctx.loadNotePreview(target).then((text) => {
+      if (!cancelled) setPreview(text);
+    });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [target, isNote]);
+  if (/\.pdf$/i.test(target)) {
+    return (
+      <NodeViewWrapper as="span" className="mica-embed-media">
+        <iframe src={assetUrl(target)} title={label} className="mica-embed-pdf" />
+        <span className="mica-embed-caption">{label}</span>
+      </NodeViewWrapper>
+    );
+  }
+  if (/\.(mp4|webm|mov)$/i.test(target)) {
+    return (
+      <NodeViewWrapper as="span" className="mica-embed-media">
+        <video src={assetUrl(target)} controls className="mica-embed-video" />
+        <span className="mica-embed-caption">{label}</span>
+      </NodeViewWrapper>
+    );
+  }
+  if (/\.(mp3|wav|ogg|m4a)$/i.test(target)) {
+    return (
+      <NodeViewWrapper as="span" className="mica-embed-media">
+        <audio src={assetUrl(target)} controls />
+        <span className="mica-embed-caption">{label}</span>
+      </NodeViewWrapper>
+    );
+  }
+  if (isNote && preview !== null) {
+    return (
+      <NodeViewWrapper as="span" className="mica-embed-note">
+        <button
+          type="button"
+          className="mica-embed-note-head"
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => ctx.onWiki(target, true)}
+        >
+          {label}
+        </button>
+        <span className="mica-embed-note-body">{preview}</span>
+      </NodeViewWrapper>
+    );
+  }
+  return (
+    <NodeViewWrapper as="span" className="mica-embed-wrap">
+      <button
+        type="button"
+        className="wikilink embed"
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={() => ctx.onWiki(target, true)}
+      >
+        {label}
+      </button>
+    </NodeViewWrapper>
   );
 }
 
@@ -630,22 +693,81 @@ export const MicaLink = Link.extend({
   },
 });
 
-function MdImageView({ node, selected }: ReactNodeViewProps) {
+function MdImageView({
+  node,
+  selected,
+  updateAttributes,
+  ctxRef,
+}: ReactNodeViewProps & { ctxRef: CtxRef }) {
+  const ctx = ctxRef.current;
   const src = String(node.attrs.src ?? "");
   const alt = String(node.attrs.alt ?? "");
+  const [editingCaption, setEditingCaption] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
   return (
     <NodeViewWrapper as="span" className="mica-embed-image" data-selected={selected || undefined}>
       <span className="mica-embed-frame">
         <img src={assetUrl(src)} alt={alt} draggable={false} />
+        <span className="mica-image-tools" contentEditable={false}>
+          <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => setEditingCaption(true)}>
+            {tr(ctx.lang, "图注", "Caption")}
+          </button>
+          <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => fileRef.current?.click()}>
+            {tr(ctx.lang, "替换", "Replace")}
+          </button>
+          <a href={assetUrl(src)} download onMouseDown={(e) => e.stopPropagation()}>
+            {tr(ctx.lang, "下载", "Download")}
+          </a>
+          <button
+            type="button"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => window.open(assetUrl(src), "_blank", "noopener,noreferrer")}
+          >
+            {tr(ctx.lang, "全屏", "Full screen")}
+          </button>
+        </span>
+        <input
+          ref={fileRef}
+          type="file"
+          accept="image/*"
+          hidden
+          onChange={(event) => {
+            const file = event.target.files?.[0];
+            if (!file) return;
+            void ctx.uploadFiles([file]).then((paths) => {
+              if (paths[0]) updateAttributes({ src: paths[0] });
+            });
+          }}
+        />
       </span>
-      {alt && <span className="mica-embed-caption">{alt}</span>}
+      {editingCaption ? (
+        <input
+          autoFocus
+          className="mica-caption-input"
+          defaultValue={alt}
+          aria-label={tr(ctx.lang, "图注", "Caption")}
+          onBlur={(event) => {
+            updateAttributes({ alt: event.target.value.trim() });
+            setEditingCaption(false);
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") (event.target as HTMLInputElement).blur();
+            if (event.key === "Escape") setEditingCaption(false);
+            event.stopPropagation();
+          }}
+          onMouseDown={(event) => event.stopPropagation()}
+        />
+      ) : (
+        alt && <span className="mica-embed-caption">{alt}</span>
+      )}
     </NodeViewWrapper>
   );
 }
 
-export const MicaImage = Image.extend({
+export function makeMicaImage(ctxRef: CtxRef) {
+  return Image.extend({
   addNodeView() {
-    return ReactNodeViewRenderer(MdImageView);
+    return ReactNodeViewRenderer((props) => <MdImageView {...props} ctxRef={ctxRef} />);
   },
   renderMarkdown(node) {
     const src = angleDest(String(node.attrs?.src ?? ""));
@@ -653,7 +775,8 @@ export const MicaImage = Image.extend({
     const title = String(node.attrs?.title ?? "").replace(/["\\]/g, "\\$&");
     return title ? `![${alt}](${src} "${title}")` : `![${alt}](${src})`;
   },
-});
+  });
+}
 
 // ------------------------------------------------------------ #tag styling
 const TAG_PATTERN = /(^|[\s(])#([\p{L}\p{N}_][\p{L}\p{N}_/-]*)/gu;
