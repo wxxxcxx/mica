@@ -337,9 +337,10 @@ html[data-theme="dark"] .pop-item .pop-cnt.warn{color:#fbbf24}
 .blk .handle button{width:20px;height:22px;min-height:22px;display:grid;place-items:center;border-radius:4px}
 .blk .handle button:hover{background:var(--sidebar-hover);color:var(--foreground)}
 .blk p{margin:0;font-size:16px;line-height:var(--editor-line-height)}
+.blk h1{font-size:30px;font-weight:750;letter-spacing:-.015em;margin:26px 0 4px;line-height:1.25}
 .blk h2{font-size:24px;font-weight:700;letter-spacing:-.01em;margin:22px 0 2px;line-height:1.3}
 .blk h3{font-size:19px;font-weight:650;margin:16px 0 2px;line-height:1.35}
-.blk ul{margin:2px 0;padding-left:24px;font-size:16px;line-height:var(--editor-line-height)}
+.blk ul,.blk ol{margin:2px 0;padding-left:24px;font-size:16px;line-height:var(--editor-line-height)}
 .blk li{margin:2px 0}
 .blk li::marker{color:var(--muted-foreground)}
 /* 双链与 Obsidian 对齐，只支持三式：[[笔记名]] / [[笔记名|显示文本]] /
@@ -444,6 +445,56 @@ details.toggle .inner{padding:2px 0 4px 24px;color:var(--foreground);font-size:1
 .pop-item .pi-d{font-size:12px;color:var(--muted-foreground);line-height:1.3}
 .pop-item.danger{color:var(--destructive)}
 .pop-label{font-size:11px;font-weight:600;color:var(--muted-foreground);padding:7px 8px 3px;letter-spacing:.03em}
+/* 斜杠菜单（Notion 式）：行首 / 唤起的浮层，跟随输入行定位；
+   桌面在输入行下方展开（空间不足翻到上方），移动端贴输入行上方避让键盘。
+   分组：基础 / 列表 / 插入 / 扩展，只插入 Markdown 能表达的块。 */
+.slash-pop{position:fixed;z-index:126;width:min(320px,calc(100vw - 24px));overflow-y:auto;overscroll-behavior:contain}
+.slash-pop .pop-item{min-height:46px}
+.slash-pop .pi-main{flex:1;min-width:0}
+.slash-pop .pi-t,.slash-pop .pi-d{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.slash-pop .pi-md{flex:none;font-family:var(--mono-font-family);font-size:11px;color:var(--muted-foreground);background:var(--secondary);border:1px solid var(--border);border-radius:4px;padding:1px 5px}
+.slash-empty{padding:22px 12px;text-align:center;color:var(--muted-foreground);font-size:13px;line-height:1.6}
+.slash-foot{display:flex;gap:12px;flex-wrap:wrap;padding:7px 8px 3px;margin-top:5px;border-top:1px solid var(--border);font-size:11.5px;color:var(--muted-foreground)}
+.slash-foot .grp{display:flex;gap:4px;align-items:center;white-space:nowrap}
+@media (max-width:767px){.slash-foot{display:none}.slash-pop .pop-item{min-height:52px}}
+/* 移动端块选中态与块操作条（Notion 式）：无块手柄，点块先选中出操作条
+   （转换类型 / 上移 / 下移 / 复制 / 删除），再点进入编辑；长按拖拽排序。 */
+.blk.selected{background:color-mix(in srgb,var(--link) 8%,transparent);box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--link) 55%,transparent)}
+.blk.touch-dragging{
+  position:relative;z-index:20;background:var(--card);box-shadow:var(--shadow-lg);
+  border-radius:8px;opacity:.96;
+}
+.blk.drop-after{box-shadow:0 2px 0 var(--brand1)}
+#block-actionbar{
+  position:fixed;left:10px;right:10px;z-index:96;display:none;align-items:stretch;gap:2px;
+  bottom:calc(12px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+  background:var(--popover);color:var(--popover-foreground);
+  border:1px solid var(--border-strong);border-radius:14px;box-shadow:var(--shadow-lg);padding:5px;
+}
+#block-actionbar.open{display:flex;animation:pop-in .2s cubic-bezier(.22,1.15,.36,1) both}
+#block-actionbar button{
+  flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
+  min-height:48px;padding:5px 2px;border-radius:9px;font-size:11.5px;font-weight:550;color:var(--foreground);
+  white-space:nowrap;transition:background .13s,transform .12s;
+}
+#block-actionbar button:active{background:var(--sidebar-hover);transform:scale(.94)}
+#block-actionbar button:disabled{opacity:.38;transform:none}
+#block-actionbar button.danger{color:var(--destructive)}
+#block-actionbar button span{max-width:100%;overflow:hidden;text-overflow:ellipsis}
+#block-actionbar .ba-sep{width:1px;background:var(--border);margin:7px 2px;flex:none}
+@media (max-width:767px){
+  /* 手机：操作条浮在底栏与编辑工具栏之上，盖住工具栏（选中态不编辑） */
+  #block-actionbar{bottom:calc(72px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+  .blk h1{font-size:26px}
+}
+.mermaid-src{font-family:var(--mono-font-family);font-size:11.5px;color:var(--muted-foreground);margin-top:7px;outline:none;border-radius:5px;padding:2px 4px}
+.mermaid-src:focus{background:var(--card);box-shadow:0 0 0 2px var(--ring);color:var(--foreground)}
+.math-box[contenteditable="true"]{outline:none}
+.math-box:focus{border-color:var(--link);box-shadow:0 0 0 3px var(--ring)}
+table.db th[contenteditable="true"],table.db td[contenteditable="true"]{outline:none}
+table.db th:focus,table.db td:focus{background:color-mix(in srgb,var(--link) 7%,transparent);box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--link) 55%,transparent)}
+.codeblock pre[contenteditable="true"]{outline:none}
+.codeblock pre:focus{background:color-mix(in srgb,var(--link) 4%,transparent)}
 /* 自研下拉（替代原生 select）：触发器与菜单沿用 shadcn Select / Popover 的语言——
    选中项左侧打勾、右侧放元信息（篇数 / 时区偏移 / 字体样张），选项多时带搜索过滤；
    键盘 ↑↓ + Enter、Esc 关闭，空间不足时向上展开。设置、标签合并共用一套。 */
@@ -564,6 +615,7 @@ mark.hl{background:rgba(245,158,11,.34);color:inherit;border-radius:2px;padding:
 .rp-scroll{flex:1;overflow-y:auto;padding:10px 14px 30px;scrollbar-width:thin}
 .outline-item{display:block;width:100%;text-align:left;padding:4.5px 8px;border-radius:6px;font-size:13.5px;color:var(--muted-foreground);min-height:30px}
 .outline-item:hover{background:var(--sidebar-hover);color:var(--foreground)}
+.outline-item.l2{padding-left:15px}
 .outline-item.l3{padding-left:22px;font-size:13px}
 .rp-h{font-size:11.5px;font-weight:600;color:var(--muted-foreground);letter-spacing:.03em;margin:16px 0 7px}
 .rp-h:first-child{margin-top:2px}
@@ -2654,15 +2706,19 @@ button.stat:active{transform:scale(.98)}
     <div class="pblur bot" id="pblur-bot" aria-hidden="true"></div>
     </div>
 
-    <!-- 手机编辑工具栏：只在编辑视图出现，插入常用块 -->
+    <!-- 手机编辑工具栏：只在编辑视图出现，插入常用块；/ 块唤起与桌面同一套斜杠浮层 -->
     <div id="edit-toolbar" aria-label="编辑工具栏">
-      <button data-tool="二级标题">H2</button>
-      <button data-tool="待办事项">待办</button>
-      <button data-tool="双链笔记">双链</button>
+      <button data-tool="标题 2">H2</button>
+      <button data-tool="任务">待办</button>
+      <button data-tool="双链">双链</button>
       <button data-tool="代码块">代码</button>
       <button data-tool="表格">表格</button>
       <button data-tool="__slash">/ 块</button>
     </div>
+
+    <!-- 移动端块操作条（Notion 式）：无块手柄，点块选中后出现；
+         转换类型 / 上移 / 下移 / 复制 / 删除，再点块进入编辑，长按拖拽排序 -->
+    <div id="block-actionbar" role="toolbar" aria-label="块操作" hidden></div>
 
     <!-- 手机底栏（Notion 手机版式） -->
     <nav id="mobile-tabbar" aria-label="主导航">
@@ -2923,7 +2979,7 @@ var NOTES = [
   body:
   '<div class="blk"><p>Tiptap 是基于 ProseMirror 的无头富文本框架。招牌能力是 <strong>NodeView</strong>：任何节点都能换成自己的 React 组件渲染，组件能拿到节点内容、改属性、和编辑器通信。</p></div>'
   +'<div class="blk"><h2>代码块想怎么渲染都行</h2></div>'
-  +'<div class="blk"><ul><li>语法高亮 + 复制按钮 + 语言选择器</li><li>复制按钮和语言标识——就是本页 <span class="wikilink" data-note="index-design">mica 索引设计</span> 里那个代码块的样子</li><li>同理：图片缩放手柄、KaTeX 公式、Mermaid 图（均即将推出）。代码块不做「运行」：没有沙箱就不执行笔记里的代码</li></ul></div>'
+  +'<div class="blk"><ul><li>语法高亮 + 复制按钮 + 语言选择器</li><li>复制按钮和语言标识——就是本页 <span class="wikilink" data-note="index-design">mica 索引设计</span> 里那个代码块的样子</li><li>同理：图片缩放手柄、KaTeX 公式、Mermaid 图。代码块不做「运行」：没有沙箱就不执行笔记里的代码</li></ul></div>'
   +'<div class="blk"><div class="callout"><span class="ci">📌</span><div>注意点：自定义渲染是显示层，存回 Markdown 走序列化规则。渲染出 Markdown 表达不了的东西，存回去就会丢——每个自定义块都要有对应的 Markdown 写法。</div></div></div>'
   +'<div class="blk"><h2>和 mica 的关系</h2></div>'
   +'<div class="blk"><p>无头 = 不带 UI，样式自己用 shadcn / Tailwind 画，能做出 Notion 质感而不是千篇一律的编辑器皮肤。支持 Markdown 输入输出，正好对接 <code class="inline">.md</code> 文件。选型全貌见 <span class="wikilink" data-note="frontend-stack">前端面板选型</span>。</p></div>',
@@ -3443,6 +3499,10 @@ function syncBodyFromDOM(){
   var n = byId[state.noteId]; if(!n) return;
   var clone = $('#blocks').cloneNode(true);
   $$('.handle', clone).forEach(function(h){ h.remove(); });
+  $$('.blk', clone).forEach(function(b){
+    b.classList.remove('selected','menu-open','touch-dragging','dragging','drop-before','drop-after','bf');
+    b.removeAttribute('style');
+  });
   $$('[contenteditable]', clone).forEach(function(el){ el.removeAttribute('contenteditable'); });
   $$('[data-new]', clone).forEach(function(el){ el.removeAttribute('data-new'); });
   $$('[data-bound-edit],[data-bound-todo],[data-bound-attachment],[data-lens-bound],[data-bound-wiki],[data-bound-embed]', clone).forEach(function(el){
@@ -4167,48 +4227,8 @@ function renderNote(){
   blocks.innerHTML = n.body;
   $$('.blk', blocks).forEach(function(b, i){ b.classList.add('bf'); b.style.setProperty('--d', Math.min(i*45, 420)+'ms'); });
   bindLens(blocks);
-  $$('.blk', blocks).forEach(function(b){
-    if(b.querySelector('.handle')) return;
-    var h = document.createElement('span');
-    h.className = 'handle';
-    h.innerHTML = '<button title="添加块">'+ic('plus','sm')+'</button><button title="拖拽排序 / 点击打开块菜单" style="cursor:grab" draggable="true">'+ic('grip','sm')+'</button>';
-    h.children[0].addEventListener('click', function(){ $('#add-input').focus(); });
-    h.children[1].addEventListener('click', function(e){ e.stopPropagation(); openBlockMenu(h.children[1], b); });
-    h.children[1].addEventListener('dragstart', function(e){
-      b.classList.add('dragging');
-      e.dataTransfer.effectAllowed = 'move';
-      e.dataTransfer.setData('text/plain', 'mica-block');
-      window._dragBlock = b;
-    });
-    h.children[1].addEventListener('dragend', function(){
-      b.classList.remove('dragging');
-      $$('.blk.drop-before').forEach(function(x){ x.classList.remove('drop-before'); });
-      window._dragBlock = null;
-    });
-    b.addEventListener('dragover', function(e){
-      if(!window._dragBlock || window._dragBlock === b) return;
-      e.preventDefault();
-      $$('.blk.drop-before').forEach(function(x){ x.classList.remove('drop-before'); });
-      b.classList.add('drop-before');
-    });
-    b.addEventListener('drop', function(e){
-      e.preventDefault();
-      if(window._dragBlock && window._dragBlock !== b){
-        b.parentNode.insertBefore(window._dragBlock, b);
-        syncBodyFromDOM(); markSaving(); renderRightPanel();
-        toast('块顺序已更新', 'grip');
-      }
-      b.classList.remove('drop-before');
-    });
-    b.appendChild(h);
-    /* 触控端句首手柄隐藏：长按块打开同一块菜单（先清选区，避免和浮动格式菜单叠） */
-    bindLongPress(b, function(x, y){
-      var sel = window.getSelection();
-      if(sel) sel.removeAllRanges();
-      hideSelToolbar(true);
-      openBlockMenu(pointAnchor(x, y), b);
-    });
-  });
+  if(typeof clearBlockSelection === 'function') clearBlockSelection();
+  $$('.blk', blocks).forEach(function(b){ decorateBlock(b); });
   bindBlocks(blocks);
   $$('#page-props [data-tag]').forEach(function(b){
     b.addEventListener('click', function(){ openCmd('#' + b.getAttribute('data-tag')); });
@@ -4245,15 +4265,39 @@ function propRow(icon, k, v){
   return '<div class="prop"><span class="k">'+ic(icon,'sm')+k+'</span><span class="v">'+v+'</span></div>';
 }
 function bindBlocks(root){
-  $$('.blk > p, .blk > h2, .blk > h3, .blk li', root).forEach(function(el){
+  /* root 可能是 #blocks 容器，也可能是单个 .blk（斜杠插入后就地绑定） */
+  var blkList = (root.nodeType === 1 && root.classList.contains('blk')) ? [root] : $$('.blk', root);
+  var editables = [];
+  blkList.forEach(function(b){
+    editables = editables.concat($$(':scope > p, :scope > h1, :scope > h2, :scope > h3, :scope li, '
+      + ':scope .todo .txt, :scope > .quote, :scope > .callout > div, '
+      + ':scope table.db th, :scope table.db td, :scope .codeblock pre, :scope .math-box, :scope .mermaid-src', b));
+  });
+  editables.forEach(function(el){
     if(el.getAttribute('data-bound-edit')) return;
     el.setAttribute('data-bound-edit', '1');
     el.setAttribute('contenteditable', 'true');
     el.setAttribute('spellcheck', 'false');
-    el.addEventListener('input', function(){ markSaving(); });
-    el.addEventListener('blur', function(){ syncBodyFromDOM(); renderRightPanel(); });
+    var isCell = el.tagName === 'TH' || el.tagName === 'TD';
+    var isCodeLike = el.tagName === 'PRE' || el.classList.contains('math-box') || el.classList.contains('mermaid-src');
+    var slashable = !isCell && !isCodeLike;
+    el.addEventListener('input', function(){
+      markSaving();
+      /* 行首 / 唤起斜杠菜单：整块只有 / + 无空格的过滤词时才触发，
+         正文里写路径 / 日期不会误开；继续打字模糊过滤，删掉 / 关闭 */
+      if(slashable && typeof updateSlashFromEditable === 'function') updateSlashFromEditable(el);
+    });
+    el.addEventListener('blur', function(){
+      syncBodyFromDOM(); renderRightPanel();
+      if(typeof slashAnchor !== 'undefined' && slashAnchor === el) setTimeout(closeSlash, 150);
+    });
     el.addEventListener('keydown', function(e){
-      if(e.key === 'Enter' && el.tagName !== 'LI'){ e.preventDefault(); $('#add-input').focus(); }
+      if(typeof handleSlashKey === 'function' && handleSlashKey(e, el)) return;
+      if(isCell && e.key === 'Tab'){ e.preventDefault(); tableTab(el, e.shiftKey); return; }
+      if(isCell && e.key === 'Enter'){ e.preventDefault(); tableTab(el, false); return; }
+      if(e.key === 'Enter' && el.tagName !== 'LI' && !isCodeLike){
+        e.preventDefault(); $('#add-input').focus();
+      }
     });
   });
   $$('.todo .box', root).forEach(function(box){
@@ -4448,10 +4492,14 @@ var SEL_ACTIONS = [
 function selEditableRoot(node){
   var el = node && node.nodeType === 1 ? node : node && node.parentElement;
   if(!el) return null;
+  /* 表格格 / 代码 / 公式 / Mermaid 源码里选中文本不弹格式浮层：
+     Tab 跳格与骨架占位全选都会产生选区，浮层只会挡路 */
+  if(el.closest('th, td, pre, .math-box, .mermaid-src')) return null;
   var editable = el.closest('#blocks [contenteditable="true"], #add-input');
   return editable || null;
 }
 function currentSelectionInfo(){
+  if(window.__suppressSelUntil && Date.now() < window.__suppressSelUntil) return null;
   if(state.view !== 'editor') return null;
   if($('#cmd-overlay').classList.contains('open') || $('#modal-overlay').classList.contains('open')) return null;
   var sel = window.getSelection();
@@ -4720,77 +4768,274 @@ scrollEl.addEventListener('scroll', function(){
 window.addEventListener('resize', function(){ hideSelToolbar(true); });
 window.addEventListener('blur', function(){ selPointerDown = false; });
 
-/* ================= Slash menu ================= */
+/* ================= Slash menu（Notion 式块插入） =================
+   行首输入 / 唤起浮层（新块输入行、已有文本块行首、桌面块手柄 +、
+   手机工具栏「/ 块」都进同一套菜单）。继续打字按中英关键词模糊过滤，
+   ↑↓ 选择、Enter 插入、Esc 关闭。分组固定四组，只插入 Markdown 能
+   表达的块——不做数据库 / 看板 / 嵌入网页这类存不回 .md 的东西。
+   选中后替换 /过滤词，插入 Markdown 骨架，光标落到第一个填写位；
+   表格内 Tab / Shift+Tab 跳格，末格 Tab 新增一行。
+   定位：桌面浮层贴输入行下方（空间不足翻上方）；移动端贴输入行
+   上方并按 visualViewport 避让软键盘，键盘弹起 / 收起时重新定位。 */
+var SLASH_GROUPS = ['基础', '列表', '插入', '扩展'];
 var SLASH = [
-  {icon:'type', t:'文本', d:'普通段落', html:'<div class="blk"><p contenteditable="true" data-new="1">写点什么…</p></div>'},
-  {icon:'heading', t:'二级标题', d:'章节标题', html:'<div class="blk"><h2 contenteditable="true" data-new="1">新章节</h2></div>'},
-  {icon:'todo', t:'待办事项', d:'可勾选的任务', html:'<div class="blk"><div class="todo"><span class="box"></span><span class="txt" contenteditable="true" data-new="1">待办事项</span></div></div>'},
-  {icon:'code', t:'代码块', d:'语法高亮 + 复制，不执行代码', html:'<div class="blk"><div class="codeblock"><div class="cb-head"><span class="dots"><i style="background:#f87171"></i><i style="background:#fbbf24"></i><i style="background:#34d399"></i></span><span class="fname">snippet.rs</span><span class="badge violet">Rust</span><span class="sp"></span><button class="icon-btn cb-copy" title="复制代码">'+ic('copy','sm')+'</button></div><pre><span class="tok-k">fn</span> <span class="tok-f">main</span>() {\n    <span class="tok-f">println!</span>(<span class="tok-s">"hello, mica"</span>);\n}</pre></div></div>'},
-  {icon:'sparkles', t:'提示框', d:'醒目的提醒块 · 即将推出', html:'<div class="blk"><div class="callout"><span class="ci">💡</span><div contenteditable="true" data-new="1">写下值得高亮的一句。</div></div></div>'},
-  {icon:'quote', t:'引用', d:'左侧竖线引用块', html:'<div class="blk"><div class="quote" contenteditable="true" data-new="1">引用一句话。</div></div>'},
-  {icon:'list', t:'表格', d:'Markdown 表格 · 无数据库语义', html:'<div class="blk"><div class="tbl-wrap"><div class="tbl-head">'+ic('list')+'表格<span style="flex:1"></span><span class="badge">Markdown</span></div><table class="db"><thead><tr><th>名称</th><th>状态</th><th>标签</th></tr></thead><tbody><tr><td><strong>第一行</strong></td><td><span class="badge blue">进行中</span></td><td><span class="badge tag-badge">#示例</span></td></tr></tbody></table></div></div>'},
-  {icon:'workflow', t:'Mermaid 图', d:'用文字画流程图 · 即将推出', html:'<div class="blk"><div class="mermaid-box"><svg viewBox="0 0 520 92" style="width:min(520px,100%);display:block;margin:auto" role="img" aria-label="从笔记到搜索的流程图"><defs><marker id="arr" markerWidth="8" markerHeight="8" refX="7" refY="3" orient="auto"><path d="M0 0L7 3L0 6z" fill="var(--muted-foreground)"/></marker></defs><g font-size="13" font-weight="600" text-anchor="middle"><rect x="8" y="24" width="118" height="44" rx="9" fill="var(--card)" stroke="var(--border-strong)"/><text x="67" y="51" fill="var(--foreground)">笔记文件</text><path d="M132 46h58" stroke="var(--muted-foreground)" marker-end="url(#arr)"/><rect x="202" y="24" width="118" height="44" rx="9" fill="var(--card)" stroke="var(--border-strong)"/><text x="261" y="51" fill="var(--foreground)">自动整理</text><path d="M326 46h58" stroke="var(--muted-foreground)" marker-end="url(#arr)"/><rect x="396" y="24" width="118" height="44" rx="9" fill="color-mix(in srgb,var(--brand1) 14%,var(--card))" stroke="var(--brand1)"/><text x="455" y="51" fill="var(--foreground)">随时可搜</text></g></svg><div class="mono" style="font-size:11.5px;color:var(--muted-foreground);margin-top:7px">graph LR · notes --&gt; organize --&gt; search</div></div></div>'},
-  {icon:'hash', t:'数学公式', d:'插入公式 · 即将推出', html:'<div class="blk"><div class="math-box">score(q,d) = Σ IDF(t) · tf(t,d)(k₁+1) / (tf(t,d)+k₁(1−b+b·|d|/avgdl))</div></div>'},
-  {icon:'link', t:'双链笔记', d:'链接到已有笔记', html:'<div class="blk"><p>参见 <span class="wikilink" data-note="index-design">mica 索引设计</span>。</p></div>'},
-  {icon:'file', t:'附件', d:'插入文件卡片 · 即将推出', html:'<div class="blk"><div class="attachment-block" data-attachment-name="index-benchmark.csv"><span class="a-file">'+ic('file')+'</span><span style="flex:1;min-width:0"><strong>index-benchmark.csv</strong><span>CSV · 18 KB · assets/index-benchmark.csv</span></span><button class="btn btn-outline attachment-download">'+ic('download','sm')+'下载</button></div></div>'},
-  {icon:'minus', t:'分隔线', d:'水平分割', html:'<div class="blk"><div class="divider"></div></div>'}
+  /* ---- 基础 ---- */
+  {id:'h1', group:'基础', icon:'heading', t:'标题 1', d:'大章节标题', md:'#', kw:'h1 heading1 title 标题 一级 大标题',
+   html:'<div class="blk"><h1 contenteditable="true" data-new="1">新标题</h1></div>'},
+  {id:'h2', group:'基础', icon:'heading', t:'标题 2', d:'章节标题', md:'##', kw:'h2 heading2 标题 二级 章节',
+   html:'<div class="blk"><h2 contenteditable="true" data-new="1">新章节</h2></div>'},
+  {id:'h3', group:'基础', icon:'heading', t:'标题 3', d:'小节标题', md:'###', kw:'h3 heading3 标题 三级 小节',
+   html:'<div class="blk"><h3 contenteditable="true" data-new="1">小节标题</h3></div>'},
+  {id:'p', group:'基础', icon:'type', t:'段落', d:'普通正文', md:'¶', kw:'paragraph text body 段落 正文 文本',
+   html:'<div class="blk"><p contenteditable="true" data-new="1">写点什么…</p></div>'},
+  {id:'quote', group:'基础', icon:'quote', t:'引用', d:'左侧竖线引用块', md:'>', kw:'quote blockquote 引用 引言',
+   html:'<div class="blk"><div class="quote" contenteditable="true" data-new="1">引用一句话。</div></div>'},
+  {id:'divider', group:'基础', icon:'minus', t:'分割线', d:'水平分割', md:'---', kw:'divider hr separator rule 分割线 分隔线 横线',
+   html:'<div class="blk"><div class="divider"></div></div>'},
+  /* ---- 列表 ---- */
+  {id:'ul', group:'列表', icon:'list', t:'无序列表', d:'项目符号列表', md:'-', kw:'bullet unordered list 无序 列表 项目符号',
+   html:'<div class="blk"><ul><li contenteditable="true" data-new="1">列表项</li><li>下一项</li></ul></div>'},
+  {id:'ol', group:'列表', icon:'list', t:'有序列表', d:'编号列表', md:'1.', kw:'ordered numbered list 有序 列表 编号 数字',
+   html:'<div class="blk"><ol><li contenteditable="true" data-new="1">第一项</li><li>第二项</li></ol></div>'},
+  {id:'todo', group:'列表', icon:'todo', t:'任务', d:'可勾选的待办', md:'- [ ]', kw:'todo task check checkbox 任务 待办 勾选',
+   html:'<div class="blk"><div class="todo"><span class="box"></span><span class="txt" contenteditable="true" data-new="1">待办事项</span></div></div>'},
+  /* ---- 插入 ---- */
+  {id:'table', group:'插入', icon:'database', t:'表格', d:'Markdown 表格 · Tab 跳格', md:'| |', kw:'table grid 表格',
+   html:'<div class="blk"><div class="tbl-wrap"><div class="tbl-head">'+ic('database')+'表格<span style="flex:1"></span><span class="badge">Markdown</span></div>'
+     +'<table class="db"><thead><tr><th data-new="1">名称</th><th>状态</th><th>备注</th></tr></thead>'
+     +'<tbody><tr><td></td><td></td><td></td></tr></tbody></table></div></div>'},
+  {id:'code', group:'插入', icon:'code', t:'代码块', d:'语法高亮 + 复制，不执行代码', md:'```', kw:'code snippet 代码 代码块',
+   html:'<div class="blk"><div class="codeblock"><div class="cb-head"><span class="dots"><i style="background:#f87171"></i><i style="background:#fbbf24"></i><i style="background:#34d399"></i></span><span class="fname">snippet.txt</span><span class="badge violet">text</span><span class="sp"></span><button class="icon-btn cb-copy" title="复制代码">'+ic('copy','sm')+'</button></div>'
+     +'<pre data-new="1">// 在这里写代码</pre></div></div>'},
+  {id:'wikilink', group:'插入', icon:'link', t:'双链', d:'链接到已有笔记', md:'[[]]', kw:'wikilink link note 双链 链接 笔记',
+   html:'<div class="blk"><p contenteditable="true" data-new="1" data-caret-end="1">[[</p></div>'},
+  {id:'attachment', group:'插入', icon:'paperclip', t:'附件', d:'插入文件卡片', md:'![[]]', kw:'attachment file upload image 附件 文件 上传 图片',
+   html:'<div class="blk"><div class="attachment-block" data-attachment-name="index-benchmark.csv"><span class="a-file">'+ic('file')+'</span><span style="flex:1;min-width:0"><strong>index-benchmark.csv</strong><span>CSV · 18 KB · assets/index-benchmark.csv</span></span><button class="btn btn-outline attachment-download">'+ic('download','sm')+'下载</button></div></div>'},
+  {id:'tag', group:'插入', icon:'tag', t:'标签', d:'给这篇笔记打标签', md:'#', kw:'tag label 标签',
+   html:'<div class="blk"><p contenteditable="true" data-new="1" data-caret-end="1">#</p></div>'},
+  /* ---- 扩展：纯文本扩展，可降级阅读，不再标「即将推出」 ---- */
+  {id:'mermaid', group:'扩展', icon:'workflow', t:'Mermaid', d:'用文字画流程图', md:'```mermaid', kw:'mermaid flowchart diagram graph 流程图 图表',
+   html:'<div class="blk"><div class="mermaid-box"><svg viewBox="0 0 520 92" style="width:min(520px,100%);display:block;margin:auto" role="img" aria-label="流程图预览"><defs><marker id="arr2" markerWidth="8" markerHeight="8" refX="7" refY="3" orient="auto"><path d="M0 0L7 3L0 6z" fill="var(--muted-foreground)"/></marker></defs><g font-size="13" font-weight="600" text-anchor="middle"><rect x="8" y="24" width="118" height="44" rx="9" fill="var(--card)" stroke="var(--border-strong)"/><text x="67" y="51" fill="var(--foreground)">开始</text><path d="M132 46h58" stroke="var(--muted-foreground)" marker-end="url(#arr2)"/><rect x="202" y="24" width="118" height="44" rx="9" fill="var(--card)" stroke="var(--border-strong)"/><text x="261" y="51" fill="var(--foreground)">处理</text><path d="M326 46h58" stroke="var(--muted-foreground)" marker-end="url(#arr2)"/><rect x="396" y="24" width="118" height="44" rx="9" fill="color-mix(in srgb,var(--brand1) 14%,var(--card))" stroke="var(--brand1)"/><text x="455" y="51" fill="var(--foreground)">结束</text></g></svg>'
+     +'<div class="mermaid-src" data-new="1">graph LR\n  开始 --&gt; 处理 --&gt; 结束</div></div></div>'},
+  {id:'math', group:'扩展', icon:'hash', t:'数学公式', d:'LaTeX 公式块', md:'$$', kw:'math formula latex katex 公式 数学',
+   html:'<div class="blk"><div class="math-box" data-new="1">E = mc²</div></div>'},
+  {id:'callout', group:'扩展', icon:'sparkles', t:'Callout', d:'提示框 · 醒目的提醒块', md:'> [!note]', kw:'callout note warning tip 提示框 提醒 警告',
+   html:'<div class="blk"><div class="callout"><span class="ci">💡</span><div contenteditable="true" data-new="1">写下值得高亮的一句。</div></div></div>'}
 ];
-var addInput = $('#add-input'), slashSel = 0, slashItems = [];
-function renderSlash(filter){
-  var box = $('#slash-menu');
-  slashItems = SLASH.filter(function(s){ return !filter || s.t.indexOf(filter) > -1 || s.d.indexOf(filter) > -1; });
-  if(!slashItems.length){ box.innerHTML = ''; return; }
-  slashSel = Math.min(slashSel, slashItems.length - 1);
-  box.innerHTML = '<div class="pop" style="left:0;bottom:calc(100% + 6px);width:min(300px,calc(100vw - 40px))">'
-    + '<div class="pop-label">基础块</div>'
-    + slashItems.map(function(s, i){
-        return '<button class="pop-item'+(i===slashSel?' sel':'')+'" data-slash="'+i+'">'
-          + '<span class="pi-ic">'+ic(s.icon)+'</span><span><span class="pi-t">'+s.t+'</span><br><span class="pi-d">'+s.d+'</span></span></button>';
-      }).join('') + '</div>';
-  $$('[data-slash]', box).forEach(function(b){
-    b.addEventListener('mousedown', function(e){ e.preventDefault(); insertSlash(+b.getAttribute('data-slash')); });
-  });
+var addInput = $('#add-input');
+var slashSel = 0, slashItems = [], slashAnchor = null, slashAnchorBlk = null, slashQuery = '';
+function slashNorm(s){ return String(s || '').toLowerCase().replace(/\s+/g, ''); }
+function slashSubseq(q, hay){
+  var i = 0;
+  for(var j = 0; j < hay.length && i < q.length; j++) if(hay[j] === q[i]) i++;
+  return i === q.length;
 }
-function closeSlash(){ $('#slash-menu').innerHTML = ''; slashItems = []; }
+function slashScore(item, q){
+  if(!q) return 1;
+  var best = 0;
+  var fields = [item.t, item.kw, item.d, item.md, item.id];
+  fields.forEach(function(f){
+    var hay = slashNorm(f);
+    if(hay === q) best = Math.max(best, 100);
+    else if(hay.indexOf(q) === 0) best = Math.max(best, 82);
+    else if(hay.indexOf(q) > -1) best = Math.max(best, 62);
+    else if(slashSubseq(q, hay)) best = Math.max(best, 40);
+    String(f).toLowerCase().split(/\s+/).forEach(function(tok){
+      if(tok === q) best = Math.max(best, 95);
+      else if(tok.indexOf(q) === 0) best = Math.max(best, 86);
+    });
+  });
+  return best;
+}
+function slashFilter(query){
+  var q = slashNorm(query);
+  return SLASH.map(function(item, i){
+      return {item:item, i:i, score:slashScore(item, q)};
+    })
+    .filter(function(x){ return x.score > 0; })
+    .sort(function(a, b){
+      var g = SLASH_GROUPS.indexOf(a.item.group) - SLASH_GROUPS.indexOf(b.item.group);
+      if(g) return g;
+      if(b.score !== a.score) return b.score - a.score;
+      return a.i - b.i;
+    })
+    .map(function(x){ return x.item; });
+}
+function openSlash(anchor, query){
+  slashAnchor = anchor;
+  slashAnchorBlk = anchor && anchor !== addInput ? anchor.closest('.blk') : null;
+  slashQuery = query || '';
+  slashSel = 0;
+  renderSlash(slashQuery);
+}
+function renderSlash(filter){
+  slashQuery = filter || '';
+  var box = $('#slash-menu');
+  slashItems = slashFilter(slashQuery);
+  if(slashSel >= slashItems.length) slashSel = Math.max(0, slashItems.length - 1);
+  if(!slashItems.length){
+    box.innerHTML = '<div class="pop slash-pop" role="listbox" aria-label="插入块">'
+      + '<div class="slash-empty">没有匹配的块<br>换个关键词试试，如「表格」或 table</div></div>';
+    positionSlash();
+    return;
+  }
+  var html = '<div class="pop slash-pop" role="listbox" aria-label="插入块">';
+  var lastGroup = null;
+  slashItems.forEach(function(s, i){
+    if(s.group !== lastGroup){
+      html += '<div class="pop-label">' + s.group + '</div>';
+      lastGroup = s.group;
+    }
+    html += '<button class="pop-item' + (i === slashSel ? ' sel' : '') + '" data-slash="' + i + '" role="option" aria-selected="' + (i === slashSel) + '">'
+      + '<span class="pi-ic">' + ic(s.icon) + '</span>'
+      + '<span class="pi-main"><span class="pi-t">' + s.t + '</span><span class="pi-d">' + s.d + '</span></span>'
+      + '<span class="pi-md">' + esc(s.md) + '</span></button>';
+  });
+  html += '<div class="slash-foot"><span class="grp"><kbd>↑</kbd><kbd>↓</kbd> 选择</span>'
+    + '<span class="grp"><kbd>Enter</kbd> 插入</span><span class="grp"><kbd>Esc</kbd> 关闭</span></div></div>';
+  box.innerHTML = html;
+  $$('[data-slash]', box).forEach(function(b){
+    var i = +b.getAttribute('data-slash');
+    b.addEventListener('mousedown', function(e){ e.preventDefault(); insertSlash(i); });
+    b.addEventListener('mouseenter', function(){
+      if(slashSel === i) return;
+      slashSel = i;
+      $$('[data-slash]', box).forEach(function(x, j){
+        x.classList.toggle('sel', j === i);
+        x.setAttribute('aria-selected', j === i);
+      });
+    });
+  });
+  positionSlash();
+  var sel = box.querySelector('.pop-item.sel');
+  if(sel) sel.scrollIntoView({block:'nearest'});
+}
+function positionSlash(){
+  var pop = $('#slash-menu .slash-pop');
+  if(!pop || !slashAnchor || !document.body.contains(slashAnchor)) return;
+  var r = slashAnchor.getBoundingClientRect();
+  var vv = window.visualViewport;
+  var visTop = vv ? vv.offsetTop : 0;
+  var visBottom = vv ? vv.offsetTop + vv.height : window.innerHeight;
+  var mobile = window.matchMedia('(max-width:767px)').matches;
+  var gap = 6, margin = 8;
+  var aboveSpace = r.top - visTop - gap - margin;
+  var belowSpace = visBottom - r.bottom - gap - margin;
+  /* 移动端贴输入行上方避让键盘；桌面优先下方，放不下翻上方 */
+  var placeAbove = mobile ? aboveSpace >= 150 || aboveSpace >= belowSpace : belowSpace < 260 && aboveSpace > belowSpace;
+  var avail = placeAbove ? aboveSpace : belowSpace;
+  pop.style.maxHeight = Math.max(140, Math.min(430, avail)) + 'px';
+  var h = pop.offsetHeight, w = pop.offsetWidth;
+  pop.style.top = (placeAbove ? Math.max(visTop + margin, r.top - h - gap) : Math.min(visBottom - h - margin, r.bottom + gap)) + 'px';
+  pop.style.left = Math.max(margin, Math.min(r.left, window.innerWidth - w - margin)) + 'px';
+  pop.style.transformOrigin = placeAbove ? '0 100%' : '0 0';
+}
+function closeSlash(){
+  $('#slash-menu').innerHTML = '';
+  slashItems = []; slashAnchor = null; slashAnchorBlk = null; slashQuery = '';
+}
+function updateSlashFromEditable(el){
+  var v = el.textContent;
+  if(/^\/[^\s]*$/.test(v) && v.length <= 25){
+    if(slashAnchor === el){ slashSel = 0; renderSlash(v.slice(1)); }
+    else openSlash(el, v.slice(1));
+  } else if(slashAnchor === el) closeSlash();
+}
+function handleSlashKey(e, el){
+  if(!slashAnchor || slashAnchor !== el) return false;
+  if(e.key === 'ArrowDown' || e.key === 'ArrowUp'){
+    e.preventDefault();
+    if(slashItems.length){
+      slashSel = (slashSel + (e.key === 'ArrowDown' ? 1 : -1) + slashItems.length) % slashItems.length;
+      renderSlash(slashQuery);
+    }
+    return true;
+  }
+  if(e.key === 'Enter'){ e.preventDefault(); insertSlash(slashSel); return true; }
+  if(e.key === 'Escape'){ e.preventDefault(); e.stopPropagation(); closeSlash(); return true; }
+  return false;
+}
 function insertSlash(i){
   var item = slashItems[i]; if(!item) return;
+  var anchorBlk = slashAnchorBlk;
+  var fromAddInput = slashAnchor === addInput;
   var wrap = document.createElement('div');
   wrap.innerHTML = item.html;
   var blk = wrap.firstChild;
   blk.classList.add('bf');
-  $('#blocks').appendChild(blk);
+  if(anchorBlk && document.body.contains(anchorBlk)) anchorBlk.replaceWith(blk);
+  else $('#blocks').appendChild(blk);
+  decorateBlock(blk);
   bindBlocks(blk);
+  bindLens(blk);
+  if(fromAddInput) addInput.textContent = '';
+  closeSlash();
+  clearBlockSelection();
   syncBodyFromDOM(); markSaving(); renderRightPanel();
-  addInput.textContent = ''; closeSlash();
   var ed = blk.querySelector('[data-new]');
-  if(ed){ ed.focus(); document.execCommand('selectAll', false, null); }
+  if(ed){
+    ed.focus();
+    if(ed.getAttribute('data-caret-end')){
+      var range = document.createRange();
+      range.selectNodeContents(ed); range.collapse(false);
+      var sel = window.getSelection();
+      sel.removeAllRanges(); sel.addRange(range);
+      if(item.id === 'wikilink' && typeof updateWikiPop === 'function') updateWikiPop(ed);
+    } else {
+      window.__suppressSelUntil = Date.now() + 700;
+      document.execCommand('selectAll', false, null);
+    }
+  } else {
+    addInput.focus();
+  }
   blk.scrollIntoView({block:'nearest', behavior: reduced ? 'auto' : 'smooth'});
 }
+/* 表格内 Tab 跳格：末格 Tab 新增一行，首格 Shift+Tab 回到新块输入行 */
+function tableTab(cell, backwards){
+  var table = cell.closest('table.db');
+  if(!table) return;
+  var cells = $$('th, td', table);
+  var idx = cells.indexOf(cell);
+  var next = cells[idx + (backwards ? -1 : 1)];
+  if(next){
+    next.focus();
+    window.__suppressSelUntil = Date.now() + 700;
+    document.execCommand('selectAll', false, null);
+    return;
+  }
+  if(backwards){ addInput.focus(); return; }
+  var cols = table.querySelectorAll('thead th').length || 3;
+  var tbody = table.querySelector('tbody') || table.appendChild(document.createElement('tbody'));
+  var tr = document.createElement('tr');
+  for(var c = 0; c < cols; c++) tr.appendChild(document.createElement('td'));
+  tbody.appendChild(tr);
+  var blk = table.closest('.blk');
+  if(blk) bindBlocks(blk);
+  syncBodyFromDOM(); markSaving();
+  tr.firstChild.focus();
+}
 $$('#edit-toolbar [data-tool]').forEach(function(b){
+  b.addEventListener('pointerdown', function(e){ e.preventDefault(); });
   b.addEventListener('click', function(){
     var t = b.getAttribute('data-tool');
     if(t === '__slash'){
-      addInput.textContent = '/'; addInput.focus(); slashSel = 0; renderSlash('');
+      addInput.textContent = '/';
+      addInput.focus();
+      var range = document.createRange();
+      range.selectNodeContents(addInput); range.collapse(false);
+      var sel = window.getSelection();
+      sel.removeAllRanges(); sel.addRange(range);
+      openSlash(addInput, '');
       addInput.scrollIntoView({block:'nearest'});
       return;
     }
     var item = SLASH.filter(function(x){ return x.t === t; })[0];
-    if(item){ slashItems = [item]; insertSlash(0); }
+    if(item){ slashAnchor = null; slashAnchorBlk = null; slashItems = [item]; insertSlash(0); }
   });
 });
-addInput.addEventListener('input', function(){
-  var v = addInput.textContent;
-  if(v.charAt(0) === '/'){ slashSel = 0; renderSlash(v.slice(1).trim()); }
-  else closeSlash();
-});
+addInput.addEventListener('input', function(){ updateSlashFromEditable(addInput); });
 addInput.addEventListener('keydown', function(e){
-  if(slashItems.length){
-    if(e.key === 'ArrowDown'){ e.preventDefault(); slashSel = (slashSel+1) % slashItems.length; renderSlash(addInput.textContent.slice(1).trim()); }
-    else if(e.key === 'ArrowUp'){ e.preventDefault(); slashSel = (slashSel-1+slashItems.length) % slashItems.length; renderSlash(addInput.textContent.slice(1).trim()); }
-    else if(e.key === 'Enter'){ e.preventDefault(); insertSlash(slashSel); }
-    else if(e.key === 'Escape'){ closeSlash(); }
-    return;
-  }
+  if(handleSlashKey(e, addInput)) return;
   if(e.key === 'Enter'){
     e.preventDefault();
     var v = addInput.textContent.trim();
@@ -4801,6 +5046,7 @@ addInput.addEventListener('keydown', function(e){
     wrap.innerHTML = '<div class="blk bf"><p>'+(typeof markdownInlineToHTML === 'function' ? markdownInlineToHTML(md) : esc(v))+'</p></div>';
     var newBlk = wrap.firstChild;
     $('#blocks').appendChild(newBlk);
+    decorateBlock(newBlk);
     bindBlocks(newBlk);
     syncBodyFromDOM(); markSaving(); renderRightPanel();
     addInput.textContent = '';
@@ -4808,6 +5054,248 @@ addInput.addEventListener('keydown', function(e){
   }
 });
 addInput.addEventListener('blur', function(){ setTimeout(closeSlash, 150); });
+/* 键盘弹起 / 收起、滚动、缩放时浮层跟随输入行重新定位 */
+if(window.visualViewport){
+  window.visualViewport.addEventListener('resize', positionSlash);
+  window.visualViewport.addEventListener('scroll', positionSlash);
+}
+window.addEventListener('resize', positionSlash);
+scrollEl.addEventListener('scroll', positionSlash, {passive:true});
+
+/* ================= 块装饰：桌面手柄 / 移动端选中与长按拖拽 =================
+   桌面（Notion 式）：句首 + 在下方插入新块并唤起斜杠菜单，
+   ⠿ 点击打开块菜单、拖拽排序。
+   移动端无块手柄：点块先选中、底部出块操作条（转换类型 / 上移 /
+   下移 / 复制 / 删除），再点同一块进入编辑；长按拾起拖拽排序，
+   松手落位。选中态不弹键盘，编辑态不显示操作条。 */
+var selectedBlock = null;
+function decorateBlock(b){
+  if(b.getAttribute('data-decorated')) return;
+  b.setAttribute('data-decorated', '1');
+  var h = document.createElement('span');
+  h.className = 'handle';
+  h.innerHTML = '<button title="在下方添加块">'+ic('plus','sm')+'</button><button title="拖拽排序 / 点击打开块菜单" style="cursor:grab" draggable="true">'+ic('grip','sm')+'</button>';
+  h.children[0].addEventListener('click', function(){ addBlockAfter(b); });
+  h.children[1].addEventListener('click', function(e){ e.stopPropagation(); openBlockMenu(h.children[1], b); });
+  h.children[1].addEventListener('dragstart', function(e){
+    b.classList.add('dragging');
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData('text/plain', 'mica-block');
+    window._dragBlock = b;
+  });
+  h.children[1].addEventListener('dragend', function(){
+    b.classList.remove('dragging');
+    $$('.blk.drop-before, .blk.drop-after').forEach(function(x){ x.classList.remove('drop-before','drop-after'); });
+    window._dragBlock = null;
+  });
+  b.addEventListener('dragover', function(e){
+    if(!window._dragBlock || window._dragBlock === b) return;
+    e.preventDefault();
+    $$('.blk.drop-before, .blk.drop-after').forEach(function(x){ x.classList.remove('drop-before','drop-after'); });
+    var r = b.getBoundingClientRect();
+    b.classList.add(e.clientY > r.top + r.height / 2 ? 'drop-after' : 'drop-before');
+  });
+  b.addEventListener('drop', function(e){
+    e.preventDefault();
+    if(window._dragBlock && window._dragBlock !== b){
+      var r = b.getBoundingClientRect();
+      if(e.clientY > r.top + r.height / 2) b.after(window._dragBlock);
+      else b.parentNode.insertBefore(window._dragBlock, b);
+      syncBodyFromDOM(); markSaving(); renderRightPanel();
+      toast('块顺序已更新', 'grip');
+    }
+    b.classList.remove('drop-before','drop-after');
+  });
+  b.appendChild(h);
+  bindBlockTouch(b);
+}
+function addBlockAfter(b){
+  var wrap = document.createElement('div');
+  wrap.innerHTML = '<div class="blk"><p contenteditable="true">/</p></div>';
+  var blk = wrap.firstChild;
+  b.after(blk);
+  decorateBlock(blk);
+  bindBlocks(blk);
+  var p = blk.querySelector('p');
+  p.focus();
+  var range = document.createRange();
+  range.selectNodeContents(p); range.collapse(false);
+  var sel = window.getSelection();
+  sel.removeAllRanges(); sel.addRange(range);
+  openSlash(p, '');
+  blk.scrollIntoView({block:'nearest', behavior: reduced ? 'auto' : 'smooth'});
+}
+function isMobileBlockUI(e){
+  if(!window.matchMedia('(max-width:1024px)').matches) return false;
+  return e.pointerType !== 'mouse' || window.matchMedia('(max-width:767px)').matches;
+}
+function selectBlock(b){
+  if(selectedBlock && selectedBlock !== b) selectedBlock.classList.remove('selected');
+  selectedBlock = b;
+  b.classList.add('selected');
+  renderBlockActionBar();
+}
+function clearBlockSelection(){
+  if(selectedBlock) selectedBlock.classList.remove('selected');
+  selectedBlock = null;
+  var bar = $('#block-actionbar');
+  if(bar){ bar.classList.remove('open'); bar.hidden = true; bar.innerHTML = ''; }
+}
+function renderBlockActionBar(){
+  var bar = $('#block-actionbar');
+  if(!selectedBlock || !document.body.contains(selectedBlock)){ clearBlockSelection(); return; }
+  var prev = selectedBlock.previousElementSibling;
+  var next = selectedBlock.nextElementSibling;
+  var canUp = !!(prev && prev.classList.contains('blk'));
+  var canDown = !!(next && next.classList.contains('blk'));
+  bar.innerHTML =
+    '<button data-ba="convert">'+ic('type')+'<span>转换类型</span></button>'
+    + '<span class="ba-sep"></span>'
+    + '<button data-ba="up"'+(canUp ? '' : ' disabled')+'>'+ic('arrow-up')+'<span>上移</span></button>'
+    + '<button data-ba="down"'+(canDown ? '' : ' disabled')+'>'+ic('arrow-down')+'<span>下移</span></button>'
+    + '<button data-ba="duplicate">'+ic('copy')+'<span>复制</span></button>'
+    + '<button data-ba="delete" class="danger">'+ic('trash')+'<span>删除</span></button>'
+    + '<span class="ba-sep"></span>'
+    + '<button data-ba="close" aria-label="取消选中">'+ic('x')+'<span>取消</span></button>';
+  bar.hidden = false;
+  bar.classList.add('open');
+  $$('[data-ba]', bar).forEach(function(btn){
+    btn.addEventListener('pointerdown', function(e){ e.preventDefault(); });
+    btn.addEventListener('click', function(){
+      var act = btn.getAttribute('data-ba');
+      var blk = selectedBlock;
+      if(!blk) return;
+      if(act === 'close'){ clearBlockSelection(); return; }
+      if(act === 'convert'){
+        openConvertMenu(btn, blk, function(newBlk){ selectBlock(newBlk); });
+        return;
+      }
+      if(act === 'up' || act === 'down'){
+        if(moveBlockBy(blk, act === 'up' ? -1 : 1)){
+          renderBlockActionBar();
+          blk.scrollIntoView({block:'nearest', behavior: reduced ? 'auto' : 'smooth'});
+          toast(act === 'up' ? '块已上移' : '块已下移', act === 'up' ? 'arrow-up' : 'arrow-down');
+        }
+        return;
+      }
+      if(act === 'duplicate'){
+        var clone = duplicateBlock(blk);
+        if(clone){ selectBlock(clone); clone.scrollIntoView({block:'nearest'}); toast('块已复制', 'copy'); }
+        return;
+      }
+      if(act === 'delete'){
+        clearBlockSelection();
+        deleteBlock(blk);
+        toast('块已删除', 'trash');
+      }
+    });
+  });
+}
+function bindBlockTouch(b){
+  var startX = 0, startY = 0, startT = 0, timer = null;
+  var dragging = false, wasSelected = false, dropTarget = null, dropAfter = false, pointerId = null;
+  function clearDrop(){
+    $$('.blk.drop-before, .blk.drop-after').forEach(function(x){ x.classList.remove('drop-before','drop-after'); });
+    dropTarget = null;
+  }
+  function endDrag(commit){
+    clearTimeout(timer);
+    b.classList.remove('touch-dragging');
+    b.style.transform = '';
+    if(commit && dropTarget && dropTarget !== b){
+      if(dropAfter) dropTarget.after(b);
+      else dropTarget.parentNode.insertBefore(b, dropTarget);
+      syncBodyFromDOM(); markSaving(); renderRightPanel();
+      toast('块顺序已更新', 'grip');
+    }
+    clearDrop();
+    dragging = false;
+    if(document.body.contains(b)) selectBlock(b);
+  }
+  b.addEventListener('pointerdown', function(e){
+    if(!isMobileBlockUI(e) || dragging) return;
+    if(e.target.closest('.handle, button, a, .wikilink, .tag-inline, .todo .box, summary, input, textarea, select')) return;
+    startX = e.clientX; startY = e.clientY; startT = Date.now(); pointerId = e.pointerId;
+    wasSelected = selectedBlock === b;
+    /* 未选中：先拦下聚焦，点按只选中不出键盘；已选中：放行，再点进入编辑 */
+    if(!wasSelected) e.preventDefault();
+    clearTimeout(timer);
+    timer = setTimeout(function(){
+      dragging = true;
+      var sel = window.getSelection();
+      if(sel) sel.removeAllRanges();
+      hideSelToolbar(true);
+      closeSlash();
+      selectBlock(b);
+      b.classList.add('touch-dragging');
+      try{ b.setPointerCapture(pointerId); }catch(err){}
+      if(navigator.vibrate) navigator.vibrate(10);
+    }, 450);
+  });
+  b.addEventListener('pointermove', function(e){
+    if(e.pointerId !== pointerId) return;
+    var dx = e.clientX - startX, dy = e.clientY - startY;
+    if(!dragging){
+      if(Math.abs(dx) > 12 || Math.abs(dy) > 12) clearTimeout(timer);
+      return;
+    }
+    e.preventDefault();
+    b.style.transform = 'translateY(' + dy + 'px) scale(1.01)';
+    var under = document.elementsFromPoint(e.clientX, e.clientY);
+    var target = null;
+    for(var i = 0; i < under.length; i++){
+      var cand = under[i].closest && under[i].closest('#blocks .blk');
+      if(cand && cand !== b){ target = cand; break; }
+    }
+    clearDrop();
+    if(target){
+      var r = target.getBoundingClientRect();
+      dropTarget = target;
+      dropAfter = e.clientY > r.top + r.height / 2;
+      target.classList.add(dropAfter ? 'drop-after' : 'drop-before');
+    }
+    var sr = scrollEl.getBoundingClientRect();
+    if(e.clientY < sr.top + 56) scrollEl.scrollTop -= 14;
+    else if(e.clientY > sr.bottom - 56) scrollEl.scrollTop += 14;
+  }, {passive:false});
+  b.addEventListener('pointerup', function(e){
+    if(e.pointerId !== pointerId) return;
+    clearTimeout(timer);
+    if(dragging){ endDrag(true); return; }
+    var moved = Math.hypot(e.clientX - startX, e.clientY - startY);
+    if(moved > 12 || Date.now() - startT > 600) return;
+    if(!isMobileBlockUI(e)) return;
+    if(e.target.closest('.handle, button, a, .wikilink, .tag-inline, .todo .box, summary, input, textarea, select')) return;
+    if(wasSelected){
+      /* 再点已选中的块：进入编辑，操作条收起 */
+      clearBlockSelection();
+      var ed = e.target.closest('[contenteditable="true"]') || b.querySelector('[contenteditable="true"]');
+      if(ed && document.activeElement !== ed) ed.focus();
+      else if(!ed) addInput.focus();
+    } else {
+      if(document.activeElement && document.activeElement.blur) document.activeElement.blur();
+      hideSelToolbar(true);
+      selectBlock(b);
+    }
+  });
+  b.addEventListener('pointercancel', function(e){
+    if(e.pointerId !== pointerId) return;
+    clearTimeout(timer);
+    if(dragging) endDrag(false);
+  });
+}
+document.addEventListener('pointerdown', function(e){
+  if(!selectedBlock) return;
+  if(selectedBlock.contains(e.target)) return;
+  if(e.target.closest && e.target.closest('#block-actionbar, .pop')) return;
+  clearBlockSelection();
+});
+document.addEventListener('keydown', function(e){
+  if(e.key === 'Escape' && selectedBlock) clearBlockSelection();
+});
+window.addEventListener('resize', function(){
+  if(selectedBlock && !window.matchMedia('(max-width:1024px)').matches) clearBlockSelection();
+});
 
 /* ================= 双链（与 Obsidian 对齐，只支持三式） =================
    [[笔记名]] / [[笔记名|显示文本]] / ![[附件]]；不做标题链接。
@@ -5418,18 +5906,18 @@ function renderRightPanel(){
   $('#rp-bl-cnt').textContent = n.backlinks.length ? '· '+n.backlinks.length : '';
   var body = $('#rp-body');
   if(state.rpTab === 'outline'){
-    var heads = $$('#blocks h2, #blocks h3');
+    var heads = $$('#blocks h1, #blocks h2, #blocks h3');
     var html = '<div class="rp-h">本页大纲</div>';
     if(!heads.length) html += '<p style="color:var(--muted-foreground);font-size:13px">暂无标题。在编辑区输入 <code class="inline">/标题</code> 添加章节。</p>';
     html += heads.map(function(h, i){
-      return '<button class="outline-item'+(h.tagName==='H3'?' l3':'')+'" data-oi="'+i+'">'+esc(h.textContent)+'</button>';
+      return '<button class="outline-item'+(h.tagName==='H3'?' l3':h.tagName==='H2'?' l2':'')+'" data-oi="'+i+'">'+esc(h.textContent)+'</button>';
     }).join('');
     html += '<div class="rp-h">本页统计</div>'
       + kv('字数', countWords(n)+' 字') + kv('出链', (n.body.match(/wikilink/g)||[]).length+' 条');
     body.innerHTML = html;
     $$('[data-oi]', body).forEach(function(b){
       b.addEventListener('click', function(){
-        var h = $$('#blocks h2, #blocks h3')[+b.getAttribute('data-oi')];
+        var h = $$('#blocks h1, #blocks h2, #blocks h3')[+b.getAttribute('data-oi')];
         if(h) h.scrollIntoView({behavior: reduced?'auto':'smooth', block:'start'});
       });
     });
@@ -5505,6 +5993,8 @@ function miniGraphSVG(n){
 
 /* ================= Views ================= */
 function showView(view){
+  if(typeof clearBlockSelection === 'function') clearBlockSelection();
+  if(typeof closeSlash === 'function') closeSlash();
   state.view = view;
   document.body.setAttribute('data-view', view);
   /* 移动端任何导航（侧栏 / 命令面板 / 卡片）都收起抽屉，不挡新页面 */
@@ -9773,10 +10263,21 @@ function rerenderPreservingScroll(){
   syncBodyFromDOM(); markSaving(); renderNote();
   scrollEl.scrollTop = top;
 }
-/* 块手柄菜单：整块命令都在这里——转换类型 / 上下移动 / 复制 / 删除。
-   选中浮动工具栏只做选区级格式，两者不混。触控端手柄隐藏，长按块打开同一菜单。 */
+/* 块命令（桌面块手柄菜单与移动端块操作条共用同一套）：
+   转换类型 / 上移 / 下移 / 复制 / 删除。选中浮动工具栏只做选区级
+   格式，两者不混。桌面点 ⠿ 打开菜单；移动端无手柄，点块选中出
+   操作条、长按拖拽排序（见 bindBlockTouch）。 */
+var BLOCK_TYPES = [
+  ['p','type','段落'], ['h1','heading','标题 1'], ['h2','heading','标题 2'], ['h3','heading','标题 3'],
+  ['ul','list','无序列表'], ['ol','list','有序列表'], ['todo','todo','任务'],
+  ['quote','quote','引用'], ['callout','sparkles','Callout']
+];
 function blockTypeOf(blk){
-  if(blk.querySelector(':scope > h2, :scope > h3')) return 'h2';
+  if(blk.querySelector(':scope > h1')) return 'h1';
+  if(blk.querySelector(':scope > h2')) return 'h2';
+  if(blk.querySelector(':scope > h3')) return 'h3';
+  if(blk.querySelector(':scope > ul')) return 'ul';
+  if(blk.querySelector(':scope > ol')) return 'ol';
   if(blk.querySelector(':scope > .quote')) return 'quote';
   if(blk.querySelector(':scope > .todo')) return 'todo';
   if(blk.querySelector(':scope > .callout')) return 'callout';
@@ -9784,30 +10285,91 @@ function blockTypeOf(blk){
   return 'other';
 }
 function blockInnerHtml(blk){
-  var inner = blk.querySelector(':scope > p, :scope > h2, :scope > h3, :scope > .quote, :scope > .todo .txt, :scope > .callout > div');
+  var inner = blk.querySelector(':scope > p, :scope > h1, :scope > h2, :scope > h3, :scope > .quote, :scope > .todo .txt, :scope > .callout > div, :scope > ul > li, :scope > ol > li');
   if(inner) return inner.innerHTML;
   var clone = blk.cloneNode(true);
   $$('.handle', clone).forEach(function(h){ h.remove(); });
   return esc(clone.textContent.replace(/\s+/g, ' ').trim() || '写点什么…');
 }
-function openBlockMenu(anchor, blk){
-  var text = blk.textContent.replace(/\s+/g, ' ').trim();
+function convertBlock(blk, type){
+  var inner = blockInnerHtml(blk), html = '';
+  if(type === 'h1') html = '<div class="blk"><h1>' + inner + '</h1></div>';
+  else if(type === 'h2') html = '<div class="blk"><h2>' + inner + '</h2></div>';
+  else if(type === 'h3') html = '<div class="blk"><h3>' + inner + '</h3></div>';
+  else if(type === 'ul') html = '<div class="blk"><ul><li>' + inner + '</li></ul></div>';
+  else if(type === 'ol') html = '<div class="blk"><ol><li>' + inner + '</li></ol></div>';
+  else if(type === 'todo') html = '<div class="blk"><div class="todo"><span class="box"></span><span class="txt">' + inner + '</span></div></div>';
+  else if(type === 'quote') html = '<div class="blk"><div class="quote">' + inner + '</div></div>';
+  else if(type === 'callout') html = '<div class="blk"><div class="callout"><span class="ci">💡</span><div>' + inner + '</div></div></div>';
+  else html = '<div class="blk"><p>' + inner + '</p></div>';
+  var wrap = document.createElement('div'); wrap.innerHTML = html;
+  var newBlk = wrap.firstChild;
+  blk.replaceWith(newBlk);
+  decorateBlock(newBlk);
+  bindBlocks(newBlk);
+  bindLens(newBlk);
+  syncBodyFromDOM(); markSaving(); renderRightPanel();
+  return newBlk;
+}
+function openConvertMenu(anchor, blk, onDone){
   var cur = blockTypeOf(blk);
-  var prev = blk.previousElementSibling, next = blk.nextElementSibling;
-  var canUp = !!(prev && prev.classList.contains('blk'));
-  var canDown = !!(next && next.classList.contains('blk'));
-  var types = [
-    ['p','type','文本'], ['h2','heading','二级标题'], ['todo','todo','待办事项'],
-    ['quote','quote','引用'], ['callout','sparkles','提示框']
-  ];
   var p = openPop(anchor,
     '<div class="pop-label">转换为</div>'
-    + types.map(function(t){
+    + BLOCK_TYPES.map(function(t){
         var isCur = cur === t[0];
         return '<button class="pop-item" data-convert="' + t[0] + '"' + (isCur ? ' disabled style="opacity:.55"' : '') + '>'
           + ic(t[1]) + '<span class="pi-t">' + t[2] + '</span>'
           + (isCur ? '<span class="badge" style="margin-left:auto">当前</span>' : '') + '</button>';
-      }).join('')
+      }).join(''), 238, 'left');
+  blk.classList.add('menu-open');
+  blockMenuBlk = blk;
+  $$('[data-convert]', p).forEach(function(b){
+    b.addEventListener('click', function(){
+      var newBlk = convertBlock(blk, b.getAttribute('data-convert'));
+      closePop();
+      toast('块类型已转换', 'check');
+      if(onDone) onDone(newBlk);
+    });
+  });
+  return p;
+}
+function moveBlockBy(blk, dir){
+  var sib = dir < 0 ? blk.previousElementSibling : blk.nextElementSibling;
+  if(!sib || !sib.classList.contains('blk')) return false;
+  if(dir < 0) blk.parentNode.insertBefore(blk, sib);
+  else sib.after(blk);
+  syncBodyFromDOM(); markSaving(); renderRightPanel();
+  return true;
+}
+function duplicateBlock(blk){
+  var clone = blk.cloneNode(true);
+  $$('.handle', clone).forEach(function(h){ h.remove(); });
+  clone.removeAttribute('data-decorated');
+  clone.classList.remove('selected','menu-open','touch-dragging','dragging','drop-before','drop-after','bf');
+  clone.removeAttribute('style');
+  $$('[data-bound-edit],[data-bound-todo],[data-bound-attachment],[data-lens-bound],[data-bound-wiki],[data-bound-embed]', clone).forEach(function(el){
+    el.removeAttribute('data-bound-edit'); el.removeAttribute('data-bound-todo');
+    el.removeAttribute('data-bound-attachment'); el.removeAttribute('data-lens-bound');
+    el.removeAttribute('data-bound-wiki'); el.removeAttribute('data-bound-embed');
+  });
+  blk.after(clone);
+  decorateBlock(clone);
+  bindBlocks(clone);
+  bindLens(clone);
+  syncBodyFromDOM(); markSaving(); renderRightPanel();
+  return clone;
+}
+function deleteBlock(blk){
+  blk.remove();
+  syncBodyFromDOM(); markSaving(); renderRightPanel();
+}
+function openBlockMenu(anchor, blk){
+  var text = blk.textContent.replace(/\s+/g, ' ').trim();
+  var prev = blk.previousElementSibling, next = blk.nextElementSibling;
+  var canUp = !!(prev && prev.classList.contains('blk'));
+  var canDown = !!(next && next.classList.contains('blk'));
+  var p = openPop(anchor,
+    '<button class="pop-item" data-block-act="convert">' + ic('type') + '<span class="pi-t">转换类型</span><span style="margin-left:auto;color:var(--muted-foreground)">' + ic('chev-right','sm') + '</span></button>'
     + '<div class="sep" style="margin:5px 0"></div>'
     + '<button class="pop-item" data-block-act="up"' + (canUp ? '' : ' disabled style="opacity:.45"') + '>' + ic('arrow-up') + '<span class="pi-t">上移一块</span></button>'
     + '<button class="pop-item" data-block-act="down"' + (canDown ? '' : ' disabled style="opacity:.45"') + '>' + ic('arrow-down') + '<span class="pi-t">下移一块</span></button>'
@@ -9817,42 +10379,16 @@ function openBlockMenu(anchor, blk){
     + '<button class="pop-item danger" data-block-act="delete">' + ic('trash') + '<span class="pi-t">删除此块</span></button>', 238, 'left');
   blk.classList.add('menu-open');
   blockMenuBlk = blk;
-  $$('[data-convert]', p).forEach(function(b){
-    b.addEventListener('click', function(){
-      var type = b.getAttribute('data-convert'), inner = blockInnerHtml(blk), html = '';
-      if(type === 'h2') html = '<div class="blk"><h2>' + inner + '</h2></div>';
-      else if(type === 'todo') html = '<div class="blk"><div class="todo"><span class="box"></span><span class="txt">' + inner + '</span></div></div>';
-      else if(type === 'quote') html = '<div class="blk"><div class="quote">' + inner + '</div></div>';
-      else if(type === 'callout') html = '<div class="blk"><div class="callout"><span class="ci">💡</span><div>' + inner + '</div></div></div>';
-      else html = '<div class="blk"><p>' + inner + '</p></div>';
-      var wrap = document.createElement('div'); wrap.innerHTML = html;
-      blk.replaceWith(wrap.firstChild);
-      closePop(); rerenderPreservingScroll();
-      toast('块类型已转换', 'check');
-    });
-  });
   $$('[data-block-act]', p).forEach(function(b){
     b.addEventListener('click', function(){
-      var act = b.getAttribute('data-block-act'); closePop();
+      var act = b.getAttribute('data-block-act');
+      if(act === 'convert'){ openConvertMenu(anchor, blk); return; }
+      closePop();
       if(act === 'copy'){ copyText(text, '块文本已复制'); return; }
-      if(act === 'up' && canUp){
-        blk.parentNode.insertBefore(blk, prev);
-        rerenderPreservingScroll(); toast('块已上移', 'arrow-up');
-      } else if(act === 'down' && canDown){
-        blk.parentNode.insertBefore(next, blk);
-        rerenderPreservingScroll(); toast('块已下移', 'arrow-down');
-      } else if(act === 'duplicate'){
-        var clone = blk.cloneNode(true);
-        $$('.handle', clone).forEach(function(h){ h.remove(); });
-        $$('[data-bound-edit],[data-bound-todo]', clone).forEach(function(el){
-          el.removeAttribute('data-bound-edit'); el.removeAttribute('data-bound-todo');
-        });
-        blk.after(clone);
-        rerenderPreservingScroll(); toast('块已复制', 'copy');
-      } else if(act === 'delete'){
-        blk.remove();
-        rerenderPreservingScroll(); toast('块已删除', 'trash');
-      }
+      if(act === 'up' && moveBlockBy(blk, -1)) toast('块已上移', 'arrow-up');
+      else if(act === 'down' && moveBlockBy(blk, 1)) toast('块已下移', 'arrow-down');
+      else if(act === 'duplicate'){ duplicateBlock(blk); toast('块已复制', 'copy'); }
+      else if(act === 'delete'){ deleteBlock(blk); toast('块已删除', 'trash'); }
     });
   });
 }
@@ -9959,15 +10495,16 @@ function noteToMarkdown(n){
     'created: ' + n.created,
     'updated: ' + n.updated,
     '---', ''
-  ]; /* Title 唯一来源是 frontmatter title：正文不写 H1，icon/cover 字段未约定前不写 */
+  ]; /* Title 唯一来源是 frontmatter title；正文标题 1 是普通一级标题块（#），与页面大标题分开。icon/cover 字段未约定前不写 */
   var root = document.createElement('div'); root.innerHTML = n.body;
   $$('.blk', root).forEach(function(blk){
-    var h2 = blk.querySelector(':scope > h2'), h3 = blk.querySelector(':scope > h3');
-    var p = blk.querySelector(':scope > p'), ul = blk.querySelector(':scope > ul');
+    var h1 = blk.querySelector(':scope > h1'), h2 = blk.querySelector(':scope > h2'), h3 = blk.querySelector(':scope > h3');
+    var p = blk.querySelector(':scope > p'), ul = blk.querySelector(':scope > ul'), ol = blk.querySelector(':scope > ol');
     var quote = blk.querySelector('.quote'), callout = blk.querySelector('.callout');
     var code = blk.querySelector('.codeblock pre'), table = blk.querySelector('table.db');
     var todos = $$('.todo', blk);
-    if(h2) lines.push('## ' + inlineToMarkdown(h2).trim(), '');
+    if(h1) lines.push('# ' + inlineToMarkdown(h1).trim(), '');
+    else if(h2) lines.push('## ' + inlineToMarkdown(h2).trim(), '');
     else if(h3) lines.push('### ' + inlineToMarkdown(h3).trim(), '');
     else if(code){
       var lang = blk.querySelector('.cb-head .badge');
@@ -9994,13 +10531,16 @@ function noteToMarkdown(n){
     else if(ul){
       $$(':scope > li', ul).forEach(function(li){ lines.push('- ' + inlineToMarkdown(li).trim()); });
       lines.push('');
+    } else if(ol){
+      $$(':scope > li', ol).forEach(function(li, liIdx){ lines.push((liIdx + 1) + '. ' + inlineToMarkdown(li).trim()); });
+      lines.push('');
     } else if(blk.querySelector('.divider')) lines.push('---', '');
     else if(blk.querySelector('[data-attachment-name]')){
       /* 附件嵌入与 Obsidian 一致：![[附件名]]，不用 Markdown 图片链接 */
       var attName = blk.querySelector('[data-attachment-name]').getAttribute('data-attachment-name') || 'attachment';
       lines.push('![[' + attName + ']]', '');
     }
-    else if(blk.querySelector('.mermaid-box')) lines.push('```mermaid', 'graph LR', '  scan --> parse --> index', '```', '');
+    else if(blk.querySelector('.mermaid-box')){ var msrc = blk.querySelector('.mermaid-src'); lines.push('```mermaid', msrc ? msrc.textContent.trim() : 'graph LR\n  scan --> parse --> index', '```', ''); }
     else if(blk.querySelector('.math-box')) lines.push('$$', blk.textContent.trim(), '$$', '');
     else if(p) lines.push(inlineToMarkdown(p).trim(), '');
     else if(blk.textContent.trim()) lines.push(blk.textContent.replace(/\s+/g, ' ').trim(), '');
@@ -10069,9 +10609,9 @@ function applyMarkdown(n, text){
     if(!line){ i++; continue; }
     if(/^#\s+/.test(line) && !/^##/.test(line)){
       var h1 = line.replace(/^#\s+/, '').trim();
-      if(!meta.title){ n.title = h1; i++; continue; }        /* 无 title：首个 H1 提升为 title 并移除 */
-      if(h1 === meta.title){ i++; continue; }                  /* 与 title 相同：重复标题，移除 */
-      blocks.push('<div class="blk"><h2>'+markdownInlineToHTML(h1)+'</h2></div>'); i++; continue; /* 不同：降为 H2 保留正文 */
+      if(!meta.title && !blocks.length && !firstText){ n.title = h1; meta.title = h1; i++; continue; } /* 无 title：首个 H1 提升为 title 并移除 */
+      if(h1 === meta.title && !blocks.length){ i++; continue; }  /* 开头与 title 相同：重复标题，移除 */
+      blocks.push('<div class="blk"><h1>'+markdownInlineToHTML(h1)+'</h1></div>'); i++; continue; /* 正文标题 1 保留为一级标题块 */
     }
     if(/^##\s+/.test(line)){ blocks.push('<div class="blk"><h2>'+markdownInlineToHTML(line.replace(/^##\s+/, ''))+'</h2></div>'); i++; continue; }
     if(/^###\s+/.test(line)){ blocks.push('<div class="blk"><h3>'+markdownInlineToHTML(line.replace(/^###\s+/, ''))+'</h3></div>'); i++; continue; }
@@ -10080,7 +10620,11 @@ function applyMarkdown(n, text){
       i++;
       while(i < lines.length && !/^```/.test(lines[i].trim())) code.push(lines[i++]);
       i++;
-      blocks.push('<div class="blk"><div class="codeblock"><div class="cb-head"><span class="fname">source.'+esc(lang)+'</span><span class="badge violet">'+esc(lang)+'</span><span class="sp"></span><button class="icon-btn cb-copy" title="复制代码">'+ic('copy','sm')+'</button></div><pre>'+esc(code.join('\n'))+'</pre></div></div>');
+      if(lang === 'mermaid'){
+        blocks.push('<div class="blk"><div class="mermaid-box"><div class="mermaid-src">'+esc(code.join('\n'))+'</div></div></div>');
+      } else {
+        blocks.push('<div class="blk"><div class="codeblock"><div class="cb-head"><span class="fname">source.'+esc(lang)+'</span><span class="badge violet">'+esc(lang)+'</span><span class="sp"></span><button class="icon-btn cb-copy" title="复制代码">'+ic('copy','sm')+'</button></div><pre>'+esc(code.join('\n'))+'</pre></div></div>');
+      }
       continue;
     }
     if(/^- \[[ xX]\](\s+|$)/.test(line)){
@@ -10099,6 +10643,21 @@ function applyMarkdown(n, text){
         items += '<li>'+markdownInlineToHTML(lines[i].trim().replace(/^-\s*/, ''))+'</li>'; i++;
       }
       blocks.push('<div class="blk"><ul>'+items+'</ul></div>');
+      continue;
+    }
+    if(/^\d+\.\s+/.test(line)){
+      var oitems = '';
+      while(i < lines.length && /^\d+\.\s+/.test(lines[i].trim())){
+        oitems += '<li>'+markdownInlineToHTML(lines[i].trim().replace(/^\d+\.\s*/, ''))+'</li>'; i++;
+      }
+      blocks.push('<div class="blk"><ol>'+oitems+'</ol></div>');
+      continue;
+    }
+    if(line === '$$'){
+      var math = []; i++;
+      while(i < lines.length && lines[i].trim() !== '$$') math.push(lines[i++]);
+      i++;
+      blocks.push('<div class="blk"><div class="math-box">'+esc(math.join('\n'))+'</div></div>');
       continue;
     }
     if(/^>\s*\[!note\]/.test(line)){
@@ -10344,13 +10903,13 @@ $('#sheet-body').innerHTML =
   + mapRow('MVP 内 · 直接接', '编辑与阅读、双链 / 反链、局部图谱、全文搜索与 #标签 搜索（M5 内存索引）、库健康（core 审计）、收件箱、标签与别名、Markdown 源码、文件树浏览、手动重建索引（POST /api/reindex）')
   + mapRow('MVP 内 · 待补 P0', '回收站软删除（现为硬删除）、附件管理（列表 / 筛选 / 搜索 / 上传 / 删除确认 / 孤儿清理 / 文件服务，现只解析引用）、设置读写 API 与配置扩展、索引状态接口（重建接口已随 M5 落地）')
   + mapRow('要做 · 待 core', '版本历史（自动提交 + 未开启状态 + 附件过滤 + 可选远端推送，恢复写回工作区）、serve 单用户授权与 API Token、CLI 远程模式 --server、文件树新建目录 / 笔记与内联命名、目录重命名 / 删除空目录、笔记移动目录（文件操作接口）、标签全库重命名 / 合并 / 删除（批量改 frontmatter）')
-  + mapRow('MVP 后', '全局图谱（全部深度、无深度调节）、封面 / 图标字段约定、未链接提及、附件文本搜索、模板（主导航模板管理 + 新建选模板）、全库待办视图、Mermaid / 公式 / 提示框渲染、本地 serve 自动转发 CLI、库健康一键修复（无 core 写接口）、收藏（存储方式未定）、主页库动态（无活动日志接口）、创建副本、收件箱归档（去向未定）')
+  + mapRow('MVP 后', '全局图谱（全部深度、无深度调节）、封面 / 图标字段约定、未链接提及、附件文本搜索、模板（主导航模板管理 + 新建选模板）、全库待办视图、本地 serve 自动转发 CLI、库健康一键修复（无 core 写接口）、收藏（存储方式未定）、主页库动态（无活动日志接口）、创建副本、收件箱归档（去向未定）')
   + mapRow('不做 / 已删除', '导出不做（文件本身就是 Markdown，复制整个库目录即可带走，界面不设导出入口）；MCP 不做（Agent 访问靠 CLI + skill）；多用户 / 分享 / 仓库切换不做（单用户单仓库）；init 命令删除（零配置启动）；导入向导不做（把 .md 复制进库，watcher 自动纳入）；代码块「运行」按钮（无沙箱不执行笔记代码）；「数据库视图」语义（Markdown 里只有表格）；常驻流光 / 粒子 / 漂浮等装饰动效（状态触发的 Border Beam、hover 的 Magic Card 除外，见「动效选型」）')
   + '<p style="color:var(--muted-foreground);font-size:13px;line-height:1.7">界面上超出切线的元素保留演示，用户可见处统一标 <span class="scope-badge">即将推出</span>（内部切线只写在本页，不进生产界面），不进首版验收。</p>'
   + '<h3>'+ic('type')+'术语与语义定版</h3>'
   + mapRow('重建索引', '全量重建只有一个叫法：导航、设置、命令面板统一「重建索引」，对应 <code>POST /api/reindex</code> / <code>mica reindex</code>；不叫同步 / 整理。不设定时校准，只手动触发（core 现有 --reindex-interval 默认 3600 与规划冲突，待删）')
   + mapRow('增量更新', 'watcher 自动纳入文件变化，叫「增量更新 / 增量监听」，不叫同步——本地单机没有第二个副本要同步')
-  + mapRow('Title', '唯一来源是 frontmatter <code>title</code>。页面大标题就是它、直接编辑它；属性区不再重复 Title 行。正文不写 H1：导入时无 title 则首个 H1 提升为 title 并移除，与 title 相同则去重，不同则降为 H2')
+  + mapRow('Title', '唯一来源是 frontmatter <code>title</code>。页面大标题就是它、直接编辑它；属性区不再重复 Title 行。正文可写标题 1（<code>#</code> 一级标题块，与页面大标题分开）：导入时无 title 则首个 H1 提升为 title 并移除，开头与 title 相同的 H1 去重，其余 H1 保留为正文一级标题')
   + mapRow('删除', '界面动作是「移到回收站」；core 补齐软删除（P0）前，不得把删除做成一键不可恢复。彻底删除、清空回收站、清理孤儿附件永远两段确认且不可关闭（不设「删除前确认」开关），不设保留天数')
   + mapRow('封面 / 图标', '<code>cover</code> / <code>icon</code> 字段未约定：约定前不往 frontmatter 写新字段，界面只做演示并标注 MVP 后。笔记与文件夹都能换图标，共用同一套 emoji 网格选择器（当前图标高亮、点选即换）；文件夹在目录菜单「更换图标」进入，可恢复默认文件夹图标，树上直接显示所选图标')
   + '<h3>'+ic('sliders')+'设置分层</h3>'
@@ -10419,13 +10978,17 @@ $('#sheet-body').innerHTML =
   + '<h3>'+ic('list')+'功能自查（对照 core 基线与缺口清单）</h3>'
   + mapRow('已有入口', '编辑 / 双链 / 反链 / 局部图谱 / 全文搜索 / 库健康 / 收件箱（时间戳命名）/ 标签与别名 / Markdown 源码 / 回收站（待软删除）/ 重建索引（M5 已实现，状态接口待补）/ 设置分层 / 未链接提及（MVP 后）/ 封面图标（MVP 后）')
   + mapRow('本轮补齐', '附件管理页与入口、#标签 搜索模式、文件树新建目录 / 笔记与内联命名、笔记重命名与移动目录、标签管理单独成页（单列工作台：筛选 / 用量表 / 行内操作 / 批量模式）、版本历史列表 / 预览 / 恢复与非 Git 提示')
-  + mapRow('只标注切线', '全局图谱、模板、附件文本搜索、全库待办视图、Mermaid / 公式 / 提示框渲染、库健康一键修复、收藏、主页库动态、创建副本、收件箱归档为 MVP 后（界面保留演示并带标注）；版本历史自动提交、serve 授权、CLI 远程模式、标签管理为要做 · 待 core；设置里有对应行，规格页标明，不假装可用')
+  + mapRow('只标注切线', '全局图谱、模板、附件文本搜索、全库待办视图、库健康一键修复、收藏、主页库动态、创建副本、收件箱归档为 MVP 后（界面保留演示并带标注）；版本历史自动提交、serve 授权、CLI 远程模式、标签管理为要做 · 待 core；设置里有对应行，规格页标明，不假装可用')
   + mapRow('明确不做', '导出（复制库目录即带走）、MCP（CLI + skill 代替）、多用户 / 分享 / 仓库切换、init 命令、导入向导（复制 .md 进库由 watcher 纳入）、代码块运行、数据库视图语义')
   + '<h3>'+ic('pen')+'编辑器交互</h3>'
   + mapRow('选中浮动工具栏', '只放选区级格式：编辑时选中文本、松手（或键盘选区稳定）后在选区上方弹出加粗、斜体、删除线、行内代码、链接（内联输入地址）、双链、高亮；已生效格式高亮显示，选区靠近顶部时改到下方。移动端按钮 40px、工具栏横向可滚并钳制在视口内，触控选中同样触发。动效见「动效选型 · Bubble Menu」')
   + mapRow('下拉选择', '全站不用原生 select：一套自研下拉（shadcn Select 语言）供设置时区 / 字体与标签合并共用——触发器显示当前值 + 元信息，菜单选中项打勾、右侧元信息（篇数 / UTC 偏移 / 字体 AaBb 样张且每项用自己的字体显示），时区按地区分组，选项多时带搜索过滤；键盘 ↑↓ + Enter、Esc 关闭回焦，下方空间不足向上展开，滚动时关闭。标签合并下拉平铺完整名字（子标签写全 #前端/react，不缩进、不只末段）、父标签显示含子标签总篇次')
   + mapRow('编辑器设置排版', '设置 · 编辑器顶部一张统一实时预览卡（标题 / 正文 / 代码小样张），字体、字号、行高改动都在样张上呈现：字号与行高走 380ms 过渡平滑变化，换字体轻模糊淡入；不再每行塞小预览框。控件列固定 264px 右对齐，下拉、字阶、行高、开关右缘全行一致。字号不用原生滑杆：15–18px 每 0.5 一档的字阶分段控件，每档 A 按真实字号排、基线对齐，白色滑块弹簧滑动跟随，可点选、按住横向拖拽 scrub、方向键 / Home / End 步进（radiogroup 语义），右侧读数随变化弹出。行高同款滑动指示器，配三线间距图标。手机端控件整行、触控目标 42px。减动效时全部归零')
-  + mapRow('块手柄菜单', '整块命令不进浮动工具栏，归句首块手柄（⠿）：点手柄弹出转换为文本 / 二级标题 / 待办 / 引用 / 提示框（当前类型标记、转换保留行内格式）、上移 / 下移一块（到顶 / 到底禁用）、复制此块、复制块文本、删除此块；手柄也可直接拖拽排序。菜单打开时整块高亮。触控端手柄隐藏，长按块打开同一菜单')
+  + mapRow('斜杠菜单（Notion 式）', '块插入入口，管「新增」；块手柄 / 块操作条管「已有块」，两者不混。触发：行首输入 <code>/</code>——新块输入行、已有文本块（段落 / 标题 / 列表项 / 引用 / 任务 / Callout）整块只有 <code>/</code> + 无空格过滤词时唤起，正文里写路径、日期不误开；桌面块手柄 <code>+</code> 在下方插入新块并唤起，手机编辑工具栏「/ 块」唤起同一套菜单。浮层贴输入行：桌面在下方展开、空间不足翻上方，滚动跟随；移动端贴输入行上方，按 visualViewport 避让软键盘，键盘弹起 / 收起重新定位、高度钳制在可视区内，条目触控目标 52px。分组固定四组：<strong>基础</strong>（标题 1 / 标题 2 / 标题 3 / 段落 / 引用 / 分割线）、<strong>列表</strong>（无序列表 / 有序列表 / 任务）、<strong>插入</strong>（表格 / 代码块 / 双链 / 附件 / 标签）、<strong>扩展</strong>（Mermaid / 数学公式 / Callout）。每项带图标、名称、一句说明与 Markdown 语法芯片（<code>#</code>、<code>- [ ]</code>、<code>```mermaid</code> 等）。只插入 Markdown 能表达的块，不做数据库 / 看板 / 嵌入网页。扩展组是纯文本扩展（<code>```mermaid</code> / <code>$$</code> / <code>&gt; [!note]</code>）、可降级阅读，<strong>不标「即将推出」</strong>')
+  + mapRow('斜杠过滤与键盘', '继续打字模糊过滤：中英关键词都匹配（如「表格」/ table、「标题」/ h1、「任务」/ todo、「提示框」/ callout），精确与前缀命中排前、子序列也算命中；过滤后仍按四组分组展示、空组不出现，无匹配显示空状态且 Enter 不插入。↑↓ 循环选择（选中项滚入可视区）、Enter 插入、Esc 关闭（保留已输入的 /过滤词）、鼠标 hover 跟随选中、点选插入。删掉 <code>/</code> 或输入空格关闭菜单')
+  + mapRow('插入骨架与光标落点', '选中后替换 <code>/过滤词</code>（已有块就地替换、新块输入行在文末追加），插入 Markdown 骨架，光标落第一个填写位并全选占位文字：标题 / 段落 / 引用 / 列表 / 任务 / Callout 落正文占位；表格落首个表头格，Tab / Shift+Tab 跳格、末格 Tab 新增一行、Enter 跳下一格；代码块落代码首行（语言在块头切换，复制按钮常驻，不执行代码）；双链落 <code>[[</code> 后并立即打开双链补全；标签落 <code>#</code> 后补全已有标签或新建；附件唤起文件选择、插入 <code>![[附件]]</code> 文件卡；Mermaid 落可编辑源码（上方预览图）、数学公式落 <code>$$</code> 内容；分割线与附件无填写位，插入后焦点进新块输入行。所有骨架落盘与源码视图往返一致')
+  + mapRow('桌面块手柄', '整块命令不进浮动工具栏，归句首块手柄：<code>+</code> 在下方插入新块并唤起斜杠菜单；⠿ 点击打开块菜单——转换类型子菜单（段落 / 标题 1–3 / 无序列表 / 有序列表 / 任务 / 引用 / Callout，当前类型标记、转换保留行内格式）、上移 / 下移一块（到顶 / 到底禁用）、复制此块、复制块文本、删除此块；⠿ 也可直接拖拽排序，落点按指针在目标块上 / 下半区显示插入线。菜单打开时整块高亮')
+  + mapRow('移动端块操作（Notion 式）', '无块手柄（触控端 ≤1024px 隐藏）。点块先<strong>选中</strong>：整块高亮、不弹键盘，底部出块操作条（转换类型 / 上移 / 下移 / 复制 / 删除 / 取消，触控目标 ≥48px，浮在底栏与编辑工具栏之上并避让安全区）；再点同一块进入编辑、操作条收起；点别处或 Esc 取消选中。转换类型弹与桌面相同的类型列表（当前类型标记），复制即在下方复制此块并选中副本，上移 / 下移到顶 / 到底禁用。长按块约 450ms 拾起拖拽排序：块浮起跟手、目标块显示插入线、贴近编辑区上下缘自动滚动，松手落位并保持选中。滚动手势不误选块；链接、待办勾选框、按钮等可交互元素不被选中手势劫持、照常响应。斜杠浮层在移动端贴输入行上方避让键盘（见上）；底部编辑工具栏只是常用块快捷入口，完整插入走斜杠浮层，不另做斜杠常驻细条、不做底部 sheet 选块')
   + mapRow('双链语法（Obsidian 对齐）', '只支持三式：<code>[[笔记名]]</code>、<code>[[笔记名|显示文本]]</code>、<code>![[附件]]</code> 嵌入；<strong>不做标题链接</strong>（<code>[[笔记名#标题]]</code> 不支持）。渲染按 Obsidian Live Preview 习惯：只显示链接文字本身（别名显示别名），不带 <code>[[ ]]</code> 标记、不铺高亮底，链接色 + hover 下划线，悬停看原始语法；源码模式看原始三式并可往返。未创建的笔记弱化虚线显示，点击直接创建并打开（Obsidian 习惯），库健康里同时报死链。补全：正文与新块输入 <code>[[</code> 按标题 / 别名提示（带路径、别名命中标注），<code>![[</code> 提示附件，↑↓ 选择、Enter / Tab 插入、Esc 关闭，无同名时浮层给「创建新笔记」；选中文本转双链时同名直接链、不同名落 <code>[[目标|选中文本]]</code>。附件整行嵌入渲染为附件块 / 图片（Lens 放大），行内嵌入为文件小卡；旧写法 <code>[名](assets/名)</code> 兼容读入、写回统一 <code>![[附件]]</code>。反链按 Obsidian 分组：「已链接的提及」按来源笔记列上下文（双链以链接样式呈现、别名显示别名），「未链接的提及」单列可一键转双链；正文底部与右栏同一口径')
   + mapRow('图谱物理（Obsidian 式）', '力导向模拟：节点间斥力、边弹簧引力（静止长度 + 弹簧强度）、中心力（局部图谱中心笔记拉力更强）、碰撞避让；alpha 冷却 + 速度阻尼产生弹性。首次打开节点从中心弹开平衡；拖拽节点时模拟保持活跃、邻居被弹簧牵动，松手回弹重新平衡；滚轮 / 双指以指针为中心缩放（缩远标签淡出，Obsidian 的 text fade 习惯）、拖空白平移；hover 节点高亮邻居与连边、其余淡化。减动效时直接算到平衡不播动画，拖拽仍牵动邻居。重新布局重置位置与视角')
   + mapRow('格式落盘', '浮动工具栏的格式都对应 Markdown：<code>**粗**</code> <code>*斜*</code> <code>~~删~~</code> <code>`代码`</code> <code>[文本](url)</code> <code>[[双链]]</code> <code>[[笔记名|显示文本]]</code> <code>![[附件]]</code> <code>==高亮==</code>，源码视图可验证往返')
@@ -10433,7 +10996,7 @@ $('#sheet-body').innerHTML =
   + mapRow('桌面 ≥1280', '三栏常驻：左侧栏 + 编辑区 + 右侧面板。左栏只有一个搜索入口（顶部搜索框 / ⌘K）；右栏大纲只放本页统计，不与属性区重复')
   + mapRow('iPad 横屏', '左侧栏常驻收窄，右侧面板改为抽屉')
   + mapRow('iPad 竖屏', '双抽屉，触控目标放大到 36–40px，块手柄隐藏')
-  + mapRow('手机', '底栏只放高频（主页 / 搜索 / 新建 / 收件箱 / 菜单），低频四项与登出经菜单抽屉底部的头像昵称菜单进入；属性区默认折叠（点「属性」展开），不占首屏；编辑视图有底部工具栏插入标题 / 待办 / 双链 / 代码 / 表格；右栏变底部 sheet；设置全屏钻取；命令面板全屏')
+  + mapRow('手机', '底栏只放高频（主页 / 搜索 / 新建 / 收件箱 / 菜单），低频四项与登出经菜单抽屉底部的头像昵称菜单进入；属性区默认折叠（点「属性」展开），不占首屏；编辑视图有底部工具栏插入标题 / 待办 / 双链 / 代码 / 表格，「/ 块」唤起与桌面同一套斜杠浮层（贴输入行上方避让键盘）；无块手柄，点块选中出块操作条（转换类型 / 上移 / 下移 / 复制 / 删除）、再点编辑、长按拖拽排序；右栏变底部 sheet；设置全屏钻取；命令面板全屏')
   + '<h3>'+ic('sliders')+'基础控件（Controls）</h3>'
   + '<p style="color:var(--muted-foreground);font-size:13.5px;line-height:1.7;margin:0">以设计师思维重做基础控件：<strong>一套几何</strong>（控件圆角 8、输入与下拉 9、浮层 12、弹窗 16，高度沿用 32 / 34 / 38 不动各页对齐），<strong>动效只讲状态</strong>——hover 是可点、press 是已收到、滑块滑动交代选中迁移、弹簧过冲交代状态翻转、扫光与描边只在进行中 / 聚焦时出现。优先 Magic UI 的组件语言（Ripple / Shimmer / Magic Card 聚光 / Border Beam / Animated Tabs），它没有的开关、勾选、滑杆、键帽、Tooltip 按同一动效语言自研封装。下面每格都能直接上手试，全站控件与画廊共用同一套样式与封装。</p>'
   + '<div class="ctl-gallery">'
@@ -10484,7 +11047,7 @@ $('#sheet-body').innerHTML =
   + mapRow('Animated Tabs', '全站分段控件统一滑动指示器：设置各分段、搜索 / 标签 / 附件筛选、右栏页签、图谱模式，白色滑块量选中项位置后带轻微过冲弹簧滑动（380ms），交代选中态从哪滑到哪。设置 · 编辑器的字号字阶与行高是同款，字号另可按住拖拽 scrub、滑块与实时预览一起跟手。只服务选中态的空间连续性，不做常驻动效')
   + mapRow('不用', 'Dock 放大镜、Particles、Meteors、Aurora Text、Rainbow 按钮、常驻 Shimmer、Hyper Text、Morphing Text 等营销页特效；ShinyText、WordRotate、图谱粒子与节点漂浮维持删除。手机底栏只取选中胶囊生长 + 图标弹跳，不做 Dock 放大')
   + '<h3>'+ic('code')+'技术落点</h3>'
-  + mapRow('编辑器', 'Tiptap + <code>NodeView</code> 自定义代码块（语言 / 复制，不执行）；块契约只含 core 能解析的 Markdown 子集，扩展块标 MVP 后')
+  + mapRow('编辑器', 'Tiptap + <code>NodeView</code> 自定义代码块（语言 / 复制，不执行）；块契约只含 core 能解析的 Markdown 子集；斜杠菜单扩展组（Mermaid / 数学公式 / Callout）是纯文本扩展、落盘可往返，不标「即将推出」')
   + mapRow('图谱', '入口默认打开局部图谱（core 已有图谱数据），深度 1–3 可调；全局图谱 MVP 后，显示全部深度、不设深度调节控件，节点过万再考虑 WebGL')
   + mapRow('时间与时区', 'frontmatter 存 ISO 8601 UTC；Web 按设置时区显示，默认跟随系统')
   + '<h3>'+ic('eye')+'色彩令牌</h3>'
@@ -10515,7 +11078,8 @@ $('#sheet-body').innerHTML =
   + '· 打开长笔记往下滚：顶栏下有阅读进度线，边缘渐隐模糊<br>' 
   + '· <kbd>⌘</kbd><kbd>E</kbd> 看 Markdown 源码：无 H1、无 icon 字段<br>'
   + '· 在正文里选中一段文字松手：浮动菜单弹簧弹出（只有选区级格式），试加粗 / 高亮 / 转双链 / 链接输入变形，点空白看退场<br>'
-  + '· 悬停段落点句首 ⠿ 手柄：转标题 / 引用、上下移动、复制、删除整块都在块菜单里；手机上长按块<br>'
+  + '· 在新块输入行或任意文本块行首打 <code class="inline">/</code>：斜杠浮层分基础 / 列表 / 插入 / 扩展四组，打「表格」或 table 模糊过滤，↑↓ + Enter 插入骨架，表格里 Tab 跳格、末格 Tab 新增一行；试 Mermaid / 数学公式 / Callout<br>'
+  + '· 悬停段落点句首 + 在下方插块开斜杠菜单，点 ⠿ 手柄：转换类型、上下移动、复制、删除整块都在块菜单里，也可拖 ⠿ 排序；缩到手机宽度点一块看底部块操作条，再点进入编辑，长按块拖拽排序<br>'
   + '· 设置「快捷键」：点命令面板的键位改绑（试录一个已被占用的组合看冲突替换、录 ⌘W 看保留组合说明、⌫ 清除绑定），改完新键位立即能唤起、侧栏提示跟着变；给「新建笔记」设一个键位试试<br>'
   + '· 默认 English：在设置「通用 · 界面语言」切中文，界面文案与日期格式随语言、笔记内容不翻译<br>'
   + '· 上面「基础控件」画廊每格都能试：按钮扫光与 Ripple、图标 Tooltip、分段滑块、开关拉长、勾选描边<br>'
@@ -10954,16 +11518,23 @@ var I18N_EN = {
   '粘贴链接 https://…':'Paste a link https://…','链接地址':'Link URL','确定':'Apply','应用链接':'Apply link',
   '加粗':'Bold','斜体':'Italic','删除线':'Strikethrough','行内代码':'Inline code','链接':'Link','高亮':'Highlight',
   '已添加链接':'Link added','已设为行内代码':'Set as inline code','已高亮':'Highlighted',
-  '基础块':'Basic blocks','文本':'Text','普通段落':'Plain paragraph','二级标题':'Heading 2','章节标题':'Section heading',
-  '待办事项':'To-do','可勾选的任务':'A checkable task','代码块':'Code block',
-  '语法高亮 + 复制，不执行代码':'Syntax highlighting + copy; code never runs',
-  '提示框':'Callout','醒目的提醒块 · 即将推出':'A standout reminder block · coming soon',
-  '引用':'Quote','左侧竖线引用块':'Quote block with a left rule',
-  'Markdown 表格 · 无数据库语义':'Markdown table · no database semantics',
-  'Mermaid 图':'Mermaid diagram','用文字画流程图 · 即将推出':'Diagrams from text · coming soon',
-  '数学公式':'Math','插入公式 · 即将推出':'Insert a formula · coming soon',
-  '双链笔记':'Link a note','链接到已有笔记':'Link to an existing note',
-  '插入文件卡片 · 即将推出':'Insert a file card · coming soon','分隔线':'Divider','水平分割':'Horizontal rule',
+  '基础':'Basic','列表':'Lists','插入':'Insert','扩展':'Extensions',
+  '标题 1':'Heading 1','大章节标题':'Large section heading','标题 2':'Heading 2','章节标题':'Section heading',
+  '标题 3':'Heading 3','小节标题':'Subsection heading','段落':'Paragraph','普通正文':'Plain body text',
+  '引用':'Quote','左侧竖线引用块':'Quote block with a left rule','分割线':'Divider','水平分割':'Horizontal rule',
+  '无序列表':'Bulleted list','项目符号列表':'Bullet list','有序列表':'Numbered list','编号列表':'Numbered list',
+  '任务':'To-do','可勾选的待办':'A checkable task','表格':'Table','Markdown 表格 · Tab 跳格':'Markdown table · Tab between cells',
+  '代码块':'Code block','语法高亮 + 复制，不执行代码':'Syntax highlighting + copy; code never runs',
+  '链接到已有笔记':'Link to an existing note','插入文件卡片':'Insert a file card',
+  '给这篇笔记打标签':'Tag this note',
+  '用文字画流程图':'Diagrams from text','数学公式':'Math','LaTeX 公式块':'LaTeX math block',
+  '提示框 · 醒目的提醒块':'A standout reminder block',
+  '没有匹配的块':'No matching blocks','换个关键词试试，如「表格」或 table':'Try another keyword, e.g. table',
+  '选择':'Select','插入':'Insert','关闭':'Close','转换类型':'Convert','上移':'Up','下移':'Down',
+  '删除':'Delete','取消':'Cancel','取消选中':'Clear selection','在下方添加块':'Add a block below',
+  '新标题':'New heading','小节标题':'Subsection heading','列表项':'List item','下一项':'Next item',
+  '第一项':'First item','第二项':'Second item','待办事项':'To-do','状态':'Status','备注':'Notes',
+  '在这里写代码':'Write code here',
   '写点什么…':'Write something…','新章节':'New section','写下值得高亮的一句。':'Write a line worth highlighting.',
   '引用一句话。':'Quote a line.','块已添加':'Block added','转换为':'Turn into',
   '上移一块':'Move block up','下移一块':'Move block down','复制此块':'Duplicate block',
