@@ -24,6 +24,8 @@ import {
   type TableRef,
 } from "./blockops";
 import type { EditorCtx } from "./extensions";
+import { Button } from "../ui/button";
+import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip";
 
 type Geometry = {
   table: TableRef;
@@ -138,11 +140,13 @@ export function TableOverlay({
   return (
     <div className="mica-table-overlay" aria-hidden={false}>
       {/* add column (right) / add row (bottom) bars */}
-      <button
+      <Tooltip>
+        <TooltipTrigger asChild>
+      <Button
         type="button"
-        className="mica-table-add col"
+        variant="ghost"
+        className="mica-table-add col transition-[opacity,background-color,color,transform] motion-safe:active:scale-95"
         style={{ left: geo.left + geo.width + 4, top: geo.top, height: geo.height }}
-        title={tr(ctx.lang, "添加列", "Add column")}
         aria-label={tr(ctx.lang, "添加列", "Add column")}
         onMouseDown={(event) => event.preventDefault()}
         onClick={() => {
@@ -151,12 +155,19 @@ export function TableOverlay({
         }}
       >
         <Plus className="size-3.5" />
-      </button>
-      <button
+      </Button>
+        </TooltipTrigger>
+        <TooltipContent side="right" sideOffset={6}>
+          {tr(ctx.lang, "添加列", "Add column")}
+        </TooltipContent>
+      </Tooltip>
+      <Tooltip>
+        <TooltipTrigger asChild>
+      <Button
         type="button"
-        className="mica-table-add row"
+        variant="ghost"
+        className="mica-table-add row transition-[opacity,background-color,color,transform] motion-safe:active:scale-95"
         style={{ left: geo.left, top: geo.top + geo.height + 4, width: geo.width }}
-        title={tr(ctx.lang, "添加行", "Add row")}
         aria-label={tr(ctx.lang, "添加行", "Add row")}
         onMouseDown={(event) => event.preventDefault()}
         onClick={() => {
@@ -165,23 +176,36 @@ export function TableOverlay({
         }}
       >
         <Plus className="size-3.5" />
-      </button>
+      </Button>
+        </TooltipTrigger>
+        <TooltipContent side="bottom" sideOffset={6}>
+          {tr(ctx.lang, "添加行", "Add row")}
+        </TooltipContent>
+      </Tooltip>
 
       {geo.rows.map((row, rowIndex) => (
         <DropdownMenu key={`row-${rowIndex}`}>
+          <Tooltip>
+            <TooltipTrigger asChild>
           <DropdownMenuTrigger asChild>
-            <button
+            <Button
               type="button"
-              className="mica-table-handle row"
+              variant="outline"
+              size="icon-xs"
+              className="mica-table-handle row size-[22px] transition-[background-color,color,transform] motion-safe:active:scale-90"
               style={{ left: geo.left - 22, top: row.top + row.height / 2 - 11 }}
-              title={tr(ctx.lang, "行操作（拖拽重排）", "Row actions (drag to reorder)")}
               aria-label={tr(ctx.lang, `第 ${rowIndex + 1} 行操作`, `Row ${rowIndex + 1} actions`)}
               onPointerDown={dragReorder("row", rowIndex)}
               onMouseDown={() => selectCell(rowIndex, table.col)}
             >
               <GripVertical className="size-3.5" />
-            </button>
+            </Button>
           </DropdownMenuTrigger>
+            </TooltipTrigger>
+            <TooltipContent side="left" sideOffset={6}>
+              {tr(ctx.lang, "行操作（拖拽重排）", "Row actions (drag to reorder)")}
+            </TooltipContent>
+          </Tooltip>
           <DropdownMenuContent align="start">
             <DropdownMenuItem onSelect={() => { selectCell(rowIndex, 0); editor.chain().focus().addRowBefore().run(); }}>
               {tr(ctx.lang, "在上方插入行", "Insert row above")}
@@ -208,19 +232,27 @@ export function TableOverlay({
 
       {geo.cols.map((col, colIndex) => (
         <DropdownMenu key={`col-${colIndex}`}>
+          <Tooltip>
+            <TooltipTrigger asChild>
           <DropdownMenuTrigger asChild>
-            <button
+            <Button
               type="button"
-              className="mica-table-handle col"
+              variant="outline"
+              size="icon-xs"
+              className="mica-table-handle col size-[22px] transition-[background-color,color,transform] motion-safe:active:scale-90"
               style={{ left: col.left + col.width / 2 - 11, top: geo.top - 22 }}
-              title={tr(ctx.lang, "列操作（拖拽重排）", "Column actions (drag to reorder)")}
               aria-label={tr(ctx.lang, `第 ${colIndex + 1} 列操作`, `Column ${colIndex + 1} actions`)}
               onPointerDown={dragReorder("col", colIndex)}
               onMouseDown={() => selectCell(table.row, colIndex)}
             >
               <GripHorizontal className="size-3.5" />
-            </button>
+            </Button>
           </DropdownMenuTrigger>
+            </TooltipTrigger>
+            <TooltipContent side="top" sideOffset={6}>
+              {tr(ctx.lang, "列操作（拖拽重排）", "Column actions (drag to reorder)")}
+            </TooltipContent>
+          </Tooltip>
           <DropdownMenuContent align="start">
             <DropdownMenuItem onSelect={() => { selectCell(0, colIndex); editor.chain().focus().addColumnBefore().run(); }}>
               {tr(ctx.lang, "在左侧插入列", "Insert column left")}

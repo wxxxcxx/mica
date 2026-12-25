@@ -18,7 +18,6 @@ import StarterKit from "@tiptap/starter-kit";
 import { Markdown } from "@tiptap/markdown";
 import { TableKit } from "@tiptap/extension-table";
 import { TaskList } from "@tiptap/extension-task-list";
-import { TaskItem } from "@tiptap/extension-task-item";
 import { Highlight } from "@tiptap/extension-highlight";
 import { Placeholder } from "@tiptap/extension-placeholder";
 import { FileHandler } from "@tiptap/extension-file-handler";
@@ -73,6 +72,7 @@ import {
   makeCompletion,
   makeInlineMath,
   makeMicaImage,
+  makeTaskItem,
   makeTagDecoration,
   makeWikiEmbed,
   makeWikiLink,
@@ -119,6 +119,10 @@ import {
   DropdownMenuContent,
   DropdownMenuTrigger,
 } from "../ui/dropdown-menu";
+import { Button } from "../ui/button";
+import { Input } from "../ui/input";
+import { Textarea } from "../ui/textarea";
+import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip";
 
 export type TiptapEditorProps = {
   lang: Lang;
@@ -234,6 +238,38 @@ const BlockKeys = Extension.create({
   },
 });
 
+
+/**
+ * Vertical offset that puts the drag handle's centre on the first line's
+ * text baseline (not the block's top edge): first textblock top +
+ * padding + half line-height + ~0.35em (baseline below the line centre),
+ * minus half the 24px handle. Measured from the live DOM so headings,
+ * list items and quotes all line up; overlay-only, layout untouched.
+ */
+function firstLineBaselineOffset(editor: Editor, pos: number): number {
+  const dom = editor.view.nodeDOM(pos);
+  if (!(dom instanceof HTMLElement)) return 0;
+  const title = dom.querySelector<HTMLElement>(".mica-callout-title");
+  let el: HTMLElement | null = title;
+  if (!el) {
+    const walker = document.createTreeWalker(dom, NodeFilter.SHOW_TEXT);
+    let textNode = walker.nextNode();
+    while (textNode && !textNode.textContent?.trim()) textNode = walker.nextNode();
+    const parent = textNode?.parentElement ?? null;
+    el = parent?.closest<HTMLElement>("p, h1, h2, h3, h4, h5, h6, pre, li, td, th") ?? parent;
+  }
+  if (!el && dom.matches("p, h1, h2, h3, h4, h5, h6, li, blockquote")) el = dom;
+  if (!el) return 0;
+  const style = getComputedStyle(el);
+  const fontSize = parseFloat(style.fontSize) || 16;
+  const lineHeight = parseFloat(style.lineHeight) || fontSize * 1.72;
+  const paddingTop = parseFloat(style.paddingTop) || 0;
+  const baseline =
+    el.getBoundingClientRect().top - dom.getBoundingClientRect().top +
+    paddingTop + lineHeight / 2 + fontSize * 0.35;
+  return Math.max(0, Math.min(56, Math.round(baseline - 12)));
+}
+
 export function buildExtensions(props: TiptapEditorProps, ctxRef: CtxRef) {
   return [
     StarterKit.configure({
@@ -247,7 +283,7 @@ export function buildExtensions(props: TiptapEditorProps, ctxRef: CtxRef) {
     MicaLink.configure({ openOnClick: false, autolink: true }),
     TableKit.configure({ table: { resizable: false } }),
     TaskList,
-    TaskItem.configure({ nested: true }),
+    makeTaskItem(ctxRef).configure({ nested: true }),
     Highlight,
     makeMicaImage(ctxRef),
     Placeholder.configure({
@@ -297,6 +333,7 @@ export function TiptapEditor(props: TiptapEditorProps) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const [hoverBlock, setHoverBlock] = useState<BlockRef | null>(null);
   const [handleMenuOpen, setHandleMenuOpen] = useState(false);
+  const [handleOffset, setHandleOffset] = useState(0);
   const [contextBlock, setContextBlock] = useState<BlockRef | null>(null);
   const [sourceEdit, setSourceEdit] = useState<{ block: BlockRef; draft: string } | null>(null);
   const [moveTo, setMoveTo] = useState<BlockRef | null>(null);
@@ -488,36 +525,59 @@ export function TiptapEditor(props: TiptapEditorProps) {
         className="mica-drag-handle"
         onNodeChange={({ node, pos }) => {
           setHoverBlock(node ? { pos, node: node as never } : null);
+          if (node) {
+            const offset = firstLineBaselineOffset(editor, pos);
+            setHandleOffset((current) => (Math.abs(current - offset) > 0.5 ? offset : current));
+          }
         }}
       >
-        <span className="mica-handle-tools">
-          <button
-            type="button"
-            className="mica-handle-btn"
-            title={tr(props.lang, "在下方插入块（Alt+点击在上方）", "Insert block below (Alt+click above)")}
-            aria-label={tr(props.lang, "插入块", "Insert block")}
-            onMouseDown={(event) => event.preventDefault()}
-            onClick={(event) => {
-              const block = hoverBlock ?? currentBlock(editor);
-              if (block) {
-                insertParagraphAfter(editor, block, event.altKey);
-                editor.chain().focus().insertContent("/").run();
-              }
-            }}
-          >
-            <Plus className="size-4" />
-          </button>
-          <DropdownMenu open={handleMenuOpen} onOpenChange={setHandleMenuOpen}>
-            <DropdownMenuTrigger asChild>
-              <button
+        <span
+          className="mica-handle-tools"
+          style={{ transform: `translateY(${handleOffset}px)` }}
+        >
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
                 type="button"
-                className="mica-handle-btn mica-grip"
-                title={tr(props.lang, "拖拽排序，点击打开块菜单", "Drag to reorder, click for block menu")}
-                aria-label={tr(props.lang, "块菜单", "Block menu")}
+                variant="ghost"
+                size="icon-xs"
+                className="mica-handle-btn h-6 w-[22px] text-muted-foreground transition-[background-color,color,transform] motion-safe:active:scale-90"
+                aria-label={tr(props.lang, "插入块", "Insert block")}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={(event) => {
+                  const block = hoverBlock ?? currentBlock(editor);
+                  if (block) {
+                    insertParagraphAfter(editor, block, event.altKey);
+                    editor.chain().focus().insertContent("/").run();
+                  }
+                }}
               >
-                <GripVertical className="size-4" />
-              </button>
-            </DropdownMenuTrigger>
+                <Plus className="size-4" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent side="top" sideOffset={6}>
+              {tr(props.lang, "在下方插入块（Alt+点击在上方）", "Insert block below (Alt+click above)")}
+            </TooltipContent>
+          </Tooltip>
+          <DropdownMenu open={handleMenuOpen} onOpenChange={setHandleMenuOpen}>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-xs"
+                    className="mica-handle-btn mica-grip h-6 w-[22px] text-muted-foreground transition-[background-color,color,transform] motion-safe:active:scale-90"
+                    aria-label={tr(props.lang, "块菜单", "Block menu")}
+                  >
+                    <GripVertical className="size-4" />
+                  </Button>
+                </DropdownMenuTrigger>
+              </TooltipTrigger>
+              <TooltipContent side="top" sideOffset={6}>
+                {tr(props.lang, "拖拽排序，点击打开块菜单", "Drag to reorder, click for block menu")}
+              </TooltipContent>
+            </Tooltip>
             <DropdownMenuContent align="start" side="bottom">
               {(hoverBlock ?? currentBlock(editor)) && (
                 <BlockMenuItems
@@ -534,15 +594,24 @@ export function TiptapEditor(props: TiptapEditorProps) {
       </DragHandle>
 
       <FloatingMenu editor={editor} className="mica-floating-plus">
-        <button
-          type="button"
-          title={tr(props.lang, "插入块", "Insert block")}
-          aria-label={tr(props.lang, "插入块", "Insert block")}
-          onMouseDown={(event) => event.preventDefault()}
-          onClick={() => editor.chain().focus().insertContent("/").run()}
-        >
-          <Plus className="size-4" />
-        </button>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-xs"
+              className="mica-floating-plus-btn h-6 w-[22px] text-muted-foreground transition-[background-color,color,transform] motion-safe:active:scale-90"
+              aria-label={tr(props.lang, "插入块", "Insert block")}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => editor.chain().focus().insertContent("/").run()}
+            >
+              <Plus className="size-4" />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent side="top" sideOffset={6}>
+            {tr(props.lang, "插入块", "Insert block")}
+          </TooltipContent>
+        </Tooltip>
       </FloatingMenu>
 
       <BubbleMenu
@@ -583,8 +652,8 @@ export function TiptapEditor(props: TiptapEditorProps) {
               {tr(props.lang, "Markdown 原文，确认后解析回块。", "Raw Markdown; parsed back into a block on confirm.")}
             </DialogDescription>
           </DialogHeader>
-          <textarea
-            className="mica-source-textarea mono"
+          <Textarea
+            className="mica-source-textarea mono min-h-0 resize-y text-[13.5px] leading-[1.6]"
             value={sourceEdit?.draft ?? ""}
             rows={Math.max(4, (sourceEdit?.draft.split("\n").length ?? 4) + 1)}
             aria-label={tr(props.lang, "块 Markdown 源码", "Block Markdown source")}
@@ -594,12 +663,12 @@ export function TiptapEditor(props: TiptapEditorProps) {
             onKeyDown={(event) => event.stopPropagation()}
           />
           <DialogFooter>
-            <button type="button" className="btn btn-ghost" onClick={() => setSourceEdit(null)}>
+            <Button type="button" variant="ghost" className="transition-transform motion-safe:active:scale-95" onClick={() => setSourceEdit(null)}>
               {tr(props.lang, "取消", "Cancel")}
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
-              className="btn btn-primary"
+              className="transition-transform motion-safe:active:scale-95"
               onClick={() => {
                 if (sourceEdit) {
                   replaceBlockWithMarkdown(editor, sourceEdit.block, sourceEdit.draft);
@@ -608,7 +677,7 @@ export function TiptapEditor(props: TiptapEditorProps) {
               }}
             >
               {tr(props.lang, "确定", "Done")}
-            </button>
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -621,7 +690,7 @@ export function TiptapEditor(props: TiptapEditorProps) {
               {tr(props.lang, "块将追加到目标笔记末尾并从本文移除。", "The block is appended to the target note and removed here.")}
             </DialogDescription>
           </DialogHeader>
-          <input
+          <Input
             autoFocus
             className="mica-move-input"
             value={moveQuery}
@@ -640,9 +709,11 @@ export function TiptapEditor(props: TiptapEditorProps) {
               )
               .slice(0, 12)
               .map((note) => (
-                <button
+                <Button
                   key={note.path}
                   type="button"
+                  variant="ghost"
+                  className="h-auto w-full justify-between px-2.5 py-2 font-normal transition-transform motion-safe:active:scale-[0.99]"
                   onClick={() => {
                     if (!moveTo) return;
                     const markdown = blockMarkdown(editor, moveTo);
@@ -660,7 +731,7 @@ export function TiptapEditor(props: TiptapEditorProps) {
                 >
                   <span>{note.title}</span>
                   <span className="mono">{note.path}</span>
-                </button>
+                </Button>
               ))}
           </div>
         </DialogContent>

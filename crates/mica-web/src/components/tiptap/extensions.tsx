@@ -32,6 +32,15 @@ import {
   DropdownMenuTrigger,
 } from "../ui/dropdown-menu";
 import type { AttachmentInfo, NoteSummary } from "@/lib/types";
+import { TaskItem } from "@tiptap/extension-task-item";
+import { Button } from "../ui/button";
+import { Checkbox } from "../ui/checkbox";
+import { CommandEmpty, CommandGroup, CommandItem, CommandList, CommandShortcut } from "../ui/command";
+import { Input } from "../ui/input";
+import { Popover, PopoverAnchor, PopoverContent } from "../ui/popover";
+import { Textarea } from "../ui/textarea";
+import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip";
+import { MotionIn, SuggestionShell } from "./official";
 
 export type EditorCtx = {
   lang: Lang;
@@ -377,17 +386,25 @@ function CalloutView({ node, updateAttributes, ctxRef }: ReactNodeViewProps & { 
   return (
     <NodeViewWrapper className={`callout callout-${style.tone} mica-callout`}>
       <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <button
-            type="button"
-            className="ci callout-icon-btn"
-            contentEditable={false}
-            title={tr(ctx.lang, "切换 Callout 类型", "Change callout type")}
-            aria-label={tr(ctx.lang, "切换 Callout 类型", "Change callout type")}
-          >
-            {style.icon}
-          </button>
-        </DropdownMenuTrigger>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <DropdownMenuTrigger asChild>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                className="ci callout-icon-btn transition-transform motion-safe:active:scale-90"
+                contentEditable={false}
+                aria-label={tr(ctx.lang, "切换 Callout 类型", "Change callout type")}
+              >
+                {style.icon}
+              </Button>
+            </DropdownMenuTrigger>
+          </TooltipTrigger>
+          <TooltipContent side="top" sideOffset={6}>
+            {tr(ctx.lang, "切换 Callout 类型", "Change callout type")}
+          </TooltipContent>
+        </Tooltip>
         <DropdownMenuContent align="start">
           {CALLOUT_TYPES.map((type) => (
             <DropdownMenuItem
@@ -403,8 +420,8 @@ function CalloutView({ node, updateAttributes, ctxRef }: ReactNodeViewProps & { 
         </DropdownMenuContent>
       </DropdownMenu>
       <div className="callout-content">
-        <input
-          className="mica-callout-title"
+        <Input
+          className="mica-callout-title h-auto border-0 px-0 shadow-none focus-visible:ring-0 dark:bg-transparent"
           contentEditable={false}
           value={String(node.attrs.title ?? "")}
           placeholder={tr(ctx.lang, style.zh, style.en)}
@@ -501,6 +518,44 @@ export function makeCallout(ctxRef: CtxRef) {
   });
 }
 
+// ---------------------------------------------------------------- task item
+/** Official shadcn Checkbox in a NodeView; checked text gets a
+ *  strikethrough + muted colour (transition only, layout unchanged). */
+function TaskItemView({ node, updateAttributes, ctxRef }: ReactNodeViewProps & { ctxRef: CtxRef }) {
+  const checked = Boolean(node.attrs.checked);
+  return (
+    <NodeViewWrapper
+      as="li"
+      data-type="taskItem"
+      data-checked={checked}
+      className="mica-task-item"
+    >
+      <span className="mica-task-check" contentEditable={false}>
+        <Checkbox
+          checked={checked}
+          aria-label={tr(ctxRef.current.lang, checked ? "标记为未完成" : "标记为已完成", checked ? "Mark as not done" : "Mark as done")}
+          className="transition-transform motion-safe:active:scale-90"
+          onMouseDown={(event) => event.preventDefault()}
+          onCheckedChange={(value) => updateAttributes({ checked: value === true })}
+        />
+      </span>
+      <NodeViewContent
+        as="div"
+        className="mica-task-content"
+        data-checked={checked || undefined}
+      />
+    </NodeViewWrapper>
+  );
+}
+
+export function makeTaskItem(ctxRef: CtxRef) {
+  return TaskItem.extend({
+    addNodeView() {
+      return ReactNodeViewRenderer((props) => <TaskItemView {...props} ctxRef={ctxRef} />);
+    },
+  });
+}
+
 // ------------------------------------------------------------- hard break
 export const MicaHardBreak = HardBreak.extend({
   markdownTokenizer: {
@@ -540,11 +595,12 @@ function MathEditor({
     }
   }, [draft, block]);
   return (
-    <span className="mica-math-editor" contentEditable={false}>
-      <textarea
+    <div className="mica-math-editor" contentEditable={false}>
+      <Textarea
         autoFocus
         value={draft}
         rows={block ? 3 : 1}
+        className="mono min-h-0 resize-y text-[13.5px]"
         aria-label={tr(ctxRef.current.lang, "TeX 公式", "TeX formula")}
         onChange={(event) => setDraft(event.target.value)}
         onKeyDown={(event) => {
@@ -561,14 +617,27 @@ function MathEditor({
       />
       <span ref={previewRef} className="mica-math-preview" />
       <span className="mica-math-actions">
-        <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => onSave(draft.trim())}>
+        <Button
+          type="button"
+          size="sm"
+          className="transition-transform motion-safe:active:scale-95"
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => onSave(draft.trim())}
+        >
           {tr(ctxRef.current.lang, "确定", "Done")}
-        </button>
-        <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={onCancel}>
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
+          className="transition-transform motion-safe:active:scale-95"
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={onCancel}
+        >
           {tr(ctxRef.current.lang, "取消", "Cancel")}
-        </button>
+        </Button>
       </span>
-    </span>
+    </div>
   );
 }
 
@@ -585,35 +654,46 @@ function makeMathView(block: boolean, ctxRef: CtxRef) {
         ref.current.textContent = latex;
       }
     }, [latex, editing]);
-    const Wrapper = block ? NodeViewWrapper : NodeViewWrapper;
     return (
-      <Wrapper
+      <NodeViewWrapper
         as={block ? "div" : "span"}
         className={block ? "mica-block-math" : "mica-inline-math"}
         data-type={block ? "block-math" : "inline-math"}
       >
-        {editing ? (
-          <MathEditor
-            latex={latex}
-            block={block}
-            ctxRef={ctxRef}
-            onSave={(next) => {
-              updateAttributes({ latex: next });
-              setEditing(false);
-            }}
-            onCancel={() => setEditing(false)}
-          />
-        ) : (
-          <span
-            ref={ref as React.RefObject<HTMLSpanElement>}
-            role="math"
-            aria-label={latex}
-            title={latex}
-            onMouseDown={(event) => event.preventDefault()}
-            onClick={() => setEditing(true)}
-          />
-        )}
-      </Wrapper>
+        <Popover open={editing} onOpenChange={setEditing}>
+          <PopoverAnchor asChild>
+            <span
+              ref={ref as React.RefObject<HTMLSpanElement>}
+              role="math"
+              aria-label={latex}
+              title={latex}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => setEditing(true)}
+            />
+          </PopoverAnchor>
+          <PopoverContent
+            align="center"
+            side="bottom"
+            sideOffset={8}
+            className="mica-math-popover w-80"
+            aria-label={tr(ctxRef.current.lang, "编辑公式", "Edit formula")}
+            onCloseAutoFocus={(event) => event.preventDefault()}
+          >
+            <MotionIn>
+              <MathEditor
+                latex={latex}
+                block={block}
+                ctxRef={ctxRef}
+                onSave={(next) => {
+                  updateAttributes({ latex: next });
+                  setEditing(false);
+                }}
+                onCancel={() => setEditing(false)}
+              />
+            </MotionIn>
+          </PopoverContent>
+        </Popover>
+      </NodeViewWrapper>
     );
   };
 }
@@ -709,22 +789,39 @@ function MdImageView({
       <span className="mica-embed-frame">
         <img src={assetUrl(src)} alt={alt} draggable={false} />
         <span className="mica-image-tools" contentEditable={false}>
-          <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => setEditingCaption(true)}>
-            {tr(ctx.lang, "图注", "Caption")}
-          </button>
-          <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => fileRef.current?.click()}>
-            {tr(ctx.lang, "替换", "Replace")}
-          </button>
-          <a href={assetUrl(src)} download onMouseDown={(e) => e.stopPropagation()}>
-            {tr(ctx.lang, "下载", "Download")}
-          </a>
-          <button
-            type="button"
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() => window.open(assetUrl(src), "_blank", "noopener,noreferrer")}
-          >
-            {tr(ctx.lang, "全屏", "Full screen")}
-          </button>
+          {([
+            [tr(ctx.lang, "图注", "Caption"), () => setEditingCaption(true)],
+            [tr(ctx.lang, "替换", "Replace"), () => fileRef.current?.click()],
+            [tr(ctx.lang, "全屏", "Full screen"), () => window.open(assetUrl(src), "_blank", "noopener,noreferrer")],
+          ] as [string, () => void][]).map(([label, onClick]) => (
+            <Tooltip key={label}>
+              <TooltipTrigger asChild>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="xs"
+                  className="h-7 shadow-xs transition-transform motion-safe:active:scale-95"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={onClick}
+                >
+                  {label}
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent side="top" sideOffset={6}>{label}</TooltipContent>
+            </Tooltip>
+          ))}
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button asChild variant="secondary" size="xs" className="h-7 shadow-xs transition-transform motion-safe:active:scale-95">
+                <a href={assetUrl(src)} download onMouseDown={(e) => e.stopPropagation()}>
+                  {tr(ctx.lang, "下载", "Download")}
+                </a>
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent side="top" sideOffset={6}>
+              {tr(ctx.lang, "下载", "Download")}
+            </TooltipContent>
+          </Tooltip>
         </span>
         <input
           ref={fileRef}
@@ -741,9 +838,9 @@ function MdImageView({
         />
       </span>
       {editingCaption ? (
-        <input
+        <Input
           autoFocus
-          className="mica-caption-input"
+          className="mica-caption-input h-8 text-center"
           defaultValue={alt}
           aria-label={tr(ctx.lang, "图注", "Caption")}
           onBlur={(event) => {
@@ -827,8 +924,8 @@ type SuggestionListHandle = { onKeyDown: (event: KeyboardEvent) => boolean };
 
 const SuggestionList = forwardRef<
   SuggestionListHandle,
-  { items: CompletionItem[]; command: (item: CompletionItem) => void }
->(function SuggestionList({ items, command }, ref) {
+  { items: CompletionItem[]; command: (item: CompletionItem) => void; lang: Lang }
+>(function SuggestionList({ items, command, lang }, ref) {
   const [selected, setSelected] = useState(0);
   useEffect(() => setSelected(0), [items]);
   useImperativeHandle(ref, () => ({
@@ -848,43 +945,50 @@ const SuggestionList = forwardRef<
       return false;
     },
   }));
-  if (!items.length) return null;
   return (
-    <div className="mica-suggestion" role="listbox">
-      {items.map((item, index) => (
-        <button
-          key={item.id}
-          type="button"
-          role="option"
-          aria-selected={index === selected}
-          className={index === selected ? "mica-suggestion-item active" : "mica-suggestion-item"}
-          onMouseEnter={() => setSelected(index)}
-          onMouseDown={(event) => {
-            event.preventDefault();
-            command(item);
-          }}
-        >
-          <span>{item.label}</span>
-          {item.detail && <span className="mica-suggestion-detail">{item.detail}</span>}
-        </button>
-      ))}
-    </div>
+    <SuggestionShell
+      label={tr(lang, "补全", "Completion")}
+      value={items[selected]?.id ?? ""}
+      onValueChange={(value) => {
+        const index = items.findIndex((item) => item.id === value);
+        if (index >= 0) setSelected(index);
+      }}
+      className="mica-completion-popover"
+    >
+      <CommandList className="max-h-[300px]">
+        <CommandEmpty>{tr(lang, "没有匹配项", "No matches")}</CommandEmpty>
+        <CommandGroup>
+          {items.map((item, index) => (
+            <CommandItem
+              key={item.id}
+              value={item.id}
+              onMouseEnter={() => setSelected(index)}
+              onSelect={() => command(item)}
+              className="transition-colors"
+            >
+              <span className="min-w-0 truncate">{item.label}</span>
+              {item.detail && <CommandShortcut className="max-w-40 truncate">{item.detail}</CommandShortcut>}
+            </CommandItem>
+          ))}
+        </CommandGroup>
+      </CommandList>
+    </SuggestionShell>
   );
 });
 
-function suggestionRender() {
+function suggestionRender(ctxRef: CtxRef) {
   let renderer: ReactRenderer<SuggestionListHandle> | null = null;
   let unmount: (() => void) | null = null;
   return {
     onStart(props: SuggestionProps<CompletionItem, CompletionItem>) {
       renderer = new ReactRenderer(SuggestionList, {
-        props: { items: props.items, command: props.command },
+        props: { items: props.items, command: props.command, lang: ctxRef.current.lang },
         editor: props.editor,
       });
       unmount = props.mount?.(renderer.element as HTMLElement) ?? null;
     },
     onUpdate(props: SuggestionProps<CompletionItem, CompletionItem>) {
-      renderer?.updateProps({ items: props.items, command: props.command });
+      renderer?.updateProps({ items: props.items, command: props.command, lang: ctxRef.current.lang });
     },
     onKeyDown({ event }: { event: KeyboardEvent }) {
       if (event.key === "Escape") return true;
@@ -953,7 +1057,7 @@ export function makeCompletion(ctxRef: CtxRef) {
               ])
               .run();
           },
-          render: suggestionRender,
+          render: () => suggestionRender(ctxRef),
         }),
         Suggestion<CompletionItem, CompletionItem>({
           editor,
@@ -976,7 +1080,7 @@ export function makeCompletion(ctxRef: CtxRef) {
               ])
               .run();
           },
-          render: suggestionRender,
+          render: () => suggestionRender(ctxRef),
         }),
         Suggestion<CompletionItem, CompletionItem>({
           editor,
@@ -996,7 +1100,7 @@ export function makeCompletion(ctxRef: CtxRef) {
           command: ({ editor: ed, range, props }) => {
             ed.chain().focus().deleteRange(range).insertContent(`${props.label} `).run();
           },
-          render: suggestionRender,
+          render: () => suggestionRender(ctxRef),
         }),
       ];
     },

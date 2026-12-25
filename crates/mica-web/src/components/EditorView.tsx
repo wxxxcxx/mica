@@ -28,6 +28,7 @@ import {
   Strikethrough,
   Table2,
   Tag,
+  TriangleAlert,
   Trash2,
   Type,
   X,
@@ -43,6 +44,8 @@ import { cn } from "@/lib/utils";
 import { AnchoredPortal, BodyPortal, IconButton, Modal } from "./ui";
 import { Badge } from "./ui/badge";
 import { Checkbox } from "./ui/checkbox";
+import { Alert, AlertDescription } from "./ui/alert";
+import { Button } from "./ui/button";
 import { SlashMenu, type SlashMenuPosition } from "./SlashMenu";
 import { EmojiPicker } from "./EmojiPicker";
 import { COVER_PRESETS, coverPresetOf, randomCoverPreset } from "@/lib/presets";
@@ -3793,18 +3796,25 @@ export function EditorView({
           )}
           <div className="props-sep" aria-hidden="true" />
           {guarded && (
-            <div className="guard-banner" role="note">
-              <span>
+            <Alert className="guard-banner my-3.5 mb-1 [display:flex] flex-wrap items-center gap-x-3 gap-y-2">
+              <TriangleAlert aria-hidden="true" />
+              <AlertDescription className="min-w-0 flex-1">
                 {tr(
                   lang,
                   `此笔记含块编辑会损坏的构造（${guardHits.map((hit) => hit.zh).join("、")}），已在源码模式打开。`,
                   `This note contains constructs block editing would corrupt (${guardHits.map((hit) => hit.en).join(", ")}); opened in source mode.`,
                 )}
-              </span>
-              <button type="button" className="btn btn-outline btn-xs" onClick={() => setGuardOverride(true)}>
+              </AlertDescription>
+              <Button
+                type="button"
+                variant="outline"
+                size="xs"
+                className="shrink-0 transition-transform motion-safe:active:scale-95"
+                onClick={() => setGuardOverride(true)}
+              >
                 {tr(lang, "仍用块编辑", "Use block editor anyway")}
-              </button>
-            </div>
+              </Button>
+            </Alert>
           )}
           {effectiveSource ? (
             <textarea
