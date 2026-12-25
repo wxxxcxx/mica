@@ -289,6 +289,31 @@ export function SourceEditor({
           if (
             event.key === "Backspace" &&
             kind === "callout" &&
+            event.currentTarget.selectionStart === event.currentTarget.selectionEnd
+          ) {
+            const textarea = event.currentTarget;
+            const caret = textarea.selectionStart;
+            const value = latestValueRef.current;
+            const lineStart = value.lastIndexOf("\n", caret - 1) + 1;
+            const nextNewline = value.indexOf("\n", caret);
+            const lineEnd = nextNewline === -1 ? value.length : nextNewline;
+            const line = value.slice(lineStart, lineEnd);
+            if (/^\s*>\s*$/.test(line) && caret >= lineStart && caret <= lineEnd) {
+              event.preventDefault();
+              const removeStart = lineStart > 0 ? lineStart - 1 : lineStart;
+              const next = value.slice(0, removeStart) + value.slice(lineEnd);
+              latestValueRef.current = next;
+              setNativeValue(textarea, next);
+              requestAnimationFrame(() => {
+                textarea.focus();
+                textarea.setSelectionRange(removeStart, removeStart);
+              });
+              return;
+            }
+          }
+          if (
+            event.key === "Backspace" &&
+            kind === "callout" &&
             event.currentTarget.selectionStart === 0 &&
             event.currentTarget.selectionEnd === 0 &&
             isCalloutEmpty(latestValueRef.current) &&

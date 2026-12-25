@@ -148,6 +148,77 @@ export function insertBlockSource(body: string, blocks: EditorBlock[], index: nu
   return replaceBlockRange(body, block, `${block.source}\n\n${source}`);
 }
 
+/** Remove exactly one block's source lines without touching surrounding whitespace. */
+export function removeBlockLines(body: string, block: EditorBlock): string {
+  const normalized = body.replace(/\r\n/g, "\n");
+  const lines = normalized.split("\n");
+  const start = Math.max(0, block.startLine - 1);
+  const end = Math.min(lines.length, block.endLine);
+  lines.splice(start, Math.max(0, end - start));
+  return lines.join("\n");
+}
+
+/** Insert block sources at a block index while preserving all untouched lines verbatim. */
+export function insertBlocksPreserving(
+  body: string,
+  blocks: EditorBlock[],
+  insertIndex: number,
+  sources: string[],
+): string {
+  const normalized = body.replace(/\r\n/g, "\n");
+  const cleaned = sources
+    .map((source) => source.replace(/\r\n/g, "\n"))
+    .filter((source) => source.trim().length > 0);
+  if (cleaned.length === 0) return body;
+  if (blocks.length === 0) {
+    const existing = normalized.trim().length === 0 ? "" : normalized.replace(/\s+$/, "\n\n");
+    const suffix = normalized.endsWith("\n") || existing === "" ? "\n" : "";
+    return `${existing}${cleaned.join("\n\n")}${suffix}`;
+  }
+  const lines = normalized.split("\n");
+  let atLine: number;
+  if (insertIndex <= 0) {
+    atLine = Math.max(0, blocks[0].startLine - 1);
+  } else if (insertIndex >= blocks.length) {
+    atLine = Math.min(lines.length, blocks[blocks.length - 1].endLine);
+  } else {
+    atLine = Math.max(0, blocks[insertIndex].startLine - 1);
+  }
+  const sourceLines = cleaned.flatMap((source, index) => {
+    const blockLines = source.split("\n");
+    return index === 0 ? blockLines : ["", ...blockLines];
+  });
+  const insertion: string[] = [];
+  const previous = atLine > 0 ? lines[atLine - 1] : undefined;
+  const next = atLine < lines.length ? lines[atLine] : undefined;
+  if (previous !== undefined && previous.trim() !== "") insertion.push("");
+  insertion.push(...sourceLines);
+  if (next !== undefined && next.trim() !== "") insertion.push("");
+  lines.splice(atLine, 0, ...insertion);
+  return lines.join("\n");
+}
+
+/** Move one block to a final block index while preserving untouched lines. */
+export function moveBlockPreserving(
+  body: string,
+  blocks: EditorBlock[],
+  fromIndex: number,
+  toIndex: number,
+): string {
+  if (
+    fromIndex < 0 ||
+    fromIndex >= blocks.length ||
+    toIndex < 0 ||
+    toIndex >= blocks.length ||
+    fromIndex === toIndex
+  ) {
+    return body;
+  }
+  const source = blocks[fromIndex].source;
+  const without = removeBlockLines(body, blocks[fromIndex]);
+  return insertBlocksPreserving(without, parseBlocks(without), toIndex, [source]);
+}
+
 /** Remove one block from the document while keeping surrounding blocks intact. */
 export function removeBlockSource(body: string, block: EditorBlock): string {
   const normalized = body.replace(/\r\n/g, "\n");

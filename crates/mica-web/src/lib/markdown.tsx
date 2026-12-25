@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { encodePath } from "./api";
+import { formatMath } from "./math";
 
 export function stripFrontmatter(content: string): string {
   if (content.startsWith("---")) {
@@ -99,9 +100,24 @@ function wikiTarget(raw: string): { target: string; alias?: string } {
   return { target, alias: rest.length ? rest.join("|").trim() : undefined };
 }
 
+function safeMarkdownHref(raw: string): string | null {
+  const url = raw.trim();
+  if (!url) return null;
+  if (/^(https?:|mailto:|tel:|#|\/)/i.test(url)) return url;
+  if (/^[a-z][a-z0-9+.-]*:/i.test(url)) return null;
+  return url;
+}
+
+function markdownImageSrc(raw: string): string {
+  const url = raw.trim();
+  if (/^(https?:|data:image\/)/i.test(url)) return url;
+  return `/api/asset/${encodePath(url)}`;
+}
+
 export function renderInline(text: string, handlers: InlineHandlers, keyPrefix = "i"): ReactNode[] {
   const out: ReactNode[] = [];
-  const pattern = /(!?\[\[[^\]]+\]\])|(`[^`]+`)|(\*\*[^*]+\*\*)|(\*[^*]+\*)|(#[^\s#]+)/g;
+  const pattern =
+    /(!?\[\[[^\]]+\]\])|(!\[[^\]]*\]\([^)\s]+\))|(\[[^\]]+\]\([^)\s]+\))|(`[^`]+`)|(\*\*[^*]+\*\*)|(~~[^~]+~~)|(==[^=]+==)|(\*[^*]+\*)|((?<!\$)\$(?!\$)[^$\n]+?(?<!\$)\$(?!\$))|(#[^\s#]+)/g;
   let last = 0;
   let match: RegExpExecArray | null;
   let index = 0;
@@ -140,6 +156,61 @@ export function renderInline(text: string, handlers: InlineHandlers, keyPrefix =
           </button>,
         );
       }
+    } else if (token.startsWith("![")) {
+      const image = token.match(/^!\[([^\]]*)\]\(([^)\s]+)\)$/);
+      if (image) {
+        out.push(
+          <img
+            key={key}
+            className="md-image"
+            src={markdownImageSrc(image[2])}
+            alt={image[1]}
+            loading="lazy"
+          />,
+        );
+      } else {
+        out.push(token);
+      }
+    } else if (token.startsWith("[")) {
+      const link = token.match(/^\[([^\]]+)\]\(([^)\s]+)\)$/);
+      if (link) {
+        const label = link[1];
+        const rawHref = link[2];
+        const href = safeMarkdownHref(rawHref);
+        if (!href) {
+          out.push(label);
+        } else if (/\.md(?:#.*)?$/i.test(href) && !/^[a-z][a-z0-9+.-]*:/i.test(href)) {
+          const target = href.replace(/\.md(?:#.*)?$/i, "");
+          out.push(
+            <a
+              key={key}
+              className="md-link"
+              href={href}
+              onClick={(event) => {
+                event.preventDefault();
+                handlers.onWiki?.(target, false);
+              }}
+            >
+              {label}
+            </a>,
+          );
+        } else {
+          const external = /^https?:/i.test(href);
+          out.push(
+            <a
+              key={key}
+              className="md-link"
+              href={href}
+              target={external ? "_blank" : undefined}
+              rel={external ? "noopener noreferrer" : undefined}
+            >
+              {label}
+            </a>,
+          );
+        }
+      } else {
+        out.push(token);
+      }
     } else if (token.startsWith("`")) {
       out.push(
         <code key={key} className="inline-code">
@@ -148,8 +219,20 @@ export function renderInline(text: string, handlers: InlineHandlers, keyPrefix =
       );
     } else if (token.startsWith("**")) {
       out.push(<strong key={key}>{token.slice(2, -2)}</strong>);
+    } else if (token.startsWith("~~")) {
+      out.push(<del key={key}>{token.slice(2, -2)}</del>);
+    } else if (token.startsWith("==")) {
+      out.push(<mark key={key} className="inline-mark">{token.slice(2, -2)}</mark>);
     } else if (token.startsWith("*")) {
       out.push(<em key={key}>{token.slice(1, -1)}</em>);
+    } else if (token.startsWith("$")) {
+      const source = token.slice(1, -1);
+      const rendered = formatMath(source);
+      out.push(
+        <span key={key} className="inline-math" role="math" aria-label={source}>
+          {rendered || source}
+        </span>,
+      );
     } else if (token.startsWith("#")) {
       const tag = token.slice(1);
       out.push(

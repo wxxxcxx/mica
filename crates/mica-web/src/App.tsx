@@ -73,6 +73,8 @@ export default function App() {
   const [newNoteOpen, setNewNoteOpen] = useState(false);
   const [newNoteTitle, setNewNoteTitle] = useState("");
   const [newNoteTemplate, setNewNoteTemplate] = useState("");
+  const [newNoteFolder, setNewNoteFolder] = useState("");
+  const [currentFolder, setCurrentFolder] = useState("");
   const [history, setHistory] = useState<HistoryEntry[]>([{ view: "home", selected: null }]);
   const [historyIndex, setHistoryIndex] = useState(0);
   const [resolvedTheme, setResolvedTheme] = useState<"light" | "dark">("light");
@@ -452,8 +454,18 @@ export default function App() {
   });
 
   function openNewNote() {
+    const selectedDir = selected?.includes("/")
+      ? selected.slice(0, selected.lastIndexOf("/"))
+      : "";
+    const targetFolder =
+      prefs.newNoteLocation === "current"
+        ? view === "files"
+          ? currentFolder
+          : selectedDir
+        : "";
     setNewNoteTitle("");
     setNewNoteTemplate("");
+    setNewNoteFolder(targetFolder);
     setNewNoteOpen(true);
   }
 
@@ -663,7 +675,9 @@ export default function App() {
                 notes={notes}
                 folders={folders}
                 folderIcons={folderIcons}
+                templates={templates}
                 selected={selected}
+                onCurrentDirChange={(dir) => setCurrentFolder(dir ?? "")}
                 onOpenNote={openNote}
                 onRefresh={() => void refreshData()}
                 onOpenHistory={setHistoryPath}
@@ -790,6 +804,11 @@ export default function App() {
       <Modal
         open={newNoteOpen}
         title={tr(lang, "新建笔记", "New note")}
+        subtitle={
+          newNoteFolder
+            ? tr(lang, `位置：${newNoteFolder}`, `Location: ${newNoteFolder}`)
+            : tr(lang, "放在库根目录", "Saved at the vault root")
+        }
         onClose={() => setNewNoteOpen(false)}
         footer={
           <>
@@ -804,7 +823,11 @@ export default function App() {
                 void apiClient
                   .createNote({
                     title: newNoteTitle.trim(),
-                    template: newNoteTemplate || undefined,
+                    folder: newNoteFolder || undefined,
+                    template:
+                      prefs.newNoteTemplatePicker && newNoteTemplate
+                        ? newNoteTemplate
+                        : undefined,
                   })
                   .then((created) => {
                     setNewNoteOpen(false);
@@ -827,16 +850,24 @@ export default function App() {
           autoFocus
           placeholder={tr(lang, "例如：项目计划", "e.g. Project plan")}
         />
-        <label className="field-label mt-3">{tr(lang, "模板（可选）", "Template (optional)")}</label>
-        <select className="setting-input" value={newNoteTemplate} onChange={(e) => setNewNoteTemplate(e.target.value)}>
-          <option value="">{tr(lang, "空白笔记", "Blank note")}</option>
-          {templates.map((tpl) => (
-            <option key={tpl.name} value={tpl.name}>
-              {tpl.name}
-              {tpl.description ? ` — ${tpl.description}` : ""}
-            </option>
-          ))}
-        </select>
+        {prefs.newNoteTemplatePicker && (
+          <>
+            <label className="field-label mt-3">{tr(lang, "模板（可选）", "Template (optional)")}</label>
+            <select
+              className="setting-input"
+              value={newNoteTemplate}
+              onChange={(e) => setNewNoteTemplate(e.target.value)}
+            >
+              <option value="">{tr(lang, "空白笔记", "Blank note")}</option>
+              {templates.map((tpl) => (
+                <option key={tpl.name} value={tpl.name}>
+                  {tpl.name}
+                  {tpl.description ? ` — ${tpl.description}` : ""}
+                </option>
+              ))}
+            </select>
+          </>
+        )}
       </Modal>
 
       <HistoryModal

@@ -388,6 +388,20 @@ export function SettingsView({
                 />
               </SettingRow>
               <SettingRow
+                title={tr(lang, "新建时选择模板", "Choose template when creating")}
+                desc={tr(
+                  lang,
+                  "开启后新建笔记先选模板（空白默认）；关闭后直接新建空白笔记。",
+                  "When on, creating a note opens template selection (blank by default); when off, create a blank note directly.",
+                )}
+              >
+                <Switch
+                  checked={prefs.newNoteTemplatePicker}
+                  onChange={(value) => updatePref("newNoteTemplatePicker", value)}
+                  label={tr(lang, "新建时选择模板", "Choose template when creating")}
+                />
+              </SettingRow>
+              <SettingRow
                 title={tr(lang, "捕获后打开编辑", "Open after capture")}
                 desc={tr(lang, "快速捕获提交后直接打开那篇笔记继续写；关闭则留在收件箱列表。", "Open the captured note right away; otherwise stay in the inbox list.")}
               >

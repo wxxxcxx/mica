@@ -22,6 +22,7 @@ export type Prefs = {
   language: Lang;
   startup: "home" | "last" | "inbox";
   newNoteLocation: "root" | "current";
+  newNoteTemplatePicker: boolean;
   captureOpen: boolean;
   dateFormat: "relative" | "absolute";
   timezone: string;
@@ -62,6 +63,7 @@ export const DEFAULT_PREFS: Prefs = {
   language: "en",
   startup: "home",
   newNoteLocation: "root",
+  newNoteTemplatePicker: true,
   captureOpen: false,
   dateFormat: "relative",
   timezone: "system",

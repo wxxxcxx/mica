@@ -38,15 +38,17 @@ import {
 } from "@/lib/slash";
 import {
   isTaskLine,
-  joinBlocks,
   renderInline,
   stripFrontmatter,
   taskCountBefore,
 } from "@/lib/markdown";
 import {
+  insertBlocksPreserving,
   isStructuralKind,
+  moveBlockPreserving,
   parseBlocks,
   parsePastedText,
+  removeBlockLines,
   removeBlockSource,
   replaceBlockRange,
   type BlockKind,
@@ -282,7 +284,9 @@ export function EditorView({
   const dragRef = useRef<{ fromIndex: number; startY: number; moved: boolean; lastX: number; lastY: number } | null>(null);
   const dropRef = useRef<DropIndicator | null>(null);
   const suppressBlockClick = useRef(false);
-  const [propsOpen, setPropsOpen] = useState(true);
+  const [propsOpen, setPropsOpen] = useState(() =>
+    typeof window === "undefined" ? true : !window.matchMedia("(max-width: 767px)").matches,
+  );
   const [isNarrow, setIsNarrow] = useState(() =>
     typeof window === "undefined" ? false : window.matchMedia("(max-width: 1024px)").matches,
   );
@@ -403,10 +407,16 @@ export function EditorView({
   }, []);
 
   useEffect(() => {
+    if (isPhone) setPropsOpen(false);
+  }, [isPhone]);
+
+  useEffect(() => {
     const isEditorField = (el: Element | null) => {
       if (!el || !el.closest(".editor-view")) return false;
       if (el.closest(".modal-overlay, .cmd-overlay")) return false;
-      return el.matches("input, textarea, select, [contenteditable='true']");
+      if (el.closest(".title-input, .page-icon-input, .props, .editor-toolbar")) return false;
+      if (el.matches(".simple-editable, .blk-src-ta, .source-editor")) return true;
+      return Boolean(el.closest(".new-block-editor") && el.matches("textarea"));
     };
     let timer: number | null = null;
     const sync = () => {
@@ -1023,10 +1033,7 @@ export function EditorView({
       let target = indicator.position === "before" ? indicator.index : indicator.index + 1;
       if (from < target) target -= 1;
       if (target === from) return;
-      const next = [...blocks];
-      const [moved] = next.splice(from, 1);
-      next.splice(target, 0, moved);
-      applyDiscreteBody(joinBlocks(next));
+      applyDiscreteBody(moveBlockPreserving(bodyRef.current, parseBlocks(bodyRef.current), from, target));
       setEditingBlock(null);
       onToast(tr(lang, "块顺序已更新", "Block order updated"), "success");
     };
@@ -1099,6 +1106,29 @@ export function EditorView({
     if (kind === "todo") return "todo";
     if (kind === "paragraph") return "paragraph";
     return null;
+  }
+
+  function simpleEndFocus(meta: EditorBlock): SimpleInitialFocus {
+    if (meta.kind === "list" || meta.kind === "todo") {
+      const lines = meta.source.split("\n");
+      const last = lines[lines.length - 1] ?? "";
+      const text = last.replace(/^\s*(?:[-*+]|\d+\.)\s+(?:\[[ xX]\]\s+)?/, "");
+      return { line: Math.max(0, lines.length - 1), offset: text.length };
+    }
+    if (meta.kind === "heading") {
+      const plain = meta.source.split("\n");
+      const first = (plain[0] ?? "").replace(/^#{1,6}\s+/, "");
+      const rest = plain.slice(1).join("\n");
+      return { offset: `${first}${rest}`.length };
+    }
+    if (meta.kind === "quote") {
+      const plain = meta.source
+        .split("\n")
+        .map((line) => line.replace(/^\s*>\s?/, ""))
+        .join("\n");
+      return { offset: plain.length };
+    }
+    return { offset: meta.source.length };
   }
 
   function enterSimpleEdit(index: number, focus?: SimpleInitialFocus | null) {
@@ -1289,7 +1319,7 @@ export function EditorView({
     if (prevIndex >= 0) {
       setEditingBlock(prevIndex);
       setSimpleSessionKey((value) => value + 1);
-      setSimpleInitialFocus({ offset: parsedBlocks[prevIndex].source.length });
+      setSimpleInitialFocus(simpleEndFocus(parsedBlocks[prevIndex]));
       return;
     }
     if (nextIndex >= 0) {
@@ -1390,10 +1420,7 @@ export function EditorView({
     let target = indicator.position === "before" ? indicator.index : indicator.index + 1;
     if (from < target) target -= 1;
     if (target === from) return from;
-    const next = [...blocks];
-    const [moved] = next.splice(from, 1);
-    next.splice(target, 0, moved);
-    applyDiscreteBody(joinBlocks(next));
+    applyDiscreteBody(moveBlockPreserving(bodyRef.current, parseBlocks(bodyRef.current), from, target));
     setEditingBlock(null);
     onToast(tr(lang, "块顺序已更新", "Block order updated"), "success");
     return target;
@@ -1635,16 +1662,14 @@ export function EditorView({
   }
 
   function insertBlockAt(insertPos: number, content: string) {
-    const next = [...blocks];
-    next.splice(insertPos, 0, content);
-    applyDiscreteBody(joinBlocks(next));
+    const currentBlocks = parseBlocks(bodyRef.current);
+    applyDiscreteBody(insertBlocksPreserving(bodyRef.current, currentBlocks, insertPos, [content]));
     return insertPos;
   }
 
   function insertStructuralBlock(insertPos: number, content: string, selection?: { start: number; end: number }) {
-    const next = [...blocks];
-    next.splice(insertPos, 0, content);
-    applyDiscreteBody(joinBlocks(next));
+    const currentBlocks = parseBlocks(bodyRef.current);
+    applyDiscreteBody(insertBlocksPreserving(bodyRef.current, currentBlocks, insertPos, [content]));
     setEditingBlock(null);
     setSourceEditingBlock(insertPos);
     sourceEditingBlockRef.current = insertPos;
@@ -1721,9 +1746,8 @@ export function EditorView({
         insertStructuralBlock(insertPos, skeleton.content, skeleton.selection);
         return;
       }
-      const next = [...blocks];
-      next.splice(insertPos, 0, skeleton.content);
-      applyDiscreteBody(joinBlocks(next));
+      const currentBlocks = parseBlocks(bodyRef.current);
+      applyDiscreteBody(insertBlocksPreserving(bodyRef.current, currentBlocks, insertPos, [skeleton.content]));
       setNewBlock("");
       setNewBlockAt(null);
       setEditingBlock(insertPos);
@@ -1736,9 +1760,10 @@ export function EditorView({
     const index = slash.blockIndex;
     if (index < 0 || index >= blocks.length) return;
     if (skeleton.newBlockAfter) {
-      const next = [...blocks];
-      next[index] = skeleton.content;
-      applyDiscreteBody(joinBlocks(next));
+      const meta = parsedBlocks[index];
+      applyDiscreteBody(
+        meta ? replaceBlockRange(bodyRef.current, meta, skeleton.content) : bodyRef.current,
+      );
       setEditingBlock(null);
       setNewBlockAt(index);
       setNewBlock("");
@@ -1746,9 +1771,8 @@ export function EditorView({
       return;
     }
     if (skeleton.emptyParagraph) {
-      const next = [...blocks];
-      next[index] = "";
-      applyDiscreteBody(joinBlocks(next));
+      const meta = parsedBlocks[index];
+      applyDiscreteBody(meta ? removeBlockLines(bodyRef.current, meta) : bodyRef.current);
       setEditingBlock(null);
       setNewBlockAt(index - 1);
       setNewBlock("");
@@ -1760,7 +1784,9 @@ export function EditorView({
       return;
     }
     const meta = parsedBlocks[index];
-    const next = meta ? replaceBlockRange(bodyRef.current, meta, skeleton.content) : joinBlocks([...blocks.slice(0, index), skeleton.content, ...blocks.slice(index + 1)]);
+    const next = meta
+      ? replaceBlockRange(bodyRef.current, meta, skeleton.content)
+      : insertBlocksPreserving(bodyRef.current, parseBlocks(bodyRef.current), index + 1, [skeleton.content]);
     applyDiscreteBody(next);
     sessionBeforeRef.current = null;
     setEditingBlock(index);
@@ -1772,13 +1798,11 @@ export function EditorView({
 
   function moveBlock(index: number, delta: number) {
     commitPendingSourceDraft();
-    const currentBlocks = parseBlocks(bodyRef.current).map((block) => block.source);
+    const parsed = parseBlocks(bodyRef.current);
     const target = index + delta;
-    if (target < 0 || target >= currentBlocks.length) return;
+    if (target < 0 || target >= parsed.length) return;
     finishSimpleSession();
-    const next = [...currentBlocks];
-    [next[index], next[target]] = [next[target], next[index]];
-    applyDiscreteBody(joinBlocks(next));
+    applyDiscreteBody(moveBlockPreserving(bodyRef.current, parsed, index, target));
     setBlockMenu(null);
     setBlockConvertOpen(false);
     if (editingBlock === index) setEditingBlock(target);
@@ -1791,11 +1815,11 @@ export function EditorView({
 
   function duplicateBlock(index: number) {
     commitPendingSourceDraft();
-    const currentBlocks = parseBlocks(bodyRef.current).map((block) => block.source);
-    if (!currentBlocks[index]) return;
-    const next = [...currentBlocks];
-    next.splice(index + 1, 0, currentBlocks[index]);
-    applyDiscreteBody(joinBlocks(next));
+    const parsed = parseBlocks(bodyRef.current);
+    if (!parsed[index]) return;
+    applyDiscreteBody(
+      insertBlocksPreserving(bodyRef.current, parsed, index + 1, [parsed[index].source]),
+    );
     setBlockMenu(null);
     setBlockConvertOpen(false);
     onToast(tr(lang, "块已复制", "Block duplicated"), "success");
@@ -1804,10 +1828,9 @@ export function EditorView({
   function deleteBlock(index: number) {
     commitPendingSourceDraft();
     finishSimpleSession();
-    const currentBlocks = parseBlocks(bodyRef.current).map((block) => block.source);
     const meta = parseBlocks(bodyRef.current)[index];
-    const nextBody = meta ? removeBlockSource(bodyRef.current, meta) : joinBlocks(currentBlocks.filter((_, i) => i !== index));
-    applyDiscreteBody(nextBody);
+    if (!meta) return;
+    applyDiscreteBody(removeBlockLines(bodyRef.current, meta));
     if (editingBlock === index) setEditingBlock(null);
     if (sourceEditingBlock === index) {
       setSourceEditingBlock(null);
@@ -2165,9 +2188,8 @@ export function EditorView({
     : `/api/asset/${encodePath(cover)}`;
 
   function insertBlocksAt(insertPos: number, sources: string[]) {
-    const next = [...blocks];
-    next.splice(insertPos, 0, ...sources);
-    applyDiscreteBody(joinBlocks(next));
+    const currentBlocks = parseBlocks(bodyRef.current);
+    applyDiscreteBody(insertBlocksPreserving(bodyRef.current, currentBlocks, insertPos, sources));
     setNewBlock("");
     setNewBlockAt(null);
     closeSlash();
@@ -2194,14 +2216,25 @@ export function EditorView({
     ) {
       if (newBlock === "") {
         event.preventDefault();
+        if (newBlockAt === null || newBlockAt >= parsedBlocks.length - 1) {
+          const trimmed = bodyRef.current.replace(/\n[ \t]*\n$/, "\n");
+          if (trimmed !== bodyRef.current) applyDiscreteBody(trimmed);
+        }
         setNewBlockAt(null);
         setNewBlock("");
         closeSlash();
-        const prevIndex = nearestSimpleBlock(parsedBlocks.length, -1);
+        const currentBlocks = parseBlocks(bodyRef.current);
+        let prevIndex = -1;
+        for (let i = currentBlocks.length - 1; i >= 0; i -= 1) {
+          if (simpleKindOf(currentBlocks[i].kind)) {
+            prevIndex = i;
+            break;
+          }
+        }
         if (prevIndex >= 0) {
           setEditingBlock(prevIndex);
           setSimpleSessionKey((value) => value + 1);
-          setSimpleInitialFocus({ offset: parsedBlocks[prevIndex].source.length });
+          setSimpleInitialFocus(simpleEndFocus(currentBlocks[prevIndex]));
         }
         return;
       }
@@ -2859,7 +2892,7 @@ export function EditorView({
         </div>
       )}
 
-      {isPhone && (
+      {isPhone && sourceEditingBlock === null && !sourceMode && (
         <div className="editor-mobile-toolbar" role="toolbar" aria-label={tr(lang, "编辑工具栏", "Editor toolbar")}>
           <button type="button" onPointerDown={(event) => event.preventDefault()} onClick={() => insertToolbarItem("h2")}>
             <Heading2 className="size-4" />
@@ -3163,12 +3196,26 @@ function BlockContent({
   }
   const heading = first.match(/^(#{1,6})\s+(.*)$/);
   if (heading) {
-    const level = heading[1].length;
+    const level = Math.min(6, Math.max(1, heading[1].length));
     const content = renderInline(heading[2], handlers, `h-${blockIndex}`);
     const rest = lines.slice(1).join("\n");
-    if (level === 1) return <h1 className="blk-h1" data-heading-index={blockIndex} onDoubleClick={onDoubleClick}>{content}</h1>;
-    if (level === 2) return <h2 className="blk-h2" data-heading-index={blockIndex} onDoubleClick={onDoubleClick}>{content}</h2>;
-    return <h3 className="blk-h3" data-heading-index={blockIndex} onDoubleClick={onDoubleClick}>{content}{rest && <span className="block-rest">{rest}</span>}</h3>;
+    const body = (
+      <>
+        {content}
+        {rest && <span className="block-rest">{rest}</span>}
+      </>
+    );
+    const props = {
+      className: `blk-h${level}`,
+      "data-heading-index": blockIndex,
+      onDoubleClick,
+    };
+    if (level === 1) return <h1 {...props}>{content}</h1>;
+    if (level === 2) return <h2 {...props}>{content}</h2>;
+    if (level === 3) return <h3 {...props}>{body}</h3>;
+    if (level === 4) return <h4 {...props}>{body}</h4>;
+    if (level === 5) return <h5 {...props}>{body}</h5>;
+    return <h6 {...props}>{body}</h6>;
   }
   if (first.trimStart().startsWith("```") || first.trimStart().startsWith("~~~")) {
     const langName = first.trim().slice(3).trim();

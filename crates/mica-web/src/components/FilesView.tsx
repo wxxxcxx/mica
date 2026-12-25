@@ -17,7 +17,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { apiClient } from "@/lib/api";
-import type { NoteSummary } from "@/lib/types";
+import type { NoteSummary, TemplateInfo } from "@/lib/types";
 import type { Lang } from "@/lib/i18n";
 import { tr } from "@/lib/i18n";
 import type { Prefs } from "@/lib/prefs";
@@ -65,13 +65,15 @@ type RenameState = {
   value: string;
   isNew: boolean;
   parent?: string;
+  template?: string;
 };
 
 type DialogState =
   | { kind: "move"; path: string; isFolder: boolean }
   | { kind: "delete"; path: string; isFolder: boolean; title: string }
   | { kind: "folder-icon"; path: string; value: string }
-  | { kind: "save-template"; path: string; value: string };
+  | { kind: "save-template"; path: string; value: string }
+  | { kind: "new-note-template"; parent: string; template: string };
 
 const EMOJI_PRESETS = ["📁", "📂", "🚀", "📝", "💡", "⭐", "🔒", "🗂️", "📚", "🧪"];
 
@@ -81,7 +83,9 @@ export function FilesView({
   notes,
   folders,
   folderIcons,
+  templates,
   selected,
+  onCurrentDirChange,
   onOpenNote,
   onRefresh,
   onOpenHistory,
@@ -92,7 +96,9 @@ export function FilesView({
   notes: NoteSummary[];
   folders: string[];
   folderIcons: Record<string, string>;
+  templates: TemplateInfo[];
   selected: string | null;
+  onCurrentDirChange?: (dir: string | null) => void;
   onOpenNote: (path: string) => void;
   onRefresh: () => void;
   onOpenHistory: (path: string) => void;
@@ -124,6 +130,10 @@ export function FilesView({
   useEffect(() => {
     if (currentDir && !folders.includes(currentDir)) setCurrentDir(null);
   }, [currentDir, folders]);
+
+  useEffect(() => {
+    onCurrentDirChange?.(currentDir);
+  }, [currentDir, onCurrentDirChange]);
 
   useEffect(() => {
     if (!renaming) return;
@@ -224,6 +234,10 @@ export function FilesView({
   function startNew(kind: "note" | "dir", parent: string) {
     setMenuPath(null);
     renameDoneRef.current = false;
+    if (kind === "note" && prefs.newNoteTemplatePicker) {
+      setDialog({ kind: "new-note-template", parent, template: "" });
+      return;
+    }
     setRename({
       kind,
       isNew: true,
@@ -246,7 +260,11 @@ export function FilesView({
     if (state.isNew && state.kind === "note") {
       void run(
         async () => {
-          const created = await apiClient.createNote({ title: name, folder: state.parent || undefined });
+          const created = await apiClient.createNote({
+            title: name,
+            folder: state.parent || undefined,
+            template: state.template || undefined,
+          });
           onOpenNote(created.path);
         },
         tr(lang, "已创建笔记", "Note created"),
@@ -762,6 +780,63 @@ export function FilesView({
         )}
       </div>
       <p className="files-foot">{tr(lang, "长按或点 ··· 可重命名、移动、删除", "Long-press or tap ··· to rename, move or delete")}</p>
+
+      <Modal
+        open={dialog?.kind === "new-note-template"}
+        title={tr(lang, "新建笔记", "New note")}
+        subtitle={
+          dialog?.kind === "new-note-template" && dialog.parent
+            ? tr(lang, `位置：${dialog.parent}`, `Location: ${dialog.parent}`)
+            : tr(lang, "放在库根目录", "Saved at the vault root")
+        }
+        onClose={() => setDialog(null)}
+        footer={
+          <>
+            <button type="button" className="btn btn-outline" onClick={() => setDialog(null)}>
+              {tr(lang, "取消", "Cancel")}
+            </button>
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => {
+                if (dialog?.kind !== "new-note-template") return;
+                const parent = dialog.parent;
+                const template = dialog.template || undefined;
+                setDialog(null);
+                renameDoneRef.current = false;
+                setRename({
+                  kind: "note",
+                  isNew: true,
+                  parent,
+                  template,
+                  value: "",
+                });
+              }}
+            >
+              {tr(lang, "继续命名", "Name note")}
+            </button>
+          </>
+        }
+      >
+        <label className="field-label">{tr(lang, "模板（可选）", "Template (optional)")}</label>
+        <select
+          className="setting-input"
+          value={dialog?.kind === "new-note-template" ? dialog.template : ""}
+          onChange={(event) => {
+            if (dialog?.kind === "new-note-template") {
+              setDialog({ ...dialog, template: event.target.value });
+            }
+          }}
+        >
+          <option value="">{tr(lang, "空白笔记", "Blank note")}</option>
+          {templates.map((tpl) => (
+            <option key={tpl.name} value={tpl.name}>
+              {tpl.name}
+              {tpl.description ? ` — ${tpl.description}` : ""}
+            </option>
+          ))}
+        </select>
+      </Modal>
 
       <Modal open={dialog?.kind === "move"} title={tr(lang, "移动到", "Move to")} onClose={() => setDialog(null)}>
         <div className="move-list">
