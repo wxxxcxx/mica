@@ -114,7 +114,7 @@ pub fn run_list(args: ListArgs) -> Result<(), CommandError> {
         "updated" => NoteSort::UpdatedDesc,
         "created" => NoteSort::CreatedDesc,
         other => {
-            return Err(CommandError::failure(format!(
+            return Err(CommandError::usage(format!(
                 "invalid --sort value: {other} (expected path, title, updated or created)"
             )));
         }
@@ -191,7 +191,7 @@ pub fn run_show(args: ShowArgs) -> Result<(), CommandError> {
     let dir = dir_or_current(args.dir);
     let detail = with_synced_vault(&dir, |store, index| {
         let detail = fail_core(get_note_detail(index, store, &id))?;
-        detail.ok_or_else(|| CommandError::failure(format!("note not found: {}", id.as_str())))
+        detail.ok_or_else(|| CommandError::not_found(format!("note not found: {}", id.as_str())))
     })?;
     if args.json {
         let dto = crate::server::detail_dto(detail);

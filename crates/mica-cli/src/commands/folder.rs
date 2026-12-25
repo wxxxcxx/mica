@@ -139,7 +139,7 @@ fn run_icon(args: FolderIconArgs) -> Result<(), CommandError> {
         (None, args.rest.first().map(PathBuf::from))
     } else {
         let Some(icon) = args.rest.first().cloned() else {
-            return Err(CommandError::failure(
+            return Err(CommandError::usage(
                 "folder icon requires an emoji or --clear",
             ));
         };

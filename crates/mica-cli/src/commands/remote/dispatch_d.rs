@@ -173,7 +173,7 @@ pub(super) fn folder_icon(client: &RemoteClient, args: FolderIconArgs) -> Result
         (None, args.rest.first().map(std::path::PathBuf::from))
     } else {
         let Some(icon) = args.rest.first().cloned() else {
-            return Err(CommandError::failure(
+            return Err(CommandError::usage(
                 "folder icon requires an emoji or --clear",
             ));
         };

@@ -122,7 +122,7 @@ fn session_cookie(headers: &str) -> String {
 fn non_loopback_bind_without_token_is_refused() {
     let dir = TempDir::new().unwrap();
     let output = mica(&["serve", "--host", "0.0.0.0", "--root", dir_str(&dir)]);
-    assert_eq!(output.status.code(), Some(1));
+    assert_eq!(output.status.code(), Some(5));
     let err = stderr(&output);
     assert!(
         err.contains("refusing to bind non-loopback") && err.contains("API token"),

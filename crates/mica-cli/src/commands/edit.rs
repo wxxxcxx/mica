@@ -70,7 +70,7 @@ pub fn run(args: EditArgs) -> Result<(), CommandError> {
     let id = parse_note_id(&args.note_id)?;
     let patch = build_patch(&args)?;
     if !patch_is_active(&patch) && args.toggle_task.is_none() && args.append.is_none() {
-        return Err(CommandError::failure(
+        return Err(CommandError::usage(
             "no edits requested; pass at least one edit flag",
         ));
     }
@@ -155,11 +155,11 @@ pub(crate) fn build_patch(args: &EditArgs) -> Result<FrontmatterPatch, CommandEr
     let mut set_extra = BTreeMap::new();
     for entry in &args.set {
         let (key, value) = entry.split_once('=').ok_or_else(|| {
-            CommandError::failure(format!("invalid --set value: {entry} (expected key=value)"))
+            CommandError::usage(format!("invalid --set value: {entry} (expected key=value)"))
         })?;
         let key = key.trim();
         if key.is_empty() {
-            return Err(CommandError::failure(format!(
+            return Err(CommandError::usage(format!(
                 "invalid --set value: {entry} (empty key)"
             )));
         }

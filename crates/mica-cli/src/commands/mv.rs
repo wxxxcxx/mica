@@ -60,7 +60,7 @@ pub fn run(args: MvArgs) -> Result<(), CommandError> {
                     message.push_str("\n  ");
                     message.push_str(&format_blocker(blocker));
                 }
-                return Err(CommandError::failure(message));
+                return Err(CommandError::conflict(message));
             }
             fail_core(Err(err))
         }

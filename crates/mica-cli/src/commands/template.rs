@@ -246,7 +246,7 @@ fn run_new(args: TemplateNewArgs) -> Result<(), CommandError> {
 
 fn run_edit(args: TemplateEditArgs) -> Result<(), CommandError> {
     if args.content.is_some() && args.from_file.is_some() {
-        return Err(CommandError::failure(
+        return Err(CommandError::usage(
             "use either --content or --from-file, not both",
         ));
     }

@@ -37,7 +37,7 @@ pub fn run(args: RenameArgs) -> Result<(), CommandError> {
     let from = parse_note_id(&args.from)?;
     if let Some(title) = args.title {
         if args.dry_run {
-            return Err(CommandError::failure(
+            return Err(CommandError::usage(
                 "--dry-run is not supported with --title",
             ));
         }
@@ -54,7 +54,7 @@ pub fn run(args: RenameArgs) -> Result<(), CommandError> {
         return Ok(());
     }
     let Some(to) = args.to else {
-        return Err(CommandError::failure(
+        return Err(CommandError::usage(
             "destination note id is required (or use --title to rename only the title)",
         ));
     };
@@ -93,7 +93,7 @@ pub fn run(args: RenameArgs) -> Result<(), CommandError> {
                     message.push_str("\n  ");
                     message.push_str(&format_blocker(blocker));
                 }
-                return Err(CommandError::failure(message));
+                return Err(CommandError::conflict(message));
             }
             fail_core(Err(err))
         }

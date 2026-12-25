@@ -116,19 +116,19 @@ pub(crate) fn parse_span(
 ) -> Result<Span, CommandError> {
     if let Some(raw) = raw {
         let (left, right) = raw.split_once(':').ok_or_else(|| {
-            CommandError::failure(format!("invalid --span value: {raw} (expected start:end)"))
+            CommandError::usage(format!("invalid --span value: {raw} (expected start:end)"))
         })?;
         let start = left
             .parse::<usize>()
-            .map_err(|_| CommandError::failure(format!("invalid span start: {left}")))?;
+            .map_err(|_| CommandError::usage(format!("invalid span start: {left}")))?;
         let end = right
             .parse::<usize>()
-            .map_err(|_| CommandError::failure(format!("invalid span end: {right}")))?;
+            .map_err(|_| CommandError::usage(format!("invalid span end: {right}")))?;
         return Ok(Span { start, end });
     }
     match (start, end) {
         (Some(start), Some(end)) => Ok(Span { start, end }),
-        _ => Err(CommandError::failure(
+        _ => Err(CommandError::usage(
             "provide --span start:end or both --start and --end",
         )),
     }

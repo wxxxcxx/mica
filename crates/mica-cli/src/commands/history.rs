@@ -171,7 +171,7 @@ fn run_show(args: HistoryShowArgs) -> Result<(), CommandError> {
 
 fn run_restore(args: HistoryRestoreArgs) -> Result<(), CommandError> {
     if !args.confirm {
-        return Err(CommandError::failure(
+        return Err(CommandError::usage(
             "restore requires --confirm (this overwrites the current note content)",
         ));
     }

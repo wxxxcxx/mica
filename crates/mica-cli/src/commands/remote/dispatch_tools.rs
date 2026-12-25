@@ -209,7 +209,7 @@ fn history_show(client: &RemoteClient, args: HistoryShowArgs) -> Result<(), Comm
 fn history_restore(client: &RemoteClient, args: HistoryRestoreArgs) -> Result<(), CommandError> {
     reject_remote_dir(args.dir.as_ref(), "history restore")?;
     if !args.confirm {
-        return Err(CommandError::failure(
+        return Err(CommandError::usage(
             "restore requires --confirm (this overwrites the current note content)",
         ));
     }

@@ -70,7 +70,7 @@ fn cleanup_orphans_requires_confirm_before_deleting() {
     seed_vault(dir.path());
 
     let rejected = common::mica(&["attachments", "cleanup-orphans", dir_str(&dir), "--json"]);
-    assert_eq!(rejected.status.code(), Some(1));
+    assert_eq!(rejected.status.code(), Some(2));
     let text = common::stderr(&rejected);
     assert!(text.contains("--confirm"), "stderr: {text}");
     assert!(dir.path().join("assets/orphan.png").is_file());

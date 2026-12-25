@@ -37,8 +37,31 @@ fn parse_response_handles_chunked_utf8_and_status_errors() {
     let failure =
         b"HTTP/1.1 404 Not Found\r\nContent-Length: 9\r\n\r\n\x1b[31mnot found\x1b[0m".to_vec();
     let err = parse_response(&failure).unwrap_err();
+    assert_eq!(err.exit_code(), 3);
     assert!(err.message().contains("server returned 404"));
     assert!(!err.message().contains('\u{1b}'), "{}", err.message());
+}
+
+#[test]
+fn http_status_maps_to_error_kind() {
+    use crate::commands::ErrorKind;
+    let cases = [
+        (400, ErrorKind::Usage),
+        (401, ErrorKind::Auth),
+        (403, ErrorKind::Auth),
+        (404, ErrorKind::NotFound),
+        (409, ErrorKind::Conflict),
+        (500, ErrorKind::Unavailable),
+        (503, ErrorKind::Unavailable),
+        (418, ErrorKind::Generic),
+    ];
+    for (status, expected) in cases {
+        assert_eq!(
+            error_kind_from_http_status(status),
+            expected,
+            "status {status}"
+        );
+    }
 }
 
 #[test]

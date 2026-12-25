@@ -141,7 +141,7 @@ pub(crate) fn resolve_tz_and_locale(
 ) -> Result<(Option<i32>, Option<TemplateLocale>), CommandError> {
     let offset = match tz {
         Some(raw) => Some(parse_tz_offset(raw).ok_or_else(|| {
-            CommandError::failure(format!(
+            CommandError::usage(format!(
                 "invalid --tz value: {raw} (expected e.g. +08:00, -05:30, UTC or minutes within +/-840)"
             ))
         })?),
@@ -161,7 +161,7 @@ pub(crate) fn parse_locale(raw: &str) -> Result<TemplateLocale, CommandError> {
     } else if lower.starts_with("en") {
         Ok(TemplateLocale::En)
     } else {
-        Err(CommandError::failure(format!(
+        Err(CommandError::usage(format!(
             "invalid --locale value: {raw} (expected en or zh)"
         )))
     }
@@ -173,7 +173,7 @@ pub(crate) fn parse_format(raw: &str) -> Result<FrontmatterFormat, CommandError>
         "toml" => Ok(FrontmatterFormat::Toml),
         "json" => Ok(FrontmatterFormat::Json),
         "none" => Ok(FrontmatterFormat::None),
-        _ => Err(CommandError::failure(format!(
+        _ => Err(CommandError::usage(format!(
             "invalid --format value: {raw} (expected yaml, toml, json or none)"
         ))),
     }

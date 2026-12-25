@@ -66,7 +66,7 @@ fn template_list_show_save_local_human_and_json() {
     assert_eq!(detail["name"], "daily");
     assert!(detail["content"].as_str().unwrap().contains("{{cursor}}"));
     let missing = mica(&["template", "show", "missing", dir_str(&dir)]);
-    assert_eq!(missing.status.code(), Some(1));
+    assert_eq!(missing.status.code(), Some(3));
     assert!(stderr(&missing).contains("template not found"));
 
     let saved = run(&[
@@ -103,7 +103,7 @@ fn template_list_show_save_local_human_and_json() {
         "saved",
         dir_str(&dir),
     ]);
-    assert_eq!(duplicate.status.code(), Some(1));
+    assert_eq!(duplicate.status.code(), Some(4));
     assert!(stderr(&duplicate).contains("already exists"));
 }
 
