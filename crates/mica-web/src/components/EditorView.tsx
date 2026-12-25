@@ -3849,6 +3849,24 @@ export function EditorView({
                         onEditSessionStart={handleTableSessionStart}
                         onEditSessionEnd={handleTableSessionEnd}
                         onRequestSourceEdit={() => enterSourceEdit(index)}
+                        onRequestBlockMenu={(anchor) => {
+                          captureMenuContext(index);
+                          // Replay contextmenu on the BlockShell row (same
+                          // mechanism as the grip) once the table menu closed.
+                          window.setTimeout(() => {
+                            document
+                              .querySelector<HTMLElement>(`[data-block-row="${index}"]`)
+                              ?.dispatchEvent(
+                                new MouseEvent("contextmenu", {
+                                  bubbles: true,
+                                  cancelable: true,
+                                  clientX: anchor.x,
+                                  clientY: anchor.y,
+                                  button: 2,
+                                }),
+                              );
+                          }, 0);
+                        }}
                         onWiki={onWiki}
                         onTag={onOpenTag}
                         isWikiResolved={isWikiResolved}
