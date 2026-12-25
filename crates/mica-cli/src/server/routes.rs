@@ -55,10 +55,6 @@ pub(crate) fn router(state: Arc<AppState>) -> Router {
         .route("/api/rename", post(write_routes::api_rename))
         .route("/api/rename-title", post(write_routes::api_rename_title))
         .route(
-            "/api/folders",
-            get(api_list_folders).post(write_routes::api_create_folder),
-        )
-        .route(
             "/api/folders/{*path}",
             delete(write_routes::api_delete_folder),
         )
@@ -145,6 +141,7 @@ pub(crate) fn router(state: Arc<AppState>) -> Router {
             "/api/mentions/link/{*path}",
             post(mention_routes::api_link_mention),
         )
+        .merge(super::batch_d_routes::routes())
         .fallback(static_handler)
         .layer(axum::middleware::from_fn_with_state(
             Arc::clone(&state),
@@ -194,6 +191,7 @@ fn note_filter(query: &NotesQuery) -> Result<NoteFilter, ApiError> {
         .map(str::to_owned);
     Ok(NoteFilter {
         tags_all: normalize_tag(query.tag.clone()).into_iter().collect(),
+        favorite: query.favorite,
         path_prefix,
         sort,
         limit: query.limit,
@@ -401,14 +399,6 @@ async fn api_audit(
 ) -> Result<Json<mica_core::AuditReport>, ApiError> {
     let report = run_read(&state, |store, index, _config| audit_vault(index, store)).await?;
     Ok(Json(report))
-}
-
-/// `GET /api/folders`: list all vault folders (including empty ones).
-async fn api_list_folders(
-    State(state): State<Arc<AppState>>,
-) -> Result<Json<Vec<String>>, ApiError> {
-    let folders = run_read(&state, |store, _index, _config| store.list_folders()).await?;
-    Ok(Json(folders))
 }
 
 /// `GET /api/trash`: list trash entries, newest first.

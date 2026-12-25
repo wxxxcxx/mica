@@ -15,6 +15,8 @@ use crate::commands::new::NewArgs;
 use crate::commands::rename::RenameArgs;
 use crate::commands::{CommandError, parse_note_id, reindex};
 
+#[path = "dispatch_d.rs"]
+mod d;
 #[path = "dispatch_extra.rs"]
 mod extra;
 #[path = "dispatch_helpers.rs"]
@@ -30,6 +32,10 @@ use templates::template_command;
 pub fn dispatch(client: &RemoteClient, command: Command) -> Result<(), CommandError> {
     match command {
         Command::New(args) => create_note(client, args),
+        Command::List(args) => d::list_notes(client, args),
+        Command::Favorite(args) => d::favorite_note(client, args),
+        Command::Duplicate(args) => d::duplicate_note(client, args),
+        Command::Activity(args) => d::activity_command(client, args),
         Command::Edit(args) => edit_note(client, args),
         Command::Rename(args) => rename_note(client, args),
         Command::Mv(args) => move_entry(client, args),

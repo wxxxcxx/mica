@@ -13,6 +13,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 #[derive(Debug, Default, Deserialize)]
 pub struct NotesQuery {
     pub tag: Option<String>,
+    pub favorite: Option<bool>,
     pub path_prefix: Option<String>,
     pub sort: Option<String>,
     pub limit: Option<usize>,
@@ -190,6 +191,8 @@ pub struct NoteSummaryDto {
     pub aliases: Vec<String>,
     pub cover: Option<String>,
     pub icon: Option<String>,
+    #[serde(default)]
+    pub favorite: bool,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub extra: BTreeMap<String, serde_json::Value>,
 }
@@ -260,6 +263,7 @@ impl NoteSummaryDto {
             aliases: summary.aliases.clone(),
             cover: summary.cover.clone(),
             icon: summary.icon.clone(),
+            favorite: summary.favorite,
             extra: summary.extra.clone(),
         }
     }

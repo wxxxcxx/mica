@@ -173,6 +173,7 @@ pub fn move_folder(
         to: plan.to.clone(),
     };
     store.commit_transaction(Some(&move_op), writes)?;
+    crate::folders::rename_folder_icons(store, &plan.from, &plan.to)?;
     let index_warning = index.sync(store).err().map(|err| index_warning(&err));
     Ok(MoveReport {
         from: plan.from,

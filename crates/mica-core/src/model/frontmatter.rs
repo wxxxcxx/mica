@@ -28,5 +28,6 @@ pub struct Frontmatter {
     pub updated: Option<String>,
     pub cover: Option<String>,
     pub icon: Option<String>,
+    pub favorite: bool,
     pub extra: BTreeMap<String, serde_json::Value>,
 }

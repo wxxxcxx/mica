@@ -7,17 +7,17 @@ use crate::config::VaultConfig;
 use crate::error::MicaError;
 use crate::index::VaultIndex;
 use crate::model::NoteId;
-use crate::parse::parse_note;
+use crate::parse::{extract_frontmatter, parse_note};
 use crate::query::{NoteSummary, get_note, note_detail_from_disk};
 use crate::store::{VaultStore, system_time_to_iso8601};
 use crate::templates::{
-    TemplateContext, TemplateDateTime, local_tz_offset_minutes, parse_date_baseline,
-    render_template_with_created, system_locale, validate_tz_offset_minutes,
+    TemplateContext, TemplateDateTime, TemplateLocale, local_tz_offset_minutes,
+    parse_date_baseline, render_template_with_created, system_locale, validate_tz_offset_minutes,
 };
 
 use super::body::{append_body, replace_body, toggle_task};
 use super::create::{CreateNoteOptions, render_new_note_with_created};
-use super::frontmatter::{FrontmatterPatch, update_frontmatter_with_warning};
+use super::frontmatter::{FrontmatterPatch, update_frontmatter, update_frontmatter_with_warning};
 use super::index_warning;
 
 /// Result of a disk write plus optional in-memory index warning.
@@ -317,4 +317,94 @@ pub fn rename_note_title(
     };
     let outcome = apply_note_edits(store, index, config, id, Some(&patch), None, None, None)?;
     Ok(outcome.value.summary)
+}
+
+/// Set or clear the note's favorite flag in frontmatter while preserving format.
+pub fn set_favorite(
+    store: &VaultStore,
+    index: &mut VaultIndex,
+    config: &VaultConfig,
+    id: &NoteId,
+    favorite: bool,
+) -> Result<NoteSummary, MicaError> {
+    let patch = FrontmatterPatch {
+        favorite: Some(favorite),
+        ..FrontmatterPatch::default()
+    };
+    patch_frontmatter(store, index, config, id, &patch)
+}
+
+/// Duplicate a note in the same folder with a new title, filename and timestamps.
+pub fn duplicate_note(
+    store: &VaultStore,
+    index: &mut VaultIndex,
+    config: &VaultConfig,
+    id: &NoteId,
+    locale: Option<TemplateLocale>,
+) -> Result<NoteSummary, MicaError> {
+    let _lock = store.lock_writes()?;
+    let content = store.read_existing_note(id)?;
+    let extraction = extract_frontmatter(&content);
+    if !extraction.diagnostics.is_empty() {
+        let message = extraction
+            .diagnostics
+            .iter()
+            .map(|diagnostic| diagnostic.message.as_str())
+            .collect::<Vec<_>>()
+            .join("; ");
+        return Err(MicaError::MalformedFrontmatter {
+            id: id.clone(),
+            message,
+        });
+    }
+    let parsed = parse_note(id.clone(), &content, None);
+    let suffix = match locale.unwrap_or_else(system_locale) {
+        TemplateLocale::Zh => " 副本",
+        TemplateLocale::En => " copy",
+    };
+    let new_title = format!("{}{}", parsed.title, suffix);
+    let parent = id.parent_dir();
+    let stem = id.stem();
+    let mut attempt = 1u32;
+    let new_id = loop {
+        let name = if attempt == 1 {
+            format!("{stem}-copy.md")
+        } else {
+            format!("{stem}-copy-{attempt}.md")
+        };
+        let candidate = NoteId::new(if parent.is_empty() {
+            name
+        } else {
+            format!("{parent}/{name}")
+        })?;
+        if !store.resolve_write_path(&candidate)?.exists() {
+            break candidate;
+        }
+        attempt += 1;
+        if attempt > 10_000 {
+            return Err(MicaError::InvalidOperation(format!(
+                "too many duplicate name collisions for `{}`",
+                id.as_str()
+            )));
+        }
+    };
+    let now = system_time_to_iso8601(SystemTime::now());
+    let patch = FrontmatterPatch {
+        title: Some(new_title),
+        created: Some(now.clone()),
+        updated: Some(now),
+        remove_aliases: parsed.frontmatter.aliases.clone(),
+        favorite: Some(parsed.frontmatter.favorite),
+        ..FrontmatterPatch::default()
+    };
+    let updated = update_frontmatter(&new_id, &content, &patch, config.frontmatter_format)?;
+    store.create_note_atomic(&new_id, &updated)?;
+    let template = store.is_template_id(&new_id);
+    let index_warning = update_index_after_write(store, index, &new_id, template);
+    let summary = if template || index_warning.is_some() {
+        note_detail_from_disk(store, &new_id)?.summary
+    } else {
+        get_note(index, &new_id)?.ok_or(MicaError::NoteNotFound(new_id))?
+    };
+    Ok(summary)
 }

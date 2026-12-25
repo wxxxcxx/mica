@@ -29,8 +29,8 @@ pub use mentions::link_mention;
 pub use ops::{
     NoteEditResult, WriteOutcome, append_note_body, append_note_body_outcome, apply_note_edits,
     apply_note_edits_with_body, create_note, create_note_with_cursor,
-    create_note_with_cursor_outcome, patch_frontmatter, patch_frontmatter_outcome,
-    rename_note_title, toggle_note_task, toggle_note_task_outcome,
+    create_note_with_cursor_outcome, duplicate_note, patch_frontmatter, patch_frontmatter_outcome,
+    rename_note_title, set_favorite, toggle_note_task, toggle_note_task_outcome,
 };
 pub(crate) use rename::rename_note_with_patch;
 pub use rename::{PlannedLinkEdit, RenamePlan, RenameReport, plan_rename, rename_note};

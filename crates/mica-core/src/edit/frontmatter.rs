@@ -63,6 +63,8 @@ impl<'de> Deserialize<'de> for PatchField {
 #[serde(default, deny_unknown_fields)]
 pub struct FrontmatterPatch {
     pub title: Option<String>,
+    /// `None` leaves created untouched; `Some` sets the created timestamp.
+    pub created: Option<String>,
     pub add_tags: Vec<String>,
     pub remove_tags: Vec<String>,
     pub add_aliases: Vec<String>,
@@ -76,9 +78,11 @@ pub struct FrontmatterPatch {
     /// `null` deletes the key; `""` stores an empty string value.
     #[serde(skip_serializing_if = "PatchField::is_unchanged")]
     pub icon: PatchField,
+    /// `Some(true)` writes `favorite: true`; `Some(false)` removes the key.
+    pub favorite: Option<bool>,
 }
 
-const KNOWN_KEYS: [&str; 11] = [
+const KNOWN_KEYS: [&str; 12] = [
     "title",
     "tags",
     "aliases",
@@ -90,6 +94,7 @@ const KNOWN_KEYS: [&str; 11] = [
     "modified",
     "cover",
     "icon",
+    "favorite",
 ];
 
 fn is_known_key(key: &str) -> bool {
@@ -271,6 +276,9 @@ fn apply_map_patch(
     if let Some(title) = &patch.title {
         set_map_known(map, "title", Value::String(title.clone()));
     }
+    if let Some(created) = &patch.created {
+        set_map_known(map, "created", Value::String(created.clone()));
+    }
     if !patch.add_tags.is_empty() || !patch.remove_tags.is_empty() {
         let tags = merge_entries(&frontmatter.tags, &patch.remove_tags, &patch.add_tags);
         if !tags.is_empty() || !frontmatter.tags.is_empty() {
@@ -305,6 +313,11 @@ fn apply_map_patch(
             PatchField::Delete => remove_map_ci(map, key),
             PatchField::Set(text) => set_map_known(map, key, Value::String(text.clone())),
         }
+    }
+    match patch.favorite {
+        Some(true) => set_map_known(map, "favorite", Value::Bool(true)),
+        Some(false) => remove_map_ci(map, "favorite"),
+        None => {}
     }
 }
 
@@ -397,6 +410,7 @@ pub(crate) fn trimmed_nonempty(value: &Option<String>) -> Option<&str> {
 
 fn patch_is_empty(patch: &FrontmatterPatch) -> bool {
     patch.title.is_none()
+        && patch.created.is_none()
         && patch.add_tags.is_empty()
         && patch.remove_tags.is_empty()
         && patch.add_aliases.is_empty()
@@ -406,6 +420,7 @@ fn patch_is_empty(patch: &FrontmatterPatch) -> bool {
         && patch.updated.is_none()
         && patch.cover.is_unchanged()
         && patch.icon.is_unchanged()
+        && patch.favorite.is_none()
 }
 
 pub(crate) fn json_string_array(items: &[String]) -> Value {

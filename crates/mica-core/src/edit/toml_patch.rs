@@ -23,6 +23,9 @@ pub(super) fn patch_toml(
     if let Some(title) = &patch.title {
         set_toml_known(&mut doc, "title", TomlValue::from(title.as_str()));
     }
+    if let Some(created) = &patch.created {
+        set_toml_known(&mut doc, "created", TomlValue::from(created.as_str()));
+    }
     if !patch.add_tags.is_empty() || !patch.remove_tags.is_empty() {
         let tags = merge_entries(&frontmatter.tags, &patch.remove_tags, &patch.add_tags);
         if !tags.is_empty() || !frontmatter.tags.is_empty() {
@@ -56,6 +59,11 @@ pub(super) fn patch_toml(
     }
     apply_toml_patch_field(&mut doc, "cover", &patch.cover);
     apply_toml_patch_field(&mut doc, "icon", &patch.icon);
+    match patch.favorite {
+        Some(true) => set_toml_known(&mut doc, "favorite", TomlValue::from(true)),
+        Some(false) => remove_toml_ci(&mut doc, "favorite"),
+        None => {}
+    }
     Ok(render_toml(doc))
 }
 

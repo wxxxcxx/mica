@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 
 use clap::{Args, Subcommand};
-use mica_core::{FolderReport, trash_folder};
+use mica_core::{FolderReport, set_folder_icon, trash_folder};
 
 use crate::commands::{
     CommandError, dir_or_current, fail_core, open_vault, print_json, to_json, with_synced_vault,
@@ -25,6 +25,8 @@ pub enum FolderCommand {
     List(FolderListArgs),
     /// Move a folder into the trash.
     Delete(FolderDeleteArgs),
+    /// Set or clear a folder icon.
+    Icon(FolderIconArgs),
 }
 
 /// Arguments for `mica folder create`.
@@ -61,12 +63,29 @@ pub struct FolderDeleteArgs {
     pub json: bool,
 }
 
+/// Arguments for `mica folder icon`.
+#[derive(Debug, Args)]
+pub struct FolderIconArgs {
+    /// Vault-relative folder path.
+    pub path: String,
+    /// Optional emoji/icon and optional trailing vault directory.
+    #[arg(value_name = "ARG")]
+    pub rest: Vec<String>,
+    /// Clear the folder icon.
+    #[arg(long)]
+    pub clear: bool,
+    /// Emit the stored icon entry as JSON.
+    #[arg(long)]
+    pub json: bool,
+}
+
 /// Entry point for `mica folder`.
 pub fn run(args: FolderArgs) -> Result<(), CommandError> {
     match args.command {
         FolderCommand::Create(args) => run_create(args),
         FolderCommand::List(args) => run_list(args),
         FolderCommand::Delete(args) => run_delete(args),
+        FolderCommand::Icon(args) => run_icon(args),
     }
 }
 
@@ -110,6 +129,30 @@ fn run_delete(args: FolderDeleteArgs) -> Result<(), CommandError> {
             "deleted folder {} (trash id {})",
             report.entry.original_path, report.entry.id
         );
+    }
+    Ok(())
+}
+
+fn run_icon(args: FolderIconArgs) -> Result<(), CommandError> {
+    let (icon, dir) = if args.clear {
+        (None, args.rest.first().map(PathBuf::from))
+    } else {
+        let Some(icon) = args.rest.first().cloned() else {
+            return Err(CommandError::failure(
+                "folder icon requires an emoji or --clear",
+            ));
+        };
+        (Some(icon), args.rest.get(1).map(PathBuf::from))
+    };
+    let dir = dir_or_current(dir);
+    let (store, _index) = open_vault(&dir)?;
+    let entry = fail_core(set_folder_icon(&store, &args.path, icon.as_deref()))?;
+    if args.json {
+        print_json(&to_json(&entry)?);
+    } else if let Some(value) = &entry.icon {
+        println!("set icon for {} to {}", entry.path, value);
+    } else {
+        println!("cleared icon for {}", entry.path);
     }
     Ok(())
 }

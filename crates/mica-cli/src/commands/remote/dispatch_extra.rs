@@ -16,7 +16,7 @@ use crate::commands::CommandError;
 use crate::commands::attachments::{
     self, AttachmentsArgs, AttachmentsCommand, AttachmentsListArgs,
 };
-use crate::commands::audit::AuditArgs;
+use crate::commands::audit::{AuditArgs, AuditCommand};
 use crate::commands::backlinks::BacklinksArgs;
 use crate::commands::capture::CaptureArgs;
 use crate::commands::folder::{FolderArgs, FolderCommand, FolderCreateArgs, FolderListArgs};
@@ -35,6 +35,7 @@ pub(super) fn folder_command(client: &RemoteClient, args: FolderArgs) -> Result<
         FolderCommand::Create(args) => folder_create(client, args),
         FolderCommand::List(args) => folder_list(client, args),
         FolderCommand::Delete(args) => folder_delete(client, args),
+        FolderCommand::Icon(args) => super::d::folder_icon(client, args),
     }
 }
 
@@ -72,6 +73,9 @@ fn folder_list(client: &RemoteClient, args: FolderListArgs) -> Result<(), Comman
 }
 
 pub(super) fn run_audit(client: &RemoteClient, args: AuditArgs) -> Result<(), CommandError> {
+    if let Some(AuditCommand::Repair(repair)) = args.command {
+        return super::d::audit_repair(client, repair);
+    }
     reject_remote_dir(args.dir.as_ref(), "audit")?;
     let report: AuditReport = client.get_json("/api/audit")?;
     if args.json {

@@ -6,7 +6,10 @@ use std::time::SystemTime;
 use serde::{Deserialize, Serialize};
 
 use crate::config::VaultConfig;
-use crate::edit::{CreateNoteOptions, FrontmatterPatch, create_note, rename_note_with_patch};
+use crate::edit::{
+    CreateNoteOptions, FrontmatterPatch, MoveReport, create_note, move_entry,
+    rename_note_with_patch,
+};
 use crate::error::MicaError;
 use crate::index::VaultIndex;
 use crate::model::NoteId;
@@ -15,6 +18,9 @@ use crate::store::{VaultStore, system_time_to_iso8601};
 
 /// Vault folder holding captured inbox notes.
 pub const INBOX_DIR: &str = "inbox";
+
+/// Subfolder under `inbox/` holding archived captures.
+pub const INBOX_ARCHIVE_DIR: &str = "inbox/archive";
 
 const MAX_TITLE_CHARS: usize = 80;
 const MAX_COLLISION_ATTEMPTS: u32 = 1_000_000;
@@ -164,12 +170,21 @@ fn capture_title(req: &InboxCaptureRequest, stamp: &str) -> String {
     }
 }
 
-/// Group inbox notes by calendar date, newest first within each date.
+/// Group active inbox notes by calendar date, newest first within each date.
 pub fn list_inbox_groups(index: &VaultIndex) -> Vec<InboxDateGroup> {
+    list_inbox_groups_in(index, INBOX_DIR)
+}
+
+/// Group archived inbox notes by calendar date, newest first within each date.
+pub fn list_archived_inbox_groups(index: &VaultIndex) -> Vec<InboxDateGroup> {
+    list_inbox_groups_in(index, INBOX_ARCHIVE_DIR)
+}
+
+fn list_inbox_groups_in(index: &VaultIndex, folder: &str) -> Vec<InboxDateGroup> {
     let mut groups: BTreeMap<String, Vec<InboxItem>> = BTreeMap::new();
     for note in index.notes().values() {
         let summary = &note.summary;
-        if summary.id.parent_dir() != INBOX_DIR {
+        if summary.id.parent_dir() != folder {
             continue;
         }
         let created = summary
@@ -250,6 +265,60 @@ pub fn promote_inbox_note(
         rewritten_links: report.rewritten_links,
         index_warning: report.index_warning,
     })
+}
+
+/// Move an active inbox capture into `inbox/archive/`, keeping its timestamp filename.
+pub fn archive_inbox_note(
+    store: &VaultStore,
+    index: &mut VaultIndex,
+    raw_id: &str,
+) -> Result<MoveReport, MicaError> {
+    let stem = normalize_inbox_stem(raw_id)?;
+    let from = NoteId::new(format!("{INBOX_DIR}/{stem}.md"))?;
+    move_entry(
+        store,
+        index,
+        from.as_str(),
+        &format!("{INBOX_ARCHIVE_DIR}/"),
+    )
+}
+
+/// Move an archived inbox capture back into `inbox/`, keeping its timestamp filename.
+pub fn unarchive_inbox_note(
+    store: &VaultStore,
+    index: &mut VaultIndex,
+    raw_id: &str,
+) -> Result<MoveReport, MicaError> {
+    let stem = normalize_archived_inbox_stem(raw_id)?;
+    let from = NoteId::new(format!("{INBOX_ARCHIVE_DIR}/{stem}.md"))?;
+    move_entry(store, index, from.as_str(), &format!("{INBOX_DIR}/"))
+}
+
+fn normalize_archived_inbox_stem(raw_id: &str) -> Result<String, MicaError> {
+    let trimmed = raw_id.trim().replace('\\', "/");
+    let without_archive = strip_archive_prefix(&trimmed);
+    let without_inbox = strip_inbox_prefix(without_archive);
+    let stem = strip_md_suffix(without_inbox);
+    let valid = !without_inbox.contains('/') && !stem.is_empty() && stem != "." && stem != "..";
+    if !valid {
+        return Err(MicaError::InvalidOperation(format!(
+            "invalid inbox id: {raw_id}"
+        )));
+    }
+    Ok(stem.to_owned())
+}
+
+fn strip_archive_prefix(raw: &str) -> &str {
+    let boundary = INBOX_ARCHIVE_DIR.len();
+    if raw.len() > boundary
+        && raw.is_char_boundary(boundary)
+        && raw[..boundary].eq_ignore_ascii_case(INBOX_ARCHIVE_DIR)
+        && raw[boundary..].starts_with('/')
+    {
+        &raw[boundary + 1..]
+    } else {
+        raw
+    }
 }
 
 fn normalize_inbox_stem(raw_id: &str) -> Result<String, MicaError> {

@@ -157,6 +157,7 @@ pub fn trash_folder(
         cleanup_entry_dir(&entry_dir);
         return Err(err);
     }
+    crate::folders::remove_folder_icons(store, &normalized)?;
     for id in affected {
         let _ = index.remove_note(&id);
     }

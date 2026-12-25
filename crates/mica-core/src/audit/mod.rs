@@ -8,11 +8,22 @@ use crate::model::{NoteId, Span};
 use crate::resolve::LinkResolution;
 use crate::store::VaultStore;
 
+mod dismissed;
+mod repair;
+
+pub use repair::{RepairReport, repair_issue, repair_issue_with_hash};
+
 const EXTERNAL_URL_PREFIXES: [&str; 4] = ["http://", "https://", "data:", "mailto:"];
+
+/// Stable issue identifier composed from issue kind, source note and target.
+pub fn issue_id(kind: &str, source: &str, target: &str) -> String {
+    format!("{kind}:{source}:{target}")
+}
 
 /// A link whose target could not be resolved.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BrokenLink {
+    pub id: String,
     pub source_id: NoteId,
     pub raw_target: String,
     pub span: Span,
@@ -21,6 +32,7 @@ pub struct BrokenLink {
 /// A link matching multiple candidate notes.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AmbiguousLink {
+    pub id: String,
     pub source_id: NoteId,
     pub raw_target: String,
     pub candidates: Vec<NoteId>,
@@ -30,6 +42,7 @@ pub struct AmbiguousLink {
 /// An embedded local asset whose file is missing from the vault.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MissingAsset {
+    pub id: String,
     pub source_id: NoteId,
     pub target: String,
     pub span: Span,
@@ -40,6 +53,13 @@ pub struct MissingAsset {
 pub struct NoteDiagnostic {
     pub note_id: NoteId,
     pub diagnostic: Diagnostic,
+}
+
+/// Stable reference to an orphan-note finding.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OrphanIssue {
+    pub id: String,
+    pub note_id: NoteId,
 }
 
 /// Aggregate counts of all audit findings.
@@ -61,6 +81,8 @@ pub struct AuditReport {
     pub broken_links: Vec<BrokenLink>,
     pub ambiguous_links: Vec<AmbiguousLink>,
     pub orphan_notes: Vec<NoteId>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub orphan_issues: Vec<OrphanIssue>,
     pub isolated_notes: Vec<NoteId>,
     pub missing_assets: Vec<MissingAsset>,
     pub parse_diagnostics: Vec<NoteDiagnostic>,
@@ -73,7 +95,27 @@ pub fn audit_vault(index: &VaultIndex, store: &VaultStore) -> Result<AuditReport
     let total_notes = index.notes().len();
     let broken_links = collect_broken_links(index);
     let ambiguous_links = collect_ambiguous_links(index);
-    let orphan_notes = collect_orphan_notes(index);
+    let dismissed_map = dismissed::load(store)?;
+    let orphan_notes = collect_orphan_notes(index)
+        .into_iter()
+        .filter(|id| {
+            let issue = issue_id("orphan", id.as_str(), "");
+            match dismissed_map.get(&issue) {
+                Some(hash) => index
+                    .get_note(id)
+                    .map(|note| note.content_hash.as_str() != hash.as_str())
+                    .unwrap_or(true),
+                None => true,
+            }
+        })
+        .collect::<Vec<_>>();
+    let orphan_issues = orphan_notes
+        .iter()
+        .map(|id| OrphanIssue {
+            id: issue_id("orphan", id.as_str(), ""),
+            note_id: id.clone(),
+        })
+        .collect();
     let isolated_notes = collect_isolated_notes(index);
     let missing_assets = collect_missing_assets(index, store);
     let parse_diagnostics = collect_parse_diagnostics(index);
@@ -92,6 +134,7 @@ pub fn audit_vault(index: &VaultIndex, store: &VaultStore) -> Result<AuditReport
         broken_links,
         ambiguous_links,
         orphan_notes,
+        orphan_issues,
         isolated_notes,
         missing_assets,
         parse_diagnostics,
@@ -105,6 +148,7 @@ fn collect_broken_links(index: &VaultIndex) -> Vec<BrokenLink> {
         for link in index.outgoing_links(source_id) {
             if link.resolution == LinkResolution::Broken {
                 links.push(BrokenLink {
+                    id: issue_id("broken", source_id.as_str(), &link.raw_target),
                     source_id: source_id.clone(),
                     raw_target: link.raw_target.clone(),
                     span: link.span,
@@ -121,6 +165,7 @@ fn collect_ambiguous_links(index: &VaultIndex) -> Vec<AmbiguousLink> {
         for link in index.outgoing_links(source_id) {
             if let LinkResolution::Ambiguous { candidates } = &link.resolution {
                 links.push(AmbiguousLink {
+                    id: issue_id("ambiguous", source_id.as_str(), &link.raw_target),
                     source_id: source_id.clone(),
                     raw_target: link.raw_target.clone(),
                     candidates: candidates.clone(),
@@ -175,6 +220,7 @@ fn collect_missing_assets(index: &VaultIndex, store: &VaultStore) -> Vec<Missing
             }
             if !store.asset_exists(source_id, &asset.target) {
                 missing.push(MissingAsset {
+                    id: issue_id("missing", source_id.as_str(), &asset.target),
                     source_id: source_id.clone(),
                     target: asset.target.clone(),
                     span: asset.span,

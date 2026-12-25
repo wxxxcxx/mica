@@ -38,6 +38,7 @@ pub struct NoteFilter {
     pub tags_none: Vec<String>,
     pub path_prefix: Option<String>,
     pub frontmatter: Vec<FrontmatterPredicate>,
+    pub favorite: Option<bool>,
     pub has_tasks: Option<bool>,
     pub has_unchecked_tasks: Option<bool>,
     pub created_after: Option<String>,
@@ -73,6 +74,11 @@ impl NoteFilter {
             .frontmatter
             .iter()
             .all(|predicate| matches_frontmatter(summary, predicate))
+        {
+            return false;
+        }
+        if let Some(expected) = self.favorite
+            && summary.favorite != expected
         {
             return false;
         }
@@ -167,6 +173,7 @@ fn lookup<'a>(summary: &'a NoteSummary, key: &str) -> Option<Cow<'a, Value>> {
         "updated" => Some(Cow::Owned(option_string(&summary.updated))),
         "cover" => Some(Cow::Owned(option_string(&summary.cover))),
         "icon" => Some(Cow::Owned(option_string(&summary.icon))),
+        "favorite" => Some(Cow::Owned(Value::Bool(summary.favorite))),
         other => summary.extra.get(other).map(Cow::Borrowed),
     }
 }

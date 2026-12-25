@@ -169,6 +169,7 @@ pub(crate) fn build_patch(args: &EditArgs) -> Result<FrontmatterPatch, CommandEr
     }
     Ok(FrontmatterPatch {
         title: args.set_title.clone(),
+        created: None,
         add_tags: args.add_tag.clone(),
         remove_tags: args.remove_tag.clone(),
         add_aliases: args.add_alias.clone(),
@@ -178,6 +179,7 @@ pub(crate) fn build_patch(args: &EditArgs) -> Result<FrontmatterPatch, CommandEr
         updated: args.updated.clone(),
         cover: cli_patch_field(&args.set_cover),
         icon: cli_patch_field(&args.set_icon),
+        favorite: None,
     })
 }
 
@@ -192,6 +194,8 @@ pub(crate) fn patch_is_active(patch: &FrontmatterPatch) -> bool {
         || patch.updated.is_some()
         || !patch.cover.is_unchanged()
         || !patch.icon.is_unchanged()
+        || patch.favorite.is_some()
+        || patch.created.is_some()
 }
 
 fn cli_patch_field(value: &Option<String>) -> PatchField {

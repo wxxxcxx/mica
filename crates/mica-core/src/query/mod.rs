@@ -44,6 +44,8 @@ pub struct NoteSummary {
     pub updated: Option<String>,
     pub cover: Option<String>,
     pub icon: Option<String>,
+    #[serde(default)]
+    pub favorite: bool,
     pub extra: BTreeMap<String, serde_json::Value>,
 }
 
@@ -128,6 +130,7 @@ pub fn note_detail_from_disk(store: &VaultStore, id: &NoteId) -> Result<NoteDeta
         updated: parsed.timestamps.updated.clone(),
         cover: parsed.frontmatter.cover.clone(),
         icon: parsed.frontmatter.icon.clone(),
+        favorite: parsed.frontmatter.favorite,
         extra: parsed.frontmatter.extra.clone(),
     };
     Ok(NoteDetail {

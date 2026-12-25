@@ -32,6 +32,7 @@ const KNOWN_KEYS: &[&str] = &[
     "modified",
     "cover",
     "icon",
+    "favorite",
 ];
 
 /// Sniff and parse a leading frontmatter block, degrading gracefully on errors.
@@ -279,6 +280,17 @@ fn build_frontmatter(
     frontmatter.updated = pick_scalar(map, UPDATED_KEYS);
     frontmatter.cover = get_ci(map, "cover").and_then(scalar_string_allow_empty);
     frontmatter.icon = get_ci(map, "icon").and_then(scalar_string_allow_empty);
+    frontmatter.favorite = get_ci(map, "favorite")
+        .map(|value| match value {
+            Value::Bool(flag) => *flag,
+            Value::String(text) => matches!(
+                text.trim().to_ascii_lowercase().as_str(),
+                "true" | "1" | "yes"
+            ),
+            Value::Number(number) => number.as_i64() == Some(1),
+            _ => false,
+        })
+        .unwrap_or(false);
     for (key, value) in map {
         if !is_known_key(key) {
             frontmatter.extra.insert(key.clone(), value.clone());

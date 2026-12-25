@@ -11,8 +11,9 @@ mod server;
 
 use commands::remote::RemoteClient;
 use commands::{
-    CommandError, attachments, audit, backlinks, capture, config, edit, folder, graph, history,
-    inbox, index, mentions, mv, new, parse, reindex, rename, search, tags, tasks, template, trash,
+    CommandError, activity, attachments, audit, backlinks, capture, config, edit, folder, graph,
+    history, inbox, index, mentions, mv, new, notes, parse, reindex, rename, search, tags, tasks,
+    template, trash,
 };
 
 /// Mica: command-line manager and local web panel for a Markdown knowledge base.
@@ -33,6 +34,14 @@ enum Command {
     /// Create a new Markdown note (alias: create).
     #[command(visible_alias = "create")]
     New(new::NewArgs),
+    /// List notes with optional favorite/tag filters.
+    List(notes::ListArgs),
+    /// Mark or unmark a note as favorite.
+    Favorite(notes::FavoriteArgs),
+    /// Duplicate a note in the same folder.
+    Duplicate(notes::DuplicateArgs),
+    /// List recent vault activity.
+    Activity(activity::ActivityArgs),
     /// Edit frontmatter, tasks or body of a note.
     Edit(edit::EditArgs),
     /// Safely rename or move a note and rewrite links.
@@ -141,6 +150,10 @@ fn run_remote(url: &str, command: Command) -> Result<(), CommandError> {
 async fn run_local(command: Command) -> Result<(), CommandError> {
     match command {
         Command::New(args) => new::run(args),
+        Command::List(args) => notes::run_list(args),
+        Command::Favorite(args) => notes::run_favorite(args),
+        Command::Duplicate(args) => notes::run_duplicate(args),
+        Command::Activity(args) => activity::run(args),
         Command::Edit(args) => edit::run(args),
         Command::Rename(args) => rename::run(args),
         Command::Mv(args) => mv::run(args),

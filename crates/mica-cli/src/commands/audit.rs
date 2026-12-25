@@ -2,14 +2,19 @@
 
 use std::path::PathBuf;
 
-use clap::Args;
-use mica_core::{AuditReport, audit_vault};
+use clap::{Args, Subcommand};
+use mica_core::{AuditReport, audit_vault, repair_issue_with_hash};
 
-use crate::commands::{CommandError, dir_or_current, fail_core, open_vault, print_json, to_json};
+use crate::commands::{
+    CommandError, dir_or_current, fail_core, open_vault, open_vault_with_config, print_json,
+    to_json,
+};
 
 /// Arguments for `mica audit`.
 #[derive(Debug, Args)]
 pub struct AuditArgs {
+    #[command(subcommand)]
+    pub command: Option<AuditCommand>,
     /// Vault directory (defaults to the current directory).
     pub dir: Option<PathBuf>,
     /// Emit the audit report as JSON.
@@ -17,8 +22,36 @@ pub struct AuditArgs {
     pub json: bool,
 }
 
+/// Audit maintenance subcommands.
+#[derive(Debug, Subcommand)]
+pub enum AuditCommand {
+    /// Repair one audit issue by its stable issue id.
+    Repair(AuditRepairArgs),
+}
+
+/// Arguments for `mica audit repair`.
+#[derive(Debug, Args)]
+pub struct AuditRepairArgs {
+    /// Stable issue id from the audit report.
+    pub issue_id: String,
+    /// Repair action (remove-link/create-note, full-path, remove-reference, dismiss).
+    #[arg(long)]
+    pub action: String,
+    /// Optional expected content hash for optimistic concurrency control.
+    #[arg(long)]
+    pub expected_hash: Option<String>,
+    /// Vault directory (defaults to the current directory).
+    pub dir: Option<PathBuf>,
+    /// Emit the repair report as JSON.
+    #[arg(long)]
+    pub json: bool,
+}
+
 /// Entry point for `mica audit`.
 pub fn run(args: AuditArgs) -> Result<(), CommandError> {
+    if let Some(AuditCommand::Repair(repair)) = args.command {
+        return run_repair(repair);
+    }
     let dir = dir_or_current(args.dir);
     let (store, mut index) = open_vault(&dir)?;
     fail_core(index.sync(&store))?;
@@ -28,6 +61,25 @@ pub fn run(args: AuditArgs) -> Result<(), CommandError> {
         print_json(&rendered);
     } else {
         print_human(&report);
+    }
+    Ok(())
+}
+
+fn run_repair(args: AuditRepairArgs) -> Result<(), CommandError> {
+    let dir = dir_or_current(args.dir);
+    let (config, store, mut index) = open_vault_with_config(&dir)?;
+    let report = fail_core(repair_issue_with_hash(
+        &store,
+        &mut index,
+        &config,
+        &args.issue_id,
+        &args.action,
+        args.expected_hash.as_deref(),
+    ))?;
+    if args.json {
+        print_json(&to_json(&report)?);
+    } else {
+        println!("repaired {} ({})", report.issue_id, report.action);
     }
     Ok(())
 }
@@ -46,7 +98,8 @@ fn print_human(report: &AuditReport) {
         println!("\nBroken links:");
         for link in &report.broken_links {
             println!(
-                "  {} -> {} (bytes {}..{})",
+                "  [{}] {} -> {} (bytes {}..{})",
+                link.id,
                 link.source_id.as_str(),
                 link.raw_target,
                 link.span.start,
@@ -59,7 +112,8 @@ fn print_human(report: &AuditReport) {
         for link in &report.ambiguous_links {
             let candidates: Vec<&str> = link.candidates.iter().map(|id| id.as_str()).collect();
             println!(
-                "  {} -> {} (candidates: {})",
+                "  [{}] {} -> {} (candidates: {})",
+                link.id,
                 link.source_id.as_str(),
                 link.raw_target,
                 candidates.join(", ")

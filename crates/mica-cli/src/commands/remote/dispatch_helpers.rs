@@ -71,6 +71,13 @@ pub(super) fn local_note_shape(created: &Value) -> Value {
                 .unwrap_or_else(|| Value::Array(Vec::new())),
         );
     }
+    out.insert(
+        "favorite".to_owned(),
+        created
+            .get("favorite")
+            .cloned()
+            .unwrap_or(Value::Bool(false)),
+    );
     for key in ["created", "updated", "cover", "icon"] {
         out.insert(
             key.to_owned(),

@@ -57,6 +57,11 @@ ending in `.md`, for example `inbox/2025-01-01-thought.md`.
 
 ### Read and query
 
+- `mica list [DIR] [--favorite] [--tag <TAG>]... [--sort path|title|updated|created] [--limit N]
+  [--json]` — list note summaries; `--favorite` filters to notes with frontmatter
+  `favorite: true`.
+- `mica activity [--limit N] [DIR] [--json]` — recent created/updated events derived from Git
+  history when enabled, otherwise file timestamps (`kind`, `note_id`, `title`, `timestamp`).
 - `mica parse <FILE>` — local-only; print parsed `title`, `tags`, `dates`, `links` for one
   Markdown file. No `--json` output.
 - `mica index [DIR] [--rebuild]` — local-only; build/sync the in-memory index (`--rebuild` drops
@@ -78,6 +83,10 @@ ending in `.md`, for example `inbox/2025-01-01-thought.md`.
 
 ### Create, edit, move
 
+- `mica favorite <NOTE_ID> [--off] [DIR] [--json]` — set or clear frontmatter `favorite: true`.
+- `mica duplicate <NOTE_ID> [--locale en|zh] [DIR] [--json]` — duplicate a note in the same
+  folder with a ` copy` / ` 副本` title suffix, new timestamps, cleared aliases and a `-copy`
+  filename (`-copy-2` on collision).
 - `mica new [TITLE] [DIR] [--path <NOTE_ID>] [--folder <FOLDER>] [--tag <TAG>]... [--alias
   <ALIAS>]... [--format <yaml|toml|json|none>] [--body <TEXT>] [--date <YYYY-MM-DD>]
   [--cover <PATH|URL>] [--icon <EMOJI|PATH>] [--template <NAME>] [--clipboard <TEXT>]
@@ -106,6 +115,8 @@ ending in `.md`, for example `inbox/2025-01-01-thought.md`.
   `created folder <path>`.
 - `mica folder list [DIR] [--json]` — all folders including empty ones. Human: one path per line
   or `no folders`.
+- `mica folder icon <PATH> [EMOJI] [DIR] [--json]` / `mica folder icon <PATH> --clear [DIR] [--json]`
+  — set or clear a folder icon (stored in `.mica/folder-icons.toml`; follows folder moves).
 - `mica folder delete <PATH> [DIR] [--json]` — move a folder (and its contents) into the trash;
   JSON is a `TrashDeleteReport` (`entry`, `backlink_count`).
 
@@ -180,6 +191,9 @@ like `rust/async` are supported. `--dry-run` returns a `TagOpPlan` (`op`, `from`
 - `mica inbox list [DIR] [--json]` — inbox items grouped by date (`date`, `items`).
 - `mica inbox promote <ID> [--folder <FOLDER>] [--title <TITLE>] [DIR] [--json]` — promote an
   inbox item into the vault and register its timestamp alias.
+- `mica inbox archive <NOTE> [DIR] [--json]` / `mica inbox unarchive <NOTE> [DIR] [--json]` —
+  move a capture into `inbox/archive/` (keeps timestamp filename) and back; `mica inbox list
+  --archived` lists archived items.
 - `mica mentions list <NOTE_ID> [DIR] [--json]` — unlinked mentions of a target note
   (`source_id`, `span`, `matched_text`).
 - `mica mentions link <NOTE_ID> --source <SOURCE_ID> (--span START:END | --start N --end N)
@@ -197,6 +211,10 @@ like `rust/async` are supported. `--dry-run` returns a `TagOpPlan` (`op`, `from`
   — vault-wide task items (`note_id`, `note_title`, `checked`, `text`, `span`).
 - `mica tasks toggle <NOTE_ID> <INDEX> [--checked <true|false>] [DIR] [--json]` — toggle or set
   one task checkbox; JSON is `{"note_id","index","checked"}`.
+- `mica audit repair <ISSUE_ID> --action <ACTION> [--expected-hash <HASH>] [DIR] [--json]` —
+  repair one audit issue by stable id (`broken:...`, `ambiguous:...`, `missing:...`,
+  `orphan:...`). Actions: broken link `remove-link`/`create-note`, ambiguous `full-path`,
+  missing asset `remove-reference`, orphan `dismiss`. The issue is revalidated before writing.
 
 ### Server
 

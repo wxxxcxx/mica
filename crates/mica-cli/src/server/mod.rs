@@ -2,6 +2,7 @@
 
 mod attachment_routes;
 mod auth;
+mod batch_d_routes;
 mod dto;
 mod guard;
 mod history_routes;

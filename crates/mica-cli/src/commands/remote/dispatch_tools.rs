@@ -53,12 +53,19 @@ pub(super) fn inbox_command(client: &RemoteClient, args: InboxArgs) -> Result<()
     match args.command {
         InboxCommand::List(args) => inbox_list(client, args),
         InboxCommand::Promote(args) => inbox_promote(client, args),
+        InboxCommand::Archive(args) => super::d::inbox_archive(client, args, true),
+        InboxCommand::Unarchive(args) => super::d::inbox_archive(client, args, false),
     }
 }
 
 fn inbox_list(client: &RemoteClient, args: InboxListArgs) -> Result<(), CommandError> {
     reject_remote_dir(args.dir.as_ref(), "inbox list")?;
-    let groups: Vec<InboxDateGroup> = client.get_json("/api/inbox")?;
+    let path = if args.archived {
+        "/api/inbox?archived=true"
+    } else {
+        "/api/inbox"
+    };
+    let groups: Vec<InboxDateGroup> = client.get_json(path)?;
     if args.json {
         emit(&groups)
     } else {

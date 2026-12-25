@@ -154,7 +154,7 @@ pub(crate) fn resolve_tz_and_locale(
     Ok((offset, locale))
 }
 
-fn parse_locale(raw: &str) -> Result<TemplateLocale, CommandError> {
+pub(crate) fn parse_locale(raw: &str) -> Result<TemplateLocale, CommandError> {
     let lower = raw.trim().to_ascii_lowercase();
     if lower.starts_with("zh") {
         Ok(TemplateLocale::Zh)

@@ -94,6 +94,9 @@ Every command works locally against a vault directory by default, and switches t
 ```sh
 # Notes & templates (`create` is an alias for `new`)
 mica new "Sprint Plan" ./vault --template meeting --folder work --cover assets/banner.png --icon 📋 --json
+mica favorite ./vault/plan.md ./vault --json
+mica list ./vault --favorite --json
+mica duplicate ./vault/plan.md ./vault --json
 mica template list ./vault --json
 mica template show meeting ./vault
 mica template new meeting --content "# {{title}}\n" --description "Meeting notes" ./vault --json
@@ -105,6 +108,9 @@ mica template delete meeting-copy ./vault --json
 # Inbox quick capture, list & promote
 mica capture "Follow up on parser benchmarks" ./vault --tag ideas --json
 mica inbox list ./vault --json
+mica inbox archive <id> ./vault --json
+mica inbox list ./vault --archived --json
+mica inbox unarchive <id> ./vault --json
 mica inbox promote <id> --folder notes --title "Parser benchmarks" ./vault --json
 
 # Search, tags, mentions, tasks & audit
@@ -122,6 +128,8 @@ mica audit ./vault --json
 
 # Folders, move/rename, trash & attachments
 mica folder create projects/2026 ./vault
+mica folder icon projects/2026 🚀 ./vault --json
+mica folder icon projects/2026 --clear ./vault --json
 mica folder delete projects/2026 ./vault --json
 mica rename note.md --title "New Title" ./vault --json
 mica mv projects archive/projects ./vault --dry-run
@@ -141,6 +149,10 @@ mica history init ./vault --json
 mica history list note.md ./vault --json
 mica history show note.md <rev> ./vault --json
 mica history restore note.md <rev> --confirm ./vault --json
+
+# Activity & audit repair
+mica activity ./vault --limit 20 --json
+mica audit repair <issue-id> --action remove-link ./vault --json
 
 # Daemon & remote mode
 mica serve ./vault --host 127.0.0.1 --port 7717 --reindex-interval 0 --auto-commit-debounce 300
@@ -164,23 +176,28 @@ All `/api/*` routes (except `/api/auth/me`, `/api/auth/login`, `/api/auth/logout
 
 | Area | Endpoints |
 | --- | --- |
-| **Notes** | `GET /api/notes` · `POST /api/notes` · `GET /api/note/{*path}` · `PATCH /api/note/{*path}` · `DELETE /api/note/{*path}` |
+| **Notes** | `GET /api/notes` (`tag`, `favorite`) · `POST /api/notes` · `GET /api/note/{*path}` · `PATCH /api/note/{*path}` · `DELETE /api/note/{*path}` · `POST /api/notes/{id}/favorite` · `POST /api/notes/{id}/duplicate` |
 | **Templates** | `GET /api/templates` · `POST /api/templates` · `POST /api/templates/new` · `GET /api/templates/{*name}` · `PUT /api/templates/{*name}` · `DELETE /api/templates/{*name}` · `POST /api/templates/copy` |
-| **Inbox** | `GET /api/inbox` · `POST /api/inbox` · `POST /api/inbox/{id}/promote` |
+| **Inbox** | `GET /api/inbox` (`archived=true`) · `POST /api/inbox` · `POST /api/inbox/{id}/promote` · `POST /api/inbox/{id}/archive` · `POST /api/inbox/{id}/unarchive` |
 | **Search & Graph** | `GET /api/search` (`fts`\|`fuzzy`\|`tag` or `#` prefix) · `GET /api/graph` · `GET /api/audit` |
 | **Tags & Tasks** | `GET /api/tags` · `GET /api/tags/details` · `POST /api/tags/rename` · `POST /api/tags/merge` · `DELETE /api/tags/{*tag}` · `GET /api/tasks` · `POST /api/tasks/toggle` |
 | **Mentions** | `GET /api/mentions/{*path}` · `POST /api/mentions/link/{*path}` |
-| **Folders & Move** | `GET /api/folders` · `POST /api/folders` · `DELETE /api/folders/{*path}` · `POST /api/move` · `POST /api/rename` · `POST /api/rename-title` |
+| **Folders & Move** | `GET /api/folders` (`icons=true`) · `POST /api/folders` · `GET /api/folders/icons` · `GET /api/folders/tree` · `PUT /api/folders/icon` · `DELETE /api/folders/{*path}` · `POST /api/move` · `POST /api/rename` · `POST /api/rename-title` |
 | **Trash** | `GET /api/trash` · `POST /api/trash/{id}/restore` · `DELETE /api/trash/{id}` · `POST /api/trash/empty` |
 | **Attachments** | `GET /api/attachments` · `POST /api/attachments` (multi-file multipart) · `POST /api/attachments/cleanup-orphans` · `GET /api/asset/{*path}` · `DELETE /api/attachments/{*path}` |
 | **Version History** | `GET /api/history/status` · `POST /api/history/init` · `GET /api/history/note/{*path}` · `GET /api/history/rev/{rev}/{*path}` · `POST /api/history/restore/{rev}/{*path}` |
 | **Index & Config** | `GET /api/index` · `POST /api/reindex` · `GET /api/config` · `PUT /api/config` |
+| **Activity & Audit repair** | `GET /api/activity` · `POST /api/audit/repair` |
 | **Auth** | `GET /api/auth/me` · `POST /api/auth/login` · `POST /api/auth/logout` |
 
 **Canonical API paths**: version history lives under `/api/history/...` and unlinked mentions
 under `/api/mentions/...`. Earlier gap-plan notes sketched `/api/note/<path>/history` and
 `/api/note/<path>/mentions`; those were never shipped and are superseded by the canonical
 paths above (no compatibility aliases are needed).
+
+**Favorites & folder metadata**: favorites live in note frontmatter as `favorite: true`; folder
+icons live in `.mica/folder-icons.toml` and follow folder moves/deletes; dismissed health issues
+live in `.mica/health-dismissed.toml` and expire when the note content changes.
 
 **Editor writes**: `PATCH /api/note/{*path}` accepts optional `body` (full body replacement,
 keeping frontmatter format), `frontmatter`, `toggle_task`, `append` and `expected_hash` for

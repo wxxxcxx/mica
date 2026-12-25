@@ -1,11 +1,13 @@
 //! mica-core: parse Markdown notes into metadata (tags, dates, links).
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
+pub mod activity;
 pub mod attachments;
 pub mod audit;
 pub mod config;
 pub mod edit;
 pub mod error;
+pub mod folders;
 pub mod history;
 pub mod inbox;
 pub mod index;
@@ -17,6 +19,7 @@ pub mod store;
 pub mod templates;
 pub mod trash;
 
+pub use activity::{ActivityEvent, activity_events};
 pub use attachments::{
     AttachmentCleanupReport, AttachmentDeleteReport, AttachmentInUseError, AttachmentInfo,
     AttachmentUploadReport, AttachmentUploadResponse, cleanup_orphan_attachments,
@@ -24,7 +27,8 @@ pub use attachments::{
     save_attachment,
 };
 pub use audit::{
-    AmbiguousLink, AuditReport, AuditSummary, BrokenLink, MissingAsset, NoteDiagnostic, audit_vault,
+    AmbiguousLink, AuditReport, AuditSummary, BrokenLink, MissingAsset, NoteDiagnostic,
+    OrphanIssue, RepairReport, audit_vault, issue_id, repair_issue, repair_issue_with_hash,
 };
 pub use config::{
     AttachmentsConfig, AttachmentsConfigPatch, CONFIG_FILE_NAME, ConfigField, ConfigOverrides,
@@ -39,23 +43,27 @@ pub use edit::{
     NoteMovePair, PatchField, PlannedLinkEdit, RenamePlan, RenameReport, TagEditSummary, TagOpPlan,
     TagOpReport, WriteOutcome, append_body, append_note_body, append_note_body_outcome,
     apply_note_edits, apply_note_edits_with_body, apply_span_edits, create_note,
-    create_note_with_cursor, create_note_with_cursor_outcome, delete_tag, link_mention, merge_tags,
-    move_entry, move_folder, normalize_tag_name, patch_frontmatter, patch_frontmatter_outcome,
-    plan_delete_tag, plan_merge_tags, plan_move_entry, plan_move_folder, plan_rename,
-    plan_rename_tag, rename_note, rename_note_title, rename_tag, render_new_note,
-    rewrite_link_span, slugify, toggle_note_task, toggle_note_task_outcome, toggle_task,
-    update_frontmatter,
+    create_note_with_cursor, create_note_with_cursor_outcome, delete_tag, duplicate_note,
+    link_mention, merge_tags, move_entry, move_folder, normalize_tag_name, patch_frontmatter,
+    patch_frontmatter_outcome, plan_delete_tag, plan_merge_tags, plan_move_entry, plan_move_folder,
+    plan_rename, plan_rename_tag, rename_note, rename_note_title, rename_tag, render_new_note,
+    rewrite_link_span, set_favorite, slugify, toggle_note_task, toggle_note_task_outcome,
+    toggle_task, update_frontmatter,
 };
 pub use error::{Diagnostic, DiagnosticKind, MicaError};
+pub use folders::{
+    FolderIconEntry, FolderInfo, list_folder_icons, list_folders_with_icons, set_folder_icon,
+};
 pub use history::{
     AutoCommitOutcome, HistoryCommit, HistoryRestoreReport, HistoryRevisionContent, HistoryStatus,
     auto_commit_vault, history_status, init_history, note_history, read_note_revision,
     restore_note_revision, sync_mica_gitignore, tracked_sensitive_warnings,
 };
 pub use inbox::{
-    INBOX_DIR, InboxCaptureRequest, InboxDateGroup, InboxItem, InboxPromoteReport,
-    InboxPromoteRequest, capture_inbox_note, capture_inbox_note_at, list_inbox_groups,
-    promote_inbox_note,
+    INBOX_ARCHIVE_DIR, INBOX_DIR, InboxCaptureRequest, InboxDateGroup, InboxItem,
+    InboxPromoteReport, InboxPromoteRequest, archive_inbox_note, capture_inbox_note,
+    capture_inbox_note_at, list_archived_inbox_groups, list_inbox_groups, promote_inbox_note,
+    unarchive_inbox_note,
 };
 pub use index::{FileDiagnostic, IndexStatus, LiveVault, SyncReport, VaultIndex};
 pub use model::{

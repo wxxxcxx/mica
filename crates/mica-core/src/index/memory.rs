@@ -258,6 +258,7 @@ fn indexed_note_from_parsed(
         updated: parsed.timestamps.updated.clone(),
         cover: parsed.frontmatter.cover.clone(),
         icon: parsed.frontmatter.icon.clone(),
+        favorite: parsed.frontmatter.favorite,
         extra: parsed.frontmatter.extra.clone(),
     };
     IndexedNote {

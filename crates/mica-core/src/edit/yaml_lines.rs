@@ -96,6 +96,12 @@ fn try_patch_yaml_lines(
             .ok_or_else(|| MicaError::InvalidOperation("title cannot be multi-line".to_owned()))?;
         yaml_set_key(&mut out_lines, "title", rendered)?;
     }
+    if let Some(created) = &patch.created {
+        let rendered = render_scalar(&Value::String(created.clone()))?.ok_or_else(|| {
+            MicaError::InvalidOperation("created cannot be multi-line".to_owned())
+        })?;
+        yaml_set_key(&mut out_lines, "created", rendered)?;
+    }
     if !patch.add_tags.is_empty() || !patch.remove_tags.is_empty() {
         let tags = merge_entries(&frontmatter.tags, &patch.remove_tags, &patch.add_tags);
         if !tags.is_empty() || !frontmatter.tags.is_empty() {
@@ -146,6 +152,11 @@ fn try_patch_yaml_lines(
                 yaml_set_key(&mut out_lines, key, rendered)?;
             }
         }
+    }
+    match patch.favorite {
+        Some(true) => yaml_set_key(&mut out_lines, "favorite", "true".to_owned())?,
+        Some(false) => yaml_remove_key(&mut out_lines, "favorite"),
+        None => {}
     }
     let mut result = String::new();
     result.push_str(opener);

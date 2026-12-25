@@ -3,11 +3,14 @@
 use std::path::PathBuf;
 
 use clap::{Args, Subcommand};
-use mica_core::{InboxDateGroup, InboxPromoteRequest, list_inbox_groups, promote_inbox_note};
+use mica_core::{
+    InboxDateGroup, InboxPromoteRequest, archive_inbox_note, list_archived_inbox_groups,
+    list_inbox_groups, promote_inbox_note, unarchive_inbox_note,
+};
 
 use crate::commands::{
-    CommandError, dir_or_current, fail_core, open_vault_with_config, print_json, to_json,
-    with_synced_vault,
+    CommandError, dir_or_current, fail_core, open_vault, open_vault_with_config, print_json,
+    to_json, with_synced_vault,
 };
 
 /// Arguments for `mica inbox`.
@@ -24,11 +27,18 @@ pub enum InboxCommand {
     List(InboxListArgs),
     /// Move one inbox note out of inbox/, registering its timestamp alias.
     Promote(InboxPromoteArgs),
+    /// Move one inbox note into inbox/archive/, keeping its timestamp filename.
+    Archive(InboxArchiveArgs),
+    /// Move one archived inbox note back into inbox/.
+    Unarchive(InboxArchiveArgs),
 }
 
 /// Arguments for `mica inbox list`.
 #[derive(Debug, Args)]
 pub struct InboxListArgs {
+    /// List archived inbox notes instead of active ones.
+    #[arg(long)]
+    pub archived: bool,
     /// Vault directory (defaults to the current directory).
     pub dir: Option<PathBuf>,
     /// Emit grouped inbox items as JSON.
@@ -54,17 +64,37 @@ pub struct InboxPromoteArgs {
     pub json: bool,
 }
 
+/// Arguments for `mica inbox archive` and `unarchive`.
+#[derive(Debug, Args)]
+pub struct InboxArchiveArgs {
+    /// Inbox note id or inbox-relative path.
+    pub note: String,
+    /// Vault directory (defaults to the current directory).
+    pub dir: Option<PathBuf>,
+    /// Emit the move report as JSON.
+    #[arg(long)]
+    pub json: bool,
+}
+
 /// Entry point for `mica inbox`.
 pub fn run(args: InboxArgs) -> Result<(), CommandError> {
     match args.command {
         InboxCommand::List(args) => run_list(args),
         InboxCommand::Promote(args) => run_promote(args),
+        InboxCommand::Archive(args) => run_archive(args, true),
+        InboxCommand::Unarchive(args) => run_archive(args, false),
     }
 }
 
 fn run_list(args: InboxListArgs) -> Result<(), CommandError> {
     let dir = dir_or_current(args.dir);
-    let groups = with_synced_vault(&dir, |_store, index| Ok(list_inbox_groups(index)))?;
+    let groups = with_synced_vault(&dir, |_store, index| {
+        Ok(if args.archived {
+            list_archived_inbox_groups(index)
+        } else {
+            list_inbox_groups(index)
+        })
+    })?;
     if args.json {
         print_json(&to_json(&groups)?);
     } else {
@@ -88,6 +118,32 @@ fn run_promote(args: InboxPromoteArgs) -> Result<(), CommandError> {
     } else {
         println!(
             "promoted {} -> {}",
+            report.from.as_str(),
+            report.to.as_str()
+        );
+    }
+    Ok(())
+}
+
+fn run_archive(args: InboxArchiveArgs, archive: bool) -> Result<(), CommandError> {
+    let dir = dir_or_current(args.dir);
+    let (store, mut index) = open_vault(&dir)?;
+    let report = if archive {
+        fail_core(archive_inbox_note(&store, &mut index, &args.note))?
+    } else {
+        fail_core(unarchive_inbox_note(&store, &mut index, &args.note))?
+    };
+    if args.json {
+        print_json(&to_json(&report)?);
+    } else if archive {
+        println!(
+            "archived {} -> {}",
+            report.from.as_str(),
+            report.to.as_str()
+        );
+    } else {
+        println!(
+            "unarchived {} -> {}",
             report.from.as_str(),
             report.to.as_str()
         );

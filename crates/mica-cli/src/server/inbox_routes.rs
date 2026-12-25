@@ -5,12 +5,13 @@ use std::sync::Arc;
 use axum::Json;
 use axum::body::Bytes;
 use axum::extract::rejection::JsonRejection;
-use axum::extract::{Path as AxumPath, State};
+use axum::extract::{Path as AxumPath, Query, State};
 use axum::http::StatusCode;
 use mica_core::{
     InboxCaptureRequest, InboxDateGroup, InboxItem, InboxPromoteReport, InboxPromoteRequest,
-    capture_inbox_note, list_inbox_groups, promote_inbox_note,
+    capture_inbox_note, list_archived_inbox_groups, list_inbox_groups, promote_inbox_note,
 };
+use serde::Deserialize;
 
 use super::write_routes::parse_json;
 use super::{ApiError, AppState, run_read, run_write};
@@ -28,12 +29,26 @@ pub(super) async fn api_capture_inbox(
     Ok((StatusCode::CREATED, Json(item)))
 }
 
-/// `GET /api/inbox`: list inbox notes grouped by date, newest first.
+/// Query parameters for `GET /api/inbox`.
+#[derive(Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct InboxListQuery {
+    #[serde(default)]
+    pub archived: Option<bool>,
+}
+
+/// `GET /api/inbox`: list active or archived inbox notes grouped by date, newest first.
 pub(super) async fn api_list_inbox(
     State(state): State<Arc<AppState>>,
+    Query(query): Query<InboxListQuery>,
 ) -> Result<Json<Vec<InboxDateGroup>>, ApiError> {
-    let groups = run_read(&state, |_store, index, _config| {
-        Ok(list_inbox_groups(index))
+    let archived = query.archived.unwrap_or(false);
+    let groups = run_read(&state, move |_store, index, _config| {
+        Ok(if archived {
+            list_archived_inbox_groups(index)
+        } else {
+            list_inbox_groups(index)
+        })
     })
     .await?;
     Ok(Json(groups))
