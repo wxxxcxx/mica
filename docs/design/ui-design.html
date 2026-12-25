@@ -485,7 +485,7 @@ details.toggle .inner{padding:2px 0 4px 24px;color:var(--foreground);font-size:1
 #block-actionbar button span{max-width:100%;overflow:hidden;text-overflow:ellipsis}
 #block-actionbar .ba-sep{width:1px;background:var(--border);margin:7px 2px;flex:none}
 @media (max-width:767px){
-  /* 手机：操作条浮在底栏与编辑工具栏之上，盖住工具栏（选中态不编辑） */
+  /* 手机：操作条浮在底栏之上（选中态不编辑，编辑工具栏此时不出现） */
   #block-actionbar{bottom:calc(72px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
   .blk h1{font-size:26px}
 }
@@ -812,7 +812,7 @@ mark.hl{background:rgba(245,158,11,.34);color:inherit;border-radius:2px;padding:
    但父子关联必须一眼可见：默认排序家族成块、子标签紧跟父标签并缩进带连接线、
    父级前缀淡显，hover / 选中联动高亮，详情层级面包屑；行内不再标 Parent /
    Children——父子已相邻，再标一遍只是重复（折叠态尤其显眼）。按家族排序再加分组头。
-   能点的标签用链接样式，点开仍是全站统一语义：弹 #标签 搜索浮层。 */
+   能点的标签用链接样式，点开仍是全站统一语义：打开 #标签 搜索（桌面浮层 / 手机搜索页）。 */
 .tag-page{max-width:960px}
 /* 标签管理页里能点的标签用链接样式（蓝色 + 下划线，与正文链接一致），
    不用胶囊：表里标签是主标识、点开搜索，链接一眼可辨可点；不可点的
@@ -954,7 +954,7 @@ html[data-theme="dark"] .tag-rel .tidy{color:#fbbf24}
 .tag-insp-meta{display:flex;align-items:center;gap:6px 14px;flex-wrap:wrap;font-size:13px;color:var(--muted-foreground);line-height:1.6}
 .tag-insp-meta strong{color:var(--foreground);font-variant-numeric:tabular-nums}
 /* 详情层级块：面包屑（上级 › … › 当前）+ 同级 + 子标签，全部链接样式双向可达，
-   点任意一个与点表内标签一致——弹搜索浮层并展开为当前管理对象 */
+   点任意一个与点表内标签一致——打开标签搜索并展开为当前管理对象 */
 .tag-relation{
   margin-top:11px;border:1px solid var(--border);border-radius:11px;background:var(--card);
   padding:9px 13px;display:flex;flex-direction:column;gap:5px;font-size:13px;
@@ -1114,27 +1114,6 @@ html[data-theme="dark"] .theme-toggler .tt-moon{transform:rotate(-90deg) scale(.
 .todo[data-level="1"]{margin-left:24px}.todo[data-level="2"]{margin-left:48px}
 .todo[data-level="3"]{margin-left:72px}.todo[data-level="4"]{margin-left:96px}
 .todo[data-level="5"]{margin-left:120px}
-/* 块颜色（手柄菜单）：文字色与背景色，背景带内边距成块面 */
-.blk[class*="blk-bg-"]{border-radius:8px;padding:6px 10px;margin-left:-10px;margin-right:-10px}
-.blk-color-gray{color:#787774}.blk-color-red{color:#c22e2e}.blk-color-orange{color:#b45309}
-.blk-color-yellow{color:#a16207}.blk-color-green{color:#0f7b6c}.blk-color-blue{color:#1b6ac9}
-.blk-color-purple{color:#6a4ae0}.blk-color-pink{color:#c2185b}
-html[data-theme="dark"] .blk-color-gray{color:#9b9b98}html[data-theme="dark"] .blk-color-red{color:#f28b8b}
-html[data-theme="dark"] .blk-color-orange{color:#fbbf24}html[data-theme="dark"] .blk-color-yellow{color:#fde047}
-html[data-theme="dark"] .blk-color-green{color:#4cc2ab}html[data-theme="dark"] .blk-color-blue{color:#7db8e8}
-html[data-theme="dark"] .blk-color-purple{color:#b3a1ff}html[data-theme="dark"] .blk-color-pink{color:#f48fb1}
-.blk-bg-gray{background:rgba(120,119,116,.13)}.blk-bg-red{background:rgba(224,62,62,.11)}
-.blk-bg-orange{background:rgba(245,158,11,.14)}.blk-bg-yellow{background:rgba(234,179,8,.16)}
-.blk-bg-green{background:rgba(15,123,108,.12)}.blk-bg-blue{background:rgba(35,131,226,.11)}
-.blk-bg-purple{background:rgba(124,92,255,.12)}.blk-bg-pink{background:rgba(194,24,91,.10)}
-.color-row{display:flex;gap:5px;padding:4px 8px 8px;flex-wrap:wrap}
-.color-row button{
-  width:30px;height:30px;min-height:30px;border-radius:7px;border:1px solid var(--border-strong);
-  display:grid;place-items:center;font-weight:700;font-size:13px;background:var(--card);
-  transition:transform .12s,box-shadow .12s;
-}
-.color-row button:hover{transform:translateY(-1px);box-shadow:var(--shadow-sm)}
-.color-row button.sel{box-shadow:0 0 0 2px var(--ring)}
 body.compact .nav-item,body.compact .tree-item{min-height:26px;padding-top:2px;padding-bottom:2px}
 body.compact .prop{min-height:28px}
 body.compact .page{padding-bottom:56px}
@@ -1860,11 +1839,82 @@ button.stat:hover{border-color:var(--border-strong);transform:translateY(-1px);b
 #graph-svg{touch-action:none}
 .rp-grab,.rp-close,.settings-back{display:none}
 #mobile-tabbar{display:none}
+#avatar-btn{display:none}
+
+/* ============ 手机文件页（整屏文件树，替代侧边抽屉） ============
+   常用在顶部：收藏 / 最近横滑卡片；下面面包屑钻取文件夹，
+   行高 ≥56px 大触控，文件夹与笔记同列、文件夹在前。 */
+.files-page{max-width:760px;margin:0 auto;padding:18px 16px 56px}
+.files-sec-h{display:flex;align-items:center;gap:7px;font-size:14px;font-weight:650;margin:14px 2px 10px}
+.files-sec-h:first-child{margin-top:2px}
+.files-sec-h .cnt{font-size:11px;color:var(--muted-foreground);background:var(--secondary);border-radius:999px;padding:1px 7px;font-weight:550}
+.files-rail{
+  display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x proximity;scroll-padding-inline:16px;
+  margin:0 -16px;padding:2px 16px 8px;scrollbar-width:none;-webkit-overflow-scrolling:touch;
+}
+.files-rail::-webkit-scrollbar{display:none}
+.rail-card{
+  flex:0 0 148px;scroll-snap-align:start;text-align:left;border:1px solid var(--border);
+  border-radius:13px;padding:13px 14px;background:var(--card);box-shadow:var(--shadow-sm);
+  min-height:104px;display:flex;flex-direction:column;gap:5px;transition:border-color .15s,transform .15s;
+}
+.rail-card:active{transform:scale(.97);border-color:var(--border-strong)}
+.rail-card .rc-icon{font-size:24px;line-height:1.15}
+.rail-card .rc-t{font-weight:600;font-size:14px;line-height:1.4;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.rail-card .rc-m{margin-top:auto;font-size:11.5px;color:var(--muted-foreground);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.files-bar{display:flex;align-items:center;gap:6px;margin:16px 0 8px;min-height:40px}
+.files-crumbs{display:flex;align-items:center;gap:1px;flex:1;min-width:0;overflow-x:auto;scrollbar-width:none}
+.files-crumbs::-webkit-scrollbar{display:none}
+.files-crumbs .fc{
+  padding:7px 8px;border-radius:7px;font-size:15px;font-weight:550;color:var(--muted-foreground);
+  white-space:nowrap;min-height:38px;display:inline-flex;align-items:center;gap:5px;
+}
+.files-crumbs .fc:active{background:var(--sidebar-hover)}
+.files-crumbs .fc.cur{color:var(--foreground);font-weight:700}
+.files-crumbs .fc-sep{color:var(--muted-foreground);opacity:.55;flex:none;display:inline-flex}
+.files-acts{display:flex;gap:6px;flex:none}
+.files-acts .btn{height:38px;padding:0 11px;font-size:13px}
+.files-list{border:1px solid var(--border);border-radius:14px;background:var(--card);overflow:hidden;box-shadow:var(--shadow-sm)}
+.file-row{
+  display:flex;align-items:center;gap:12px;width:100%;text-align:left;
+  min-height:60px;padding:9px 8px 9px 14px;border-bottom:1px solid var(--border);
+  transition:background .12s;cursor:pointer;
+}
+.file-row:last-child{border-bottom:0}
+.file-row:active{background:var(--sidebar-hover)}
+.file-row.active{background:var(--sidebar-active)}
+.file-row .fr-tile{
+  width:42px;height:42px;border-radius:11px;flex:none;display:grid;place-items:center;
+  font-size:21px;background:var(--muted);border:1px solid var(--border);color:var(--muted-foreground);
+}
+.file-row .fr-main{flex:1;min-width:0}
+.file-row .fr-t{display:block;font-size:15.5px;font-weight:570;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.file-row .fr-m{display:block;font-size:12.5px;color:var(--muted-foreground);line-height:1.45;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
+.file-row .fr-chev{color:var(--muted-foreground);flex:none;display:inline-flex}
+.file-row .fr-more{width:40px;height:44px;min-height:44px;flex:none}
+.file-row .fr-star{color:var(--brand3);flex:none;display:inline-flex}
+.file-row .fr-star svg{fill:currentColor}
+.files-rename{
+  flex:1;min-width:0;height:44px;border:1px solid var(--link);border-radius:9px;
+  background:var(--card);color:var(--foreground);padding:0 11px;font-size:16px;outline:none;
+  box-shadow:0 0 0 3px var(--ring);
+}
+.files-empty{padding:38px 20px;text-align:center;color:var(--muted-foreground);font-size:14px;line-height:1.7}
+.files-empty .btn{margin-top:12px;height:40px}
+.files-foot{margin-top:14px;font-size:12.5px;color:var(--muted-foreground);text-align:center}
+/* 头像菜单（手机）：用户头 + 二级入口，行高放大到触控目标 */
+.avatar-menu-head{display:flex;align-items:center;gap:10px;padding:9px 9px 10px}
+.avatar-menu-head .avatar{width:36px;height:36px;border-radius:10px;flex:none;display:grid;place-items:center;color:#fff;font-size:15px;font-weight:700;background:linear-gradient(135deg,var(--brand1),var(--brand2))}
+.avatar-menu-head .u-name{display:block;font-weight:650;font-size:14.5px;line-height:1.3}
+.avatar-menu-head .u-sub{display:block;font-size:12px;color:var(--muted-foreground);line-height:1.35}
+.avatar-menu-foot{display:flex;align-items:center;gap:7px;padding:9px 9px 5px;font-size:12.5px;color:var(--muted-foreground)}
+.avatar-menu-foot .dot-live{width:7px;height:7px;border-radius:50%;background:#0f9d7a;flex:none}
+.avatar-menu-foot .sync-btn{margin-left:auto}
 
 /* ============================================================
    响应式（参照 Notion 手机 / iPad 版）
    ≥1280 桌面三栏 · 1025–1279 iPad 横屏：侧栏常驻、右栏抽屉
-   768–1024 iPad 竖屏：双抽屉 · ≤767 手机：底栏 + 底部 sheet
+   768–1024 iPad 竖屏：双抽屉 · ≤767 手机：底栏五项 + 整屏文件页 + 头像菜单（无侧边抽屉）
    ============================================================ */
 
 /* ---- iPad 横屏 / 小笔记本 ---- */
@@ -1935,7 +1985,7 @@ button.stat:hover{border-color:var(--border-strong);transform:translateY(-1px);b
   .settings-tab{min-height:42px}
 }
 
-/* ---- 手机（Notion 手机版：底栏、抽屉、底部 sheet） ---- */
+/* ---- 手机（底栏五项、整屏文件页、头像菜单、右栏底部 sheet；无侧边抽屉） ---- */
 @media (max-width:767px){
   #sidebar{width:min(320px,86vw)}
   #app.sb-closed #sidebar{margin-left:calc(-1 * min(320px,86vw) - 16px)}
@@ -1963,6 +2013,31 @@ button.stat:hover{border-color:var(--border-strong);transform:translateY(-1px);b
     backdrop-filter:blur(12px);border-top:1px solid var(--border);z-index:30;
   }
   body.focus #mobile-tabbar{display:none}
+  /* 编辑聚焦藏底栏（Notion 式）：正文聚焦时只剩键盘与编辑工具栏，
+     可视区整段让给正文；失焦恢复。与专注模式（body.focus，连编辑
+     工具栏一起藏）是两回事。符号条无键盘时下移贴编辑工具条上方，
+     不给已隐藏的底栏留空位（键盘弹起时 JS 内联定位贴键盘上方） */
+  body.editing #mobile-tabbar{display:none}
+  body.editing #src-symbolbar{bottom:calc(58px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+  /* 手机取消侧边抽屉：侧栏与遮罩永不出现，文件走整屏文件页、
+     二级入口走顶栏头像菜单；桌面 / iPad 侧栏不变 */
+  #sidebar,#scrim,#sb-open{display:none!important}
+  #theme-btn{display:none}
+  #avatar-btn{
+    display:inline-flex;align-items:center;justify-content:center;flex:none;position:relative;
+    width:36px;height:36px;min-height:36px;border-radius:50%;margin-left:2px;
+    color:#fff;font-size:14px;font-weight:700;
+    background:linear-gradient(135deg,var(--brand1),var(--brand2));
+    box-shadow:var(--shadow-sm);transition:transform .14s;
+  }
+  #avatar-btn:active{transform:scale(.92)}
+  #avatar-btn .avatar-badge{
+    position:absolute;top:-3px;right:-3px;min-width:16px;height:16px;padding:0 4px;
+    border-radius:99px;background:#d97706;color:#fff;font-size:10px;font-weight:700;
+    display:grid;place-items:center;line-height:1;border:2px solid var(--background);
+  }
+  .avatar-menu-pop .pop-item{min-height:48px;font-size:14.5px}
+  .files-page{padding:14px 16px 48px}
   .tab-btn{
     flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:2px;
     min-height:52px;padding:5px 2px 3px;border-radius:11px;position:relative;
@@ -2060,16 +2135,20 @@ button.stat:hover{border-color:var(--border-strong);transform:translateY(-1px);b
     padding:8px 11px;max-width:calc(100% - 20px);
   }
 
-  /* 命令面板全屏（Notion 手机搜索） */
-  .overlay{padding:0}
-  .cmd{width:100%;height:100dvh;border:0;border-radius:0;display:flex;flex-direction:column}
-  .cmd-input{padding:6px 14px}
+  /* 搜索独立全屏页（手机）：底栏切页进 #view-search，不叠浮层、不做抽屉；
+     顶栏与底栏在场（底栏「搜索」高亮），搜索框 + 范围 chips 固定在页首，
+     结果区独立滚动。桌面 ⌘K 仍是浮层（.overlay），同一组件两种挂载。 */
+  #view-search{height:100%}
+  #view-search .cmd{
+    width:100%;height:100%;border:0;border-radius:0;box-shadow:none;animation:none;
+    display:flex;flex-direction:column;background:var(--background);
+  }
+  #view-search .cmd-list{flex:1;max-height:none;min-height:0}
   .cmd-input input{font-size:16px;min-height:48px}
-  .cmd-list{flex:1;max-height:none}
   .cmd-item{min-height:52px}
-  .cmd-foot{padding-bottom:calc(10px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
   .cmd-foot .grp{display:none}
   .cmd-input kbd,.cmd-item .enter-hint{display:none}
+  body[data-view="search"] .pblur{display:none}
 
   /* 对话框变底部 sheet；设置全屏钻取 */
   .modal-overlay{padding:0;align-items:flex-end}
@@ -2149,13 +2228,20 @@ button.stat:hover{border-color:var(--border-strong);transform:translateY(-1px);b
   .props-toggle .chev{margin-left:auto;transition:transform .18s}
   .props-toggle[aria-expanded="true"] .chev{transform:rotate(90deg)}
   .props.collapsed{display:none}
+  /* 底部编辑工具栏只在编辑聚焦时出现（body.editing）：未选中 / 未编辑
+     时不常驻一排菜单，阅读态只留底栏；选中块时出的是块操作条，
+     两条永不同时出现。点工具栏按钮有 pointerdown preventDefault
+     不失焦，编辑中不会闪退。 */
   #edit-toolbar{
-    display:flex;flex:none;gap:2px;align-items:center;
+    display:none;flex:none;gap:2px;align-items:center;
     padding:5px 8px;background:color-mix(in srgb,var(--background) 92%,transparent);
     backdrop-filter:blur(12px);border-top:1px solid var(--border);z-index:29;
   }
+  body.editing #edit-toolbar{display:flex}
   #edit-toolbar[hidden]{display:none}
   body.focus #edit-toolbar{display:none}
+  /* 编辑聚焦时底栏隐藏，编辑工具栏成为最底一层，补安全区内边距 */
+  body.editing #edit-toolbar{padding-bottom:calc(5px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
   #edit-toolbar button{
     flex:1;min-width:0;display:inline-flex;align-items:center;justify-content:center;gap:4px;min-height:38px;padding:0 4px;white-space:nowrap;
     border-radius:8px;font-size:13px;font-weight:550;color:var(--foreground);background:var(--secondary);
@@ -2664,6 +2750,79 @@ button.stat:active{transform:scale(.98)}
   #g-recenter{font-size:0;padding:0 11px;gap:0}
   #g-recenter svg.ic{width:17px;height:17px}
 }
+
+/* ============ 移动端搜索：独立全屏页 / 最近搜索 / 分组结果 ============
+   手机点底栏「搜索」切到独立全屏页（进导航栈，返回 / 取消回上一页，
+   不叠浮层、不做底部抽屉）：页首搜索框带清除与取消，框下范围 chips
+   （全部 / 标题 / 正文 / 标签 / #标签模式），空查询先给最近搜索 +
+   常用标签 + 最近编辑，不再把全部笔记与命令一股脑平铺；有查询按
+   标题 / 正文 / 标签 / 命令分组，组头带计数。手机点任意标签同样
+   切到这一页（带 #标签）。桌面命令面板（⌘K）同一套内容，浮层形态。 */
+.cmd-input .cmd-clear{
+  display:none;flex:none;width:30px;height:30px;min-height:30px;border-radius:50%;
+  align-items:center;justify-content:center;color:var(--muted-foreground);background:var(--secondary);
+}
+.cmd-input .cmd-clear.show{display:inline-flex}
+.cmd-input .cmd-cancel{display:none;flex:none;color:var(--link);font-weight:600;font-size:15px;padding:0 2px 0 6px;min-height:44px}
+.cmd-scope{display:flex;gap:6px;flex-wrap:wrap;padding:9px 12px 3px}
+.cmd-scope button{
+  min-height:32px;padding:0 13px;border-radius:999px;border:1px solid var(--border-strong);
+  background:var(--card);color:var(--muted-foreground);font-size:13px;font-weight:550;
+  transition:background .13s,color .13s,border-color .13s;
+}
+.cmd-scope button.active{background:var(--primary);color:var(--primary-foreground);border-color:var(--primary)}
+.cmd-scope button:active{transform:scale(.96)}
+.cmd-group-head{display:flex;align-items:baseline;gap:7px;padding:13px 10px 5px}
+.cmd-group-head .g-t{font-size:12px;font-weight:700;letter-spacing:.04em;color:var(--muted-foreground)}
+.cmd-group-head .g-n{font-size:11.5px;color:var(--muted-foreground);font-variant-numeric:tabular-nums}
+.cmd-group-head .g-act{margin-left:auto;color:var(--link);font-size:12.5px;font-weight:600;min-height:28px;padding:0 4px}
+.cmd-recent{display:flex;align-items:center;gap:11px;width:100%;padding:7px 10px;border-radius:8px;text-align:left;min-height:44px}
+.cmd-recent.sel{background:var(--sidebar-hover)}
+.cmd-recent .ci{color:var(--muted-foreground);display:inline-flex;flex:none}
+.cmd-recent .ct{flex:1;min-width:0;font-size:14.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cmd-recent .cmd-recent-x{
+  flex:none;width:30px;height:30px;min-height:30px;border-radius:50%;display:inline-flex;
+  align-items:center;justify-content:center;color:var(--muted-foreground);
+}
+.cmd-recent .cmd-recent-x:active{background:var(--sidebar-active)}
+.cmd-tagchips{display:flex;gap:7px;flex-wrap:wrap;padding:4px 10px 8px}
+.cmd-tagchips button{
+  min-height:34px;padding:0 13px;border-radius:999px;background:var(--secondary);
+  color:var(--foreground);font-size:13.5px;font-weight:550;border:1px solid var(--border);
+}
+.cmd-tagchips button:active{background:var(--sidebar-active)}
+.cmd-tagchips button .t-cnt{color:var(--muted-foreground);font-size:12px;margin-left:5px;font-variant-numeric:tabular-nums}
+/* 全文搜索页：分组头 + 最近搜索 chips；手机搜索框吸顶、筛选横滑不换行 */
+.search-group-head{display:flex;align-items:baseline;gap:8px;margin:22px 0 10px}
+.search-group-head:first-child{margin-top:4px}
+.search-group-head h2{font-size:15px;margin:0}
+.search-group-head span{color:var(--muted-foreground);font-size:12.5px;font-variant-numeric:tabular-nums}
+.search-recent{display:flex;gap:7px;flex-wrap:wrap;align-items:center;margin:-6px 0 16px}
+.search-recent .r-lab{font-size:12.5px;color:var(--muted-foreground);font-weight:600}
+.search-recent button{
+  min-height:32px;padding:0 12px;border-radius:999px;background:var(--secondary);
+  border:1px solid var(--border);font-size:13px;font-weight:550;color:var(--foreground);
+}
+@media (max-width:767px){
+  /* 搜索页：搜索框 + 范围 chips 固定页首，结果区独立滚动，键盘弹起不顶走框 */
+  .cmd-input{padding:6px 8px 6px 14px;gap:7px}
+  .cmd-input input{min-height:44px}
+  .cmd-input .cmd-cancel{display:inline-flex;align-items:center}
+  .cmd-input kbd{display:none}
+  .cmd-scope{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding:10px 12px 4px}
+  .cmd-scope::-webkit-scrollbar{display:none}
+  .cmd-scope button{flex:none;min-height:36px;padding:0 15px;font-size:13.5px}
+  .cmd-recent{min-height:48px}
+  .cmd-item .ct span{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+  /* 全文搜索页手机：搜索框吸顶、按钮不再整行、筛选一行横滑 */
+  .utility .capture{position:sticky;top:0;z-index:5}
+  .utility .capture .btn{flex:none;padding:0 18px}
+  .search-controls{flex-direction:row;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}
+  .search-controls::-webkit-scrollbar{display:none}
+  .search-controls .seg-control{width:auto;flex:none}
+  .search-controls .seg-control button{flex:none;min-height:36px;padding:0 13px}
+  .search-controls>span{flex:none;white-space:nowrap}
+}
 </style>
 </head>
 <body>
@@ -2685,7 +2844,7 @@ button.stat:active{transform:scale(.98)}
     <div class="sb-scroll-wrap">
     <div class="sb-scroll">
       <nav id="main-nav"></nav>
-      <div class="sb-label">收藏</div>
+      <div class="sb-label">收藏 <span class="scope-badge" title="收藏落盘即将推出">即将推出</span></div>
       <div id="fav-list"></div>
       <div class="sb-label">文件树
         <button class="icon-btn" id="tree-add-note" title="在根目录新建笔记" aria-label="在根目录新建笔记"><span data-ic="pen" data-ic-cls="sm"></span></button>
@@ -2737,13 +2896,16 @@ button.stat:active{transform:scale(.98)}
       <button class="btn btn-ghost" id="design-btn" title="规格与 MVP 切线（设计稿专用，发布版移除）">
         <span data-ic="list"></span><span class="btn-txt">规格与切线</span>
       </button>
-      <button class="icon-btn" id="fav-btn" title="收藏"><span data-ic="star"></span></button>
+      <button class="icon-btn" id="fav-btn" title="收藏即将推出"><span data-ic="star"></span></button>
       <button class="icon-btn" id="more-btn" title="更多"><span data-ic="more"></span></button>
       <button class="icon-btn theme-toggler" id="theme-btn" title="切换深色 / 浅色" aria-label="切换深色 / 浅色" aria-pressed="false">
         <span class="tt-icon tt-moon" data-ic="moon"></span>
         <span class="tt-icon tt-sun" data-ic="sun"></span>
       </button>
       <button class="icon-btn" id="rp-toggle" title="右侧面板" aria-label="右侧面板" aria-expanded="true"><span data-ic="panel-right"></span></button>
+      <!-- 手机头像菜单入口（二级入口收一处）；桌面走侧栏底部用户行，此钮只在手机显示 -->
+      <button id="avatar-btn" aria-haspopup="menu" aria-expanded="false"
+        aria-label="更多：图谱、模板、附件、回收站、库健康、设置、登出"></button>
     </header>
 
     <div id="state-banner" hidden></div>
@@ -2755,7 +2917,7 @@ button.stat:active{transform:scale(.98)}
         <div class="cover" id="cover">
           <div class="dot-pattern"></div>
           <div class="cover-acts">
-            <span>封面</span>
+            <span class="scope-badge" title="封面即将推出">封面 · 即将推出</span>
             <button class="btn" id="cover-change">更换封面</button>
             <button class="btn" id="cover-pos">调整位置</button>
             <button class="btn" id="cover-remove">移除</button>
@@ -2763,7 +2925,7 @@ button.stat:active{transform:scale(.98)}
         </div>
         <article class="page">
           <button class="btn btn-ghost" id="cover-add" style="display:none;margin-top:18px;color:var(--muted-foreground)"><span data-ic="image" data-ic-cls="sm"></span>添加封面</button>
-          <div class="page-icon" id="page-icon" title="更换图标">🪨</div>
+          <div class="page-icon" id="page-icon" title="更换图标（即将推出）">🪨</div>
           <h1 class="title" id="page-title" contenteditable="true" spellcheck="false"></h1>
           <button class="props-toggle" id="props-toggle" aria-expanded="false" aria-controls="page-props"><span data-ic="sliders" data-ic-cls="sm"></span><span>属性 · 别名 / 标签 / 源文件</span><span class="chev" data-ic="chev-right" data-ic-cls="sm"></span></button>
           <div class="props collapsed" id="page-props"></div>
@@ -2781,17 +2943,24 @@ button.stat:active{transform:scale(.98)}
       <!-- Home view -->
       <section id="view-home" hidden></section>
 
+      <!-- Files view（手机整屏文件页：收藏 / 最近横滑 + 面包屑钻取文件树） -->
+      <section id="view-files" hidden></section>
+
       <!-- Graph view -->
       <section id="view-graph" hidden style="height:100%"></section>
 
       <!-- Inbox / trash -->
       <section id="view-utility" hidden></section>
+
+      <!-- Search view（手机独立全屏页：底栏切页、进导航栈、返回回上一页；
+           搜索组件由 JS 挂进来，桌面同一组件挂回 ⌘K 浮层） -->
+      <section id="view-search" hidden aria-label="搜索"></section>
     </main>
     <div class="pblur top" id="pblur-top" aria-hidden="true"></div>
     <div class="pblur bot" id="pblur-bot" aria-hidden="true"></div>
     </div>
 
-    <!-- 手机编辑工具栏：只在编辑视图出现，插入常用块；/ 块唤起与桌面同一套斜杠浮层 -->
+    <!-- 手机编辑工具栏：只在编辑聚焦时出现（未选中 / 未编辑不常驻），插入常用块；/ 块唤起与桌面同一套斜杠浮层 -->
     <div id="edit-toolbar" aria-label="编辑工具栏">
       <button data-tool="标题 2">H2</button>
       <button data-tool="任务">待办</button>
@@ -2808,13 +2977,16 @@ button.stat:active{transform:scale(.98)}
     <!-- 移动端原文编辑符号工具条：结构块 / 全文原文编辑时出现，贴键盘上方 -->
     <div id="src-symbolbar" role="toolbar" aria-label="Markdown 符号" hidden></div>
 
-    <!-- 手机底栏（Notion 手机版式） -->
+    <!-- 手机底栏：只放常用五项（主页 / 文件 / 新建 / 搜索 / 收件箱），
+         无侧边抽屉；「搜索」切独立全屏页（不叠浮层），返回回上一页；
+         二级入口（图谱 / 模板 / 附件 / 回收站 / 库健康 / 设置）
+         进顶栏头像菜单。编辑聚焦时整栏隐藏（body.editing） -->
     <nav id="mobile-tabbar" aria-label="主导航">
       <button class="tab-btn" data-tab="home"><span data-ic="home"></span><span>主页</span></button>
-      <button class="tab-btn" data-tab="search"><span data-ic="search"></span><span>搜索</span></button>
+      <button class="tab-btn" data-tab="files"><span data-ic="folder"></span><span>文件</span></button>
       <button class="tab-btn tab-new" data-tab="new" aria-label="新建笔记"><span class="tab-plus"><span data-ic="plus"></span></span><span>新建</span></button>
+      <button class="tab-btn" data-tab="search"><span data-ic="search"></span><span>搜索</span></button>
       <button class="tab-btn" data-tab="inbox"><span data-ic="inbox"></span><span>收件箱</span><span class="tab-badge" id="tab-inbox-cnt" hidden></span></button>
-      <button class="tab-btn" data-tab="menu"><span data-ic="panel-left"></span><span>菜单</span></button>
     </nav>
   </div>
 
@@ -2832,14 +3004,17 @@ button.stat:active{transform:scale(.98)}
   </aside>
 </div>
 
-<!-- Command palette -->
+<!-- Command palette：桌面 ⌘K 浮层；手机同一组件挂进 #view-search 独立页 -->
 <div class="overlay" id="cmd-overlay" role="dialog" aria-label="命令面板">
   <div class="cmd">
     <div class="cmd-input">
       <span data-ic="search" style="color:var(--muted-foreground)"></span>
-      <input id="cmd-input" type="text" placeholder="搜索笔记或命令；输入 #标签 只搜标签…" autocomplete="off" />
+      <input id="cmd-input" type="text" placeholder="搜索笔记或命令，#标签只搜标签…" autocomplete="off" />
+      <button class="cmd-clear" id="cmd-clear" aria-label="清除搜索"><span data-ic="x" data-ic-cls="sm"></span></button>
       <kbd>esc</kbd>
+      <button class="cmd-cancel" id="cmd-cancel">取消</button>
     </div>
+    <div class="cmd-scope" id="cmd-scope" role="tablist" aria-label="搜索范围"></div>
     <div class="cmd-list" id="cmd-list"></div>
     <div class="cmd-foot">
       <span class="grp"><kbd>↑</kbd><kbd>↓</kbd> 选择</span>
@@ -2857,7 +3032,7 @@ button.stat:active{transform:scale(.98)}
   <div class="sheet-head">
     <div style="flex:1">
       <h2>规格与 MVP 切线</h2>
-      <p>设计稿专用，发布版移除此入口。以仓库 wxxxcxx/mica 现有实现为基线标切线，口径只有三档：P0 = MVP 内必须补齐；要做 · 待 core = 已定要做、排在 MVP 之后接 core；MVP 后 = 规划外或未定。当前切线的实现已补齐，界面不再使用占位标注，不假设未实现的功能已存在。</p>
+      <p>设计稿专用，发布版移除此入口。以仓库 wxxxcxx/mica 现有实现为基线标切线，口径只有三档：P0 = MVP 内必须补齐；要做 · 待 core = 已定要做、排在 MVP 之后接 core；MVP 后 = 规划外或未定（界面上统一标「即将推出」），先标注不进验收。不假设未实现的功能已存在。</p>
     </div>
     <button class="icon-btn" id="sheet-close"><span data-ic="x"></span></button>
   </div>
@@ -3128,7 +3303,7 @@ var TREE = [
 var ROOT_KIDS = [];
 /* [名称, 旧配色(已弃用,界面统一中性), 篇数, 最近使用]；名称里的 / 是嵌套层级，如 #前端/react */
 var TAGS = [['#rust','violet',42,'2026-12-24T13:04:00Z'],['#前端','blue',31,'2026-12-24T13:28:00Z'],['#前端/react','teal',6,'2026-12-24T13:28:00Z'],['#索引','teal',18,'2026-12-24T13:04:00Z'],['#架构','blue',15,'2026-12-22T09:12:00Z'],['#搜索','teal',12,'2026-12-23T15:12:00Z'],['#设计','rose',9,'2026-12-21T16:40:00Z'],['#rust/并发','amber',7,'2026-12-24T12:41:00Z']];
-/* 模板：新建笔记时可选，空白笔记始终是默认。模板只决定
+/* 模板（即将推出）：新建笔记时可选，空白笔记始终是默认。模板只决定
    新笔记的图标、标题格式、标签与正文骨架；改模板不回改已创建的笔记。
    名称 / 说明 / 正文是用户内容，界面语言切换时不翻译。
    正文是 Markdown，支持变量：时间 {{date}} {{time}} {{datetime}} {{weekday}} {{week}}
@@ -3157,7 +3332,8 @@ var TEMPLATES = [
 var state = {
   view:'editor', noteId:'index-design', rpTab:'outline', cmdSel:0, cmdItems:[],
   utility:'inbox', graphMode:'local', graphDepth:2, propsOpen:false, emptyPreview:false, navStack:[], navIndex:-1, navLock:false,
-  searchQuery:'索引', searchFilter:'all', searchSort:'relevance',
+  filesDir:null,
+  searchQuery:'索引', searchFilter:'all', searchSort:'relevance', cmdScope:'all',
   attQuery:'', attFilter:'all', renaming:null,
   tagQuery:'', tagSort:'count', tagFilter:'all', tagSel:null, tagChecked:{}, tagBatchMode:false, sbTagsExpanded:false,
   tplQuery:'', tplPreviewId:null, tplEdit:null
@@ -3173,7 +3349,11 @@ function scBind(mod, alt, shift, key){ return {mod:!!mod, alt:!!alt, shift:!!shi
 var SHORTCUT_DEFS = [
   {id:'commandPalette', group:'nav', label:'命令面板', en:'Command palette',
    desc:'搜索笔记、标签与命令；再按一次关闭。', def:scBind(1,0,0,'k'),
-   run:function(){ $('#cmd-overlay').classList.contains('open') ? closeCmd() : openCmd(); }},
+   run:function(){
+     if($('#cmd-overlay').classList.contains('open')) closeCmd();
+     else if(mqPhone.matches && state.view === 'search') leaveSearchPage();
+     else openCmd();
+   }},
   {id:'settings', group:'nav', label:'设置', en:'Settings',
    desc:'打开设置。', def:scBind(1,0,0,','),
    run:function(){ openSettings(); }},
@@ -3184,8 +3364,8 @@ var SHORTCUT_DEFS = [
    desc:'回到主页看最近编辑。默认未绑定，需要时自己设。', def:null,
    run:function(){ showView('home'); }},
   {id:'toggleSidebar', group:'nav', label:'切换侧边栏', en:'Toggle sidebar',
-   desc:'收起或展开左侧导航。', def:scBind(1,0,0,'\\'),
-   run:function(){ app.classList.toggle('sb-closed'); syncSbBtn(); }},
+   desc:'收起或展开左侧导航。手机无侧边抽屉，不响应。', def:scBind(1,0,0,'\\'),
+   run:function(){ if(mqPhone.matches) return; app.classList.toggle('sb-closed'); syncSbBtn(); }},
   {id:'toggleRightPanel', group:'nav', label:'切换右侧面板', en:'Toggle right panel',
    desc:'收起或展开大纲、反链等右侧面板。', def:scBind(1,0,0,'.'),
    run:function(){ app.classList.toggle('rp-closed'); syncPanels(); }},
@@ -3375,6 +3555,7 @@ function refreshTimeUI(){
   if(state.view === 'editor'){ syncBodyFromDOM(); renderNote(); }
   else if(state.view === 'home') renderHome();
   else if(state.view === 'utility') renderUtility();
+  else if(state.view === 'search') renderCmd($('#cmd-input').value);
   renderRightPanel();
   var d = $('#tz-desc'); if(d) d.textContent = timezoneDescText();
 }
@@ -3665,28 +3846,39 @@ function renderNav(){
     state.view==='utility' && (state.utility==='health' || state.utility==='attachments' || state.utility==='trash'));
   syncTabbar();
 }
+/* 手机底栏只放常用五项：主页 / 文件 / 新建 / 搜索 / 收件箱。
+   二级入口（图谱 / 模板 / 标签 / 附件 / 回收站 / 库健康 / 设置）
+   进顶栏头像菜单，不再有侧边抽屉与「菜单」项。 */
 function syncTabbar(){
   $$('#mobile-tabbar .tab-btn').forEach(function(b){
     var id = b.getAttribute('data-tab');
     var active = (id === 'home' && state.view === 'home')
+      || (id === 'files' && state.view === 'files')
       || (id === 'inbox' && state.view === 'utility' && state.utility === 'inbox')
-      || (id === 'search' && state.view === 'utility' && state.utility === 'search')
-      || (id === 'menu' && ((state.view === 'utility' && (state.utility === 'attachments' || state.utility === 'health' || state.utility === 'trash' || state.utility === 'templates' || state.utility === 'template-edit')) || state.view === 'graph'));
+      || (id === 'search' && (state.view === 'search'
+          || (state.view === 'utility' && state.utility === 'search')));
     b.classList.toggle('active', active);
     if(active) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
   });
   var badge = $('#tab-inbox-cnt');
   badge.textContent = INBOX.length;
   badge.hidden = !INBOX.length;
+  /* 头像徽标：库健康待处理数降位置不降信号，手机端留在头像上 */
+  var ab = $('#avatar-btn .avatar-badge');
+  if(ab){
+    var hc = healthCount();
+    ab.textContent = hc ? String(hc) : '';
+    ab.style.display = hc ? 'grid' : 'none';
+  }
 }
 $$('#mobile-tabbar .tab-btn').forEach(function(b){
   b.addEventListener('click', function(){
     var id = b.getAttribute('data-tab');
     if(id === 'home') showView('home');
+    else if(id === 'files') showView('files');
     else if(id === 'search') openCmd();
     else if(id === 'new') newNote();
     else if(id === 'inbox') showUtility('inbox');
-    else if(id === 'menu'){ app.classList.remove('sb-closed'); syncSbBtn(); }
   });
 });
 /* ---- 文件树：目录可嵌套；目录 hover / 右键 / 长按新建笔记、子目录（笔记即 Markdown，不再分文档）；新建后内联命名 ---- */
@@ -3809,7 +4001,7 @@ function buildTagTree(tags, sortMode){
 }
 /* 侧栏标签云胶囊：完整名字（含层级前缀），字号 / 字重按自身篇数占最高篇数的
    比例分四档（w4 最大最重 → w1 最小最淡）；篇数不写在云面，进 title / aria-label，
-   有子标签时补含子标签的总篇次。点击弹 #标签 搜索浮层，与管理页点标签链接一致 */
+   有子标签时补含子标签的总篇次。点击打开 #标签 搜索（桌面浮层 / 手机切搜索页），与管理页点标签链接一致 */
 function sbTagHTML(t, familyTotal, maxCount){
   var ratio = maxCount ? t.count / maxCount : 0;
   var tier = ratio >= 0.66 ? 'w4' : ratio >= 0.4 ? 'w3' : ratio >= 0.22 ? 'w2' : 'w1';
@@ -3864,6 +4056,9 @@ function renderSidebar(){
   }
   bindTree();
   requestAnimationFrame(updateSbChrome);
+  /* 手机文件页与侧栏文件树同源：树有任何变化（新建 / 重命名 / 移动 /
+     删除 / 收藏）文件页同步重渲染，内联命名输入也落在这里 */
+  if(state.view === 'files' && typeof renderFiles === 'function') renderFiles();
 }
 function pointAnchor(x, y){
   return { getBoundingClientRect:function(){
@@ -3920,7 +4115,7 @@ function openFolderMenu(anchor, dirId){
   var p = openPop(anchor,
     '<div class="pop-label">' + esc(d.folder) + ' · <span class="mono">' + esc(d.path) + '</span></div>'
     + '<button class="pop-item" data-folder-menu="rename">' + ic('type') + '<span class="pi-t">重命名目录</span></button>'
-    + '<button class="pop-item" data-folder-menu="icon">' + ic('sparkles') + '<span class="pi-t">更换图标</span></button>'
+    + '<button class="pop-item" data-folder-menu="icon">' + ic('sparkles') + '<span class="pi-t">更换图标</span><span class="scope-badge" style="margin-left:auto">即将推出</span></button>'
     + '<button class="pop-item" data-folder-menu="move">' + ic('folder') + '<span class="pi-t">移动目录到…</span></button>'
     + '<div class="sep" style="margin:5px 0"></div>'
     + '<button class="pop-item danger" data-folder-menu="delete">' + ic('trash') + '<span class="pi-t">删除目录</span></button>',
@@ -4029,7 +4224,9 @@ function uniqueNotePath(dirPath, title, excludeId){
   return candidate;
 }
 function createInDir(dirId, kind){
-  if(mqSidebarOverlay.matches){ app.classList.remove('sb-closed'); syncSbBtn(); }
+  /* 手机无侧边抽屉：新建落文件页当前目录内联命名；iPad 才展开抽屉看树 */
+  if(mqSidebarOverlay.matches && !mqPhone.matches){ app.classList.remove('sb-closed'); syncSbBtn(); }
+  if(mqPhone.matches) state.filesDir = dirId || null;
   var hit = dirId ? findDir(dirId) : null;
   var parent = hit ? hit.node : null;
   if(parent) parent.open = true;
@@ -4050,7 +4247,7 @@ function createInDir(dirId, kind){
   openTemplatePicker({source:'tree', parent:parent});
 }
 function startRename(kind, id, isNew){
-  if(mqSidebarOverlay.matches){ app.classList.remove('sb-closed'); syncSbBtn(); }
+  if(mqSidebarOverlay.matches && !mqPhone.matches){ app.classList.remove('sb-closed'); syncSbBtn(); }
   if(kind === 'dir'){
     var hit = findDir(id); if(!hit) return;
     var chain = [];
@@ -4066,6 +4263,18 @@ function startRename(kind, id, isNew){
   }
   state.renaming = {kind:kind, id:id, isNew:!!isNew};
   renderSidebar();
+  /* 手机：内联命名在文件页对应目录行上，不在隐藏的侧栏里；
+     从编辑页菜单重命名时先切到文件页让输入框可见 */
+  if(mqPhone.matches){
+    if(kind === 'dir'){
+      var hit2 = findDir(id);
+      state.filesDir = hit2 && hit2.parent ? hit2.parent.id : null;
+    } else {
+      var parent2 = dirOfNote(id);
+      state.filesDir = parent2 ? parent2.id : null;
+    }
+    if(state.view !== 'files') showView('files'); else renderFiles();
+  }
 }
 function cancelRename(){
   var r = state.renaming; if(!r) return;
@@ -4225,7 +4434,8 @@ function bindTree(){
   var input = $('#tree-rename-input');
   if(input){
     var done = false;
-    requestAnimationFrame(function(){
+    /* 手机侧栏不显示，命名输入在文件页，隐藏输入框不抢焦点 */
+    if(!mqPhone.matches) requestAnimationFrame(function(){
       input.focus();
       input.select();
       input.scrollIntoView({block:'nearest'});
@@ -4254,7 +4464,8 @@ function syncPanels(){
   $('#rp-toggle').setAttribute('aria-expanded', !rpClosed);
 }
 function syncSbBtn(){
-  $('#sb-open').style.display = app.classList.contains('sb-closed') ? 'inline-flex' : 'none';
+  /* 手机无侧边抽屉，打开侧栏按钮永不出现 */
+  $('#sb-open').style.display = (!mqPhone.matches && app.classList.contains('sb-closed')) ? 'inline-flex' : 'none';
   syncPanels();
 }
 $('#sb-collapse').addEventListener('click', function(){ app.classList.add('sb-closed'); syncSbBtn(); });
@@ -4265,7 +4476,8 @@ $('#scrim').addEventListener('click', closeSidebarMobile);
 function pushNav(route){
   if(state.navLock) return;
   var cur = state.navStack[state.navIndex];
-  if(cur && cur.view === route.view && cur.noteId === route.noteId && cur.utility === route.utility) { syncNavButtons(); return; }
+  if(cur && cur.view === route.view && cur.noteId === route.noteId && cur.utility === route.utility
+      && (cur.dir || null) === (route.dir || null)) { syncNavButtons(); return; }
   state.navStack = state.navStack.slice(0, state.navIndex + 1);
   state.navStack.push(route);
   state.navIndex = state.navStack.length - 1;
@@ -4284,6 +4496,7 @@ function goNav(delta){
   if(route.view === 'editor' && byId[route.noteId] && !byId[route.noteId].deleted){
     state.noteId = route.noteId; showView('editor'); renderNote();
   } else if(route.view === 'utility') showUtility(route.utility);
+  else if(route.view === 'files'){ state.filesDir = route.dir || null; showView('files'); }
   else showView(route.view);
   state.navLock = false;
   syncNavButtons();
@@ -4381,8 +4594,8 @@ function propRow(icon, k, v){
    项内回车：同级新增一项，光标处分行（光标后文字带到新项），
    任务新项未勾选，光标落新项开头；有序编号靠渲染自动重排。
    空项回车：退出列表变段落，后续项拆到段落后继续成列。
-   空项退格：删除该行，光标落上一项末尾；首项为空则删行后落
-   上一块末尾（无上一块进新块输入行）。Shift+回车只在项内换行；
+   空项退格：删除该行，光标落上一行末尾（跨非文本块也删，不卡住）；
+   无上一行落下一行开头，再无则进新块输入行。Shift+回车只在项内换行；
    输入法组词中的回车 / 退格不触发。落盘即普通 - / 1. / - [ ] 行。 */
 function listItemOf(el){
   if(!el || el.nodeType !== 1) return null;
@@ -4602,30 +4815,70 @@ function mergeIntoPrev(el){
   setCaretByOffset(prev, junction);
   return true;
 }
+/* 空行退格删行（段落 / 标题 / 引用 / Callout / 列表项 / 任务同一套）：
+   空行一律删掉，不只是把光标跳到上一行。光标落上一行末尾——上一行
+   按文档顺序找最近的可编辑行，中间隔着分割线 / 代码 / 表格等非文本
+   块也照删、照落，不卡在空行里删不掉；没有上一行落下一行开头，
+   再没有进新块输入行。带子列表的空项不删（删了会丢子项），走合并。 */
+function nearestTextEditable(el, dir){
+  var blk = el.closest('.blk');
+  if(!blk) return null;
+  var eds = $$(TEXT_EDITABLE_SEL, blk).filter(function(x){
+    return x !== el && x.getClientRects().length
+      && (dir < 0
+        ? (x.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING)
+        : (x.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_PRECEDING));
+  });
+  if(eds.length) return dir < 0 ? eds[eds.length - 1] : eds[0];
+  var sib = dir < 0 ? blk.previousElementSibling : blk.nextElementSibling;
+  while(sib){
+    if(sib.classList && sib.classList.contains('blk')){
+      var sibEds = $$(TEXT_EDITABLE_SEL, sib).filter(function(x){ return x.getClientRects().length; });
+      if(sibEds.length) return dir < 0 ? sibEds[sibEds.length - 1] : sibEds[0];
+    }
+    sib = dir < 0 ? sib.previousElementSibling : sib.nextElementSibling;
+  }
+  return null;
+}
+function deleteEmptyLine(el){
+  var info = listItemOf(el);
+  var blk = el.closest('.blk');
+  if(!blk) return false;
+  var prev = nearestTextEditable(el, -1);
+  var next = prev ? null : nearestTextEditable(el, 1);
+  if(info){
+    var inToggle = info.kind === 'todo' && info.item.parentElement !== blk;
+    info.item.remove();
+    if(!inToggle) cleanupEmptyListBlk(blk, info);
+  } else if(el.parentElement === blk || el.parentElement.classList.contains('callout')){
+    /* 段落 / 标题 / 引用整块删；Callout 空正文删整块，不留空壳 */
+    blk.remove();
+  } else {
+    /* 折叠块内的空段落只删这一行，折叠块保留 */
+    el.remove();
+  }
+  syncBodyFromDOM(); markSaving(); renderRightPanel();
+  if(prev && document.body.contains(prev)) placeCaret(prev, true);
+  else if(next && document.body.contains(next)) placeCaret(next, false);
+  else $('#add-input').focus();
+  return true;
+}
 function handleListBackspace(el){
   var info = listItemOf(el);
   if(!info) return false;
   var sel = window.getSelection();
   if(!sel || !sel.isCollapsed || caretTextOffset(el) > 0) return false;
+  if(editableIsEmpty(el) && !nestedListOf(el)) return deleteEmptyLine(el);
   if(mergeIntoPrev(el)) return true;
-  if(!editableIsEmpty(el) || nestedListOf(el)) return true; /* 无上一项：行首退格不删字 */
-  /* 首项为空且无上一块可并：删行，光标落下一项开头，无下一项进新块输入行 */
-  var blk = info.item.closest('.blk');
-  var inToggle = info.kind === 'todo' && info.item.parentElement !== blk;
-  var next = siblingItem(info, 1);
-  info.item.remove();
-  if(!inToggle) cleanupEmptyListBlk(blk, info);
-  syncBodyFromDOM(); markSaving(); renderRightPanel();
-  if(next && document.body.contains(next)) placeCaret(itemEditable(next), false);
-  else $('#add-input').focus();
-  return true;
+  return true; /* 无上一项可并：行首退格不删字、不跨非文本块合并 */
 }
 /* ================= 块模型：回车拆块 / 退格合并 / 空块删除 =================
    每块独立可编辑。段落回车拆成两段；标题回车落新段落；引用回车
    续引用、空引用回车退出变段落；Callout 回车落新段落。光标后
-   文字整体带到新块。行首退格与上一块合并（见 mergeIntoPrev），
-   空块退格即删除该块。标题 / 引用 / Callout 在文首行首退格
-   先降为段落。 */
+   文字整体带到新块。非空行行首退格与上一块合并（见 mergeIntoPrev，
+   上一块是非文本块不跨块合并）；空行退格删行（见 deleteEmptyLine，
+   跨非文本块也删）。非空标题 / 引用 / Callout 在文首行首退格
+   先降为段落，空的直接删行。 */
 function isTextBlockEditable(el){
   if(listItemOf(el)) return false;
   return el.tagName === 'P' || el.tagName === 'H1' || el.tagName === 'H2' || el.tagName === 'H3'
@@ -4677,18 +4930,19 @@ function handleBlockBackspace(el){
   if(!isTextBlockEditable(el)) return false;
   var sel = window.getSelection();
   if(!sel || !sel.isCollapsed || caretTextOffset(el) > 0) return false;
+  /* 空行退格删行：上一块是分割线 / 代码 / 表格也删，光标落上一行末尾 */
+  if(editableIsEmpty(el)) return deleteEmptyLine(el);
   if(mergeIntoPrev(el)) return true;
-  /* 文首无上一块：标题 / 引用 / Callout 先降为段落，段落无操作 */
+  /* 文首无上一块：非空标题 / 引用 / Callout 先降为段落，段落无操作 */
   var blk = el.closest('.blk');
   if(blk && el.tagName !== 'P'){
-    var offset = 0;
     var pBlk = makeBlk('<p></p>');
     var p = pBlk.querySelector('p');
     moveOwnContent(el, p);
     blk.replaceWith(pBlk);
     decorateBlock(pBlk); bindBlocks(pBlk);
     syncBodyFromDOM(); markSaving(); renderRightPanel();
-    setCaretByOffset(p, offset);
+    setCaretByOffset(p, 0);
     return true;
   }
   return true;
@@ -5985,7 +6239,7 @@ var SLASH = [
    html:'<div class="blk"><div class="attachment-block" data-attachment-name="index-benchmark.csv"><span class="a-file">'+ic('file')+'</span><span style="flex:1;min-width:0"><strong>index-benchmark.csv</strong><span>CSV · 18 KB · assets/index-benchmark.csv</span></span><button class="btn btn-outline attachment-download">'+ic('download','sm')+'下载</button></div></div>'},
   {id:'tag', group:'插入', icon:'tag', t:'标签', d:'给这篇笔记打标签', md:'#', kw:'tag label 标签',
    html:'<div class="blk"><p contenteditable="true" data-new="1" data-caret-end="1">#</p></div>'},
-  /* ---- 扩展：纯文本扩展，可降级阅读 ---- */
+  /* ---- 扩展：纯文本扩展，可降级阅读，不再标「即将推出」 ---- */
   {id:'mermaid', group:'扩展', icon:'workflow', t:'Mermaid', d:'插入后进原文编辑 · 文字画流程图', md:'```mermaid', kw:'mermaid flowchart diagram graph 流程图 图表',
    html:'<div class="blk"><div class="mermaid-box"><svg viewBox="0 0 520 92" style="width:min(520px,100%);display:block;margin:auto" role="img" aria-label="流程图预览"><defs><marker id="arr2" markerWidth="8" markerHeight="8" refX="7" refY="3" orient="auto"><path d="M0 0L7 3L0 6z" fill="var(--muted-foreground)"/></marker></defs><g font-size="13" font-weight="600" text-anchor="middle"><rect x="8" y="24" width="118" height="44" rx="9" fill="var(--card)" stroke="var(--border-strong)"/><text x="67" y="51" fill="var(--foreground)">开始</text><path d="M132 46h58" stroke="var(--muted-foreground)" marker-end="url(#arr2)"/><rect x="202" y="24" width="118" height="44" rx="9" fill="var(--card)" stroke="var(--border-strong)"/><text x="261" y="51" fill="var(--foreground)">处理</text><path d="M326 46h58" stroke="var(--muted-foreground)" marker-end="url(#arr2)"/><rect x="396" y="24" width="118" height="44" rx="9" fill="color-mix(in srgb,var(--brand1) 14%,var(--card))" stroke="var(--brand1)"/><text x="455" y="51" fill="var(--foreground)">结束</text></g></svg>'
      +'<div class="mermaid-src" data-new="1">graph LR\n  开始 --&gt; 处理 --&gt; 结束</div></div></div>'},
@@ -6189,6 +6443,32 @@ $$('#edit-toolbar [data-tool]').forEach(function(b){
     if(item){ slashAnchor = null; slashAnchorBlk = null; slashItems = [item]; insertSlash(0); }
   });
 });
+/* ================= 移动端编辑聚焦藏底栏（Notion 式） =================
+   手机编辑视图里正文获得焦点（标题 / 简单块 / 新块输入行 / 结构块
+   原文 / 选区链接输入）即给 body 加 .editing：CSS 隐藏底部主导航，
+   只剩软键盘与编辑工具栏（原文另有符号工具条），可视区让给正文；
+   失焦（点空白、点块选中、原文完成 / Esc 回渲染、切走视图）移除
+   类、底栏恢复。只藏导航不藏工具，与专注模式 body.focus 分开。
+   判定延后一拍看最终焦点：回车拆块、斜杠 / 工具栏插入等块间移焦
+   不在中间态恢复底栏、不闪烁。点编辑 / 符号工具栏有 pointerdown
+   preventDefault 不失焦。搜索、主页捕获等非正文输入不藏；
+   桌面 / iPad 无底栏，类加上也不生效。 */
+function isEditorField(el){
+  if(!el || el.nodeType !== 1 || !el.closest) return false;
+  if(state.view !== 'editor') return false;
+  if(el.closest('#sel-toolbar')) return el.tagName === 'INPUT';
+  if(!el.closest('#view-editor')) return false;
+  return !!el.isContentEditable || el.classList.contains('blk-src-ta');
+}
+var editingSyncTimer = null;
+function syncEditingChrome(){
+  clearTimeout(editingSyncTimer);
+  editingSyncTimer = setTimeout(function(){
+    document.body.classList.toggle('editing', isEditorField(document.activeElement));
+  }, 0);
+}
+document.addEventListener('focusin', syncEditingChrome);
+document.addEventListener('focusout', syncEditingChrome);
 addInput.addEventListener('input', function(){
   /* 新块输入行同样认 Markdown 快捷输入：标记 + 空格直接落块 */
   if(settings.mdShortcuts){
@@ -6212,7 +6492,14 @@ addInput.addEventListener('keydown', function(e){
     var eds = $$('#blocks .blk').length
       ? $$('#blocks [contenteditable="true"]').filter(function(x){ return x.getClientRects().length; }) : [];
     var textEds = eds.filter(function(x){ return isTextBlockEditable(x) || listItemOf(x); });
-    if(textEds.length){ e.preventDefault(); placeCaret(textEds[textEds.length - 1], true); }
+    if(textEds.length){
+      e.preventDefault();
+      var lastEd = textEds[textEds.length - 1];
+      /* 末行是空行：退格删掉该行、光标落再上一行末尾（连按逐行删空行），
+         不是只把光标跳到上一行、空行还留着；末行有字才只是落到其末尾 */
+      if(editableIsEmpty(lastEd) && !nestedListOf(lastEd)) deleteEmptyLine(lastEd);
+      else placeCaret(lastEd, true);
+    }
     return;
   }
   if(e.key === 'Enter' && !e.shiftKey){
@@ -6342,7 +6629,6 @@ function renderBlockActionBar(){
     + '<button data-ba="up"'+(canUp ? '' : ' disabled')+'>'+ic('arrow-up')+'<span>上移</span></button>'
     + '<button data-ba="down"'+(canDown ? '' : ' disabled')+'>'+ic('arrow-down')+'<span>下移</span></button>'
     + '<button data-ba="duplicate">'+ic('copy')+'<span>复制</span></button>'
-    + '<button data-ba="color">'+ic('palette')+'<span>颜色</span></button>'
     + '<button data-ba="delete" class="danger">'+ic('trash')+'<span>删除</span></button>'
     + '<span class="ba-sep"></span>'
     + '<button data-ba="close" aria-label="取消选中">'+ic('x')+'<span>取消</span></button>';
@@ -6358,10 +6644,6 @@ function renderBlockActionBar(){
       if(act === 'edit-src'){ clearBlockSelection(); openBlockSource(blk); return; }
       if(act === 'convert'){
         openConvertMenu(btn, blk, function(newBlk){ selectBlock(newBlk); });
-        return;
-      }
-      if(act === 'color'){
-        openColorMenu(btn, blk, function(b){ selectBlock(b); });
         return;
       }
       if(act === 'up' || act === 'down'){
@@ -6725,6 +7007,8 @@ function closePop(){
   if(blockMenuBlk){ blockMenuBlk.classList.remove('menu-open'); blockMenuBlk = null; }
   var ub = $('#sb-user');
   if(ub) ub.setAttribute('aria-expanded', 'false');
+  var ab = $('#avatar-btn');
+  if(ab) ab.setAttribute('aria-expanded', 'false');
 }
 function openPop(anchor, html, width, align){
   closePop();
@@ -6962,16 +7246,16 @@ function openMoreMenu(anchor, note){
   var n = note || byId[state.noteId];
   var p = openPop(anchor,
     '<div class="pop-label">'+esc(n.title)+'</div>'
-    +'<button class="pop-item" data-m="fav">'+ic('star')+'<span class="pi-t">'+(n.fav?'取消收藏':'加入收藏')+'</span></button>'
+    +'<button class="pop-item" data-m="fav">'+ic('star')+'<span class="pi-t">'+(n.fav?'取消收藏':'加入收藏')+'</span><span class="scope-badge" style="margin-left:auto">即将推出</span></button>'
     +'<button class="pop-item" data-m="copy">'+ic('link')+'<span class="pi-t">复制双链</span>'
     + (settings.shortcuts.copyLink ? '<span style="margin-left:auto" class="mono">' + bindingHTML(settings.shortcuts.copyLink) + '</span>' : '') + '</button>'
     +'<button class="pop-item" data-m="src">'+ic('code')+'<span class="pi-t">Markdown 源码</span>'
     + (settings.shortcuts.markdownSource ? '<span style="margin-left:auto">' + bindingHTML(settings.shortcuts.markdownSource) + '</span>' : '') + '</button>'
-    +'<button class="pop-item" data-m="history">'+ic('history')+'<span class="pi-t">版本历史</span></button>'
+    +'<button class="pop-item" data-m="history">'+ic('history')+'<span class="pi-t">版本历史</span><span class="scope-badge" style="margin-left:auto">即将推出</span></button>'
     +'<button class="pop-item" data-m="rename">'+ic('type')+'<span class="pi-t">重命名</span></button>'
     +'<button class="pop-item" data-m="move">'+ic('folder')+'<span class="pi-t">移动到目录…</span></button>'
-    +'<button class="pop-item" data-m="duplicate">'+ic('copy')+'<span class="pi-t">创建副本</span></button>'
-    +'<button class="pop-item" data-m="save-template">'+ic('layout-template')+'<span class="pi-t">存为模板</span></button>'
+    +'<button class="pop-item" data-m="duplicate">'+ic('copy')+'<span class="pi-t">创建副本</span><span class="scope-badge" style="margin-left:auto">即将推出</span></button>'
+    +'<button class="pop-item" data-m="save-template">'+ic('layout-template')+'<span class="pi-t">存为模板</span><span class="scope-badge" style="margin-left:auto">即将推出</span></button>'
     +'<button class="pop-item" data-m="focus">'+ic('maximize')+'<span class="pi-t">'+(settings.focus?'退出专注模式':'专注模式')+'</span>'
     + (settings.shortcuts.focusMode ? '<span style="margin-left:auto">' + bindingHTML(settings.shortcuts.focusMode) + '</span>' : '') + '</button>'
     +'<div class="sep" style="margin:5px 0"></div>'
@@ -6996,30 +7280,63 @@ $('#more-btn').addEventListener('click', function(){ openMoreMenu(this); });
 /* 头像昵称菜单：点侧栏底部用户行向上弹出，库健康 / 附件 / 回收站 / 设置 / 登出收一处，
    不再设独立「更多」入口。计数在菜单内逐项显示，库健康警示数同时留在用户行徽标上（renderNav 同步）。
    再次点击用户行收起菜单：mousedown 先阻止 document 的外部点击关闭，click 再切换。 */
-function openSbMenu(anchor){
+function openSbMenu(anchor, mobile){
   var hc = healthCount();
   var tc = NOTES.filter(function(n){ return n.deleted; }).length;
   function item(act, icon, label, desc, cnt, warn){
-    var active = state.view==='utility' && state.utility===act;
+    var active = (state.view==='utility' && state.utility===act)
+      || (act==='graph' && state.view==='graph')
+      || (act==='templates' && state.view==='utility' && state.utility==='template-edit');
     return '<button class="pop-item'+(active?' active':'')+'" role="menuitem" data-sb-menu="'+act+'" aria-label="'+label+'" title="'+desc+'">'
       + ic(icon) + '<span class="pi-t" style="flex:1">'+label+'</span>'
       + (cnt ? '<span class="pop-cnt'+(warn?' warn':'')+'">'+cnt+'</span>' : '') + '</button>';
   }
-  var p = openPop(anchor,
-    item('health', 'todo', '库健康', '死链 / 孤儿 / 缺失附件 / 解析错误', hc, true)
-    + item('attachments', 'paperclip', '附件', '全库附件与孤儿清理', allAttachmentFiles().length, false)
-    + item('trash', 'trash', '回收站', '恢复或彻底删除已删笔记', tc, false)
-    + '<div class="sep" style="margin:5px 0"></div>'
-    + '<button class="pop-item" role="menuitem" data-sb-menu="settings" aria-label="设置" title="通用、外观、编辑器与存储">' + ic('sliders')
+  var settingsItem = '<button class="pop-item" role="menuitem" data-sb-menu="settings" aria-label="设置" title="通用、外观、编辑器与存储">' + ic('sliders')
     + '<span class="pi-t" style="flex:1">设置</span>'
-    + (settings.shortcuts.settings ? '<span class="mono">' + bindingHTML(settings.shortcuts.settings) + '</span>' : '') + '</button>'
-    + '<div class="sep" style="margin:5px 0"></div>'
-    + '<button class="pop-item" role="menuitem" data-sb-menu="logout" aria-label="登出" title="登出后回到登录页">' + ic('logout')
-    + '<span class="pi-t" style="flex:1">登出</span></button>',
-    Math.max(252, anchor.offsetWidth), 'left');
+    + (!mobile && settings.shortcuts.settings ? '<span class="mono">' + bindingHTML(settings.shortcuts.settings) + '</span>' : '') + '</button>';
+  var logoutItem = '<button class="pop-item" role="menuitem" data-sb-menu="logout" aria-label="登出" title="登出后回到登录页">' + ic('logout')
+    + '<span class="pi-t" style="flex:1">登出</span></button>';
+  var html;
+  if(mobile){
+    /* 手机头像菜单收全部二级入口：图谱 / 模板 / 标签（浏览与维护的
+       二级面）+ 附件 / 回收站 / 库健康（低频维护）+ 设置 / 登出；
+       索引状态与重建在菜单底部，不占底栏与文件页 */
+    var name = AUTH.nickname || AUTH.username;
+    html = '<div class="avatar-menu-head"><span class="avatar" aria-hidden="true">'
+      + esc((name || '?').slice(0, 1).toUpperCase()) + '</span>'
+      + '<span style="flex:1;min-width:0"><span class="u-name" data-no-i18n>' + esc(name) + '</span>'
+      + '<span class="u-sub">@' + esc(AUTH.username) + ' · 已登录</span></span></div>'
+      + item('graph', 'graph', '图谱', '局部图谱与全部深度', '', false)
+      + item('templates', 'layout-template', '模板管理', '新建笔记的模板', TEMPLATES.length, false)
+      + item('tags', 'tag', '标签管理', '搜索、合并与删除标签', '', false)
+      + '<div class="sep" style="margin:5px 0"></div>'
+      + item('attachments', 'paperclip', '附件', '全库附件与孤儿清理', allAttachmentFiles().length, false)
+      + item('trash', 'trash', '回收站', '恢复或彻底删除已删笔记', tc, false)
+      + item('health', 'todo', '库健康', '死链 / 孤儿 / 缺失附件 / 解析错误', hc, true)
+      + '<div class="sep" style="margin:5px 0"></div>'
+      + settingsItem + logoutItem
+      + '<div class="sep" style="margin:5px 0"></div>'
+      + '<div class="avatar-menu-foot"><span class="dot-live" aria-hidden="true"></span>'
+      + '<span id="avatar-index-status">索引就绪</span>'
+      + '<button class="sync-btn" type="button" data-sb-menu="rebuild" aria-label="重建索引">'
+      + ic('refresh','sm') + '<span>重建索引</span></button></div>';
+  } else {
+    html = item('health', 'todo', '库健康', '死链 / 孤儿 / 缺失附件 / 解析错误', hc, true)
+      + item('attachments', 'paperclip', '附件', '全库附件与孤儿清理', allAttachmentFiles().length, false)
+      + item('trash', 'trash', '回收站', '恢复或彻底删除已删笔记', tc, false)
+      + '<div class="sep" style="margin:5px 0"></div>'
+      + settingsItem
+      + '<div class="sep" style="margin:5px 0"></div>'
+      + logoutItem;
+  }
+  var p = openPop(anchor, html,
+    mobile ? 276 : Math.max(252, anchor.offsetWidth), mobile ? undefined : 'left');
   p.classList.add('sb-menu-pop');
+  if(mobile) p.classList.add('avatar-menu-pop');
   p.setAttribute('role', 'menu');
-  p.setAttribute('aria-label', '更多：库健康、附件、回收站、设置、登出');
+  p.setAttribute('aria-label', mobile
+    ? '更多：图谱、模板、附件、回收站、库健康、设置、登出'
+    : '更多：库健康、附件、回收站、设置、登出');
   anchor.setAttribute('aria-expanded', 'true');
   $$('[data-sb-menu]', p).forEach(function(b){
     b.addEventListener('click', function(){
@@ -7027,6 +7344,8 @@ function openSbMenu(anchor){
       closePop();
       if(act === 'logout'){ logout(); return; }
       if(act === 'settings') openSettings();
+      else if(act === 'rebuild') rebuildIndex();
+      else if(act === 'graph'){ state.graphMode = 'local'; showView('graph'); }
       else showUtility(act);
       closeSidebarMobile();
     });
@@ -7036,6 +7355,11 @@ $('#sb-user').addEventListener('mousedown', function(e){ e.stopPropagation(); })
 $('#sb-user').addEventListener('click', function(){
   if(popEl && popEl.classList.contains('sb-menu-pop')) closePop();
   else openSbMenu(this);
+});
+$('#avatar-btn').addEventListener('mousedown', function(e){ e.stopPropagation(); });
+$('#avatar-btn').addEventListener('click', function(){
+  if(popEl && popEl.classList.contains('avatar-menu-pop')) closePop();
+  else openSbMenu(this, true);
 });
 /* ---- 单用户授权：侧栏头像昵称行（菜单入口）/ 登出 / 登录页 ---- */
 function renderAuthUser(){
@@ -7048,6 +7372,13 @@ function renderAuthUser(){
     + '<span class="u-sub" style="display:block">@' + esc(AUTH.username) + ' · 已登录</span></span>'
     + '<span class="sb-menu-cnt" id="sb-menu-count" title="库健康待处理">' + (hc ? hc : '') + '</span>'
     + '<span class="sb-user-chev" aria-hidden="true">' + ic('chev-down','sm') + '</span>';
+  /* 手机顶栏头像：首字母 + 库健康徽标，点开二级入口菜单 */
+  var ab = $('#avatar-btn');
+  if(ab){
+    ab.setAttribute('aria-label', name + '，更多：图谱、模板、附件、回收站、库健康、设置、登出');
+    ab.innerHTML = '<span aria-hidden="true">' + esc((name || '?').slice(0, 1).toUpperCase()) + '</span>'
+      + '<span class="avatar-badge" title="库健康待处理"' + (hc ? '' : ' style="display:none"') + '>' + (hc ? hc : '') + '</span>';
+  }
 }
 function logout(){
   AUTH.loggedIn = false;
@@ -7125,7 +7456,7 @@ function renderRightPanel(){
       return '<button class="bl-card" data-rbl="'+bl.id+'" style="margin-bottom:9px"><span class="t">'+src.icon+' '+esc(src.title)+'</span><span class="s" style="-webkit-line-clamp:3">'+backlinkContextHTML(bl.s)+'</span></button>';
     }).join('');
     var mentions = findUnlinkedMentions(n);
-    html2 += '<div class="rp-h">未链接的提及 · '+mentions.length+'</div>';
+    html2 += '<div class="rp-h">未链接的提及 · '+mentions.length+' <span class="scope-badge">即将推出</span></div>';
     if(!mentions.length) html2 += '<p style="color:var(--muted-foreground);font-size:13px;line-height:1.65">其他笔记里还没有提到这篇。提到时会出现在这里，一键转成双链。</p>';
     html2 += mentions.map(function(m){
       return '<div class="mention-row"><span style="font-size:17px">'+m.note.icon+'</span><span style="flex:1;min-width:0">'
@@ -7149,7 +7480,7 @@ function renderRightPanel(){
     body.innerHTML = '<div class="rp-h">局部图谱 · 深度 1</div>'
       + '<div class="mini-graph"><div class="dot-pattern"></div>'+miniGraphSVG(n)+'</div>'
       + '<button class="btn btn-outline" id="rp-open-graph" style="width:100%;margin-top:11px">'+ic('graph')+'打开局部图谱</button>'
-      + '<p style="color:var(--muted-foreground);font-size:12px;line-height:1.6;margin:8px 0 0">局部图谱可调深度；全局图谱显示全部深度、不设深度调节。</p>'
+      + '<p style="color:var(--muted-foreground);font-size:12px;line-height:1.6;margin:8px 0 0">局部图谱可调深度；全局图谱显示全部深度、不设深度调节，<span class="scope-badge">即将推出</span>。</p>'
       + '<div class="rp-h">图例</div>'
       + kv('● 当前页', '') + kv('● 链接笔记', '') + kv('● 标签', '');
     $$('[data-mg]', body).forEach(function(el){
@@ -7192,16 +7523,19 @@ function showView(view){
   if(typeof closeSlash === 'function') closeSlash();
   state.view = view;
   document.body.setAttribute('data-view', view);
-  /* 移动端任何导航（侧栏 / 命令面板 / 卡片）都收起抽屉，不挡新页面 */
+  /* iPad 任何导航都收起抽屉，不挡新页面（手机无抽屉） */
   closeSidebarMobile();
   $('#view-editor').hidden = view !== 'editor';
   $('#view-home').hidden = view !== 'home';
+  $('#view-files').hidden = view !== 'files';
   $('#view-graph').hidden = view !== 'graph';
   $('#view-utility').hidden = view !== 'utility';
+  $('#view-search').hidden = view !== 'search';
   var sec = $('#view-' + view);
   sec.classList.remove('view-in'); void sec.offsetWidth; sec.classList.add('view-in');
   if(view === 'home'){ renderHome(); $('#crumbs').innerHTML = '<button class="crumb cur">'+ic('home','sm')+' 主页</button>'; }
-  if(view === 'graph'){ renderGraph(); $('#crumbs').innerHTML = '<button class="crumb cur">'+ic('graph','sm')+' '+(state.graphMode==='local'?'局部图谱':'全局图谱')+'</button><span class="crumb-meta" style="color:var(--muted-foreground);font-size:12.5px;margin-left:6px;white-space:nowrap">'+(state.graphMode==='local' ? '以《'+esc(byId[state.noteId].title)+'》为中心 · 深度 '+state.graphDepth : '全部深度 · 1,284 篇笔记 · 3,421 条双链')+'</span>'; }
+  if(view === 'files'){ renderFiles(); $('#crumbs').innerHTML = '<button class="crumb cur">'+ic('folder','sm')+' 文件</button>'; }
+  if(view === 'graph'){ renderGraph(); $('#crumbs').innerHTML = '<button class="crumb cur">'+ic('graph','sm')+' '+(state.graphMode==='local'?'局部图谱':'全局图谱 · 即将推出')+'</button><span class="crumb-meta" style="color:var(--muted-foreground);font-size:12.5px;margin-left:6px;white-space:nowrap">'+(state.graphMode==='local' ? '以《'+esc(byId[state.noteId].title)+'》为中心 · 深度 '+state.graphDepth : '全部深度 · 1,284 篇笔记 · 3,421 条双链')+'</span>'; }
   if(view === 'utility'){
     renderUtility();
     if(state.utility === 'template-edit'){
@@ -7214,12 +7548,202 @@ function showView(view){
       $('#crumbs').innerHTML = '<button class="crumb cur">'+ic(utilityMeta[0],'sm')+' '+utilityMeta[1]+'</button>';
     }
   }
+  if(view === 'search'){
+    /* 手机独立搜索页：组件挂进页面（不叠层），保留当前查询重渲染；
+       返回（顶栏后退 / 取消）按导航栈回上一页，点结果进笔记后再返回
+       回到这一页、查询还在。进页聚焦由 openSearchPage 负责，
+       导航回退到这一页不自动弹键盘。 */
+    mountCmdInPage();
+    $('#crumbs').innerHTML = '<button class="crumb cur">'+ic('search','sm')+' 搜索</button>';
+    renderCmd($('#cmd-input').value);
+  }
   if(view === 'editor' && byId[state.noteId]){ /* crumbs set in renderNote */ }
   $('#edit-toolbar').hidden = view !== 'editor';
+  /* 切走编辑视图即退出编辑态，移动端底栏恢复（焦点可能还留在隐藏的编辑器里） */
+  if(typeof syncEditingChrome === 'function') syncEditingChrome();
   renderNav();
   scrollEl.scrollTop = 0;
   requestAnimationFrame(updateScrollChrome);
-  if(view !== 'editor') pushNav({view:view, utility:state.utility});
+  if(view !== 'editor') pushNav({view:view, utility:view === 'utility' ? state.utility : null, dir:view === 'files' ? state.filesDir : null});
+}
+
+/* ================= 手机文件页（整屏文件树） =================
+   取消侧边抽屉后，文件浏览是整屏一页：顶部常用——收藏 / 最近
+   横滑卡片（只在库根出现）；下面面包屑钻取文件夹（点文件夹进入、
+   点面包屑回上层，不做树形展开挤压行高），行高 ≥60px 大触控，
+   文件夹在前、笔记在后。新建 / 重命名内联在行上，与桌面文件树
+   同源同状态（renderSidebar 钩子同步重渲染）。长按或点 ··· 出
+   与桌面相同的笔记 / 目录菜单。 */
+function filesCurrentDir(){
+  if(!state.filesDir) return null;
+  var hit = findDir(state.filesDir);
+  if(!hit){ state.filesDir = null; return null; }
+  return hit.node;
+}
+function filesCrumbChain(){
+  var chain = [], id = state.filesDir, guard = 0;
+  while(id && guard++ < 20){
+    var hit = findDir(id);
+    if(!hit) break;
+    chain.unshift(hit.node);
+    id = hit.parent ? hit.parent.id : null;
+  }
+  return chain;
+}
+function railCardHTML(n, meta){
+  return '<button class="rail-card" data-files-note="' + n.id + '">'
+    + '<span class="rc-icon" aria-hidden="true">' + n.icon + '</span>'
+    + '<span class="rc-t" data-no-i18n>' + esc(n.title) + '</span>'
+    + '<span class="rc-m">' + esc(meta) + '</span></button>';
+}
+function fileRowHTML(kind, item){
+  var renaming = state.renaming && state.renaming.kind === kind && state.renaming.id === item.id;
+  var tile, title, meta, tail = '';
+  if(kind === 'dir'){
+    var sub = (item.dirs || []).length;
+    tile = item.icon ? esc(item.icon) : ic('folder');
+    title = item.folder;
+    meta = dirNoteCount(item) + ' 篇' + (sub ? ' · ' + sub + ' 个子目录' : '');
+    tail = '<span class="fr-chev" aria-hidden="true">' + ic('chev-right') + '</span>';
+  } else {
+    tile = item.icon;
+    title = item.title;
+    meta = fmtDisplay(item.updated) + (item.snippet ? ' · ' + item.snippet : '');
+    if(item.fav) tail = '<span class="fr-star" aria-label="已收藏">' + ic('star','sm') + '</span>';
+  }
+  var active = kind === 'note' && state.noteId === item.id;
+  return '<div class="file-row' + (active ? ' active' : '') + '" role="button" tabindex="0"'
+    + (kind === 'dir' ? ' data-files-dir="' + item.id + '" aria-label="目录 ' + esc(title) + '"'
+                      : ' data-files-note="' + item.id + '" aria-label="' + esc(title) + '"') + '>'
+    + '<span class="fr-tile" aria-hidden="true">' + tile + '</span>'
+    + (renaming
+        ? '<input class="files-rename" id="files-rename-input" value="' + esc(title) + '"'
+          + ' aria-label="' + (kind === 'dir' ? '目录名称' : '笔记名称') + '" autocomplete="off" spellcheck="false" />'
+        : '<span class="fr-main"><span class="fr-t" data-no-i18n>' + esc(title) + '</span>'
+          + '<span class="fr-m"' + (kind === 'note' ? ' data-no-i18n' : '') + '>' + esc(meta) + '</span></span>' + tail)
+    + (renaming ? '' : '<button class="icon-btn fr-more" data-files-more="' + kind + ':' + item.id + '"'
+        + ' title="更多操作" aria-label="更多操作">' + ic('more') + '</button>')
+    + '</div>';
+}
+function renderFiles(){
+  var dir = filesCurrentDir();
+  var chain = filesCrumbChain();
+  var dirs = dir ? (dir.dirs || []) : TREE;
+  var kidIds = dir ? (dir.kids || []) : ROOT_KIDS;
+  var notes = kidIds.filter(function(id){ return byId[id] && !byId[id].deleted; })
+    .map(function(id){ return byId[id]; });
+  var html = '<div class="files-page">';
+  if(!dir){
+    var favs = NOTES.filter(function(n){ return n.fav && !n.deleted; });
+    var recent = NOTES.filter(function(n){ return !n.deleted; })
+      .slice().sort(function(a, b){ return String(b.updated).localeCompare(String(a.updated)); })
+      .slice(0, 8);
+    html += '<h2 class="files-sec-h">' + ic('star','sm') + '收藏'
+      + '<span class="scope-badge" title="收藏落盘即将推出">即将推出</span>'
+      + (favs.length ? '<span class="cnt">' + favs.length + '</span>' : '') + '</h2>'
+      + (favs.length
+          ? '<div class="files-rail">' + favs.map(function(n){ return railCardHTML(n, n.folder); }).join('') + '</div>'
+          : '<p style="margin:0 2px 6px;color:var(--muted-foreground);font-size:13.5px">暂无收藏</p>')
+      + '<h2 class="files-sec-h">' + ic('clock','sm') + '最近编辑</h2>'
+      + '<div class="files-rail">' + recent.map(function(n){ return railCardHTML(n, fmtDisplay(n.updated)); }).join('') + '</div>';
+  }
+  html += '<div class="files-bar"><nav class="files-crumbs" aria-label="文件夹路径">'
+    + '<button class="fc' + (dir ? '' : ' cur') + '" data-files-crumb="">' + ic('folder','sm') + '文件</button>'
+    + chain.map(function(d, i){
+        var last = i === chain.length - 1;
+        return '<span class="fc-sep" aria-hidden="true">' + ic('chev-right','sm') + '</span>'
+          + '<button class="fc' + (last ? ' cur' : '') + '" data-files-crumb="' + d.id + '"'
+          + (last ? ' aria-current="page"' : '') + '><span data-no-i18n>' + esc(d.folder) + '</span></button>';
+      }).join('')
+    + '</nav><span class="files-acts">'
+    + '<button class="btn btn-outline" data-files-create="dir">' + ic('folder-plus','sm') + '新建目录</button>'
+    + '<button class="btn btn-primary" data-files-create="note">' + ic('pen','sm') + '新建笔记</button>'
+    + '</span></div>';
+  if(!dirs.length && !notes.length){
+    html += '<div class="files-list"><div class="files-empty">'
+      + (dir ? '这个文件夹还是空的。' : '还没有笔记。')
+      + '<br><button class="btn btn-primary" data-files-create="note">' + ic('pen','sm') + '新建笔记</button>'
+      + '</div></div>';
+  } else {
+    html += '<div class="files-list">'
+      + dirs.map(function(d){ return fileRowHTML('dir', d); }).join('')
+      + notes.map(function(n){ return fileRowHTML('note', n); }).join('')
+      + '</div>'
+      + '<p class="files-foot">长按或点 ··· 可重命名、移动、删除</p>';
+  }
+  html += '</div>';
+  $('#view-files').innerHTML = html;
+  $$('#view-files [data-files-note]').forEach(function(el){
+    el.addEventListener('click', function(e){
+      if(e.target.closest('[data-files-more], .files-rename')) return;
+      if(el.getAttribute('data-long-pressed')){ el.removeAttribute('data-long-pressed'); return; }
+      openNote(el.getAttribute('data-files-note'));
+    });
+    if(el.classList.contains('file-row')){
+      bindLongPress(el, function(x, y){
+        var n = byId[el.getAttribute('data-files-note')];
+        if(n) openMoreMenu(pointAnchor(x, y), n);
+      });
+    }
+  });
+  $$('#view-files [data-files-dir]').forEach(function(el){
+    el.addEventListener('click', function(e){
+      if(e.target.closest('[data-files-more], .files-rename')) return;
+      if(el.getAttribute('data-long-pressed')){ el.removeAttribute('data-long-pressed'); return; }
+      state.filesDir = el.getAttribute('data-files-dir');
+      renderFiles();
+      pushNav({view:'files', dir:state.filesDir});
+      scrollEl.scrollTop = 0;
+    });
+    bindLongPress(el, function(x, y){
+      openFolderMenu(pointAnchor(x, y), el.getAttribute('data-files-dir'));
+    });
+  });
+  $$('#view-files .file-row').forEach(function(el){
+    el.addEventListener('keydown', function(e){
+      if(e.target.closest('.files-rename, [data-files-more]')) return;
+      if(e.key === 'Enter' || e.key === ' '){ e.preventDefault(); el.click(); }
+    });
+  });
+  $$('#view-files [data-files-crumb]').forEach(function(b){
+    b.addEventListener('click', function(){
+      state.filesDir = b.getAttribute('data-files-crumb') || null;
+      renderFiles();
+      pushNav({view:'files', dir:state.filesDir});
+      scrollEl.scrollTop = 0;
+    });
+  });
+  $$('#view-files [data-files-create]').forEach(function(b){
+    b.addEventListener('click', function(){
+      createInDir(state.filesDir, b.getAttribute('data-files-create'));
+    });
+  });
+  $$('#view-files [data-files-more]').forEach(function(b){
+    b.addEventListener('click', function(e){
+      e.stopPropagation();
+      var parts = b.getAttribute('data-files-more').split(':');
+      if(parts[0] === 'dir') openFolderMenu(b, parts[1]);
+      else openMoreMenu(b, byId[parts[1]]);
+    });
+  });
+  var input = $('#files-rename-input');
+  if(input){
+    var done = false;
+    requestAnimationFrame(function(){
+      input.focus();
+      input.select();
+      input.scrollIntoView({block:'nearest'});
+    });
+    input.addEventListener('click', function(e){ e.stopPropagation(); });
+    input.addEventListener('keydown', function(e){
+      e.stopPropagation();
+      if(e.key === 'Enter'){ e.preventDefault(); done = true; commitRename(input.value); }
+      else if(e.key === 'Escape'){ e.preventDefault(); done = true; cancelRename(); }
+    });
+    input.addEventListener('blur', function(){
+      if(!done && state.renaming) commitRename(input.value);
+    });
+  }
 }
 
 /* ================= Home ================= */
@@ -7274,7 +7798,7 @@ function renderHome(){
   +   '<h2 class="sec-h" style="margin-top:30px">'+ic('tag')+'热门标签</h2>'
   +   '<div class="tag-cloud" style="padding:0">'+TAGS.map(function(t){ return '<button class="badge tag-badge'+tagSelectedClass(t[0])+'" data-tag="'+t[0]+'" aria-pressed="'+!!tagSelectedClass(t[0])+'" style="font-size:13px;padding:5px 11px">#'+t[0]+' <span class="t-cnt">'+t[2]+'</span></button>'; }).join('')+'</div>'
   + '</div><div>'
-  +   '<h2 class="sec-h">'+ic('zap')+'库动态</h2>'
+  +   '<h2 class="sec-h">'+ic('zap')+'库动态 <span class="scope-badge" title="库动态即将推出">即将推出</span></h2>'
   +   '<div class="act-list" id="act-list">'
   +   ACTIVITY.map(function(a, i){
         var aAt = a.minsAgo == null ? calibration.last : new Date(Date.now() - a.minsAgo * 60000);
@@ -7298,7 +7822,11 @@ function renderHome(){
     b.addEventListener('click', function(){ openCmd(b.getAttribute('data-tag')); });
   });
   runTickers($('#view-home'));
-  $('#home-all').addEventListener('click', function(){ openCmd(); });
+  $('#home-all').addEventListener('click', function(){
+    /* 手机全部笔记就是文件页；桌面侧栏文件树常驻，仍走命令面板跳转 */
+    if(mqPhone.matches){ state.filesDir = null; showView('files'); }
+    else openCmd();
+  });
   function quickCreate(){
     var v = $('#quick-input').value.trim();
     if(!v){ $('#quick-input').focus(); return; }
@@ -7392,11 +7920,11 @@ function renderGraph(){
   '<div class="graph-wrap"><div class="dot-pattern"></div>'
   + '<svg id="graph-svg" viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="xMidYMid meet" aria-label="笔记图谱">'
   + '<g id="graph-world">' + edgeHTML + nodeHTML + '</g></svg>'
-  + '<div class="graph-bar"><div class="seg"><button class="' + (state.graphMode==='local'?'active':'') + '" id="g-local">局部图谱</button><button class="' + (state.graphMode==='global'?'active':'') + '" id="g-global">全局图谱</button></div>'
+  + '<div class="graph-bar"><div class="seg"><button class="' + (state.graphMode==='local'?'active':'') + '" id="g-local">局部图谱</button><button class="' + (state.graphMode==='global'?'active':'') + '" id="g-global">全局图谱 · 即将推出</button></div>'
   + '<div class="graph-tools">'
   + (state.graphMode==='local'
       ? '<span>深度</span><input type="range" min="1" max="3" value="' + state.graphDepth + '" id="g-depth" aria-label="局部图谱深度" /><span id="g-depth-lab">' + state.graphDepth + '</span>'
-      : '<span>全部深度</span>')
+      : '<span>全部深度</span><span class="scope-badge">即将推出</span>')
   + '<span class="g-hint-sep" style="width:1px;height:16px;background:var(--border-strong)"></span><span class="g-hint">拖拽节点 · 滚轮缩放 · 拖空白平移</span></div>'
   + '<span style="flex:1"></span><button class="btn btn-outline" id="g-recenter">' + ic('refresh','sm') + '重新布局</button></div>'
   + '<div class="graph-legend">'
@@ -7635,7 +8163,7 @@ function renderGraph(){
   $('#g-global').addEventListener('click', function(){
     state.graphMode = 'global';
     renderGraph();
-    $('#crumbs').innerHTML = '<button class="crumb cur">' + ic('graph','sm') + ' 全局图谱</button><span class="crumb-meta" style="color:var(--muted-foreground);font-size:12.5px;margin-left:6px;white-space:nowrap">全部深度 · 1,284 篇笔记 · 3,421 条双链</span>';
+    $('#crumbs').innerHTML = '<button class="crumb cur">' + ic('graph','sm') + ' 全局图谱 · 即将推出</button><span class="crumb-meta" style="color:var(--muted-foreground);font-size:12.5px;margin-left:6px;white-space:nowrap">全部深度 · 1,284 篇笔记 · 3,421 条双链</span>';
   });
   $('#g-recenter').addEventListener('click', function(){
     var defaults = graphDefaults(W);
@@ -7668,10 +8196,10 @@ function highlightGraph(id){
 var ACTIONS = [
   {icon:'✏️', t:'新建笔记', s:'先选模板（空白默认），按设置的位置创建', run:function(){ newNote(); }},
   {icon:'📁', t:'新建目录', s:'在根目录创建，内联命名', run:function(){ createInDir(null, 'dir'); }},
-  {icon:'🗂️', t:'打开模板管理', s:'新建笔记时可选的模板', run:function(){ showUtility('templates'); }},
+  {icon:'🗂️', t:'打开模板管理', s:'新建笔记时可选的模板（即将推出）', run:function(){ showUtility('templates'); }},
   {icon:'🏷️', t:'打开标签管理', s:'搜索、排序、合并、清理与批量整理标签', run:function(){ showUtility('tags'); }},
-  {icon:'🏠', t:'回到主页', s:'最近编辑（库动态）', run:function(){ showView('home'); }},
-  {icon:'🕸️', t:'打开图谱', s:'默认局部图谱（可调深度）· 全局图谱（全部深度）', run:function(){ state.graphMode = 'local'; showView('graph'); }},
+  {icon:'🏠', t:'回到主页', s:'最近编辑（库动态 即将推出）', run:function(){ showView('home'); }},
+  {icon:'🕸️', t:'打开图谱', s:'默认局部图谱（可调深度）· 全局图谱 即将推出（全部深度）', run:function(){ state.graphMode = 'local'; showView('graph'); }},
   {icon:'🩺', t:'打开库健康', s:'死链 / 孤儿 / 缺失附件 / 解析错误', run:function(){ showUtility('health'); }},
   {icon:'📎', t:'打开附件管理', s:'全部附件 / 引用关系 / 孤儿清理', run:function(){ showUtility('attachments'); }},
   {icon:'🌗', t:'切换深色 / 浅色', s:'圆形扩散切换', run:function(){ toggleTheme($('#theme-btn')); }},
@@ -7685,12 +8213,38 @@ var ACTIONS = [
   {icon:'📐', t:'规格与 MVP 切线', s:'设计稿专用 · 发布版移除', run:function(){ openSheet(); }},
   {icon:'🔄', t:'重建索引', s:'重新整理全部笔记的搜索索引', run:function(){ rebuildIndex(); }}
 ];
+/* 搜索组件一处实现、两种挂载：桌面挂回 ⌘K 浮层，手机挂进独立搜索页。
+   手机不叠层：底栏「搜索」与点标签都是切页（进导航栈），
+   返回 / 取消回上一页；桌面 ⌘K 浮层不变。 */
+function mountCmdInPage(){
+  var slot = $('#view-search'), cmd = $('.cmd');
+  if(cmd.parentNode !== slot) slot.appendChild(cmd);
+}
+function mountCmdInOverlay(){
+  var ov = $('#cmd-overlay'), cmd = $('.cmd');
+  if(cmd.parentNode !== ov) ov.appendChild(cmd);
+}
 function openCmd(prefill){
+  if(mqPhone.matches){ openSearchPage(prefill); return; }
+  mountCmdInOverlay();
   $('#cmd-overlay').classList.add('open');
   var input = $('#cmd-input');
   input.value = prefill || '';
+  state.cmdScope = 'all';
   renderCmd(input.value);
   setTimeout(function(){ input.focus(); input.select(); }, 30);
+}
+function openSearchPage(prefill){
+  mountCmdInPage();
+  var input = $('#cmd-input');
+  input.value = prefill || '';
+  state.cmdScope = 'all';
+  showView('search');
+  setTimeout(function(){ input.focus(); input.select(); }, 30);
+}
+function leaveSearchPage(){
+  if(state.navIndex > 0) goNav(-1);
+  else showView('home');
 }
 function closeCmd(){ $('#cmd-overlay').classList.remove('open'); }
 function fuzzyScore(query, text){
@@ -7785,10 +8339,104 @@ function notesForTagQuery(tagQuery){
   }).filter(function(x){ return x.score > 0; })
     .sort(function(a, b){ return b.score - a.score; });
 }
+/* 最近搜索：本机记录（客户端偏好一类，不进笔记库），最多 8 条，
+   打开结果 / 查看全文结果时记下当前查询；空查询时先给最近搜索，
+   可逐条删、可一键清除。设计稿以示例记录演示形态。 */
+var RECENT_SEARCHES = ['索引', '#rust', '双链补全', '前端/react'];
+function recordRecentSearch(q){
+  q = String(q || '').trim();
+  if(!q) return;
+  RECENT_SEARCHES = [q].concat(RECENT_SEARCHES.filter(function(x){
+    return x.toLowerCase() !== q.toLowerCase();
+  })).slice(0, 8);
+}
+/* 范围 chips：全部 / 标题 / 正文 / 标签是全文搜索的范围过滤，
+   # 标签切到标签模式（只匹配标签）。手机上贴在搜索框下、横滑不换行，
+   点按不收键盘（pointerdown preventDefault 后回焦输入框）。 */
+var CMD_SCOPES = [['all','全部'],['title','标题'],['body','正文'],['tags','标签'],['tagmode','# 标签']];
+function renderCmdScope(rawQ){
+  var box = $('#cmd-scope');
+  if(!box) return;
+  var tagMode = parseTagQuery(rawQ) !== null;
+  box.innerHTML = CMD_SCOPES.map(function(sc){
+    var active = sc[0] === 'tagmode' ? tagMode : (!tagMode && state.cmdScope === sc[0]);
+    return '<button data-cmd-scope="' + sc[0] + '" role="tab" aria-selected="' + active
+      + '" class="' + (active ? 'active' : '') + '">' + sc[1] + '</button>';
+  }).join('');
+  $$('[data-cmd-scope]', box).forEach(function(b){
+    b.addEventListener('pointerdown', function(e){ e.preventDefault(); });
+    b.addEventListener('click', function(){
+      var input = $('#cmd-input');
+      var scope = b.getAttribute('data-cmd-scope');
+      if(scope === 'tagmode'){
+        if(parseTagQuery(input.value) === null) input.value = '#' + input.value.trim();
+      } else {
+        state.cmdScope = scope;
+        var tq = parseTagQuery(input.value);
+        if(tq !== null) input.value = tq;
+      }
+      renderCmd(input.value);
+      input.focus();
+    });
+  });
+}
+function cmdGroupHead(title, count, actHTML){
+  return '<div class="cmd-group-head"><span class="g-t">' + esc(title) + '</span>'
+    + (count != null ? '<span class="g-n">' + count + '</span>' : '')
+    + (actHTML || '') + '</div>';
+}
+function cmdItemHTML(it, i){
+  return '<button class="cmd-item' + (i === state.cmdSel ? ' sel' : '') + '" data-cmd="' + i + '">'
+    + '<span class="ci">' + it.icon + '</span><span class="ct"><b>' + highlightMatch(it.t, it.hl || '')
+    + '</b><span>' + highlightMatch(it.s, it.hl || '') + '</span></span>'
+    + '<span class="enter-hint"><kbd>↵</kbd></span></button>';
+}
+function bindCmdItems(list){
+  $$('[data-cmd]', list).forEach(function(b){
+    b.addEventListener('click', function(){
+      var i = +b.getAttribute('data-cmd');
+      var it = state.cmdItems[i];
+      if(it && it.keepOpen) it.run();
+      else runCmd(i);
+    });
+    b.addEventListener('mouseenter', function(){ state.cmdSel = +b.getAttribute('data-cmd'); paintCmdSel(); });
+  });
+  $$('[data-recent-del]', list).forEach(function(b){
+    b.addEventListener('click', function(e){
+      e.stopPropagation();
+      RECENT_SEARCHES.splice(+b.getAttribute('data-recent-del'), 1);
+      renderCmd($('#cmd-input').value);
+      $('#cmd-input').focus();
+    });
+  });
+  var clearRecent = list.querySelector('[data-recent-clear]');
+  if(clearRecent) clearRecent.addEventListener('click', function(){
+    RECENT_SEARCHES = [];
+    renderCmd($('#cmd-input').value);
+    $('#cmd-input').focus();
+  });
+  $$('[data-cmd-tag]', list).forEach(function(b){
+    b.addEventListener('click', function(){
+      var input = $('#cmd-input');
+      input.value = '#' + b.getAttribute('data-cmd-tag');
+      renderCmd(input.value);
+      input.focus();
+    });
+  });
+}
+/* 手机搜索页与桌面命令面板同一套：空查询给最近搜索 / 常用标签 /
+   最近编辑 / 命令，不平铺全部笔记；有查询按标题 / 正文 / 标签 / 命令分组，
+   一篇笔记只进优先级最高的一组（标题 > 标签 > 正文），组头带计数；
+   范围 chips 可只看某一组；# 开头进标签模式（标签 + 带该标签的笔记）。 */
 function renderCmd(rawQ){
   var tagQuery = parseTagQuery(rawQ);
   var allBtn = $('#cmd-all-results');
   if(allBtn) allBtn.textContent = tagQuery !== null ? '查看全部标签结果' : '查看全文结果';
+  var clearBtn = $('#cmd-clear');
+  if(clearBtn) clearBtn.classList.toggle('show', !!String(rawQ || '').trim());
+  renderCmdScope(rawQ);
+  var list = $('#cmd-list');
+  list.scrollTop = 0;
   if(tagQuery !== null){
     var tagItems = allTags().map(function(t){
       return {tag:t, score:tagMatchScore(tagQuery, t.name)};
@@ -7797,7 +8445,7 @@ function renderCmd(rawQ){
       .map(function(x){
         return {icon:'🏷️', t:'#'+x.tag.name,
           s:(x.tag.count ? x.tag.count+' 篇笔记 · ' : '')+'只看带此标签的笔记',
-          group:'标签', hl:tagQuery,
+          group:'标签', hl:tagQuery, keepOpen:true,
           run:function(){
             var input = $('#cmd-input');
             input.value = '#'+x.tag.name;
@@ -7814,71 +8462,138 @@ function renderCmd(rawQ){
     }) : [];
     state.cmdItems = tagItems.concat(taggedNotes);
     state.cmdSel = 0;
-    var tagList = $('#cmd-list');
     var modeHint = '<div class="cmd-mode">'+ic('tag','sm')
       + '<span><strong>标签搜索</strong> · 只匹配标签，列出带 '
       + (tagQuery ? '<strong>#'+esc(tagQuery)+'</strong>' : '该标签') + ' 的笔记'
       + (tagQuery ? '' : '，继续输入标签名') + '；删掉开头的 # 回到全文 / 命令搜索。</span></div>';
     if(!state.cmdItems.length){
-      tagList.innerHTML = modeHint
+      list.innerHTML = modeHint
         + '<div class="cmd-empty">没有匹配「#'+esc(tagQuery)+'」的标签或笔记<br>'
         + '<span style="font-size:12.5px">换个标签名，或删掉 # 做全文搜索</span></div>';
       return;
     }
-    var tagHtml = modeHint, lastTagGroup = '';
+    var tagHtml = modeHint, lastTagGroup = '', tagGroupCount = {};
+    state.cmdItems.forEach(function(it){ tagGroupCount[it.group] = (tagGroupCount[it.group] || 0) + 1; });
     state.cmdItems.forEach(function(it, i){
-      if(it.group !== lastTagGroup){ tagHtml += '<div class="pop-label">'+esc(it.group)+'</div>'; lastTagGroup = it.group; }
-      tagHtml += '<button class="cmd-item'+(i===state.cmdSel?' sel':'')+'" data-cmd="'+i+'">'
-        + '<span class="ci">'+it.icon+'</span><span class="ct"><b>'+highlightMatch(it.t, it.hl)+'</b><span>'+highlightMatch(it.s, it.hl)+'</span></span>'
-        + '<span class="enter-hint"><kbd>↵</kbd></span></button>';
+      if(it.group !== lastTagGroup){ tagHtml += cmdGroupHead(it.group, tagGroupCount[it.group]); lastTagGroup = it.group; }
+      tagHtml += cmdItemHTML(it, i);
     });
-    tagList.innerHTML = tagHtml;
-    $$('[data-cmd]', tagList).forEach(function(b){
-      b.addEventListener('click', function(){
-        var it = state.cmdItems[+b.getAttribute('data-cmd')];
-        if(it && it.group === '标签') it.run();
-        else runCmd(+b.getAttribute('data-cmd'));
-      });
-      b.addEventListener('mouseenter', function(){ state.cmdSel = +b.getAttribute('data-cmd'); paintCmdSel(); });
-    });
+    list.innerHTML = tagHtml;
+    bindCmdItems(list);
     return;
   }
   var q = (rawQ||'').trim().toLowerCase();
-  var noteItems = NOTES.filter(function(n){ return !n.deleted; }).map(function(n){
-    var tagText = n.tags.map(function(t){return t[0];}).join(' ');
-    var aliasText = (n.aliases || []).join(' ');
-    var score = !q ? 1 :
-      fuzzyScore(q, n.title) * 3 + fuzzyScore(q, aliasText) * 3 + fuzzyScore(q, tagText) * 2 +
-      fuzzyScore(q, n.snippet) + fuzzyScore(q, n.folder);
-    return {note:n, score:score};
-  }).filter(function(x){ return x.score > 0; })
-    .sort(function(a, b){ return b.score - a.score; })
-    .map(function(x){
-      var n = x.note;
-      return {icon:n.icon, t:n.title, s:n.folder+(n.aliases.length ? ' · 别名：'+n.aliases.join('、') : '')+' · '+n.snippet, group:'笔记', run:function(){ openNote(n.id); }};
+  if(!q){
+    /* 空查询：最近搜索 → 常用标签 → 最近编辑 → 命令 */
+    var recentItems = RECENT_SEARCHES.map(function(rq, ri){
+      return {icon:'🕘', t:rq, s:'', group:'最近搜索', keepOpen:true, recentIndex:ri,
+        run:function(){
+          var input = $('#cmd-input');
+          input.value = rq;
+          renderCmd(input.value);
+          input.focus();
+        }};
     });
-  var actItems = ACTIONS.filter(function(a){
-    return !q || fuzzyScore(q, a.t + ' ' + a.s) > 0;
-  }).map(function(a){ return {icon:a.icon, t:a.t, s:a.s, group:'命令', run:a.run}; });
-  state.cmdItems = noteItems.concat(actItems);
+    var recentNotes = NOTES.filter(function(n){ return !n.deleted; })
+      .slice().sort(function(a, b){ return a.updated < b.updated ? 1 : -1; }).slice(0, 5)
+      .map(function(n){
+        return {icon:n.icon, t:n.title, s:n.folder+' · '+n.snippet, group:'最近编辑',
+          run:function(){ openNote(n.id); }};
+      });
+    var actItems0 = ACTIONS.map(function(a){
+      return {icon:a.icon, t:a.t, s:a.s, group:'命令', run:a.run};
+    });
+    state.cmdItems = recentItems.concat(recentNotes, actItems0);
+    state.cmdSel = 0;
+    var html0 = '', idx0 = 0;
+    if(recentItems.length){
+      html0 += cmdGroupHead('最近搜索', null,
+        '<button class="g-act" data-recent-clear>清除</button>');
+      recentItems.forEach(function(it){
+        html0 += '<div class="cmd-recent' + (idx0 === state.cmdSel ? ' sel' : '') + '">'
+          + '<button class="cmd-recent" style="flex:1;min-width:0;padding:0;min-height:36px" data-cmd="' + idx0 + '">'
+          + '<span class="ci">' + ic('clock','sm') + '</span><span class="ct">' + esc(it.t) + '</span></button>'
+          + '<button class="cmd-recent-x" data-recent-del="' + it.recentIndex + '" aria-label="删除这条最近搜索">' + ic('x','sm') + '</button></div>';
+        idx0++;
+      });
+    }
+    var topTags = allTags().slice().sort(function(a, b){ return b.count - a.count; }).slice(0, 8);
+    if(topTags.length){
+      html0 += cmdGroupHead('常用标签', null)
+        + '<div class="cmd-tagchips">' + topTags.map(function(t){
+            return '<button data-cmd-tag="' + esc(t.name) + '">#' + esc(t.name)
+              + (t.count ? '<span class="t-cnt">' + t.count + '</span>' : '') + '</button>';
+          }).join('') + '</div>';
+    }
+    html0 += cmdGroupHead('最近编辑', recentNotes.length);
+    recentNotes.forEach(function(it){ html0 += cmdItemHTML(it, idx0++); });
+    html0 += cmdGroupHead('命令', actItems0.length);
+    actItems0.forEach(function(it){ html0 += cmdItemHTML(it, idx0++); });
+    list.innerHTML = html0;
+    bindCmdItems(list);
+    return;
+  }
+  /* 有查询：按标题 / 标签 / 正文打分分组，一篇只进一组 */
+  var entries = NOTES.filter(function(n){ return !n.deleted; }).map(function(n){
+    var titleScore = fuzzyScore(q, n.title) * 3
+      + (settings.searchAliases ? fuzzyScore(q, (n.aliases || []).join(' ')) * 3 : 0);
+    var tagScore = settings.searchTags ? fuzzyScore(q, n.tags.map(function(t){ return t[0]; }).join(' ')) * 2 : 0;
+    var bodyText = notePlainText(n);
+    var bodyScore = fuzzyScore(q, bodyText);
+    var group = titleScore > 0 ? 'title' : tagScore > 0 ? 'tags' : bodyScore > 0 ? 'body' : null;
+    var idx = bodyText.toLowerCase().indexOf(q);
+    var snippet = idx > -1 ? bodyText.slice(Math.max(0, idx - 30), idx + q.length + 54) : n.snippet;
+    return {note:n, titleScore:titleScore, tagScore:tagScore, bodyScore:bodyScore,
+      group:group, snippet:snippet,
+      score:titleScore + tagScore + bodyScore};
+  }).filter(function(x){
+    if(state.cmdScope === 'title') return x.titleScore > 0;
+    if(state.cmdScope === 'body') return x.bodyScore > 0;
+    if(state.cmdScope === 'tags') return x.tagScore > 0;
+    return !!x.group;
+  });
+  var GROUP_DEFS = [['title','标题匹配'],['body','正文匹配'],['tags','标签匹配']];
+  var grouped = [], groupCounts = {};
+  GROUP_DEFS.forEach(function(gd){
+    if(state.cmdScope !== 'all' && state.cmdScope !== gd[0]) return;
+    var inGroup = entries.filter(function(x){
+      return state.cmdScope === 'all' ? x.group === gd[0]
+        : gd[0] === 'title' ? x.titleScore > 0
+        : gd[0] === 'body' ? x.bodyScore > 0 : x.tagScore > 0;
+    }).sort(function(a, b){ return b.score - a.score; });
+    groupCounts[gd[1]] = inGroup.length;
+    inGroup.slice(0, 10).forEach(function(x){
+      var n = x.note;
+      grouped.push({icon:n.icon, t:n.title, group:gd[1], hl:q,
+        s: gd[0] === 'tags'
+          ? n.tags.map(function(t){ return '#'+t[0]; }).join(' ') + ' · ' + n.folder
+          : gd[0] === 'body' ? '…' + x.snippet + '…'
+          : n.folder + (n.aliases.length ? ' · 别名：'+n.aliases.join('、') : '') + ' · ' + n.snippet,
+        run:function(){ openNote(n.id); }});
+    });
+  });
+  var actItems = state.cmdScope === 'all'
+    ? ACTIONS.filter(function(a){ return fuzzyScore(q, a.t + ' ' + a.s) > 0; })
+        .map(function(a){ return {icon:a.icon, t:a.t, s:a.s, group:'命令', hl:q, run:a.run}; })
+    : [];
+  groupCounts['命令'] = actItems.length;
+  state.cmdItems = grouped.concat(actItems);
   state.cmdSel = 0;
-  var list = $('#cmd-list');
   if(!state.cmdItems.length){
-    list.innerHTML = '<div class="cmd-empty">没有匹配「'+esc(q)+'」的笔记<br><span style="font-size:12.5px">按回车用这个标题新建一篇</span></div>';
+    list.innerHTML = '<div class="cmd-empty">没有匹配「'+esc(q)+'」的笔记<br>'
+      + '<span style="font-size:12.5px">'
+      + (state.cmdScope !== 'all' ? '当前只搜「' + esc((CMD_SCOPES.filter(function(x){ return x[0] === state.cmdScope; })[0] || [])[1] || '') + '」，切回「全部」或换个关键词'
+        : '换个关键词，或输入 #标签 只搜标签；按回车用这个标题新建一篇')
+      + '</span></div>';
     return;
   }
   var html = '', lastGroup = '';
   state.cmdItems.forEach(function(it, i){
-    if(it.group !== lastGroup){ html += '<div class="pop-label">'+it.group+'</div>'; lastGroup = it.group; }
-    html += '<button class="cmd-item'+(i===state.cmdSel?' sel':'')+'" data-cmd="'+i+'">'
-      + '<span class="ci">'+it.icon+'</span><span class="ct"><b>'+highlightMatch(it.t, q)+'</b><span>'+highlightMatch(it.s, q)+'</span></span>'
-      + '<span class="enter-hint"><kbd>↵</kbd></span></button>';
+    if(it.group !== lastGroup){ html += cmdGroupHead(it.group, groupCounts[it.group]); lastGroup = it.group; }
+    html += cmdItemHTML(it, i);
   });
   list.innerHTML = html;
-  $$('[data-cmd]', list).forEach(function(b){
-    b.addEventListener('click', function(){ runCmd(+b.getAttribute('data-cmd')); });
-    b.addEventListener('mouseenter', function(){ state.cmdSel = +b.getAttribute('data-cmd'); paintCmdSel(); });
-  });
+  bindCmdItems(list);
 }
 function paintCmdSel(){
   $$('#cmd-list [data-cmd]').forEach(function(b){
@@ -7889,6 +8604,7 @@ function paintCmdSel(){
 }
 function runCmd(i){
   var it = state.cmdItems[i];
+  recordRecentSearch($('#cmd-input').value);
   closeCmd();
   if(it) it.run();
 }
@@ -7899,7 +8615,7 @@ $('#cmd-input').addEventListener('keydown', function(e){
   else if(e.key === 'Enter'){
     e.preventDefault();
     var sel = state.cmdItems[state.cmdSel];
-    if(sel && sel.group === '标签') sel.run();
+    if(sel && sel.keepOpen) sel.run();
     else if(state.cmdItems.length) runCmd(state.cmdSel);
     else if(parseTagQuery(this.value) !== null){ /* 标签模式无结果时不新建笔记 */ }
     else { var v = this.value.trim(); closeCmd(); if(v) newNote(v); }
@@ -7907,11 +8623,24 @@ $('#cmd-input').addEventListener('keydown', function(e){
 });
 $('#cmd-overlay').addEventListener('mousedown', function(e){ if(e.target === this) closeCmd(); });
 $('#cmd-all-results').addEventListener('click', function(){
+  recordRecentSearch($('#cmd-input').value);
   state.searchQuery = $('#cmd-input').value.trim() || state.searchQuery;
   closeCmd();
   showUtility('search');
 });
 $('#sb-search').addEventListener('click', function(){ openCmd(); });
+$('#cmd-clear').addEventListener('pointerdown', function(e){ e.preventDefault(); });
+$('#cmd-clear').addEventListener('click', function(){
+  var input = $('#cmd-input');
+  input.value = '';
+  state.cmdScope = 'all';
+  renderCmd('');
+  input.focus();
+});
+$('#cmd-cancel').addEventListener('click', function(){
+  if(state.view === 'search') leaveSearchPage();
+  else closeCmd();
+});
 /* 按键事件 → 绑定。字母 / 数字 / 标点取物理键位 e.code，
    这样 Shift+1 仍记作 1、换键盘布局键位不漂移；修饰键本身返回 null。 */
 var SC_CODE_KEYS = {
@@ -8080,12 +8809,53 @@ function renderUtility(){
     var matchedTags = tagQuery !== null
       ? allTags().filter(function(t){ return tagMatchScore(tagQuery, t.name) > 0; })
       : [];
+    /* 与搜索页 / 命令面板同一口径：全部范围时按标题 / 正文 / 标签分组，
+       一篇只进优先级最高的一组；选了具体筛选或标签模式则单列。 */
+    function resultCard(r, i){
+      var n = r.note;
+      var hl = tagQuery !== null ? '' : state.searchQuery;
+      return '<button class="search-result al-item" style="--i:'+Math.min(i,8)+'" data-search-note="'+n.id+'"><h3>'+n.icon+' '+highlightMatch(n.title, hl)+'</h3>'
+        + '<p>…'+highlightMatch(r.snippet, hl)+'…</p>'
+        + '<span class="s-meta"><span class="badge">'+esc(n.folder)+'</span>'
+        + r.fields.map(function(f){ return '<span class="badge teal">'+f+'匹配</span>'; }).join('')
+        + (tagQuery === null && n.aliases.length ? '<span class="badge alias-badge">别名：'+highlightMatch(n.aliases.join('、'), hl)+'</span>' : '')
+        + n.tags.slice(0,4).map(function(t){ return '<span class="badge tag-badge'+tagSelectedClass(t[0])+'">#'+highlightMatch(t[0], tagQuery || '')+'</span>'; }).join('')
+        + '<span title="'+esc(n.updated)+'">'+esc(fmtDisplay(n.updated))+'</span></span></button>';
+    }
+    var resultsHTML;
+    if(!results.length){
+      resultsHTML = '<div class="empty-state"><div class="e-ic">'+(tagQuery !== null ? '🏷️' : '🔎')+'</div><h3>没有匹配「'+esc(state.searchQuery)+'」的笔记</h3><p>'
+        + (tagQuery !== null ? '没有带这个标签的笔记。换个标签名，或删掉 # 做全文搜索。' : '换个关键词，或切回「全部」筛选试试；输入 #标签 可只搜标签。')
+        + '</p></div>';
+    } else if(tagQuery === null && state.searchFilter === 'all'){
+      var cardIdx = 0;
+      resultsHTML = [['标题匹配', function(r){ return r.fields.indexOf('标题') > -1 || r.fields.indexOf('别名') > -1; }],
+                     ['正文匹配', function(r){ return r.fields.indexOf('标题') < 0 && r.fields.indexOf('别名') < 0 && r.fields.indexOf('标签') < 0; }],
+                     ['标签匹配', function(r){ return r.fields.indexOf('标题') < 0 && r.fields.indexOf('别名') < 0 && r.fields.indexOf('标签') > -1; }]]
+        .map(function(g){
+          var inGroup = results.filter(g[1]);
+          if(!inGroup.length) return '';
+          return '<div class="search-group-head"><h2>'+g[0]+'</h2><span>'+inGroup.length+' 条</span></div>'
+            + '<div class="utility-list">' + inGroup.map(function(r){ return resultCard(r, cardIdx++); }).join('') + '</div>';
+        }).join('');
+    } else {
+      resultsHTML = '<div class="utility-list">' + results.map(resultCard).join('') + '</div>';
+    }
+    var recentChips = RECENT_SEARCHES.filter(function(rq){
+      return rq.toLowerCase() !== state.searchQuery.trim().toLowerCase();
+    }).slice(0, 6);
     el.innerHTML = '<div class="utility"><h1>'+(tagQuery !== null ? '标签搜索' : '全文搜索')+'</h1>'
       + '<p class="lead">'+(tagQuery !== null
           ? '只匹配标签，列出带 '+(tagQuery ? '<strong>#'+esc(tagQuery)+'</strong>' : '该标签')+' 的笔记，不搜标题和正文。'
-          : '在全部笔记里查找，结果按相关程度排列。标题打错字也能找到；输入 <strong>#标签</strong> 只搜标签。')+'</p>'
+          : '在全部笔记里查找，结果按标题 / 正文 / 标签分组。标题打错字也能找到；输入 <strong>#标签</strong> 只搜标签。')+'</p>'
       + '<div class="capture">'+ic(tagQuery !== null ? 'tag' : 'search')+'<input id="search-input" value="'+esc(state.searchQuery)+'" placeholder="搜索标题、别名、正文；输入 #标签 只搜标签…" aria-label="搜索" />'
       + '<button class="btn btn-primary" id="search-btn">搜索</button></div>'
+      + (recentChips.length
+          ? '<div class="search-recent"><span class="r-lab">最近搜索</span>'
+            + recentChips.map(function(rq){
+                return '<button data-search-recent="'+esc(rq)+'">'+esc(rq)+'</button>';
+              }).join('') + '</div>'
+          : '')
       + (tagQuery !== null
           ? '<div class="search-mode">'+ic('tag','sm')
             + '<span><strong>标签搜索模式</strong> · 只匹配标签；删掉开头的 # 回到全文搜索。</span>'
@@ -8105,23 +8875,11 @@ function renderUtility(){
       + '<button data-search-sort="relevance" class="'+(state.searchSort==='relevance'?'active':'')+'">相关性</button>'
       + '<button data-search-sort="recent" class="'+(state.searchSort==='recent'?'active':'')+'">最近编辑</button></div>'
       + '<span style="align-self:center;color:var(--muted-foreground);font-size:13px">'+results.length+' 条结果</span></div>'
-      + (results.length ? '<div class="utility-list">' + results.map(function(r, i){
-          var n = r.note;
-          var hl = tagQuery !== null ? '' : state.searchQuery;
-          return '<button class="search-result al-item" style="--i:'+Math.min(i,8)+'" data-search-note="'+n.id+'"><h3>'+n.icon+' '+highlightMatch(n.title, hl)+'</h3>'
-            + '<p>…'+highlightMatch(r.snippet, hl)+'…</p>'
-            + '<span class="s-meta"><span class="badge">'+esc(n.folder)+'</span>'
-            + r.fields.map(function(f){ return '<span class="badge teal">'+f+'匹配</span>'; }).join('')
-            + (tagQuery === null && n.aliases.length ? '<span class="badge alias-badge">别名：'+highlightMatch(n.aliases.join('、'), hl)+'</span>' : '')
-            + n.tags.slice(0,4).map(function(t){ return '<span class="badge tag-badge'+tagSelectedClass(t[0])+'">#'+highlightMatch(t[0], tagQuery || '')+'</span>'; }).join('')
-            + '<span title="'+esc(n.updated)+'">'+esc(fmtDisplay(n.updated))+'</span></span></button>';
-        }).join('') + '</div>'
-        : '<div class="empty-state"><div class="e-ic">'+(tagQuery !== null ? '🏷️' : '🔎')+'</div><h3>没有匹配「'+esc(state.searchQuery)+'」的笔记</h3><p>'
-          + (tagQuery !== null ? '没有带这个标签的笔记。换个标签名，或删掉 # 做全文搜索。' : '换个关键词，或切回「全部」筛选试试；输入 #标签 可只搜标签。')
-          + '</p></div>')
+      + resultsHTML
       + '</div>';
     function runSearch(){
       state.searchQuery = $('#search-input').value.trim();
+      recordRecentSearch(state.searchQuery);
       renderUtility();
       var input = $('#search-input'); input.focus(); input.setSelectionRange(input.value.length, input.value.length);
     }
@@ -8134,7 +8892,17 @@ function renderUtility(){
       b.addEventListener('click', function(){ state.searchSort = b.getAttribute('data-search-sort'); renderUtility(); });
     });
     $$('[data-search-note]', el).forEach(function(b){
-      b.addEventListener('click', function(){ openNote(b.getAttribute('data-search-note')); });
+      b.addEventListener('click', function(){
+        recordRecentSearch(state.searchQuery);
+        openNote(b.getAttribute('data-search-note'));
+      });
+    });
+    $$('[data-search-recent]', el).forEach(function(b){
+      b.addEventListener('click', function(){
+        state.searchQuery = b.getAttribute('data-search-recent');
+        recordRecentSearch(state.searchQuery);
+        renderUtility();
+      });
     });
     $$('[data-search-tag]', el).forEach(function(b){
       b.addEventListener('click', function(){
@@ -8164,7 +8932,7 @@ function renderUtility(){
                 + '<span class="u-meta"><span class="file-chip">'+esc(item.file)+'</span><span class="badge">'+esc(item.source)+'</span>'
                 + '<span title="created: '+esc(item.capturedAt)+'">'+esc(settings.dateFormat === 'absolute' ? fmtDateTime(item.capturedAt) : fmtClock(item.capturedAt) + ' · ' + relAgo(item.capturedAt))+'</span></span></span>'
                 + '<span class="u-acts"><button class="btn btn-primary" data-inbox-note="'+item.id+'">转成笔记</button>'
-                + '<button class="btn btn-outline" data-inbox-archive="'+item.id+'" title="归档">'+ic('archive','sm')+'归档</button>'
+                + '<button class="btn btn-outline" data-inbox-archive="'+item.id+'" title="归档即将推出">'+ic('archive','sm')+'归档 <span class="scope-badge">即将推出</span></button>'
                 + '<button class="icon-btn" data-inbox-delete="'+item.id+'" title="删除">'+ic('trash')+'</button></span></article>';
             }).join('') + '</div>';
         }).join('')
@@ -8232,7 +9000,7 @@ function renderUtility(){
       ['missing','缺失附件','正文引用的附件文件不存在'],
       ['parse','解析错误','笔记属性写法有误']
     ];
-    el.innerHTML = '<div class="utility"><h1>库健康</h1>'
+    el.innerHTML = '<div class="utility"><h1>库健康 <span class="scope-badge">一键修复 · 即将推出</span></h1>'
       + '<p class="lead">死链、孤儿、缺失附件与解析错误集中在这里看，不用逐篇翻。点开笔记即可逐项处理。'
       + (healthCount() ? '当前共 <strong><span data-tick="'+healthCount()+'" data-tick-from="'+(lastHealthCount==null?0:lastHealthCount)+'">'+(lastHealthCount==null?0:lastHealthCount)+'</span> 项</strong>待处理。' : '当前没有问题。') + '</p>' 
       + (healthCount() ? groups.map(function(g){
@@ -8246,7 +9014,7 @@ function renderUtility(){
                   + '<span style="flex:1;min-width:0"><h3>'+esc(h.title)+'</h3><p>'+esc(h.desc)+'</p></span>'
                   + '<span class="u-acts">'
                   + (h.noteId ? '<button class="btn btn-outline" data-health-open="'+idx+'">打开笔记</button>' : '')
-                  + '<button class="btn btn-primary" data-health-fix="'+idx+'" title="一键修复">'+esc(h.act)+'</button>'
+                  + '<button class="btn btn-primary" data-health-fix="'+idx+'" title="一键修复即将推出">'+esc(h.act)+' <span class="scope-badge">即将推出</span></button>'
                   + '</span></article>';
               }).join('') + '</div>';
         }).join('')
@@ -8351,7 +9119,7 @@ function deleteNote(n){
   n.deleted = true;
   n.deletedAt = isoNow();
   renderSidebar();
-  toast('已移到回收站，可点侧栏底部头像昵称，在菜单里恢复', 'trash');
+  toast('已移到回收站，可点头像菜单里的回收站恢复', 'trash');
   if(state.noteId === n.id){
     var next = NOTES.filter(function(x){ return !x.deleted; })[0];
     if(next) openNote(next.id); else showView('home');
@@ -8782,7 +9550,7 @@ function performDeleteAttachment(entry){
    第一性原理：标签管理的任务是找标签、看用量、改名、合并、清理低频、批量整理，
    都是全表扫描 + 单标签操作，层级只是命名关系——所以不用树、不用主从分栏。
    单列工作台：汇总与待整理提示、粘性工具栏（搜索 / 筛选 / 排序 / 批量模式）、
-   用量条表格；点标签链接弹 #标签 搜索浮层（全站统一语义），点「管理」行内展开
+   用量条表格；点标签链接打开 #标签 搜索（全站统一语义，桌面浮层 / 手机搜索页），点「管理」行内展开
    笔记与操作，操作就近、一次只展开一个面板。按家族排序时出现家族分组头，
    层级按需看。嵌套标签用 / 分层（#前端/react）：改父标签子标签跟随，
    合并与删除先预览影响篇数、再两段确认，删除只摘标签不删笔记。 */
@@ -8967,7 +9735,7 @@ function tagRowHTML(r, maxFam, q){
       : '')
     + '<div class="tag-name-cell' + (t.depth ? ' depth-' + Math.min(t.depth, 2) : '') + '">'
     + '<button class="tag-link' + (selected ? ' selected' : '') + '" data-tag-open="' + esc(t.name) + '"'
-    + ' title="搜索 #' + esc(t.name) + '（打开搜索浮层）" aria-label="搜索标签 #' + esc(t.name) + '">'
+    + ' title="搜索 #' + esc(t.name) + '（打开标签搜索）" aria-label="搜索标签 #' + esc(t.name) + '">'
     + '<span class="nm">' + nmHTML + '</span></button>'
     + relLines.map(function(line){ return '<div class="tag-rel">' + line + '</div>'; }).join('')
     + '</div>'
@@ -9025,7 +9793,7 @@ function refreshTagSummary(el){
   box.hidden = false;
   box.innerHTML = '<span>有 <strong>' + tidy.length + ' 个标签</strong>只标注了 ≤' + TAG_TIDY_MAX + ' 篇：</span>'
     + tidy.slice(0, 4).map(function(t){
-        return '<button class="tag-link" data-tag-open="' + esc(t.name) + '" title="搜索 #' + esc(t.name) + '（打开搜索浮层）"><span class="nm">#' + esc(t.name) + '</span><span class="t-cnt">' + t.count + '</span></button>';
+        return '<button class="tag-link" data-tag-open="' + esc(t.name) + '" title="搜索 #' + esc(t.name) + '（打开标签搜索）"><span class="nm">#' + esc(t.name) + '</span><span class="t-cnt">' + t.count + '</span></button>';
       }).join('')
     + (tidy.length > 4 ? '<span>等</span>' : '')
     + '<span>低频标签往往是同义词或一次性标记，合并或删除能让标签更干净。</span><span class="sp"></span>'
@@ -9048,8 +9816,8 @@ function renderTagsPage(el){
     var first = allTags().sort(function(a, b){ return tagFamilyCount(b.name) - tagFamilyCount(a.name); })[0];
     state.tagSel = first ? first.name : null;
   }
-  el.innerHTML = '<div class="utility wide tag-page"><h1>标签管理</h1>'
-    + '<p class="lead">找标签、看用量、改名、合并、清理低频都在这一页：点标签链接和侧栏标签云一样弹 <span class="mono">#标签</span> 搜索浮层，点行尾「管理」就在行内展开笔记与操作。子标签显示完整名字（如 <button class="tag-link tag-lead-open" data-tag-open="前端/react" title="搜索 #前端/react（打开搜索浮层）"><span class="nm">#前端/react</span></button>），子标签紧跟父标签排在一起，缩进带连接线、父级前缀淡显；改父标签时子标签跟随，删除只摘标签，不删笔记。</p>'
+  el.innerHTML = '<div class="utility wide tag-page"><h1>标签管理 <span class="scope-badge">即将推出</span></h1>'
+    + '<p class="lead">找标签、看用量、改名、合并、清理低频都在这一页：点标签链接和侧栏标签云一样打开 <span class="mono">#标签</span> 搜索（桌面浮层、手机切到搜索页），点行尾「管理」就在行内展开笔记与操作。子标签显示完整名字（如 <button class="tag-link tag-lead-open" data-tag-open="前端/react" title="搜索 #前端/react（打开标签搜索）"><span class="nm">#前端/react</span></button>），子标签紧跟父标签排在一起，缩进带连接线、父级前缀淡显；改父标签时子标签跟随，删除只摘标签，不删笔记。</p>'
     + '<div class="tag-head-meta" id="tag-summary"></div>'
     + '<div class="tag-insight" id="tag-insight" hidden></div>'
     + '<div class="tag-sticky"><div class="tag-toolbar">'
@@ -9105,8 +9873,9 @@ function renderTagsPage(el){
   refreshTagBatch(el);
   refreshTagDetail(el);
 }
-/* 管理页点标签链接：与侧栏标签云同一行为——以 #标签 打开搜索浮层；
-   真实标签顺带展开为当前管理对象，关掉浮层行内详情正好是它 */
+/* 管理页点标签链接：与侧栏标签云同一行为——以 #标签 打开搜索
+   （桌面浮层 / 手机切搜索页）；真实标签顺带展开为当前管理对象，
+   返回管理页时行内详情正好是它 */
 function openTagSearch(el, name){
   if(tagByName(name) && (!state.tagSel || state.tagSel.toLowerCase() !== name.toLowerCase())){
     state.tagSel = name;
@@ -9166,7 +9935,7 @@ function refreshTagList(el){
       var rootName = rootTag ? rootTag.name : r.root;
       var famTags = 1 + tagChildren(rootName).length;
       html += '<div class="tag-family' + (rootTag ? '' : ' virtual') + '">'
-        + '<button class="tag-link" data-tag-open="' + esc(rootName) + '" title="搜索 #' + esc(rootName) + '（打开搜索浮层，含子标签）"><span class="nm">#' + esc(rootName) + '</span></button>'
+        + '<button class="tag-link" data-tag-open="' + esc(rootName) + '" title="搜索 #' + esc(rootName) + '（打开标签搜索，含子标签）"><span class="nm">#' + esc(rootName) + '</span></button>'
         + '<span>家族 · <strong>' + famTags + '</strong> 个标签 · 共 <strong>' + tagFamilyCount(rootName) + '</strong> 篇次'
         + (rootTag ? '' : ' · 根标签未直接使用，只作层级前缀') + '</span></div>';
     }
@@ -9404,7 +10173,7 @@ function refreshTagDetail(el){
     : [];
   function relLink(c, withCount){
     return '<button class="tag-link' + (tagByName(c.name) ? '' : ' virtual') + '" data-tag-open="' + esc(c.name) + '"'
-      + ' title="搜索 #' + esc(c.name) + '（打开搜索浮层）" aria-label="搜索标签 #' + esc(c.name) + '">'
+      + ' title="搜索 #' + esc(c.name) + '（打开标签搜索）" aria-label="搜索标签 #' + esc(c.name) + '">'
       + '<span class="nm">#' + esc(c.name) + '</span>'
       + (withCount ? '<span class="t-cnt">' + c.count + '</span>' : '') + '</button>';
   }
@@ -9575,7 +10344,7 @@ function refreshTagDetail(el){
 
 $('#tag-manage').addEventListener('click', function(){ showUtility('tags'); closeSidebarMobile(); });
 
-/* ================= 模板管理 + 新建选模板 =================
+/* ================= 模板管理 + 新建选模板（即将推出） =================
    入口分工：主导航「模板管理」维护模板（新建 / 编辑 / 复制 / 删除 / 预览）；
    所有新建笔记入口（文件树、命令面板、快捷键、手机底栏、主页）先弹选择器，
    空白笔记默认选中，↑↓ + Enter 可直接创建，不为选模板多加摩擦。
@@ -9970,7 +10739,7 @@ function tplSkeletonLinesHTML(body, max){
   }).join('');
 }
 function renderTemplatesPage(el){
-  el.innerHTML = '<div class="utility wide"><h1>模板管理</h1>'
+  el.innerHTML = '<div class="utility wide"><h1>模板管理 <span class="scope-badge">即将推出</span></h1>'
     + '<div class="tpl-head-row"><p class="lead">每张卡片就是今天用它新建会得到的笔记，紫色芯片是创建时才填的空。点卡片改骨架，点「用此新建」直接开始；空白笔记始终是默认。</p>'
     + '<span class="sp"></span>'
     + '<label class="tpl-search">' + ic('search')
@@ -10505,7 +11274,7 @@ function closeModal(){ scRecording = null; closeDropdown(); $('#modal-overlay').
 $('#modal-close').addEventListener('click', closeModal);
 $('#modal-overlay').addEventListener('mousedown', function(e){ if(e.target === this) closeModal(); });
 function settingSwitch(id, on, label, disabled){
-  return '<button class="switch'+(on?' on':'')+'" id="'+id+'" role="switch" aria-checked="'+on+'" aria-label="'+esc(label || id)+'"'+(disabled ? ' disabled aria-disabled="true" title="暂不可用"' : '')+'></button>';
+  return '<button class="switch'+(on?' on':'')+'" id="'+id+'" role="switch" aria-checked="'+on+'" aria-label="'+esc(label || id)+'"'+(disabled ? ' disabled aria-disabled="true" title="即将推出，暂不可开"' : '')+'></button>';
 }
 var TEXT_FONTS = [
   ['system-sans','系统默认','-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif'],
@@ -10951,7 +11720,7 @@ function openSettings(){
     + sub('布局')
     + row('紧凑侧边栏', '文件树和导航行高收紧，适合长列表。',
         settingSwitch('set-compact', settings.compact, '紧凑侧边栏'))
-    + row('页面封面', '笔记顶部封面图。',
+    + row('页面封面 <span class="scope-badge">即将推出</span>', '笔记顶部封面图，即将推出。',
         settingSwitch('set-cover', settings.showCover, '页面封面'))
     + row('内容宽度', '编辑区正文行宽；宽适合表格与代码多的笔记。',
         seg('set-width', 'pageWidth', [['narrow','窄'],['standard','标准'],['wide','宽']]))
@@ -10989,7 +11758,7 @@ function openSettings(){
     + row('混合编辑', '段落、标题、列表直接改；表格、代码、流程图、公式、提示框点一下进 Markdown 原文改，改完点完成或点别处回到渲染。', value('已开启'), 'ed-row')
     + sub('保存')
     + row('自动保存', '修改会自动保存到笔记文件，不用手动保存。', value('已开启'), 'ed-row')
-    + row('新建笔记模板', '新建笔记时先选模板，空白笔记是默认；模板在主导航「模板管理」里维护。',
+    + row('新建笔记模板 <span class="scope-badge">即将推出</span>', '新建笔记时先选模板，空白笔记是默认；模板在主导航「模板管理」里维护。',
         '<button class="btn btn-outline" id="set-open-templates">' + ic('layout-template','sm') + '打开模板管理</button>', 'ed-row')
     + '</section>'
 
@@ -11032,7 +11801,7 @@ function openSettings(){
         settingSwitch('set-search-aliases', vaultDraft.searchAliases, '别名参与搜索'))
     + row('标签参与搜索', '全文搜索同时查找标签，结果会标明是标签匹配。#标签 搜索不受此开关影响，始终只搜标签。',
         settingSwitch('set-search-tags', vaultDraft.searchTags, '标签参与搜索'))
-    + row('附件文本参与搜索', '搜索时也查找纯文本附件里的内容。',
+    + row('附件文本参与搜索 <span class="scope-badge">即将推出</span>', '搜索时也查找 PDF、文本附件里的内容，即将推出。',
         settingSwitch('set-search-attachments', false, '附件文本参与搜索', true))
     + '</section>'
 
@@ -11049,7 +11818,7 @@ function openSettings(){
     + sub('存储')
     + row('笔记格式', '笔记是普通 Markdown 文件，标题、别名、标签都记在文件里。复制整个文件夹即可带走全部笔记。', value('Markdown 文件'))
     + sub('库维护')
-    + row('库健康', '死链、孤儿、缺失附件与解析错误集中处理。也可以从侧栏底部头像菜单、主页卡片进入。',
+    + row('库健康', '死链、孤儿、缺失附件与解析错误集中处理。也可以从头像菜单、主页卡片进入。',
         '<button class="btn btn-outline" id="set-open-health">'+ic('todo','sm')+'打开库健康'+(healthCount() ? '（'+healthCount()+'）' : '')+'</button>')
     + sub('附件')
     + row('附件目录', '新附件存到这里。改目录只影响之后的新附件，已有附件留在原地。',
@@ -11059,10 +11828,10 @@ function openSettings(){
     + row('附件管理', '全库附件列表、引用关系、孤儿附件清理；孤儿只手动清理，不自动删除。',
         '<button class="btn btn-outline" id="set-open-attachments">'+ic('paperclip','sm')+'打开附件管理</button>')
     + sub('版本历史')
-    + row('自动记版本', '开启版本历史后，不管从网页、命令行还是助手改笔记，停止改动 5 分钟都会自动记一个版本，外部改动也会记下。附件不进版本历史。', value('停止编辑 5 分钟后'))
-    + row('远端备份地址', '可选。填好后可开启自动备份，换设备也能同步。留空则不备份。',
+    + row('自动记版本 <span class="scope-badge">即将推出</span>', '开启版本历史后，不管从网页、命令行还是助手改笔记，停止改动 5 分钟都会自动记一个版本，外部改动也会记下。附件不进版本历史。', value('停止编辑 5 分钟后'))
+    + row('远端备份地址 <span class="scope-badge">即将推出</span>', '可选。填好后可开启自动备份，换设备也能同步。留空则不备份。',
         '<input class="setting-input mono" id="set-history-remote" value="' + esc(vaultDraft.historyRemote) + '" placeholder="git@github.com:you/notes.git" aria-label="远端备份地址" spellcheck="false" />')
-    + row('自动备份', '默认关。开启后每个新版本自动备份到远端；失败时会在版本历史里提示，之后自动重试。',
+    + row('自动备份 <span class="scope-badge">即将推出</span>', '默认关。开启后每个新版本自动备份到远端；失败时会在版本历史里提示，之后自动重试。',
         settingSwitch('set-history-push', vaultDraft.historyAutoPush, '自动备份'))
     + sub('账号')
     + row('用户名', '登录时用的名字。由部署环境管理，修改后需要重新部署才生效。',
@@ -11526,11 +12295,6 @@ function blockInnerHtml(blk){
   $$('.handle', clone).forEach(function(h){ h.remove(); });
   return esc(clone.textContent.replace(/\s+/g, ' ').trim() || '写点什么…');
 }
-function blockColorClasses(blk){
-  return Array.prototype.slice.call(blk.classList).filter(function(c){
-    return c.indexOf('blk-color-') === 0 || c.indexOf('blk-bg-') === 0;
-  });
-}
 function convertBlock(blk, type){
   var inner = blockInnerHtml(blk), html = '';
   /* 列表 / 任务互转保留每一项；转单行块时多项以换行并入 */
@@ -11559,7 +12323,6 @@ function convertBlock(blk, type){
   else html = '<div class="blk"><p>' + (items.length > 1 ? items.join('<br>') : inner) + '</p></div>';
   var wrap = document.createElement('div'); wrap.innerHTML = html;
   var newBlk = wrap.firstChild;
-  blockColorClasses(blk).forEach(function(c){ newBlk.classList.add(c); });
   blk.replaceWith(newBlk);
   decorateBlock(newBlk);
   bindBlocks(newBlk);
@@ -11567,50 +12330,9 @@ function convertBlock(blk, type){
   syncBodyFromDOM(); markSaving(); renderRightPanel();
   return newBlk;
 }
-/* 块颜色（Notion 式）：文字色 / 背景色各九档（含默认），
-   作用于整块，转换类型保留。Markdown 本身无颜色语义，
-   设计稿以块类名演示，落盘格式待 core 定，不假装已往返。 */
-var BLOCK_COLORS = [
-  ['', '默认'], ['gray', '灰'], ['red', '红'], ['orange', '橙'], ['yellow', '黄'],
-  ['green', '绿'], ['blue', '蓝'], ['purple', '紫'], ['pink', '粉']
-];
-function openColorMenu(anchor, blk, onDone){
-  function cur(prefix){
-    var hit = blockColorClasses(blk).filter(function(c){ return c.indexOf(prefix) === 0; })[0];
-    return hit ? hit.slice(prefix.length) : '';
-  }
-  function row(kind, prefix){
-    return '<div class="pop-label">' + (kind === 'color' ? '文字颜色' : '背景颜色') + '</div>'
-      + '<div class="color-row">' + BLOCK_COLORS.map(function(c){
-          var sel = cur(prefix) === c[0] ? ' sel' : '';
-          var style = !c[0] ? ''
-            : kind === 'color' ? ' style="color:var(--foreground)" class="blk-color-' + c[0] + sel + '"'
-            : ' class="blk-bg-' + c[0] + sel + '"';
-          if(c[0] && kind === 'color') style = ' class="blk-color-' + c[0] + sel + '"';
-          if(!c[0]) style = ' class="' + sel.trim() + '"';
-          return '<button data-block-' + kind + '="' + c[0] + '" title="' + c[1] + '" aria-label="'
-            + (kind === 'color' ? '文字' : '背景') + c[1] + '色"' + style + '>A</button>';
-        }).join('') + '</div>';
-  }
-  var p = openPop(anchor, row('color', 'blk-color-') + row('bg', 'blk-bg-'), 318, 'left');
-  blk.classList.add('menu-open');
-  blockMenuBlk = blk;
-  $$('[data-block-color], [data-block-bg]', p).forEach(function(b){
-    b.addEventListener('click', function(){
-      var isBg = b.hasAttribute('data-block-bg');
-      var prefix = isBg ? 'blk-bg-' : 'blk-color-';
-      var val = b.getAttribute(isBg ? 'data-block-bg' : 'data-block-color');
-      blockColorClasses(blk).filter(function(c){ return c.indexOf(prefix) === 0; })
-        .forEach(function(c){ blk.classList.remove(c); });
-      if(val) blk.classList.add(prefix + val);
-      syncBodyFromDOM(); markSaving();
-      closePop();
-      toast(val ? '块' + (isBg ? '背景' : '文字') + '色已更新' : '已恢复默认颜色', 'check');
-      if(onDone) onDone(blk);
-    });
-  });
-  return p;
-}
+/* 不做文字颜色 / 背景色 / 字号入口：Markdown 没有这些语义，落盘只能靠
+   HTML 或私有约定，换工具就丢。强调靠标题层级、引用、Callout 与
+   ==高亮== 等 Markdown 能表达的格式；编辑器字号是阅读偏好，在设置里。 */
 function openConvertMenu(anchor, blk, onDone){
   var cur = blockTypeOf(blk);
   var p = openPop(anchor,
@@ -11677,7 +12399,6 @@ function openBlockMenu(anchor, blk){
   var p = openPop(anchor,
     (structKind(blk) ? '<button class="pop-item" data-block-act="edit-src">' + ic('code') + '<span class="pi-t">编辑原文</span></button>' : '')
     + '<button class="pop-item" data-block-act="convert">' + ic('type') + '<span class="pi-t">转换类型</span><span style="margin-left:auto;color:var(--muted-foreground)">' + ic('chev-right','sm') + '</span></button>'
-    + '<button class="pop-item" data-block-act="color">' + ic('palette') + '<span class="pi-t">颜色</span><span style="margin-left:auto;color:var(--muted-foreground)">' + ic('chev-right','sm') + '</span></button>'
     + '<div class="sep" style="margin:5px 0"></div>'
     + '<button class="pop-item" data-block-act="up"' + (canUp ? '' : ' disabled style="opacity:.45"') + '>' + ic('arrow-up') + '<span class="pi-t">上移一块</span></button>'
     + '<button class="pop-item" data-block-act="down"' + (canDown ? '' : ' disabled style="opacity:.45"') + '>' + ic('arrow-down') + '<span class="pi-t">下移一块</span></button>'
@@ -11692,7 +12413,6 @@ function openBlockMenu(anchor, blk){
       var act = b.getAttribute('data-block-act');
       if(act === 'edit-src'){ closePop(); openBlockSource(blk); return; }
       if(act === 'convert'){ openConvertMenu(anchor, blk); return; }
-      if(act === 'color'){ openColorMenu(anchor, blk); return; }
       closePop();
       if(act === 'copy'){ copyText(text, '块文本已复制'); return; }
       if(act === 'up' && moveBlockBy(blk, -1)) toast('块已上移', 'arrow-up');
@@ -12118,7 +12838,7 @@ function openHistory(n){
     var v = versions[selected];
     openModal('版本历史', '《' + n.title + '》 · ' + n.path,
       '<div class="history-git-bar"><span class="badge green">' + ic('check','sm') + '版本历史已开启</span>'
-      + '<span class="badge green">停止编辑 5 分钟后自动记版本</span><span class="badge">远端备份未开启</span>'
+      + '<span class="scope-badge">即将推出</span><span class="badge green">停止编辑 5 分钟后自动记版本</span><span class="badge">远端备份未开启</span>'
       + '<span style="flex:1"></span>'
       + '<button class="btn btn-ghost" id="history-nogit" style="height:28px;font-size:12.5px">预览未开启状态</button></div>'
       + '<div class="layer-note" style="margin:0 0 6px">恢复旧版本不会删掉中间的版本，恢复前会先确认；附件以当前文件为准。</div>'
@@ -12256,19 +12976,20 @@ $('#sheet-body').innerHTML =
   + mapRow('③ 自动提交下沉 core', '自动提交是 core 写后钩子，不是 serve 私有行为：任何通道（Web / CLI / Agent 经 CLI）写事务完成后统一登记待提交，静默 5 分钟防抖到期由任一 core 进程执行（serve 常驻定时检查、CLI 下次调用启动时检查），CLI 一次性命令不阻塞等待。外部编辑器改动由 watcher / 下次扫描纳入同一队列。历史不再有洞：Agent 改的笔记与人改的一样进版本历史。细节见「版本历史 · 自动提交」')
   + mapRow('块切分归 Web', '混合编辑的块切分是编辑器内部的事，只服务渲染 / 原文切换，不进索引、不进 CLI，core 不新增「块」概念。Web 用 Markdown 解析库（remark 等）拿行级块边界与行号映射，渲染组件也在 Web 层，分工干净；CLI / API 一一对应原则不变。例外：以后 CLI 要做「按块编辑 / 替换某块」时再把切分下沉 core，Web 切分逻辑可平移')
   + '<h3>'+ic('panel-left')+'导航分层（按重要程度与使用频率）</h3>'
-  + mapRow('高频常驻', '搜索（侧栏顶部 / ⌘K）、新建（文件树标题行 / 目录行内 / 命令面板，侧栏顶部不放新建按钮）、主页、收件箱、文件树、标签——每天多次用的留在第一眼：侧栏顶部与主导航，手机底栏同理只放主页 / 搜索 / 新建 / 收件箱 / 菜单')
-  + mapRow('中频', '图谱、模板管理（主导航末位，带模板数）、收藏（文件树上方）——隔几天用一次，不抢高频位置，但不埋进设置。模板管理是新建笔记的上游（选模板、改模板），所以进主导航而不是头像菜单')
-  + mapRow('低频维护', '库健康、附件管理、回收站、设置、登出收进侧栏底部头像昵称菜单——点头像昵称行向上弹出，不再设独立「更多」入口（逐项带计数，当前项高亮），库健康与附件管理同时进设置「文件与存储 · 库维护 / 附件」，命令面板也可达。它们重要但低频：库健康是定期体检，附件管理是偶尔清孤儿，回收站与设置更是偶尔才开——降的是入口位置，不是信号：库健康待处理数以警示色徽标常驻头像昵称行，主页仍有库健康卡片，有问题时一眼可见')
-  + mapRow('回收站', '与库健康、附件、设置、登出同收进侧栏底部头像昵称菜单（带计数徽标）：恢复是低频动作，不占主导航、不挂在文件树下方。清空仍只在回收站页与设置里手动触发')
-  + mapRow('附件分工', '本篇附件在右栏（写的时候随手用，高频上下文）；全库附件管理是低频维护，收进底部头像昵称菜单 / 设置。两者不合并，入口按场景分开')
-  + mapRow('移动端', '底栏只放高频五项；低频入口经「菜单」抽屉进入——抽屉内层级与桌面一致（低频四项与登出在底部头像昵称菜单），触控目标 ≥40px')
+  + mapRow('高频常驻', '搜索（侧栏顶部 / ⌘K）、新建（文件树标题行 / 目录行内 / 命令面板，侧栏顶部不放新建按钮）、主页、收件箱、文件树、标签——每天多次用的留在第一眼：桌面侧栏顶部与主导航；手机底栏同理只放常用五项<strong>主页 / 文件 / 新建 / 搜索 / 收件箱</strong>（新建居中），收藏与最近在文件页顶部横滑')
+  + mapRow('中频', '图谱、模板管理（桌面主导航末位，带模板数；手机进顶栏头像菜单）、收藏（桌面文件树上方 / 手机文件页顶部横滑）——隔几天用一次，不抢高频位置，但不埋进设置。模板管理是新建笔记的上游（选模板、改模板）：桌面进主导航，手机虽在头像菜单，新建选择器底部也可直达，不绕路')
+  + mapRow('低频维护', '库健康、附件管理、回收站、设置、登出收进头像菜单——桌面点头像昵称行向上弹出、手机点顶栏头像下拉，不再设独立「更多」入口（逐项带计数，当前项高亮），库健康与附件管理同时进设置「文件与存储 · 库维护 / 附件」，命令面板也可达。它们重要但低频：库健康是定期体检，附件管理是偶尔清孤儿，回收站与设置更是偶尔才开——降的是入口位置，不是信号：库健康待处理数以警示色徽标常驻头像（桌面用户行 / 手机头像角标），主页仍有库健康卡片，有问题时一眼可见')
+  + mapRow('回收站', '与库健康、附件、设置、登出同收进头像菜单（桌面侧栏底部 / 手机顶栏，带计数徽标）：恢复是低频动作，不占主导航、不挂在文件树下方。清空仍只在回收站页与设置里手动触发')
+  + mapRow('附件分工', '本篇附件在右栏（写的时候随手用，高频上下文）；全库附件管理是低频维护，收进头像菜单（桌面侧栏底部 / 手机顶栏）/ 设置。两者不合并，入口按场景分开')
+  + mapRow('移动端分级（常用 / 二级）', '<strong>常用进底部导航与文件页顶部</strong>：主页、文件、新建、搜索、收件箱是每天多次的动作，底栏拇指可达、新建居中（Notion 手机版同理：首页 / 搜索 / 新建 / 收件箱常驻底栏）；收藏与最近是「接着写」的入口，放文件页顶部横滑，一眼看到、不用钻目录（Bear 把收藏与最近放在列表顶部、Obsidian 手机版靠快速切换找最近，mica 用横滑卡片承接）。<strong>二级进头像菜单</strong>：图谱、模板、附件、回收站、库健康、设置（及标签管理、登出、索引状态与重建）是隔几天或偶尔才开的浏览与维护面，收进顶栏头像菜单一处，不占底栏、不埋设置深处。判据是频率不是重要性：低频项降位置不降信号（库健康徽标常驻头像）。<strong>取消侧边抽屉</strong>：抽屉里塞文件树 + 全部导航，行高被迫压小、还要多一次滑出动作；文件改整屏文件页（大触控行、面包屑钻取），导航只剩底栏与头像两个固定落点，肌肉记忆稳定')
+  + mapRow('移动端', '无侧边抽屉：底栏常用五项（主页 / 文件 / 新建 / 搜索 / 收件箱），文件是整屏文件页（收藏 / 最近横滑 + 面包屑钻取），二级入口进顶栏头像菜单，触控目标 ≥40px、文件行 ≥60px。未选中 / 未编辑时底部不常驻编辑菜单：阅读态只留底栏，选中块出块操作条，编辑聚焦时底栏隐藏、只剩键盘与编辑工具栏，退出编辑恢复底栏且编辑工具栏收起（见「响应式与移动端 · 手机文件页 / 手机头像菜单 / 手机编辑聚焦」）')
   + '<h3>'+ic('list')+'MVP 切线</h3>'
   + mapRow('MVP 内 · 直接接', '编辑与阅读、双链 / 反链、局部图谱、全文搜索与 #标签 搜索（M5 内存索引）、库健康（core 审计）、收件箱、标签与别名、Markdown 源码、文件树浏览、手动重建索引（POST /api/reindex）')
   + mapRow('MVP 内 · 待补 P0', '回收站软删除（现为硬删除）、附件管理（列表 / 筛选 / 搜索 / 上传 / 删除确认 / 孤儿清理 / 文件服务，现只解析引用）、设置读写 API 与配置扩展、索引状态接口（重建接口已随 M5 落地）')
   + mapRow('要做 · 待 core', '版本历史（自动提交 + 未开启状态 + 附件过滤 + 可选远端推送，恢复写回工作区）、serve 单用户授权与 API Token、CLI 远程模式 --server、文件树新建目录 / 笔记与内联命名、目录重命名 / 删除空目录、笔记移动目录（文件操作接口）、标签全库重命名 / 合并 / 删除（批量改 frontmatter）')
   + mapRow('MVP 后', '全局图谱（全部深度、无深度调节）、未链接提及、附件文本搜索、模板（主导航模板管理 + 新建选模板）、全库待办视图、本地 serve 自动转发 CLI、库健康一键修复（无 core 写接口）、收藏存储已定（frontmatter <code>favorite</code>，见职责划分）、主页库动态（无活动日志接口）、创建副本、收件箱归档（去向未定）')
   + mapRow('不做 / 已删除', '导出不做（文件本身就是 Markdown，复制整个库目录即可带走，界面不设导出入口）；MCP 不做（Agent 访问靠 CLI + skill）；多用户 / 分享 / 仓库切换不做（单用户单仓库）；init 命令删除（零配置启动）；导入向导不做（把 .md 复制进库，watcher 自动纳入）；代码块「运行」按钮（无沙箱不执行笔记代码）；「数据库视图」语义（Markdown 里只有表格）；常驻流光 / 粒子 / 漂浮等装饰动效（状态触发的 Border Beam、hover 的 Magic Card 除外，见「动效选型」）')
-  + '<p style="color:var(--muted-foreground);font-size:13px;line-height:1.7">界面上超出切线的元素保留演示并标明状态（内部切线只写在本页，不进生产界面），当前没有超出切线的演示占位，不进首版验收。</p>'
+  + '<p style="color:var(--muted-foreground);font-size:13px;line-height:1.7">界面上超出切线的元素保留演示，用户可见处统一标 <span class="scope-badge">即将推出</span>（内部切线只写在本页，不进生产界面），不进首版验收。</p>'
   + '<h3>'+ic('type')+'术语与语义定版</h3>'
   + mapRow('重建索引', '全量重建只有一个叫法：导航、设置、命令面板统一「重建索引」，对应 <code>POST /api/reindex</code> / <code>mica reindex</code>；不叫同步 / 整理。不设定时校准，只手动触发（core 现有 --reindex-interval 默认 3600 与规划冲突，待删）')
   + mapRow('增量更新', 'watcher 自动纳入文件变化，叫「增量更新 / 增量监听」，不叫同步——本地单机没有第二个副本要同步')
@@ -12282,7 +13003,7 @@ $('#sheet-body').innerHTML =
   + mapRow('凭据不落盘', '用户名 / 昵称 / 密码 / API Token 只走 env（<code>MICA_USERNAME</code> / <code>MICA_NICKNAME</code> / <code>MICA_PASSWORD</code> / <code>MICA_API_TOKEN</code>）或命令行，绝不写 <code>.mica.toml</code>——它会被自动提交跟踪，开了远端推送凭据就进仓库。设置页可输入并复制 env 配置，贴到 serve 后重启生效；已注入的密码 / Token 不在界面回显')
   + mapRow('env / 命令行覆盖', '被环境变量或命令行锁定的生效项在面板置灰只读并标注真实来源，不造示例变量；账号区是例外——它是生成新部署配置的编辑区（输入后复制 env 配置、重新部署生效），不是对已注入凭据的回显或直改。改 env 后重启生效。完整优先级：命令行 &gt; 环境变量 &gt; .mica.toml &gt; 默认值；零配置可跑，无 .mica.toml 也能启动')
   + mapRow('语言 / i18n', '中英双语，<strong>默认 English</strong>，可切换中文。入口只在设置「通用 · 界面语言」，头像菜单不放语言项。范围：界面文案（导航、工具栏、设置、菜单、空状态、提示）与日期格式随语言——相对时间（3 hours ago / 3 小时前）、今天 / Today、绝对日期（Dec 24, 2026, 21:41 / 2026-12-24 21:41）都跟随；<strong>笔记内容不翻译</strong>：标题、正文、标签名、别名原样显示。界面语言是客户端偏好、即时生效，不进笔记库、不写 .mica.toml；与库语言 <code>locale</code>（决定模板星期等写进文件的文本）是两回事，不互相影响')
-  + mapRow('文案原则', '规格页以外的用户可见文案只说结果、不说机制：设置说明、提示、空状态、横幅、菜单与徽标都用用户语言（如「由部署环境管理」「灰色不可改的项由部署环境管理」），不出现 .mica.toml、env、命令行、frontmatter、watcher、core、差异项、优先级链等内部词；这些机制只写在本规格页。复制出去的部署配置本身除外——那是给部署者用的产物')
+  + mapRow('文案原则', '规格页以外的用户可见文案只说结果、不说机制：设置说明、提示、空状态、横幅、菜单与徽标都用用户语言（如「由部署环境管理」「灰色不可改的项由部署环境管理」「即将推出」），不出现 .mica.toml、env、命令行、frontmatter、watcher、core、差异项、优先级链等内部词；这些机制只写在本规格页。复制出去的部署配置本身除外——那是给部署者用的产物')
   + '<h3>'+ic('zap')+'状态矩阵（点按钮预览）</h3>'
   + '<div class="demo-btns">'
   + '<button class="btn btn-outline" data-state-demo="empty">空库首启</button>'
@@ -12298,9 +13019,9 @@ $('#sheet-body').innerHTML =
   + mapRow('服务断连', '横幅提示编辑先留本页、勿关页面，重连后自动保存；提供重试')
   + mapRow('解析错误', 'frontmatter 解析失败的笔记按正文降级索引，并在库健康里列出定位，不让整库打不开')
   + '<h3>'+ic('todo')+'库健康</h3>'
-  + '<p style="color:var(--muted-foreground);font-size:13.5px;line-height:1.7;margin:0">core 已有审计。入口按频率收进侧栏底部头像昵称菜单（+ 设置「文件与存储 · 库维护」+ 主页卡片 + 命令面板），但待处理数以警示色徽标常驻头像昵称行、主页卡片同步提示——重要但低频，降位置不降信号。死链、孤儿、缺失附件、解析错误集中处理，这是 mica 和 Notion 克隆拉开差距的地方，排在全局图谱前面。审计是 core 已有的；移除死链 / 引用、标记已处理等一键修复没有 core 写接口，属规划外、标 MVP 后，MVP 内只看审计、点开笔记手动改。</p>'
+  + '<p style="color:var(--muted-foreground);font-size:13.5px;line-height:1.7;margin:0">core 已有审计。入口按频率收进头像菜单（桌面侧栏底部 / 手机顶栏，+ 设置「文件与存储 · 库维护」+ 主页卡片 + 命令面板），但待处理数以警示色徽标常驻头像、主页卡片同步提示——重要但低频，降位置不降信号。死链、孤儿、缺失附件、解析错误集中处理，这是 mica 和 Notion 克隆拉开差距的地方，排在全局图谱前面。审计是 core 已有的；移除死链 / 引用、标记已处理等一键修复没有 core 写接口，属规划外、标 MVP 后，MVP 内只看审计、点开笔记手动改。</p>'
   + '<h3>'+ic('paperclip')+'附件管理</h3>'
-  + mapRow('入口', '侧栏底部头像昵称菜单「附件」（带全库计数）、设置「文件与存储 · 附件」、命令面板「打开附件管理」、右栏本篇附件里的「全库附件管理」；移动端经底栏「菜单」抽屉进入。全库管理低频故不占主导航，本篇附件仍在右栏随手可用')
+  + mapRow('入口', '头像菜单「附件」（桌面侧栏底部 / 手机顶栏，带全库计数）、设置「文件与存储 · 附件」、命令面板「打开附件管理」、右栏本篇附件里的「全库附件管理」。全库管理低频故不占主导航，本篇附件仍在右栏随手可用')
   + mapRow('列表字段', '文件名、类型（图片 / 数据 / 文档 / 其他）、大小、所在目录、引用它的笔记（可点开）、是否孤儿；顶部汇总全部 / 被引用 / 孤儿 / 缺失引用，缺失引用跳库健康')
   + mapRow('筛选与搜索', '按类型与孤儿筛选（带计数），按文件名、路径、类型或引用笔记名搜索；图片缩略图 Lens 悬停放大，点「预览」看大图')
   + mapRow('上传', '多选上传存入 <code>attachments.dir</code>（默认 <code>assets/</code>），保留原文件名、同名自动加后缀；粘贴 / 拖入的图片用时间戳命名；上传后尚未被笔记引用，先以孤儿出现并自动切到孤儿筛选，插入正文后转为被引用')
@@ -12309,20 +13030,22 @@ $('#sheet-body').innerHTML =
   + mapRow('core 现状', '只有附件引用解析 + 缺失附件审计；附件列表、上传、文件服务、孤儿清理属待补 P0，本页为原型演示并标注')
   + '<h3>'+ic('tag')+'标签搜索</h3>'
   + mapRow('# 前缀', '搜索框 / 命令面板输入以 <code>#</code> 开头进入标签搜索模式：只匹配标签，先列匹配标签（带篇数），再列带该标签的笔记；界面有模式提示，删掉 # 回到全文 / 命令搜索')
-  + mapRow('与全文区分', '无 # 是全文搜索（标签是否参与由设置「标签参与搜索」决定）；# 模式强制只搜标签，不受该开关影响。点侧栏标签云 / 主页 / 属性区 / 正文 / 标签管理页里的标签、图谱标签节点，都以 <code>#标签</code> 打开命令面板（搜索浮层）——全站点标签只有一个意思')
-  + mapRow('标签管理页', '单独页面（侧栏「标签」旁入口 + 命令面板）。设计理由：标签管理的本质任务是找标签、看用量、改名、合并、清理低频 / 孤儿、批量整理——都是全表扫描加单标签操作，层级只是命名关系（完整名字已编码），所以不用树控件、不用主从分栏，改单列工作台；但父子关联必须一眼可见（见下）。顶部汇总（总数 / 累计篇次 / 嵌套 / 待整理）加待整理提示条：≤2 篇的低频标签直接列名、一键切到待整理筛选去合并或删除。粘性工具栏：搜索过滤、筛选（全部 / 待整理 / 嵌套 / 有子标签，带计数）、排序（用量 / 名称 / 最近使用 / 按家族）、批量整理开关。主体是可扫描的表：完整名字链接（子标签写全 #前端/react，父级前缀淡显、末段加粗）、待整理标记（行内不标 Parent / Children——父子已相邻，关联靠缩进连接线与前缀淡显，全关系在详情层级块看）、用量条加篇次（父标签含子标签、自身篇数并列）、最近使用。默认「按用量」也按家族成块：家族按含子标签总篇次定位，子标签紧跟父标签之后并按层级缩进带 └ 连接线，不被低篇数冲到表尾；「按家族」家族按根名排并出现分组头（根标签链接加家族规模，根未直接使用时虚线下划线标虚拟父级）；按名称完整名字排序天然父子相邻，搜索 / 最近使用平铺时靠前缀淡显与联动高亮认亲。hover 或键盘聚焦一行、以及选中行时，其上级与子标签行联动高亮。详情顶部层级块：祖先面包屑（上级 › … › 当前，虚拟祖先虚线）加同级、直接子标签，全部链接双向可达。点标签链接（表内、家族头、详情层级块、待整理提示）与侧栏标签云一致弹 <code>#标签</code> 搜索浮层，并展开该标签；点行尾「管理」在行内展开详情——操作就近：重命名 / 合并 / 删除一次只展开一个面板（重名冲突提示并可转合并、合并选目标先预览影响篇数、删除只摘标签不删笔记），笔记作证据列在下方（含子标签，可跳搜索看全部）。批量整理是按需模式：平时行里无勾选框，进入后勾选、全选当前列表、已选胶囊可逐个摘、批量合并 / 删除先预览再两段确认（父子同选只按最上层计）。嵌套用 / 分层，改父标签子标签跟随（要做 · 待 core 批量改 frontmatter）')
-  + mapRow('标签样式', '标签分两式：主页标签云、属性区、搜索结果、正文内联标签是中性胶囊（中性底色、统一色调、带 # 前缀，hover 加深，选中态反白），不用多彩配色；标签管理页里能点的标签用链接样式（蓝色加下划线、篇数灰色跟随，选中行加粗加厚，虚拟父级虚线下划线），不可点的批量已选与笔记来源仍是胶囊，可点与否靠样式区分；侧栏导航的标签不用树——是标签云：完整名字胶囊流式排布（子标签写全 #前端/react）、按篇数排序，字号 / 字重 / 底色深浅按篇数占最高篇数比例分四档，常用更大更醒目，篇数进 title 不占云面；默认只露常用前 6 个，其余折进「更多 +N」胶囊展开 / 收起，当前搜索选中的标签不被折叠藏起；点胶囊进 #标签 搜索浮层，标题旁保留标签管理入口；层级关系只在标签管理页看（家族相邻排布加缩进连接线与前缀淡显、联动高亮、详情层级块；行内不标 Parent / Children），管理页不用树控件')
-  + '<h3>'+ic('layout-template')+'模板</h3>'
-  + mapRow('入口', '主导航「模板管理」（图谱之后，带模板数）+ 命令面板「打开模板管理」+ 设置「编辑器 · 新建笔记模板」；移动端经底栏「菜单」抽屉进入，层级与桌面一致')
+  + mapRow('与全文区分', '无 # 是全文搜索（标签是否参与由设置「标签参与搜索」决定）；# 模式强制只搜标签，不受该开关影响。点侧栏标签云 / 主页 / 属性区 / 正文 / 标签管理页里的标签、图谱标签节点，都以 <code>#标签</code> 打开搜索——桌面是命令面板浮层，手机切到独立搜索页（不叠层）——全站点标签只有一个意思')
+  + mapRow('移动端搜索（独立页）', '手机搜索是<strong>独立全屏页</strong>，不是浮层、也不是底部抽屉：底栏「搜索」<strong>切页</strong>进入（顶栏与底栏在场、底栏搜索高亮，进导航栈），顶栏后退或页首「取消」回上一页，点结果进笔记后再返回回到搜索页、查询保留；手机点任意标签同样切到这一页并带 <code>#标签</code>，全程不叠层。页首搜索框带清除（×）与取消，框下范围 chips——全部 / 标题 / 正文 / 标签 / <code># 标签</code>，横滑不换行、点按不收键盘；搜索框与 chips 固定页首，结果区独立滚动，键盘弹起不顶走搜索框。桌面命令面板（⌘K）同一套内容、保持浮层形态，侧栏搜索框同样开浮层。全文搜索结果页（「查看全文结果」）在手机上搜索框吸顶、筛选一行横滑，顶部同样给最近搜索 chips')
+  + mapRow('最近搜索与分组', '<strong>空查询</strong>不平铺全部笔记：先给<strong>最近搜索</strong>（本机记录、最多 8 条，打开结果 / 查看全文结果时记下，可逐条删、一键清除，不进笔记库），再常用标签 chips（点按进 <code>#标签</code> 模式）、最近编辑与命令。<strong>有查询</strong>按<strong>标题匹配 / 正文匹配 / 标签匹配 / 命令</strong>分组，组头带计数，一篇笔记只进优先级最高的一组（标题 &gt; 标签 &gt; 正文），正文组给命中上下文摘录并高亮；范围 chips 可只看某一组。全文搜索页「全部」范围同口径分组，选具体筛选则单列。# 标签模式分组为标签 / 带该标签的笔记')
+  + mapRow('标签管理页', '单独页面（侧栏「标签」旁入口 + 命令面板）。设计理由：标签管理的本质任务是找标签、看用量、改名、合并、清理低频 / 孤儿、批量整理——都是全表扫描加单标签操作，层级只是命名关系（完整名字已编码），所以不用树控件、不用主从分栏，改单列工作台；但父子关联必须一眼可见（见下）。顶部汇总（总数 / 累计篇次 / 嵌套 / 待整理）加待整理提示条：≤2 篇的低频标签直接列名、一键切到待整理筛选去合并或删除。粘性工具栏：搜索过滤、筛选（全部 / 待整理 / 嵌套 / 有子标签，带计数）、排序（用量 / 名称 / 最近使用 / 按家族）、批量整理开关。主体是可扫描的表：完整名字链接（子标签写全 #前端/react，父级前缀淡显、末段加粗）、待整理标记（行内不标 Parent / Children——父子已相邻，关联靠缩进连接线与前缀淡显，全关系在详情层级块看）、用量条加篇次（父标签含子标签、自身篇数并列）、最近使用。默认「按用量」也按家族成块：家族按含子标签总篇次定位，子标签紧跟父标签之后并按层级缩进带 └ 连接线，不被低篇数冲到表尾；「按家族」家族按根名排并出现分组头（根标签链接加家族规模，根未直接使用时虚线下划线标虚拟父级）；按名称完整名字排序天然父子相邻，搜索 / 最近使用平铺时靠前缀淡显与联动高亮认亲。hover 或键盘聚焦一行、以及选中行时，其上级与子标签行联动高亮。详情顶部层级块：祖先面包屑（上级 › … › 当前，虚拟祖先虚线）加同级、直接子标签，全部链接双向可达。点标签链接（表内、家族头、详情层级块、待整理提示）与侧栏标签云一致打开 <code>#标签</code> 搜索（桌面浮层 / 手机切搜索页），并展开该标签；点行尾「管理」在行内展开详情——操作就近：重命名 / 合并 / 删除一次只展开一个面板（重名冲突提示并可转合并、合并选目标先预览影响篇数、删除只摘标签不删笔记），笔记作证据列在下方（含子标签，可跳搜索看全部）。批量整理是按需模式：平时行里无勾选框，进入后勾选、全选当前列表、已选胶囊可逐个摘、批量合并 / 删除先预览再两段确认（父子同选只按最上层计）。嵌套用 / 分层，改父标签子标签跟随（要做 · 待 core 批量改 frontmatter）')
+  + mapRow('标签样式', '标签分两式：主页标签云、属性区、搜索结果、正文内联标签是中性胶囊（中性底色、统一色调、带 # 前缀，hover 加深，选中态反白），不用多彩配色；标签管理页里能点的标签用链接样式（蓝色加下划线、篇数灰色跟随，选中行加粗加厚，虚拟父级虚线下划线），不可点的批量已选与笔记来源仍是胶囊，可点与否靠样式区分；侧栏导航的标签不用树——是标签云：完整名字胶囊流式排布（子标签写全 #前端/react）、按篇数排序，字号 / 字重 / 底色深浅按篇数占最高篇数比例分四档，常用更大更醒目，篇数进 title 不占云面；默认只露常用前 6 个，其余折进「更多 +N」胶囊展开 / 收起，当前搜索选中的标签不被折叠藏起；点胶囊进 #标签 搜索（桌面浮层 / 手机切搜索页），标题旁保留标签管理入口；层级关系只在标签管理页看（家族相邻排布加缩进连接线与前缀淡显、联动高亮、详情层级块；行内不标 Parent / Children），管理页不用树控件')
+  + '<h3>'+ic('layout-template')+'模板（即将推出）</h3>'
+  + mapRow('入口', '桌面主导航「模板管理」（图谱之后，带模板数）+ 命令面板「打开模板管理」+ 设置「编辑器 · 新建笔记模板」；手机进顶栏头像菜单（带模板数），新建选择器底部也可直达')
   + mapRow('管理页', '第一性原理：模板是一篇还没发生的笔记，变量是留给创建时刻的空。所以管理页是样张画廊而非列表：每张卡直接展示今天用它新建会得到的笔记——生成标题、标签与骨架行，变量以紫色芯片标出空位、未知变量标红，预览不再是展开动作。主动作只有「用此新建」，点卡片本身就是编辑，复制 / 删除（两段确认，删模板不删已创建的笔记）收进 ⋯ 菜单；新建模板是画廊里第一张虚线卡。顶部只留搜索，空状态给新建入口并说明空白笔记始终可用')
   + mapRow('编辑模板', '独立页面（不用弹窗，移动端友好），一张可写的样张加校样栏：顶部是模板身份（图标点开 emoji 选择器、名称、说明、使用次数），纸面上直接改——标题格式就是样张的大标题行（下方实时显示今天生成的标题与文件名），标签是属性行胶囊输入，正文骨架是纸面上的 Markdown 源码；变量在源码里高亮成芯片，输入 {{ 就地补全（↑↓ + Enter 选定、带示例值），也可点校样栏变量芯片插入光标处。右栏校样：今天生成的整页笔记预览、「留的空」逐个列出本模板实际用到的变量与今天的值（未知变量标红）、插入面板与格式 / 偏移写法。手机单列「骨架 / 生成」分段切换 + 底部粘性保存栏、不自动弹键盘；草稿切走再回来不丢，保存/取消回模板管理。名称不能为空、不能与已有模板重名，就地报错；⌘/Ctrl + Enter 保存。笔记更多菜单「存为模板」把现有笔记的图标、标签与正文存成模板')
   + mapRow('模板变量', '只做替换，不做条件 / 循环 / 脚本，未知变量原样保留。时间类 <code>{{date}}</code> <code>{{time}}</code> <code>{{datetime}}</code> <code>{{weekday}}</code> <code>{{week}}</code>（ISO 周数），按<strong>库时区</strong>的墙上时钟算、星期文本按<strong>库语言</strong>，不随显示时区 / 界面语言变，同一模板处处生成一致；可带格式 <code>{{date:YYYY年M月D日}}</code>（YYYY MM DD HH mm ss dddd ww，[字面量] 转义）与偏移 <code>{{date:+1d}}</code> <code>{{date:-1w}}</code> <code>{{time:+2h}}</code>（d 天 w 周 M 月 y 年 h 时 m 分，可叠加），组合写 <code>{{date:+1d:YYYY-MM-DD}}</code>。笔记类 <code>{{title}}</code> <code>{{filename}}</code>（含 .md）<code>{{folder}}</code>（所在目录路径，库根为空）。插入类 <code>{{cursor}}</code> 是创建后光标落点（只认第一个，预览里显示为闪烁光标；文件树新建则在内联命名确认后落位），<code>{{clipboard}}</code> 创建时读剪贴板（预览里是占位片，读不到留空并提示，不卡新建）。编辑器变量面板按时间 / 笔记 / 插入分组，点按插入标题格式或正文的光标处，每行带当前示例值')
   + mapRow('新建选模板', '所有新建入口先弹选择器：文件树标题行 / 目录行内（明示目标目录，确认后仍在树上内联命名）、命令面板「新建笔记」与无匹配回车新建（带入已输入标题）、快捷键、手机底栏新建、主页新建。空白笔记默认选中，左列表（可搜索）右预览生成的标题 / 标签 / 正文，↑↓ 切换、Enter 创建、双击直接创建；选择器底部可跳模板管理。死链点击与 <code>[[</code> 补全创建标题已定，按 Obsidian 习惯直接建、不弹选择器。模板只决定新笔记的图标、标题格式、标签与正文骨架，改模板不回改旧笔记；模板名、说明与正文是用户内容，界面切英文时不翻译')
   + '<h3>'+ic('folder')+'文件树创建</h3>'
-  + mapRow('新建只在一处', '在目录里新建笔记 / 子目录只留目录行 hover 的两个按钮一处（顺序先新建笔记、再新建子目录），目录菜单不重复放新建——菜单只留行内放不下的重命名 / 更换图标 / 移动 / 删除（右键、长按、行内「更多」打开的是同一个菜单）；根目录没有行可 hover，新建走文件树标题行（同样先笔记、再目录）；侧栏顶部不放新建按钮，新建入口只有文件树标题行、目录行内与命令面板（手机底栏新建保留）。展开全部 / 全部收起只在文件树标题行一个按钮，不在每级目录重复')
+  + mapRow('新建只在一处', '在目录里新建笔记 / 子目录只留目录行 hover 的两个按钮一处（顺序先新建笔记、再新建子目录），目录菜单不重复放新建——菜单只留行内放不下的重命名 / 更换图标 / 移动 / 删除（右键、长按、行内「更多」打开的是同一个菜单）；根目录没有行可 hover，新建走文件树标题行（同样先笔记、再目录）；侧栏顶部不放新建按钮，新建入口只有文件树标题行、目录行内与命令面板（手机底栏新建保留）。手机无 hover，文件页面包屑行右侧常驻「新建目录 / 新建笔记」两个按钮，落当前目录。展开全部 / 全部收起只在文件树标题行一个按钮，不在每级目录重复；手机面包屑钻取无展开概念')
   + mapRow('只有新建笔记', '不再分笔记与文档：都是 Markdown 文件，一个「新建笔记」入口，不预置草稿标签（想标草稿自己加）；在目标目录落真实文件，目录可继续嵌套')
   + mapRow('路径模型', '库根即笔记根：笔记可放库根或任意子目录，没有强制 <code>notes/</code> 前缀；<code>inbox/</code> 放收件箱捕获，<code>attachments.dir</code>（默认 <code>assets/</code>）放附件，<code>.mica.toml</code> 存库配置。新建笔记默认落库根（设置可改当前文件夹），文件树里新建落所选目录')
-  + mapRow('内联命名', '文件树新建先选模板（空白默认，见「模板」），确认后直接在树上内联命名（全选生成的标题，Enter / 失焦确认，Esc 取消并撤销新建）；文件名在创建时按初始名定，撞名自动加后缀，确认后打开该笔记')
+  + mapRow('内联命名', '文件树新建先选模板（空白默认，见「模板」），确认后直接在树上内联命名（手机在文件页对应目录行上，输入框 44px；全选生成的标题，Enter / 失焦确认，Esc 取消并撤销新建）；文件名在创建时按初始名定，撞名自动加后缀，确认后打开该笔记。重命名同理：桌面树行内、手机文件页行内，编辑页菜单重命名先切文件页让输入框可见')
   + mapRow('重命名与移动', '重命名只改标题（frontmatter <code>title</code>），文件名永不变——收件箱时间戳名转成笔记后同样保留，双链按标题 / 别名解析、不依赖文件名。移动只换目录、保留原文件名（撞名加后缀）。目录菜单四项：重命名（子路径跟随更新）、更换图标（与笔记页面图标同一套 emoji 选择器，可恢复默认）、移动目录到…（不能移进自己或子目录，撞名加后缀）、删除（空目录可删，非空先移走内容）。目录增删与移动文件待 core 文件操作接口')
   + '<h3>'+ic('history')+'版本历史（要做）</h3>'
   + mapRow('入口', '笔记更多菜单 / 右键菜单、命令面板、设置「编辑器」；已从 MVP 后提升为要做的功能，界面先行并标待 core')
@@ -12349,23 +13072,23 @@ $('#sheet-body').innerHTML =
   + mapRow('表格原文与 Tab 跳格', '表格增行 / 删行 / 增列 / 删列 / 插入行列就是在原文里改行与竖线，不做逐格编辑与行列按钮。原文里 <kbd>Tab</kbd> 跳到下一格并选中格内文字、<kbd>Shift</kbd>+<kbd>Tab</kbd> 回上一格，末格 Tab 追加一行（列数跟随现有表格）；分隔行不算格子。代码 / Mermaid / 公式 / Callout 原文里 Tab 插入两空格')
   + mapRow('斜杠插入结构块', '斜杠选表格 / 代码 / Mermaid / 公式 / Callout 后<strong>直接进原文编辑</strong>，骨架原文已写好、占位文字全选（如表头「名称」、代码注释），改完失焦 / Esc 回渲染；简单块仍落渲染态光标占位。手机编辑工具栏的「代码 / 表格」同理')
   + mapRow('全文原文模式（兜底）', '笔记菜单 / 命令面板 / 快捷键的「Markdown 源码」是全文原文：整篇文件（含 frontmatter）一个编辑框，改完点「应用源码」整篇重渲染。它是兜底与批量改的入口，日常改单个结构块走块原文，不必开全文')
-  + mapRow('移动端原文', '结构块先点选中出操作条（不弹键盘），再点同一块或点操作条「编辑原文」进原文：编辑框<strong>全宽</strong>贴齐屏幕两边（抵消页面内边距），等宽字体不挤；底部出<strong>符号工具条</strong>（<code>| - ` &gt; # [ ] ( ) $ \\ / *</code> + 跳格 + 完成），贴 visualViewport 底边避让软键盘、键盘弹起收起跟随，点符号插入光标处不收键盘。全文原文模式在移动端同样出符号条')
+  + mapRow('移动端原文', '结构块先点选中出操作条（不弹键盘），再点同一块或点操作条「编辑原文」进原文：编辑框<strong>全宽</strong>贴齐屏幕两边（抵消页面内边距），等宽字体不挤；底部出<strong>符号工具条</strong>（<code>| - ` &gt; # [ ] ( ) $ \\ / *</code> + 跳格 + 完成），贴 visualViewport 底边避让软键盘、键盘弹起收起跟随，点符号插入光标处不收键盘；此时底栏已随编辑聚焦隐藏，无键盘时符号条下移贴编辑工具栏上方、不给底栏留空位。全文原文模式在移动端同样出符号条')
   + mapRow('选中浮动工具栏', '只放选区级格式：编辑时选中文本、松手（或键盘选区稳定）后在选区上方弹出加粗、斜体、删除线、行内代码、链接（内联输入地址）、双链、高亮；已生效格式高亮显示，选区靠近顶部时改到下方。移动端按钮 40px、工具栏横向可滚并钳制在视口内，触控选中同样触发。动效见「动效选型 · Bubble Menu」')
   + mapRow('下拉选择', '全站不用原生 select：一套自研下拉（shadcn Select 语言）供设置时区 / 字体与标签合并共用——触发器显示当前值 + 元信息，菜单选中项打勾、右侧元信息（篇数 / UTC 偏移 / 字体 AaBb 样张且每项用自己的字体显示），时区按地区分组，选项多时带搜索过滤；键盘 ↑↓ + Enter、Esc 关闭回焦，下方空间不足向上展开，滚动时关闭。标签合并下拉平铺完整名字（子标签写全 #前端/react，不缩进、不只末段）、父标签显示含子标签总篇次')
   + mapRow('编辑器设置排版', '设置 · 编辑器顶部一张统一实时预览卡（标题 / 正文 / 代码小样张），字体、字号、行高改动都在样张上呈现：字号与行高走 380ms 过渡平滑变化，换字体轻模糊淡入；不再每行塞小预览框。控件列固定 264px 右对齐，下拉、字阶、行高、开关右缘全行一致。字号不用原生滑杆：15–18px 每 0.5 一档的字阶分段控件，每档 A 按真实字号排、基线对齐，白色滑块弹簧滑动跟随，可点选、按住横向拖拽 scrub、方向键 / Home / End 步进（radiogroup 语义），右侧读数随变化弹出。行高同款滑动指示器，配三线间距图标。手机端控件整行、触控目标 42px。减动效时全部归零')
-  + mapRow('斜杠菜单（Notion 式）', '块插入入口，管「新增」；块手柄 / 块操作条管「已有块」，两者不混。触发：行首输入 <code>/</code>——新块输入行、已有文本块（段落 / 标题 / 列表项 / 引用 / 任务 / Callout）整块只有 <code>/</code> + 无空格过滤词时唤起，正文里写路径、日期不误开；桌面块手柄 <code>+</code> 在下方插入新块并唤起，手机编辑工具栏「/ 块」唤起同一套菜单。浮层贴输入行：桌面在下方展开、空间不足翻上方，滚动跟随；移动端贴输入行上方，按 visualViewport 避让软键盘，键盘弹起 / 收起重新定位、高度钳制在可视区内，条目触控目标 52px。分组固定四组：<strong>基础</strong>（标题 1 / 标题 2 / 标题 3 / 段落 / 引用 / 分割线）、<strong>列表</strong>（无序列表 / 有序列表 / 任务）、<strong>插入</strong>（表格 / 代码块 / 双链 / 附件 / 标签）、<strong>扩展</strong>（Mermaid / 数学公式 / Callout）。每项带图标、名称、一句说明与 Markdown 语法芯片（<code>#</code>、<code>- [ ]</code>、<code>```mermaid</code> 等）。只插入 Markdown 能表达的块，不做数据库 / 看板 / 嵌入网页。扩展组是纯文本扩展（<code>```mermaid</code> / <code>$$</code> / <code>&gt; [!note]</code>）、可降级阅读')
+  + mapRow('斜杠菜单（Notion 式）', '块插入入口，管「新增」；块手柄 / 块操作条管「已有块」，两者不混。触发：行首输入 <code>/</code>——新块输入行、已有文本块（段落 / 标题 / 列表项 / 引用 / 任务 / Callout）整块只有 <code>/</code> + 无空格过滤词时唤起，正文里写路径、日期不误开；桌面块手柄 <code>+</code> 在下方插入新块并唤起，手机编辑工具栏「/ 块」唤起同一套菜单。浮层贴输入行：桌面在下方展开、空间不足翻上方，滚动跟随；移动端贴输入行上方，按 visualViewport 避让软键盘，键盘弹起 / 收起重新定位、高度钳制在可视区内，条目触控目标 52px。分组固定四组：<strong>基础</strong>（标题 1 / 标题 2 / 标题 3 / 段落 / 引用 / 分割线）、<strong>列表</strong>（无序列表 / 有序列表 / 任务）、<strong>插入</strong>（表格 / 代码块 / 双链 / 附件 / 标签）、<strong>扩展</strong>（Mermaid / 数学公式 / Callout）。每项带图标、名称、一句说明与 Markdown 语法芯片（<code>#</code>、<code>- [ ]</code>、<code>```mermaid</code> 等）。只插入 Markdown 能表达的块，不做数据库 / 看板 / 嵌入网页。扩展组是纯文本扩展（<code>```mermaid</code> / <code>$$</code> / <code>&gt; [!note]</code>）、可降级阅读，<strong>不标「即将推出」</strong>')
   + mapRow('斜杠过滤与键盘', '继续打字模糊过滤：中英关键词都匹配（如「表格」/ table、「标题」/ h1、「任务」/ todo、「提示框」/ callout），精确与前缀命中排前、子序列也算命中；过滤后仍按四组分组展示、空组不出现，无匹配显示空状态且 Enter 不插入。↑↓ 循环选择（选中项滚入可视区）、Enter 插入、Esc 关闭（保留已输入的 /过滤词）、鼠标 hover 跟随选中、点选插入。删掉 <code>/</code> 或输入空格关闭菜单')
   + mapRow('插入骨架与光标落点', '选中后替换 <code>/过滤词</code>（已有块就地替换、新块输入行在文末追加），插入 Markdown 骨架，光标落第一个填写位并全选占位文字：标题 / 段落 / 引用 / 列表 / 任务 / Callout 落正文占位；表格 / 代码块直接进原文编辑并全选占位（表格原文 Tab 跳格、末格 Tab 追加一行；代码不执行、渲染态复制按钮常驻）；双链落 <code>[[</code> 后并立即打开双链补全；标签落 <code>#</code> 后补全已有标签或新建；附件唤起文件选择、插入 <code>![[附件]]</code> 文件卡；Mermaid / 数学公式 / Callout 直接进原文编辑并全选占位；分割线与附件无填写位，插入后焦点进新块输入行。所有骨架落盘与源码视图往返一致')
-  + mapRow('块模型（Notion 式）', '每块独立可编辑，块与块之间靠键盘自然流动：<strong>回车拆块</strong>——段落拆成两段、标题回车落新段落、引用回车续引用（空引用回车退出变段落），光标后文字整体带到新块、光标落新块开头；<strong>行首退格合并</strong>——本块内容并入紧邻上一块末尾、光标落接缝处，上一块是代码 / 表格 / 分割线等非文本块时不跨块合并；<strong>空块退格删除</strong>该块并落上一块末尾；标题 / 引用在文首行首退格先降为段落。结构块不参与回车拆块 / 退格合并，整块移动、复制、删除走块手柄 / 操作条，内容改动走原文。新块输入行空着回车落一个空段落、空着退格回上一块末尾。Shift+回车只在块内换行；输入法组词中的回车 / 退格不触发')
-  + mapRow('列表编辑', '无序 / 有序 / 任务同一套：项内回车在同级新增一项并在光标处分行（光标后文字带到新项、子列表留在原项下），任务新项未勾选、光标落新项开头，有序列表自动重排编号；空项回车退出列表变段落，后续项拆到段落后继续成列，空的嵌套项回车先反缩进一级；行首退格与上一项 / 上一块合并，空项退格删除该行、光标落上一项末尾，首项为空且无上一块可并时删行落下一项开头（无下一项进新块输入行）。落盘即普通 <code>-</code> / <code>1.</code> / <code>- [ ]</code> 行，源码视图往返一致')
+  + mapRow('块模型（Notion 式）', '每块独立可编辑，块与块之间靠键盘自然流动：<strong>回车拆块</strong>——段落拆成两段、标题回车落新段落、引用回车续引用（空引用回车退出变段落），光标后文字整体带到新块、光标落新块开头；<strong>行首退格合并</strong>——本块内容并入紧邻上一块末尾、光标落接缝处，上一块是代码 / 表格 / 分割线等非文本块时不跨块合并；<strong>空行退格删行</strong>——空段落 / 空标题 / 空引用 / 空 Callout 按退格直接删掉该行（不只是把光标跳到上一行），光标落上一行末尾；上一块是分割线 / 代码 / 表格等非文本块也照删、落到更上面的上一行末尾，不卡在空行里删不掉；没有上一行落下一行开头，再没有进新块输入行。非空标题 / 引用在文首行首退格先降为段落，空的直接删行。结构块不参与回车拆块 / 退格合并，整块移动、复制、删除走块手柄 / 操作条，内容改动走原文。新块输入行空着回车落一个空段落；空着退格时末行是空行就删掉末行、落再上一行末尾（连按逐行删空行），末行有字才落到其末尾。Shift+回车只在块内换行；输入法组词中的回车 / 退格不触发')
+  + mapRow('列表编辑', '无序 / 有序 / 任务同一套：项内回车在同级新增一项并在光标处分行（光标后文字带到新项、子列表留在原项下），任务新项未勾选、光标落新项开头，有序列表自动重排编号；空项回车退出列表变段落，后续项拆到段落后继续成列，空的嵌套项回车先反缩进一级；非空项行首退格与上一项 / 上一块合并，<strong>空项退格删除该行</strong>、光标落上一行末尾（与空段落同一套，上一块是非文本块也照删；带子列表的空项不删、走合并以免丢子项），没有上一行时删行落下一行开头（无下一行进新块输入行）。落盘即普通 <code>-</code> / <code>1.</code> / <code>- [ ]</code> 行，源码视图往返一致')
   + mapRow('Markdown 快捷输入', '段落与新块输入行行首打标记即转块（设置「Markdown 快捷输入」可关，关后只剩斜杠菜单）：<code>#</code> / <code>##</code> / <code>###</code> + 空格转标题 1–3，<code>-</code> + 空格无序列表，<code>1.</code> + 空格有序列表，<code>[]</code> 或 <code>- [ ]</code> + 空格任务，<code>&gt;</code> + 空格引用；<code>```语言</code> + 回车（或 <code>```</code> + 空格）转代码块并带语言，<code>---</code> + 回车转分割线并落新段落。只在整块只有标记时触发，正文中间打标记不误转')
   + mapRow('列表缩进', '<kbd>Tab</kbd> 把列表项挂到上一项下成子列表（无上一项不缩进、不丢焦点），<kbd>Shift</kbd>+<kbd>Tab</kbd> 退一级；任务同样可缩进成层级。无序 / 有序靠嵌套列表、任务靠层级，落盘统一为每级两空格缩进，源码视图往返一致；表格原文里 Tab 是跳格，不冲突')
-  + mapRow('块颜色', '块手柄菜单与移动端块操作条都有「颜色」：文字色 / 背景色各九档（默认 / 灰 / 红 / 橙 / 黄 / 绿 / 蓝 / 紫 / 粉，Notion 式色板），作用于整块、当前色打圈标记、转换类型保留、撤销可回退。Markdown 本身无颜色语义，设计稿以块呈现属性演示，落盘格式待 core 定，不假装源码往返')
-  + mapRow('撤销 / 重做', '<kbd>⌘</kbd>/<kbd>Ctrl</kbd>+<kbd>Z</kbd> 撤销、<kbd>⌘</kbd>/<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> 或 <kbd>Ctrl</kbd>+<kbd>Y</kbd> 重做，覆盖打字、拆块合并、列表增删缩进、快捷输入、斜杠插入、转换 / 复制 / 删除 / 颜色 / 拖拽排序与粘贴；打字按停顿合并为一步，恢复时光标回到操作处。切笔记重置历史，源码弹窗与输入框内不劫持原生撤销')
+  + mapRow('不做颜色 / 字号', '<strong>不提供文字颜色、背景色与字号入口</strong>（块手柄菜单、移动端块操作条、选区浮动工具栏都没有）：Markdown 没有这些语义，落盘只能靠 HTML 或私有约定，换工具就丢、与「文件即真相源」冲突。强调靠标题层级、引用、Callout、<code>==高亮==</code> 等 Markdown 能表达的格式；编辑器字号是阅读偏好，在设置「编辑器」里调，不写进笔记')
+  + mapRow('撤销 / 重做', '<kbd>⌘</kbd>/<kbd>Ctrl</kbd>+<kbd>Z</kbd> 撤销、<kbd>⌘</kbd>/<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> 或 <kbd>Ctrl</kbd>+<kbd>Y</kbd> 重做，覆盖打字、拆块合并、列表增删缩进、快捷输入、斜杠插入、转换 / 复制 / 删除 / 拖拽排序与粘贴；打字按停顿合并为一步，恢复时光标回到操作处。切笔记重置历史，源码弹窗与输入框内不劫持原生撤销')
   + mapRow('粘贴处理', '外部富文本剥离样式、只取纯文本：单行插入光标处；多行按 Markdown / 纯文本逐行落块——标题 / 无序有序列表（含缩进层级）/ 任务 / 引用 / 代码围栏 / 分割线都认，行内 <code>**粗**</code>、<code>[[双链]]</code>、链接一并转换，首行进当前块、其余跟在当前块后，空段落与新块输入行整段替换落块。选中文字时粘贴链接把选区变成链接；粘贴图片落附件块（<code>![[附件]]</code> 口径）；结构块原文内粘贴保持原文（不解析、不压行），渲染态结构块不接受粘贴')
   + mapRow('空行占位提示', '空标题 / 引用直接显示灰色占位（「标题 1」「引用」…），空段落 / 列表项 / 任务聚焦时显示（段落为「输入 / 唤起菜单，或直接开始写…」），开始打字即消失；占位只是呈现，不进正文与源码')
-  + mapRow('桌面块手柄', '整块命令不进浮动工具栏，归句首块手柄：<code>+</code> 在下方插入新块并唤起斜杠菜单；⠿ 点击打开块菜单——编辑原文（结构块才有）、转换类型子菜单（段落 / 标题 1–3 / 无序列表 / 有序列表 / 任务 / 引用 / Callout，当前类型标记、转换保留行内格式，列表 / 任务互转保留每一项，转 Callout 直接进原文）、颜色子菜单（文字 / 背景九档）、上移 / 下移一块（到顶 / 到底禁用）、复制此块、复制块文本、删除此块；⠿ 也可直接拖拽排序，落点按指针在目标块上 / 下半区显示插入线。菜单打开时整块高亮')
-  + mapRow('移动端块操作（Notion 式）', '无块手柄（触控端 ≤1024px 隐藏）。点块先<strong>选中</strong>：整块高亮、不弹键盘，底部出块操作条（结构块多一项编辑原文，另转换类型 / 上移 / 下移 / 复制 / 颜色 / 删除 / 取消，触控目标 ≥48px，浮在底栏与编辑工具栏之上并避让安全区）；再点同一块进入编辑（结构块进全宽原文 + 符号工具条）、操作条收起；点别处或 Esc 取消选中。转换类型弹与桌面相同的类型列表（当前类型标记），复制即在下方复制此块并选中副本，上移 / 下移到顶 / 到底禁用。长按块约 450ms 拾起拖拽排序：块浮起跟手、目标块显示插入线、贴近编辑区上下缘自动滚动，松手落位并保持选中。滚动手势不误选块；链接、待办勾选框、按钮等可交互元素不被选中手势劫持、照常响应。斜杠浮层在移动端贴输入行上方避让键盘（见上）；底部编辑工具栏只是常用块快捷入口，完整插入走斜杠浮层，不另做斜杠常驻细条、不做底部 sheet 选块')
+  + mapRow('桌面块手柄', '整块命令不进浮动工具栏，归句首块手柄：<code>+</code> 在下方插入新块并唤起斜杠菜单；⠿ 点击打开块菜单——编辑原文（结构块才有）、转换类型子菜单（段落 / 标题 1–3 / 无序列表 / 有序列表 / 任务 / 引用 / Callout，当前类型标记、转换保留行内格式，列表 / 任务互转保留每一项，转 Callout 直接进原文）、上移 / 下移一块（到顶 / 到底禁用）、复制此块、复制块文本、删除此块；⠿ 也可直接拖拽排序，落点按指针在目标块上 / 下半区显示插入线。菜单打开时整块高亮')
+  + mapRow('移动端块操作（Notion 式）', '无块手柄（触控端 ≤1024px 隐藏）。点块先<strong>选中</strong>：整块高亮、不弹键盘，底部出块操作条（结构块多一项编辑原文，另转换类型 / 上移 / 下移 / 复制 / 删除 / 取消，触控目标 ≥48px，浮在底栏之上并避让安全区——选中态未编辑、底栏在场、编辑工具栏不出现）；再点同一块进入编辑（结构块进全宽原文 + 符号工具条）、操作条收起且底栏随编辑聚焦隐藏；点别处或 Esc 取消选中。转换类型弹与桌面相同的类型列表（当前类型标记），复制即在下方复制此块并选中副本，上移 / 下移到顶 / 到底禁用。长按块约 450ms 拾起拖拽排序：块浮起跟手、目标块显示插入线、贴近编辑区上下缘自动滚动，松手落位并保持选中。滚动手势不误选块；链接、待办勾选框、按钮等可交互元素不被选中手势劫持、照常响应。斜杠浮层在移动端贴输入行上方避让键盘（见上）；<strong>底部编辑工具栏只在编辑聚焦时出现，未选中 / 未编辑时不常驻一排菜单</strong>——阅读态只留底栏、选中态出块操作条、编辑态出编辑工具栏，三者永不同时叠；它只是常用块快捷入口，完整插入走斜杠浮层，不另做斜杠常驻细条、不做底部 sheet 选块')
   + mapRow('双链语法（Obsidian 对齐）', '只支持三式：<code>[[笔记名]]</code>、<code>[[笔记名|显示文本]]</code>、<code>![[附件]]</code> 嵌入；<strong>不做标题链接</strong>（<code>[[笔记名#标题]]</code> 不支持）。渲染按 Obsidian Live Preview 习惯：只显示链接文字本身（别名显示别名），不带 <code>[[ ]]</code> 标记、不铺高亮底，链接色 + hover 下划线，悬停看原始语法；源码模式看原始三式并可往返。未创建的笔记弱化虚线显示，点击直接创建并打开（Obsidian 习惯），库健康里同时报死链。补全：正文与新块输入 <code>[[</code> 按标题 / 别名提示（带路径、别名命中标注），<code>![[</code> 提示附件，↑↓ 选择、Enter / Tab 插入、Esc 关闭，无同名时浮层给「创建新笔记」；选中文本转双链时同名直接链、不同名落 <code>[[目标|选中文本]]</code>。附件整行嵌入渲染为附件块 / 图片（Lens 放大），行内嵌入为文件小卡；旧写法 <code>[名](assets/名)</code> 兼容读入、写回统一 <code>![[附件]]</code>。反链按 Obsidian 分组：「已链接的提及」按来源笔记列上下文（双链以链接样式呈现、别名显示别名），「未链接的提及」单列可一键转双链；正文底部与右栏同一口径')
   + mapRow('图谱物理（Obsidian 式）', '力导向模拟：节点间斥力、边弹簧引力（静止长度 + 弹簧强度）、中心力（局部图谱中心笔记拉力更强）、碰撞避让；alpha 冷却 + 速度阻尼产生弹性。首次打开节点从中心弹开平衡；拖拽节点时模拟保持活跃、邻居被弹簧牵动，松手回弹重新平衡；滚轮 / 双指以指针为中心缩放（缩远标签淡出，Obsidian 的 text fade 习惯）、拖空白平移；hover 节点高亮邻居与连边、其余淡化。减动效时直接算到平衡不播动画，拖拽仍牵动邻居。重新布局重置位置与视角')
   + mapRow('格式落盘', '浮动工具栏的格式都对应 Markdown：<code>**粗**</code> <code>*斜*</code> <code>~~删~~</code> <code>`代码`</code> <code>[文本](url)</code> <code>[[双链]]</code> <code>[[笔记名|显示文本]]</code> <code>![[附件]]</code> <code>==高亮==</code>，源码视图可验证往返')
@@ -12373,7 +13096,10 @@ $('#sheet-body').innerHTML =
   + mapRow('桌面 ≥1280', '三栏常驻：左侧栏 + 编辑区 + 右侧面板。左栏只有一个搜索入口（顶部搜索框 / ⌘K）；右栏大纲只放本页统计，不与属性区重复')
   + mapRow('iPad 横屏', '左侧栏常驻收窄，右侧面板改为抽屉')
   + mapRow('iPad 竖屏', '双抽屉，触控目标放大到 36–40px，块手柄隐藏')
-  + mapRow('手机', '底栏只放高频（主页 / 搜索 / 新建 / 收件箱 / 菜单），低频四项与登出经菜单抽屉底部的头像昵称菜单进入；属性区默认折叠（点「属性」展开），不占首屏；编辑视图有底部工具栏插入标题 / 待办 / 双链 / 代码 / 表格（代码 / 表格插入后直接进原文），「/ 块」唤起与桌面同一套斜杠浮层（贴输入行上方避让键盘）；无块手柄，点块选中出块操作条（结构块含编辑原文，另转换类型 / 上移 / 下移 / 复制 / 删除）、再点编辑（结构块全宽原文 + 符号工具条贴键盘上方）、长按拖拽排序；右栏变底部 sheet；设置全屏钻取；命令面板全屏')
+  + mapRow('手机', '<strong>无侧边抽屉</strong>：底栏只放常用五项（主页 / 文件 / 新建 / 搜索 / 收件箱，新建居中），文件走整屏文件页，二级入口进顶栏头像菜单（分级理由见「导航分层 · 移动端分级」）；桌面 / iPad 侧栏不变。属性区默认折叠（点「属性」展开），不占首屏；编辑视图未选中 / 未编辑时底部不常驻菜单（只留底栏）；编辑聚焦时才出底部编辑工具栏插入标题 / 待办 / 双链 / 代码 / 表格（代码 / 表格插入后直接进原文），「/ 块」唤起与桌面同一套斜杠浮层（贴输入行上方避让键盘）；无块手柄，点块选中出块操作条（结构块含编辑原文，另转换类型 / 上移 / 下移 / 复制 / 删除）、再点编辑（结构块全宽原文 + 符号工具条贴键盘上方）、长按拖拽排序；右栏变底部 sheet；设置全屏钻取；搜索是独立全屏页（底栏切页、不叠层、返回回上一页；最近搜索 / 常用标签 / 标题·正文·标签分组 / #标签模式，见「标签搜索 · 移动端搜索」）。顶栏主题切换让位头像，深浅色在设置「外观」切。编辑聚焦时底栏隐藏（见下行）')
+  + mapRow('手机文件页', '底栏「文件」进整屏文件页，替代侧边抽屉里的文件树。<strong>顶部常用</strong>（只在库根）：收藏、最近编辑两排横滑卡片（图标 + 标题 + 目录 / 时间，点开笔记），接着写不用钻目录。<strong>面包屑钻取</strong>：文件 / 文件夹 / 子文件夹，点文件夹进入、点面包屑回上层，不做树形展开（展开挤压行高、深层缩进吃宽度）；后退键同样按目录层级回退。行高 ≥60px 大触控：42px 图标块 + 名称 + 元信息（文件夹篇数 / 子目录数，笔记更新时间与摘要，收藏星标），文件夹在前、笔记在后，当前笔记高亮，空文件夹给新建入口。面包屑行右侧常驻「新建目录 / 新建笔记」落当前目录；长按或点 ··· 出与桌面相同的笔记 / 目录菜单（重命名行内输入、移动、更换图标、删除）。与桌面文件树同源同状态，任一端改动另一端同步')
+  + mapRow('手机头像菜单', '顶栏右端头像（首字母 + 库健康待处理角标）点开下拉菜单，收全部<strong>二级入口</strong>：用户头（昵称 / @用户名 / 已登录）下分三组——图谱、模板管理（带模板数）、标签管理；附件（带全库计数）、回收站（带计数）、库健康（警示计数）；设置、登出；菜单底部索引状态 + 重建索引。行高 48px，当前项高亮，再点头像或点别处关闭。桌面头像菜单不变（侧栏底部用户行，只收低频四项，图谱 / 模板已在主导航）')
+  + mapRow('手机编辑聚焦（藏底栏）', '手机（≤767px）编辑视图里正文获得焦点——标题 / 简单块 / 新块输入行 / 结构块原文 / 选区链接输入——<strong>底部主导航立即隐藏</strong>，只剩软键盘与编辑工具栏（原文编辑另有符号工具条贴键盘上方），可视区整段让给正文，不再键盘 + 工具栏 + 底栏三层叠；编辑工具栏成为最底一层、补安全区内边距。编辑工具栏随编辑聚焦出现、未编辑不常驻；失焦即退出编辑、底栏<strong>立即恢复</strong>且编辑工具栏同时收起：点空白、点块选中（先失焦再出块操作条）、原文点「完成」/ Esc 回渲染、切走视图。块与块之间移焦（回车拆块、斜杠插入、工具栏插入）以最终焦点判定，不在中间态恢复、不闪烁；点编辑 / 符号工具栏不失焦、不恢复底栏。只藏导航不藏工具，与专注模式（连编辑工具栏一起藏）是两回事。搜索、主页捕获等非正文输入不藏底栏；桌面 / iPad 无底栏，不受影响。隐藏不做滑动动画，与键盘升起同步让位，避免两段动画打架')
   + '<h3>'+ic('sliders')+'基础控件（Controls）</h3>'
   + '<p style="color:var(--muted-foreground);font-size:13.5px;line-height:1.7;margin:0">以设计师思维重做基础控件：<strong>一套几何</strong>（控件圆角 8、输入与下拉 9、浮层 12、弹窗 16，高度沿用 32 / 34 / 38 不动各页对齐），<strong>动效只讲状态</strong>——hover 是可点、press 是已收到、滑块滑动交代选中迁移、弹簧过冲交代状态翻转、扫光与描边只在进行中 / 聚焦时出现。优先 Magic UI 的组件语言（Ripple / Shimmer / Magic Card 聚光 / Border Beam / Animated Tabs），它没有的开关、勾选、滑杆、键帽、Tooltip 按同一动效语言自研封装。下面每格都能直接上手试，全站控件与画廊共用同一套样式与封装。</p>'
   + '<div class="ctl-gallery">'
@@ -12424,7 +13150,7 @@ $('#sheet-body').innerHTML =
   + mapRow('Animated Tabs', '全站分段控件统一滑动指示器：设置各分段、搜索 / 标签 / 附件筛选、右栏页签、图谱模式，白色滑块量选中项位置后带轻微过冲弹簧滑动（380ms），交代选中态从哪滑到哪。设置 · 编辑器的字号字阶与行高是同款，字号另可按住拖拽 scrub、滑块与实时预览一起跟手。只服务选中态的空间连续性，不做常驻动效')
   + mapRow('不用', 'Dock 放大镜、Particles、Meteors、Aurora Text、Rainbow 按钮、常驻 Shimmer、Hyper Text、Morphing Text 等营销页特效；ShinyText、WordRotate、图谱粒子与节点漂浮维持删除。手机底栏只取选中胶囊生长 + 图标弹跳，不做 Dock 放大')
   + '<h3>'+ic('code')+'技术落点</h3>'
-  + mapRow('编辑器', '混合编辑（见「编辑器交互」）：简单块所见即所得，表格 / 代码 / Mermaid / 数学公式 / Callout 点击进 Markdown 原文编辑、失焦 / Esc 回渲染，斜杠插入结构块直接进原文，全文原文兜底；块切分与渲染归 Web，core 不新增块概念。代码块渲染态保留语言 / 复制、不执行；斜杠菜单扩展组是纯文本扩展、落盘可往返')
+  + mapRow('编辑器', '混合编辑（见「编辑器交互」）：简单块所见即所得，表格 / 代码 / Mermaid / 数学公式 / Callout 点击进 Markdown 原文编辑、失焦 / Esc 回渲染，斜杠插入结构块直接进原文，全文原文兜底；块切分与渲染归 Web，core 不新增块概念。代码块渲染态保留语言 / 复制、不执行；斜杠菜单扩展组是纯文本扩展、落盘可往返，不标「即将推出」')
   + mapRow('图谱', '入口默认打开局部图谱（core 已有图谱数据），深度 1–3 可调；全局图谱 MVP 后，显示全部深度、不设深度调节控件，节点过万再考虑 WebGL')
   + mapRow('时间与时区', 'frontmatter 存 ISO 8601 UTC，core 只返回 UTC 原始值；显示归调用方（CLI 系统时区、Web 显示时区默认跟随系统）；日期语义（模板 / 收件箱命名 / 按日分组）按库时区 <code>timezone</code>，星期文本按库语言 <code>locale</code>')
   + '<h3>'+ic('eye')+'色彩令牌</h3>'
@@ -12435,21 +13161,21 @@ $('#sheet-body').innerHTML =
   + '<p style="color:var(--muted-foreground);font-size:13px;line-height:1.7">底色与文字沿用 Notion 的暖灰体系；品牌色取云母的层状虹彩（紫→青→琥珀），只出现在 logo 与图谱。深色模式整套令牌切换。</p>'
   + '<h3>'+ic('list')+'可以试的交互</h3>'
   + '<p style="color:var(--muted-foreground);font-size:13.5px;line-height:1.85;margin:0">'
-  + '· 点侧栏底部头像昵称弹菜单，进「库健康」处理死链 / 孤儿 / 缺失附件，用户行警示徽标计数实时减少；设置「文件与存储」也能进<br>'
+  + '· 点头像菜单（桌面侧栏底部 / 手机顶栏），进「库健康」处理死链 / 孤儿 / 缺失附件，头像警示徽标计数实时减少；设置「文件与存储」也能进<br>'
   + '· 导航、设置、<kbd>⌘</kbd><kbd>K</kbd> 三处「重建索引」是同一动作<br>'
   + '· 改页面大标题即改 frontmatter title，属性区无重复 Title 行<br>'
   + '· 上面状态矩阵的五个预览按钮，逐个看非 happy path<br>'
   + '· 点「重建索引」看索引卡片描边；把收件箱归档到空会撒一次花<br>'
   + '· 右栏「附件」悬停架构图放大（Lens）；搜索页看关键词高亮擦入<br>'
-  + '· 点侧栏底部头像昵称弹菜单，进「附件」做附件管理：按孤儿筛选、上传、删被引用附件看确认、清理孤儿；回收站、设置与登出也在同一菜单<br>'
+  + '· 点头像菜单，进「附件」做附件管理：按孤儿筛选、上传、删被引用附件看确认、清理孤儿；回收站、设置与登出也在同一菜单<br>'
   + '· <kbd>⌘</kbd><kbd>K</kbd> 输入 <code class="inline">#rust</code> 进标签搜索；点任意标签也是这个模式<br>'
   + '· 文件树标题行先新建笔记、再新建目录，旁边的按钮展开全部 / 全部收起；目录上 hover 也是先笔记、再子目录（新建只在行内），目录菜单只有重命名 / 更换图标 / 移动 / 删除（右键文件夹换个图标试试，与笔记图标同一套选择器），新建后内联命名（不预置草稿标签）<br>'
   + '· 点主导航「模板管理」看样张画廊：每张卡就是今天生成的笔记（紫色芯片是变量空位），点卡片进样张编辑——在纸面上改大标题行与骨架、输入 {{ 就地补全变量、右栏看今天生成的校样与「留的空」；⋯ 菜单里复制、删除两段确认；文件树或 <kbd>⌘</kbd><kbd>K</kbd> 新建笔记先弹选模板（空白默认，↑↓ + Enter 直接创建），选「会议纪要」看标题、标签与待办骨架落进新笔记；笔记更多菜单可把现有笔记存为模板<br>'
-  + '· 侧栏是标签云：完整名字胶囊（#rust/并发、#前端/react 都写全），篇数越多字号越大越重，默认只露常用前 6 个、点「更多 +2」展开全部再收起；点任意胶囊弹 #标签 搜索浮层。点侧栏「标签」旁的图标进标签管理页：顶部待整理提示点「查看待整理」筛低频标签，筛选 / 四种排序（默认按用量即家族相邻、子标签紧跟父标签缩进，试按家族看分组头，hover 一行看父子联动高亮）、用量条扫重标签；点标签链接弹搜索浮层，点行尾「管理」行内展开笔记与操作，试重命名改成已有标签看冲突转合并、合并预览（下拉里也是完整名字）；点「批量整理」勾选多个批量合并 / 删除<br>'
+  + '· 侧栏是标签云：完整名字胶囊（#rust/并发、#前端/react 都写全），篇数越多字号越大越重，默认只露常用前 6 个、点「更多 +2」展开全部再收起；点任意胶囊打开 #标签 搜索（桌面浮层 / 手机切搜索页）。点侧栏「标签」旁的图标进标签管理页：顶部待整理提示点「查看待整理」筛低频标签，筛选 / 四种排序（默认按用量即家族相邻、子标签紧跟父标签缩进，试按家族看分组头，hover 一行看父子联动高亮）、用量条扫重标签；点标签链接打开标签搜索（桌面浮层 / 手机切搜索页），点行尾「管理」行内展开笔记与操作，试重命名改成已有标签看冲突转合并、合并预览（下拉里也是完整名字）；点「批量整理」勾选多个批量合并 / 删除<br>'
   + '· 设置里时区 / 字体、标签合并都是自研下拉：时区可搜索城市，字体每项用自己的字体显示，键盘 ↑↓ + Enter 可选<br>'
   + '· 笔记更多菜单打开版本历史：看自动提交的版本、预览恢复，或点「预览未开启状态」看未开启状态与开启按钮<br>'
   + '· 设置「索引与搜索 / 文件与存储」改库配置看底部保存条：未保存项数与差异项预览，保存只写差异项；授权区输入用户名 / 昵称 / 密码 / Token 复制 env 配置，凭据不进 .mica.toml<br>'
-  + '· 点侧栏底部头像昵称行弹菜单，点「登出」看登录页，登录后昵称出现在侧栏与主页问候<br>'
+  + '· 点头像菜单，点「登出」看登录页，登录后昵称出现在侧栏与主页问候<br>'
   + '· 文件树重命名只改标题、文件名不变；移动到根目录保留原文件名；新建笔记默认落库根<br>'
   + '· 图谱默认局部（可调深度），切全局看全部深度、无深度控件（MVP 后）<br>'
   + '· 打开长笔记往下滚：顶栏下有阅读进度线，边缘渐隐模糊<br>' 
@@ -12459,7 +13185,8 @@ $('#sheet-body').innerHTML =
   + '· 点进任意列表项按回车：同级多出一项（任务新项未勾选、光标落新项）；把一项删空再按回车退出列表变段落，空项退格直接删行、光标回上一项末尾；Tab 缩进成子列表、Shift+Tab 退一级<br>'
   + '· 块模型试一遍：段落中间回车拆成两段，行首退格并回上一块，空段落退格删块；空行聚焦看占位提示<br>'
   + '· 在新块输入行打 <code class="inline"># </code>、<code class="inline">- </code>、<code class="inline">[] </code>、<code class="inline">&gt; </code> 直接转块，<code class="inline">```rust</code> 回车转代码块，<code class="inline">---</code> 回车转分割线（设置里可关快捷输入）<br>'
-  + '· 悬停块点 ⠿ 手柄试「颜色」：文字 / 背景九档整块变色；改错了 <kbd>⌘</kbd><kbd>Z</kbd> 撤销、<kbd>⌘</kbd><kbd>Shift</kbd><kbd>Z</kbd> 重做<br>'
+  + '· 空行按退格删行（空段落 / 空列表项都删、光标落上一行末尾，分割线 / 代码块下面的空行也删得掉）；改错了 <kbd>⌘</kbd><kbd>Z</kbd> 撤销、<kbd>⌘</kbd><kbd>Shift</kbd><kbd>Z</kbd> 重做<br>'
+  + '· 缩到手机宽度点底栏「搜索」：切到独立搜索页（不叠浮层，顶栏后退 / 取消回上一页），先给最近搜索与常用标签，输入关键词看标题 / 正文 / 标签分组，点 # 标签进标签模式，点结果进笔记再返回查询还在；编辑页未选中 / 未编辑时底部没有常驻菜单，点块出操作条、再点进编辑才出编辑工具栏<br>'
   + '· 复制几行 Markdown（带标题、列表、任务）粘进正文：逐行落块；选中文字粘贴一个链接，选区直接变链接<br>'
   + '· 悬停段落点句首 + 在下方插块开斜杠菜单，点 ⠿ 手柄：转换类型、上下移动、复制、删除整块都在块菜单里，也可拖 ⠿ 排序；缩到手机宽度点一块看底部块操作条，再点进入编辑，长按块拖拽排序<br>'
   + '· 设置「快捷键」：点命令面板的键位改绑（试录一个已被占用的组合看冲突替换、录 ⌘W 看保留组合说明、⌫ 清除绑定），改完新键位立即能唤起、侧栏提示跟着变；给「新建笔记」设一个键位试试<br>'
@@ -12467,7 +13194,7 @@ $('#sheet-body').innerHTML =
   + '· 上面「基础控件」画廊每格都能试：按钮扫光与 Ripple、图标 Tooltip、分段滑块、开关拉长、勾选描边<br>'
   + '· 双链和 Obsidian 一样：正文只看链接文字（试别名「面板选型」与未创建的「SQLite FTS5 调优」点一下建笔记）；在新块输入 <code class="inline">[[</code> 补笔记、<code class="inline">![[</code> 补附件，↑↓ + Enter 插入；⌘E 看源码三式 <code class="inline">[[笔记名]]</code> <code class="inline">[[笔记名|显示文本]]</code> <code class="inline">![[附件]]</code><br>'
   + '· 图谱拖一个节点甩开看邻居牵动与松手回弹，滚轮缩放、拖空白平移，hover 看邻居高亮<br>'
-  + '· 缩到手机宽度：属性折叠、编辑工具栏、底栏导航</p>';
+  + '· 缩到手机宽度：底栏五项（主页 / 文件 / 新建 / 搜索 / 收件箱）、文件页收藏与最近横滑、面包屑钻文件夹、顶栏头像菜单进二级入口；点进正文编辑看底栏隐藏、失焦恢复</p>';
 $$('#sheet-body [data-login-demo]').forEach(function(b){
   b.addEventListener('click', function(){ closeSheet(); logout(); });
 });
@@ -12506,12 +13233,31 @@ var I18N_EN = {
   
   '更多':'More','切换深色 / 浅色':'Toggle dark / light','切换到浅色':'Switch to light','切换到深色':'Switch to dark',
   '右侧面板':'Right panel','关闭面板':'Close panel','大纲':'Outline','反链':'Backlinks','附件':'Attachments',
-  '更换封面':'Change cover','调整位置':'Reposition','移除':'Remove','添加封面':'Add cover',
+  '封面 · 即将推出':'Cover · coming soon','更换封面':'Change cover','调整位置':'Reposition','移除':'Remove','添加封面':'Add cover',
   '属性 · 别名 / 标签 / 源文件':'Properties · aliases / tags / source file',
   '输入 / 打开命令菜单，或直接开始写…':'Type / for commands, or just start writing…',
   '编辑工具栏':'Editor toolbar','待办':'Todo','双链':'Link','代码':'Code','表格':'Table','/ 块':'/ Block',
   '主导航':'Main navigation','搜索':'Search','新建':'New','菜单':'Menu','新建笔记':'New note',
-  '命令面板':'Command palette','搜索笔记或命令；输入 #标签 只搜标签…':'Search notes or commands; type #tag to search tags only…',
+  '文件':'Files','文件夹路径':'Folder path','新建目录':'New folder',
+  '这个文件夹还是空的。':'This folder is empty.',
+  '长按或点 ··· 可重命名、移动、删除':'Long-press or tap ··· to rename, move, or delete',
+  '目录名称':'Folder name','笔记名称':'Note name',
+  '更多：图谱、模板、附件、回收站、库健康、设置、登出':'More: graph, templates, attachments, trash, vault health, settings, log out',
+  '局部图谱与全部深度':'Local graph and full depth',
+  '新建笔记的模板':'Templates for new notes',
+  '搜索、合并与删除标签':'Search, merge, and delete tags',
+  '全库附件与孤儿清理':'All attachments and orphan cleanup',
+  '恢复或彻底删除已删笔记':'Restore or permanently delete notes',
+  '死链 / 孤儿 / 缺失附件 / 解析错误':'Dead links / orphans / missing attachments / parse errors',
+  '通用、外观、编辑器与存储':'General, appearance, editor, and storage',
+  '登出后回到登录页':'Returns to the sign-in page',
+  '命令面板':'Command palette','搜索笔记或命令，#标签只搜标签…':'Search notes or commands, #tag for tags…',
+  '最近搜索':'Recent searches','常用标签':'Frequent tags','标题匹配':'Title matches','正文匹配':'Body matches','标签匹配':'Tag matches',
+  '清除':'Clear','清除搜索':'Clear search','删除这条最近搜索':'Delete this recent search','搜索范围':'Search scope',
+  '标题':'Title','标签':'Tags','# 标签':'# Tag',
+  '在全部笔记里查找，结果按标题 / 正文 / 标签分组。标题打错字也能找到；输入':'Search all notes, grouped by title / body / tag. Typos in titles still match; type',
+  '只搜标签。':'to search tags only.',
+  '只匹配标签，列出带':'Matching tags only — notes with','的笔记，不搜标题和正文。':'. Titles and body are not searched.',
   '选择':'Select','打开':'Open','唤起':'Open','查看全文结果':'See full-text results','查看全部标签结果':'See all tag results',
   '标签搜索 · 打错字也能找到':'Tag search · typos OK',
   '对话框':'Dialog','关闭':'Close','登录 mica':'Log in to mica','登录':'Log in','用户名':'Username','密码':'Password',
@@ -12545,7 +13291,7 @@ var I18N_EN = {
   '空库，先写第一篇':'Empty vault — write the first note','还没有笔记':'No notes yet',
   '新建第一篇':'Create your first note','去收件箱捕获':'Capture in inbox',
   '回收站':'Trash','附件管理':'Attachments','标签管理':'Tag management','全文搜索':'Full-text search','标签搜索':'Tag search',
-  '模板管理':'Templates','打开模板管理':'Open template management','模板列表、编辑与新建时选用':'Template list, editing, and pick-on-create','新建模板':'New template',
+  '模板管理':'Templates','打开模板管理':'Open template management','模板列表、编辑与新建时选用（即将推出）':'Template list, editing, and pick-on-create (coming soon)','新建模板':'New template',
   '编辑模板':'Edit template','创建模板':'Create template','保存模板':'Save template','存为模板':'Save as template','编辑':'Edit','预览':'Preview',
   '搜索模板':'Search templates','搜索模板…':'Search templates…',
   '按名称、说明或标签搜索模板…':'Search templates by name, description or tag…',
@@ -12593,7 +13339,7 @@ var I18N_EN = {
   '格式':'Format','（YYYY MM DD HH mm ss dddd ww）· 偏移':' (YYYY MM DD HH mm ss dddd ww) · Offset','，可组合':', combinable as',
   '。变量只做替换，不做条件、循环与脚本；未知变量原样保留。':'. Variables only substitute — no conditions, loops or scripts; unknown variables stay as-is.',
   '先选模板（空白默认），按设置的位置创建':'Pick a template first (blank by default), created per your location setting',
-  '新建笔记时可选的模板':'Templates for new notes',
+  '新建笔记时可选的模板（即将推出）':'Templates for new notes (coming soon)',
   '每张卡片就是今天用它新建会得到的笔记，紫色芯片是创建时才填的空。点卡片改骨架，点「用此新建」直接开始；空白笔记始终是默认。':'Each card is the note you would get creating from it today — purple chips are blanks filled at creation time. Click a card to edit its skeleton, or start right away; blank is always the default.',
   '按名称、说明或标签搜索…':'Search by name, description or tag…',
   '用此新建':'Use template','更多操作':'More actions','复制模板':'Duplicate template','删除模板':'Delete template',
@@ -12614,9 +13360,9 @@ var I18N_EN = {
   '新建笔记模板':'New-note template',
   '新建笔记时先选模板，空白笔记是默认；模板在主导航「模板管理」里维护。':'Pick a template when creating a note — blank is the default. Manage templates under Templates in the main navigation.',
   '先选模板（空白默认），按「新建笔记位置」创建并打开。默认未绑定，需要时自己设。':'Pick a template first (blank by default), then create and open per the new-note location setting. Unbound by default — set one if you want it.',
-  'MVP 后':'Post-MVP',
-  '找标签、看用量、改名、合并、清理低频都在这一页：点标签链接和侧栏标签云一样弹':'Find tags, check usage, rename, merge and clean up low-frequency tags here: click a tag link to open the',
-  '搜索浮层，点行尾「管理」就在行内展开笔记与操作。子标签显示完整名字（如':'search overlay, just like the sidebar tag cloud; click Manage at the end of a row to expand its notes and actions inline. Nested tags show full names (e.g.',
+  '即将推出':'Coming soon','MVP 后':'Post-MVP',
+  '找标签、看用量、改名、合并、清理低频都在这一页：点标签链接和侧栏标签云一样打开':'Find tags, check usage, rename, merge and clean up low-frequency tags here: click a tag link to open the',
+  '搜索（桌面浮层、手机切到搜索页），点行尾「管理」就在行内展开笔记与操作。子标签显示完整名字（如':'search (overlay on desktop, search page on phone), just like the sidebar tag cloud; click Manage at the end of a row to expand its notes and actions inline. Nested tags show full names (e.g.',
   '），子标签紧跟父标签排在一起，缩进带连接线、父级前缀淡显；改父标签时子标签跟随，删除只摘标签，不删笔记。':'); child tags sit right under their parent, indented with a connector and the parent prefix dimmed. Renaming a parent updates its children, and deleting only removes the tag — never the note.',
   '层级':'Hierarchy','同级':'Siblings','层级关系':'Tag hierarchy',
   '共':'Total','累计标注':'Tagged','篇次':'times','嵌套子标签':'Nested tags','个':'',
@@ -12746,7 +13492,7 @@ var I18N_EN = {
   '状态矩阵（点按钮预览）':'State matrix (tap to preview)','空库首启':'Empty vault first run',
   'watcher 溢出':'Watcher overflow','外部修改冲突':'External edit conflict','服务断连':'Disconnected','解析错误':'Parse errors',
   '登录页（登出）':'Login page (log out)',
-  '合并预览：':'Merge preview: ',
+  '收藏即将推出':'Favorites coming soon','归档即将推出':'Archive coming soon','合并预览：':'Merge preview: ',
   '，子标签移入 ':'; child tags move under ',' 之下；合并后 ':'; after merging, ',' 至多 ':' has at most ',
   '，重复标注去重。':'; duplicate taggings are deduplicated.',
   '，同一篇重复标注自动去重。删除则只摘掉这些标签，笔记保留。':'; duplicates on the same note are deduplicated. Deleting only removes these tags — notes stay.',
@@ -12773,7 +13519,7 @@ var I18N_EN = {
 
   '+ 添加别名':'+ Add alias','+ 添加':'+ Add','复制路径':'Copy path','添加块':'Add block',
   '拖拽排序 / 点击打开块菜单':'Drag to reorder / click for block menu',
-  '移除别名':'Remove alias','移除标签':'Remove tag','更换图标':'Change icon',
+  '移除别名':'Remove alias','移除标签':'Remove tag','更换图标（即将推出）':'Change icon (coming soon)',
   '无标题':'Untitled','添加标题':'Add heading','暂无别名':'No aliases','复制代码':'Copy code',
 
   '设计稿专用，发布版移除此入口。以仓库 wxxxcxx/mica 现有实现为基线标切线，口径只有三档：P0 = MVP 内必须补齐；要做 · 待 core = 已定要做、排在 MVP 之后接 core；MVP 后 = 规划外或未定，先标注不进验收。不假设未实现的功能已存在。':'Design draft only; removed in release. Scope is marked against the current wxxxcxx/mica implementation in three tiers: P0 = must land in MVP; Planned · needs core = decided, after MVP; Post-MVP = out of scope or undecided, labeled and not accepted yet. Nothing unimplemented is assumed to exist.',
@@ -12787,7 +13533,7 @@ var I18N_EN = {
   '新双链建立':'New link created','全量重建完成':'Full rebuild finished',
   '手动触发 · 搜索结果已更新':'Manual · search results updated',
   '变化自动纳入 · 需要时手动重建':'Changes apply automatically · rebuild manually when needed',
-  '局部图谱':'Local graph',
+  '局部图谱':'Local graph','全局图谱 · 即将推出':'Global graph · coming soon',
   '全部深度':'All depths','重新布局':'Re-layout','当前笔记':'Current note','笔记':'Notes',
   '笔记图谱':'Note graph','局部图谱深度':'Local graph depth',
   '全部深度 · 1,284 篇笔记 · 3,421 条双链':'All depths · 1,284 notes · 3,421 links',
@@ -12799,7 +13545,7 @@ var I18N_EN = {
   'Hermes 捕获':'Captured by Hermes','待整理。转成笔记后补充上下文、标签与双链。':'To sort. Add context, tags and links after converting to a note.',
   '收件箱已清空':'Inbox zero','新的随手记和 Hermes 摘录会出现在这里。':'New captures and Hermes excerpts will show up here.',
   '已转成笔记':'Converted to note','已归档':'Archived','已删除这条':'Deleted',
-  
+  '一键修复 · 即将推出':'One-click fix · coming soon','一键修复即将推出':'One-click fix coming soon',
   '死链、孤儿、缺失附件与解析错误集中在这里看，不用逐篇翻。点开笔记即可逐项处理。':'Dead links, orphans, missing attachments and parse errors in one place — no need to flip through notes. Open a note to handle each item.',
   '当前没有问题。':'Nothing to fix right now.','打开笔记':'Open note',
   '死链':'Dead links','引用了不存在的笔记':'Links to notes that do not exist',
@@ -12840,8 +13586,8 @@ var I18N_EN = {
   '按设置的位置创建（默认库根目录）':'Created at the configured location (vault root by default)',
   '在根目录创建，内联命名':'Created at the root, named inline',
   '搜索、排序、合并、清理与批量整理标签':'Search, sort, merge, clean up and bulk-organize tags',
-  '最近编辑（库动态）':'Recent edits (vault activity)',
-  '默认局部图谱（可调深度）· 全局图谱（全部深度）':'Local graph by default (adjustable depth) · global graph (all depths)',
+  '最近编辑（库动态即将推出）':'Recent edits (vault activity coming soon)',
+  '默认局部图谱（可调深度）· 全局图谱即将推出（全部深度）':'Local graph by default (adjustable depth) · global graph coming soon (all depths)',
   '全部附件 / 引用关系 / 孤儿清理':'All attachments / references / orphan cleanup',
   '圆形扩散切换':'Circular reveal toggle','按标题、别名、正文、标签查找':'Find by title, alias, body and tag',
   '随手记下的想法，慢慢整理':'Jotted ideas, sorted at your pace','恢复或彻底删除笔记':'Restore or permanently delete notes',
@@ -12870,10 +13616,10 @@ var I18N_EN = {
   '重新整理全部笔记的搜索索引。不会修改笔记内容，重建时不影响阅读和编辑。':'Rebuilds the search index for all notes. Note content is untouched, and reading and editing keep working during the rebuild.',
   '搜索范围':'Search scope',
   '全文搜索同时查找标签，结果会标明是标签匹配。#标签 搜索不受此开关影响，始终只搜标签。':'Full-text search also matches tags, and results say so. #tag search ignores this switch and always searches tags only.',
-  '搜索时也查找纯文本附件里的内容。':'Also search inside plain-text attachments.',
+  '搜索时也查找 PDF、文本附件里的内容，即将推出。':'Also search inside PDF and text attachments. Coming soon.',
   '笔记是普通 Markdown 文件，标题、别名、标签都记在文件里。复制整个文件夹即可带走全部笔记。':'Notes are plain Markdown files; title, aliases and tags live in the file. Copy the folder to take everything with you.',
   'Markdown 文件':'Markdown files',
-  '死链、孤儿、缺失附件与解析错误集中处理。也可以从侧栏底部头像菜单、主页卡片进入。':'Dead links, orphans, missing attachments and parse errors in one place. Also reachable from the avatar menu and the Home card.',
+  '死链、孤儿、缺失附件与解析错误集中处理。也可以从头像菜单、主页卡片进入。':'Dead links, orphans, missing attachments and parse errors in one place. Also reachable from the avatar menu and the Home card.',
   '新附件存到这里。改目录只影响之后的新附件，已有附件留在原地。':'New attachments are stored here. Changing the folder only affects future uploads; existing files stay put.',
   '粘贴或拖入图片时自动保存并插入正文；手动上传的附件保留原文件名，同名自动加后缀。':'Pasted or dropped images save automatically and insert into the body. Manual uploads keep their original filename; duplicates get a suffix.',
   '全库附件列表、引用关系、孤儿附件清理；孤儿只手动清理，不自动删除。':'All attachments, their references and orphan cleanup. Orphans are only cleaned manually, never automatically.',
@@ -12894,9 +13640,9 @@ var I18N_EN = {
   '把通用、外观、编辑器等偏好恢复默认；笔记与笔记库设置都不动。':'Reset General, Appearance, Editor and other preferences. Notes and vault settings are untouched.',
   '跟随系统时随操作系统外观切换；顶栏按钮手动切换带圆形扩散动画。':'System follows your OS appearance; the top-bar button toggles manually with a circular reveal.',
   '文件树和导航行高收紧，适合长列表。':'Tighter file-tree and navigation rows for long lists.',
-  '笔记顶部封面图。':'Cover image at the top of notes.',
+  '笔记顶部封面图，即将推出。':'Cover image at the top of notes. Coming soon.',
   '编辑区正文行宽；宽适合表格与代码多的笔记。':'Body line width. Wide suits notes with many tables and code.',
-  '暂不可用':'Unavailable',,
+  '即将推出，暂不可开':'Coming soon — cannot enable yet',
   '系统默认':'System default','苹方 PingFang SC':'PingFang SC','微软雅黑':'Microsoft YaHei',
   '思源黑体':'Noto Sans SC','宋体':'Songti SC','思源宋体':'Noto Serif SC','楷体':'Kaiti SC',
   '系统等宽':'System monospace','更纱黑体 Sarasa':'Sarasa Mono',
@@ -12995,6 +13741,10 @@ var I18N_EN = {
 };
 function i18nLabel(s){ return I18N_EN[s] || s; }
 var I18N_PATTERNS = [
+  [/^(\d+) 篇$/, function(m){ return m[1] + (m[1] === '1' ? ' note' : ' notes'); }],
+  [/^(\d+) 篇 · (\d+) 个子目录$/, function(m){ return m[1] + ' notes · ' + m[2] + (m[2] === '1' ? ' subfolder' : ' subfolders'); }],
+  [/^(.+)，更多：图谱、模板、附件、回收站、库健康、设置、登出$/, function(m){ return m[1] + ', more: graph, templates, attachments, trash, vault health, settings, log out'; }],
+  [/^(.+)，更多：库健康、附件、回收站、设置、登出$/, function(m){ return m[1] + ', more: vault health, attachments, trash, settings, log out'; }],
   [/^全部附件都在这里：看每个文件被哪篇笔记引用，清理没人引用的孤儿附件。新上传的附件会存到设置里的附件目录（当前 (.+)）。$/, function(m){ return 'Every attachment lives here: see which notes reference each file and clean up orphans nobody references. New uploads go to the attachments folder from Settings (currently ' + m[1] + ').'; }],
   [/^死链、孤儿、缺失附件与解析错误集中在这里看，不用逐篇翻。点开笔记即可逐项处理。当前共$/, function(){ return 'Dead links, orphans, missing attachments and parse errors in one place — no need to flip through notes. Open a note to handle each item. Currently '; }],
   [/^(\d+) 项$/, function(m){ return m[1] + ' items'; }],
@@ -13024,7 +13774,7 @@ var I18N_PATTERNS = [
   [/^删除于 (.+)$/, function(m){ return 'Deleted ' + m[1]; }],
   [/^已恢复《(.+)》$/, function(m){ return 'Restored “' + m[1] + '”'; }],
   [/^已彻底删除《(.+)》$/, function(m){ return 'Permanently deleted “' + m[1] + '”'; }],
-  [/^已移到回收站，可点侧栏底部头像昵称，在菜单里恢复$/, function(){ return 'Moved to trash — restore it from the avatar menu at the bottom of the sidebar'; }],
+  [/^已移到回收站，可点头像菜单里的回收站恢复$/, function(){ return 'Moved to trash — restore it from Trash in the avatar menu'; }],
   [/^(\d+) 条结果$/, function(m){ return m[1] + ' results'; }],
   [/^(标题|别名|标签|正文)匹配$/, function(m){ return ({'标题':'Title','别名':'Alias','标签':'Tag','正文':'Body'})[m[1]] + ' match'; }],
   [/^没有匹配「(.+)」的笔记$/, function(m){ return 'No notes match “' + m[1] + '”'; }],
@@ -13133,8 +13883,8 @@ var I18N_PATTERNS = [
   [/^篇$/, function(){ return 'notes'; }],
   [/^· 自身 (\d+) 篇$/, function(m){ return '· ' + m[1] + ' direct'; }],
   [/^最近使用(.+)$/, function(m){ return 'Last used ' + m[1]; }],
-  [/^搜索 (.+)（打开搜索浮层）$/, function(m){ return 'Search ' + m[1] + ' (open search overlay)'; }],
-  [/^搜索 (.+)（打开搜索浮层，含子标签）$/, function(m){ return 'Search ' + m[1] + ' (open search overlay, incl. children)'; }],
+  [/^搜索 (.+)（打开标签搜索）$/, function(m){ return 'Search ' + m[1] + ' (open tag search)'; }],
+  [/^搜索 (.+)（打开标签搜索，含子标签）$/, function(m){ return 'Search ' + m[1] + ' (open tag search, incl. children)'; }],
   [/^管理标签 (.+)$/, function(m){ return 'Manage tag ' + m[1]; }],
   [/^收起标签 (.+)$/, function(m){ return 'Collapse tag ' + m[1]; }],
   [/^勾选标签 (.+) 做批量整理(（含子标签）)?$/, function(m){ return 'Select tag ' + m[1] + ' for bulk organize' + (m[2] ? ' (incl. children)' : ''); }],
@@ -13271,7 +14021,9 @@ function setLanguage(lang, reopenSettings){
   refreshCalibrationUI();
   if(state.view === 'editor') renderNote();
   else if(state.view === 'home') renderHome();
+  else if(state.view === 'files') renderFiles();
   else if(state.view === 'utility') renderUtility();
+  else if(state.view === 'search') renderCmd($('#cmd-input').value);
   else if(state.view === 'graph') renderGraph();
   renderRightPanel();
   var curNote = byId[state.noteId];
@@ -13333,10 +14085,20 @@ mqSidebarOverlay.addEventListener('change', function(e){
 mqRpOverlay.addEventListener('change', function(e){
   app.classList.toggle('rp-closed', e.matches); syncPanels();
 });
-mqPhone.addEventListener('change', function(){
+mqPhone.addEventListener('change', function(e){
   if(state.view === 'graph') renderGraph();
+  /* 跨断点不留叠层 / 空页：缩到手机时打开着的浮层转成搜索页（保留查询），
+     放宽到桌面时搜索页转成全文搜索页（保留查询） */
+  if(e.matches && $('#cmd-overlay').classList.contains('open')){
+    var q = $('#cmd-input').value;
+    closeCmd();
+    openSearchPage(q);
+  } else if(!e.matches && state.view === 'search'){
+    showUtility('search', $('#cmd-input').value.trim() || state.searchQuery);
+  }
 });
-/* 触控手势：左边缘右滑开侧栏，侧栏左滑关闭，底部 sheet 下滑关闭 */
+/* 触控手势：iPad 左边缘右滑开侧栏抽屉、侧栏左滑关闭（手机无抽屉，不响应），
+   底部 sheet 下滑关闭 */
 (function(){
   var start = null;
   document.addEventListener('touchstart', function(e){
@@ -13350,10 +14112,10 @@ mqPhone.addEventListener('change', function(){
     if(!start || start.blocked){ start = null; return; }
     var t = e.changedTouches[0];
     var dx = t.clientX - start.x, dy = t.clientY - start.y;
-    if(mqSidebarOverlay.matches && app.classList.contains('sb-closed')
+    if(mqSidebarOverlay.matches && !mqPhone.matches && app.classList.contains('sb-closed')
         && start.x <= 24 && dx > 64 && Math.abs(dx) > Math.abs(dy) * 1.5){
       app.classList.remove('sb-closed'); syncSbBtn();
-    } else if(mqSidebarOverlay.matches && !app.classList.contains('sb-closed')
+    } else if(mqSidebarOverlay.matches && !mqPhone.matches && !app.classList.contains('sb-closed')
         && start.inSidebar && dx < -64 && Math.abs(dx) > Math.abs(dy) * 1.5){
       app.classList.add('sb-closed'); syncSbBtn();
     } else if(mqPhone.matches && !app.classList.contains('rp-closed')
