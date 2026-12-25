@@ -1012,7 +1012,7 @@ export function SettingsView({
                       {tr(lang, "上次推送失败", "Last push failed")}：{historyStatus.last_push_error}
                     </span>
                   )}
-                  {historyStatus.warnings.map((warning) => (
+                  {(historyStatus.warnings ?? []).map((warning) => (
                     <span key={warning} className="text-[#b45309]">
                       <AlertTriangle className="size-3 inline" /> {warning}
                     </span>

@@ -190,7 +190,7 @@ export type HistoryStatus = {
   in_progress_op?: string;
   last_auto_commit_at?: string;
   last_push_error?: string;
-  warnings: string[];
+  warnings?: string[];
 };
 
 export type HistoryCommit = {
