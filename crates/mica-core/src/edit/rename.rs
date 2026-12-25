@@ -9,7 +9,7 @@ use crate::audit::{AmbiguousLink, audit_vault};
 use crate::config::VaultConfig;
 use crate::error::MicaError;
 use crate::index::VaultIndex;
-use crate::model::{LinkKind, NoteId, Span, is_http_cover_url};
+use crate::model::{LinkKind, NoteId, Span, is_http_cover_url, is_preset_cover};
 use crate::parse::extract_frontmatter;
 use crate::query::{NoteFilter, OutgoingLink, list_notes, outgoing_links};
 use crate::resolve::{LinkResolution, strip_md_suffix};
@@ -393,7 +393,7 @@ pub(super) fn cover_rewrite_for_move(
     else {
         return Ok(None);
     };
-    if is_http_cover_url(cover) {
+    if is_http_cover_url(cover) || is_preset_cover(cover) {
         return Ok(None);
     }
     let asset_rel = resolve_cover_asset_rel(store, old_id.parent_dir(), cover);

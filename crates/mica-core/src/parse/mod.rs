@@ -9,6 +9,7 @@ pub use frontmatter::{FrontmatterExtraction, extract_frontmatter};
 
 use crate::model::{
     AssetKind, AssetRef, NoteId, NoteTimestamps, ParsedNote, Span, is_http_cover_url,
+    is_preset_cover,
 };
 
 /// Normalize an optional trimmed string into an owned non-empty value.
@@ -102,6 +103,7 @@ pub fn parse_note(
     if let Some(cover) = frontmatter.cover.as_deref().map(str::trim)
         && !cover.is_empty()
         && !is_http_cover_url(cover)
+        && !is_preset_cover(cover)
     {
         assets.push(AssetRef {
             kind: AssetKind::FrontmatterCover,

@@ -18,6 +18,19 @@ pub fn is_http_cover_url(value: &str) -> bool {
     is_http_url(value.trim())
 }
 
+/// Built-in cover preset reference, stored as `preset:<slug>` in frontmatter.
+/// Rendered by clients from their preset library; never a vault file.
+pub fn is_preset_cover(value: &str) -> bool {
+    let Some(slug) = value.trim().strip_prefix("preset:") else {
+        return false;
+    };
+    !slug.is_empty()
+        && slug.len() <= 64
+        && slug
+            .chars()
+            .all(|ch| ch.is_ascii_lowercase() || ch.is_ascii_digit() || ch == '-')
+}
+
 fn has_scheme(value: &str) -> bool {
     let Some(colon) = value.find(':') else {
         return false;
@@ -78,8 +91,18 @@ fn validate_asset_or_url(name: &str, raw: &str) -> Result<String, MicaError> {
     Ok(trimmed.to_owned())
 }
 
-/// Validate a `cover` value: http(s) URL or vault-relative path; empty means empty value.
+/// Validate a `cover` value: http(s) URL, vault-relative path or `preset:<slug>`
+/// built-in preset; empty means empty value.
 pub fn validate_cover(raw: &str) -> Result<String, MicaError> {
+    let trimmed = raw.trim();
+    if is_preset_cover(trimmed) {
+        return Ok(trimmed.to_owned());
+    }
+    if trimmed.starts_with("preset:") {
+        return Err(MicaError::InvalidOperation(format!(
+            "cover preset must be preset:<lowercase-slug>: {trimmed}"
+        )));
+    }
     validate_asset_or_url("cover", raw)
 }
 
@@ -107,4 +130,19 @@ pub fn validate_icon(raw: &str) -> Result<String, MicaError> {
         return Ok(trimmed.to_owned());
     }
     validate_asset_or_url("icon", trimmed)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn preset_cover_is_accepted_and_recognized() {
+        assert_eq!(validate_cover("preset:aurora").unwrap(), "preset:aurora");
+        assert!(is_preset_cover("preset:mica"));
+        assert!(!is_preset_cover("preset:"));
+        assert!(!is_preset_cover("Assets/cover.png"));
+        assert!(validate_cover("preset:Bad Slug").is_err());
+        assert!(validate_cover("preset:../etc").is_err());
+    }
 }

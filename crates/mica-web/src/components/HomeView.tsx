@@ -12,7 +12,8 @@ import type { Lang } from "@/lib/i18n";
 import { tr } from "@/lib/i18n";
 import type { Prefs } from "@/lib/prefs";
 import { formatDisplay } from "@/lib/format";
-import { apiClient } from "@/lib/api";
+import { apiClient, encodePath } from "@/lib/api";
+import { coverPresetOf } from "@/lib/presets";
 import { cn } from "@/lib/utils";
 
 export function HomeView({
@@ -173,6 +174,11 @@ export function HomeView({
                 gradientOpacity={1}
               >
               <button type="button" className="magic-card" onClick={() => onOpenNote(note.path)}>
+                {note.cover && (coverPresetOf(note.cover) ? (
+                  <div className="mc-cover" style={{ background: coverPresetOf(note.cover)?.background }} aria-hidden="true" />
+                ) : (
+                  <img className="mc-cover" src={note.cover.startsWith("http") ? note.cover : `/api/asset/${encodePath(note.cover)}`} alt="" loading="lazy" onError={(e) => ((e.target as HTMLImageElement).style.display = "none")} />
+                ))}
                 <div className="mc-icon">{note.icon || "📄"}</div>
                 <div className="mc-title">{note.title || note.path}</div>
                 <div className="mc-path mono">{note.path}</div>

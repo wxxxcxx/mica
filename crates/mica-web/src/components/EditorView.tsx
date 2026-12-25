@@ -39,6 +39,8 @@ import { Badge } from "./ui/badge";
 import { Checkbox } from "./ui/checkbox";
 import { Separator } from "./ui/separator";
 import { SlashMenu, type SlashMenuPosition } from "./SlashMenu";
+import { EmojiPicker } from "./EmojiPicker";
+import { COVER_PRESETS, coverPresetOf, randomCoverPreset } from "@/lib/presets";
 import { CalloutBlock, MathBlock, MermaidBlock } from "./ExtensionBlocks";
 import { SourceEditor } from "./SourceEditor";
 import { SimpleBlockEditor } from "./SimpleBlockEditor";
@@ -269,6 +271,7 @@ export function EditorView({
   const [aliases, setAliases] = useState<string[]>(note.aliases ?? []);
   const [tagInput, setTagInput] = useState("");
   const [coverEditOpen, setCoverEditOpen] = useState(false);
+  const [iconEditOpen, setIconEditOpen] = useState(false);
   const [coverDraft, setCoverDraft] = useState("");
   const [aliasInput, setAliasInput] = useState("");
   const [body, setBody] = useState(initialBody);
@@ -2531,6 +2534,7 @@ export function EditorView({
     return { notes, attachments: [] as AttachmentInfo[], tags: [] as string[] };
   }, [completion, allNotes, attachments, note.path, allTags]);
 
+  const coverPreset = coverPresetOf(cover);
   const coverSrc = cover.startsWith("http://") || cover.startsWith("https://")
     ? cover
     : `/api/asset/${encodePath(cover)}`;
@@ -2775,6 +2779,34 @@ export function EditorView({
       alignOffset={hasCover ? -16 : 0}
       onAnchorLost={() => setCoverEditOpen(false)}
     >
+      <div className="cover-presets" role="group" aria-label={tr(lang, "预制封面", "Preset covers")}>
+        {COVER_PRESETS.map((preset) => (
+          <button
+            key={preset.id}
+            type="button"
+            className={cn("cover-preset", cover === `preset:${preset.id}` && "active")}
+            style={{ background: preset.background }}
+            title={tr(lang, preset.zh, preset.en)}
+            aria-label={tr(lang, preset.zh, preset.en)}
+            onClick={() => {
+              setCover(`preset:${preset.id}`);
+              setCoverEditOpen(false);
+            }}
+          />
+        ))}
+        <button
+          type="button"
+          className="cover-preset cover-preset-random"
+          title={tr(lang, "随机封面", "Random cover")}
+          aria-label={tr(lang, "随机封面", "Random cover")}
+          onClick={() => {
+            setCover(`preset:${randomCoverPreset().id}`);
+            setCoverEditOpen(false);
+          }}
+        >
+          🎲
+        </button>
+      </div>
       <input
         className="cover-edit-input"
         value={coverDraft}
@@ -2890,7 +2922,11 @@ export function EditorView({
       <div className="editor-scroll" ref={editorScrollRef}>
         {hasCover && (
           <div className="cover">
-            <img src={coverSrc} alt="" onError={(e) => ((e.target as HTMLImageElement).style.display = "none")} />
+            {coverPreset ? (
+              <div className="cover-preset-bg" style={{ background: coverPreset.background }} aria-hidden="true" />
+            ) : (
+              <img src={coverSrc} alt="" onError={(e) => ((e.target as HTMLImageElement).style.display = "none")} />
+            )}
             <div className="cover-actions">
               <button
                 type="button"
@@ -2932,14 +2968,38 @@ export function EditorView({
 
           <div className="editor-head">
             <div className="page-icon">
-              <input
-                className="page-icon-input"
-                value={icon}
-                onChange={(e) => setIcon(e.target.value)}
-                placeholder="🪨"
+              <button
+                type="button"
+                className="page-icon-input page-icon-button"
                 aria-label={tr(lang, "页面图标", "Page icon")}
-                maxLength={8}
-              />
+                aria-expanded={iconEditOpen}
+                title={tr(lang, "更换图标", "Change icon")}
+                onClick={() => setIconEditOpen((v) => !v)}
+              >
+                {icon || "🪨"}
+              </button>
+              {iconEditOpen && (
+                <AnchoredPortal
+                  className="icon-edit"
+                  role="dialog"
+                  ariaLabel={tr(lang, "选择图标", "Choose icon")}
+                  align="start"
+                  onAnchorLost={() => setIconEditOpen(false)}
+                >
+                  <EmojiPicker
+                    lang={lang}
+                    value={icon}
+                    onPick={(emoji) => {
+                      setIcon(emoji);
+                      setIconEditOpen(false);
+                    }}
+                    onRemove={() => {
+                      setIcon("");
+                      setIconEditOpen(false);
+                    }}
+                  />
+                </AnchoredPortal>
+              )}
             </div>
             <textarea
               ref={titleInputRef}

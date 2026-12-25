@@ -25,6 +25,7 @@ import { formatDisplay } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { Dropdown, Modal } from "./ui";
 import { NewNoteModal } from "./NewNoteModal";
+import { EmojiPicker } from "./EmojiPicker";
 import { Input } from "./ui/input";
 
 type DirNode = { name: string; path: string; dirs: DirNode[]; notes: NoteSummary[] };
@@ -77,7 +78,6 @@ type DialogState =
   | { kind: "save-template"; path: string; value: string }
   | { kind: "new-note-template"; parent: string; template: string };
 
-const EMOJI_PRESETS = ["📁", "📂", "🚀", "📝", "💡", "⭐", "🔒", "🗂️", "📚", "🧪"];
 
 export function FilesView({
   lang,
@@ -922,20 +922,13 @@ export function FilesView({
           maxLength={16}
           autoFocus
         />
-        <div className="emoji-presets">
-          {EMOJI_PRESETS.map((emoji) => (
-            <button
-              key={emoji}
-              type="button"
-              className={cn("emoji-preset", dialog?.kind === "folder-icon" && dialog.value === emoji && "active")}
-              onClick={() => {
-                if (dialog?.kind === "folder-icon") setDialog({ ...dialog, value: emoji });
-              }}
-            >
-              {emoji}
-            </button>
-          ))}
-        </div>
+        <EmojiPicker
+          lang={lang}
+          value={dialog?.kind === "folder-icon" ? dialog.value : ""}
+          onPick={(emoji) => {
+            if (dialog?.kind === "folder-icon") setDialog({ ...dialog, value: emoji });
+          }}
+        />
       </Modal>
 
       <Modal
