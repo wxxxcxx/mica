@@ -2685,7 +2685,7 @@ button.stat:active{transform:scale(.98)}
     <div class="sb-scroll-wrap">
     <div class="sb-scroll">
       <nav id="main-nav"></nav>
-      <div class="sb-label">收藏 <span class="scope-badge" title="收藏落盘即将推出">即将推出</span></div>
+      <div class="sb-label">收藏</div>
       <div id="fav-list"></div>
       <div class="sb-label">文件树
         <button class="icon-btn" id="tree-add-note" title="在根目录新建笔记" aria-label="在根目录新建笔记"><span data-ic="pen" data-ic-cls="sm"></span></button>
@@ -2737,7 +2737,7 @@ button.stat:active{transform:scale(.98)}
       <button class="btn btn-ghost" id="design-btn" title="规格与 MVP 切线（设计稿专用，发布版移除）">
         <span data-ic="list"></span><span class="btn-txt">规格与切线</span>
       </button>
-      <button class="icon-btn" id="fav-btn" title="收藏即将推出"><span data-ic="star"></span></button>
+      <button class="icon-btn" id="fav-btn" title="收藏"><span data-ic="star"></span></button>
       <button class="icon-btn" id="more-btn" title="更多"><span data-ic="more"></span></button>
       <button class="icon-btn theme-toggler" id="theme-btn" title="切换深色 / 浅色" aria-label="切换深色 / 浅色" aria-pressed="false">
         <span class="tt-icon tt-moon" data-ic="moon"></span>
@@ -2755,7 +2755,7 @@ button.stat:active{transform:scale(.98)}
         <div class="cover" id="cover">
           <div class="dot-pattern"></div>
           <div class="cover-acts">
-            <span class="scope-badge" title="封面即将推出">封面 · 即将推出</span>
+            <span>封面</span>
             <button class="btn" id="cover-change">更换封面</button>
             <button class="btn" id="cover-pos">调整位置</button>
             <button class="btn" id="cover-remove">移除</button>
@@ -2763,7 +2763,7 @@ button.stat:active{transform:scale(.98)}
         </div>
         <article class="page">
           <button class="btn btn-ghost" id="cover-add" style="display:none;margin-top:18px;color:var(--muted-foreground)"><span data-ic="image" data-ic-cls="sm"></span>添加封面</button>
-          <div class="page-icon" id="page-icon" title="更换图标（即将推出）">🪨</div>
+          <div class="page-icon" id="page-icon" title="更换图标">🪨</div>
           <h1 class="title" id="page-title" contenteditable="true" spellcheck="false"></h1>
           <button class="props-toggle" id="props-toggle" aria-expanded="false" aria-controls="page-props"><span data-ic="sliders" data-ic-cls="sm"></span><span>属性 · 别名 / 标签 / 源文件</span><span class="chev" data-ic="chev-right" data-ic-cls="sm"></span></button>
           <div class="props collapsed" id="page-props"></div>
@@ -2857,7 +2857,7 @@ button.stat:active{transform:scale(.98)}
   <div class="sheet-head">
     <div style="flex:1">
       <h2>规格与 MVP 切线</h2>
-      <p>设计稿专用，发布版移除此入口。以仓库 wxxxcxx/mica 现有实现为基线标切线，口径只有三档：P0 = MVP 内必须补齐；要做 · 待 core = 已定要做、排在 MVP 之后接 core；MVP 后 = 规划外或未定（界面上统一标「即将推出」），先标注不进验收。不假设未实现的功能已存在。</p>
+      <p>设计稿专用，发布版移除此入口。以仓库 wxxxcxx/mica 现有实现为基线标切线，口径只有三档：P0 = MVP 内必须补齐；要做 · 待 core = 已定要做、排在 MVP 之后接 core；MVP 后 = 规划外或未定。当前切线的实现已补齐，界面不再使用占位标注，不假设未实现的功能已存在。</p>
     </div>
     <button class="icon-btn" id="sheet-close"><span data-ic="x"></span></button>
   </div>
@@ -3128,7 +3128,7 @@ var TREE = [
 var ROOT_KIDS = [];
 /* [名称, 旧配色(已弃用,界面统一中性), 篇数, 最近使用]；名称里的 / 是嵌套层级，如 #前端/react */
 var TAGS = [['#rust','violet',42,'2026-12-24T13:04:00Z'],['#前端','blue',31,'2026-12-24T13:28:00Z'],['#前端/react','teal',6,'2026-12-24T13:28:00Z'],['#索引','teal',18,'2026-12-24T13:04:00Z'],['#架构','blue',15,'2026-12-22T09:12:00Z'],['#搜索','teal',12,'2026-12-23T15:12:00Z'],['#设计','rose',9,'2026-12-21T16:40:00Z'],['#rust/并发','amber',7,'2026-12-24T12:41:00Z']];
-/* 模板（即将推出）：新建笔记时可选，空白笔记始终是默认。模板只决定
+/* 模板：新建笔记时可选，空白笔记始终是默认。模板只决定
    新笔记的图标、标题格式、标签与正文骨架；改模板不回改已创建的笔记。
    名称 / 说明 / 正文是用户内容，界面语言切换时不翻译。
    正文是 Markdown，支持变量：时间 {{date}} {{time}} {{datetime}} {{weekday}} {{week}}
@@ -3920,7 +3920,7 @@ function openFolderMenu(anchor, dirId){
   var p = openPop(anchor,
     '<div class="pop-label">' + esc(d.folder) + ' · <span class="mono">' + esc(d.path) + '</span></div>'
     + '<button class="pop-item" data-folder-menu="rename">' + ic('type') + '<span class="pi-t">重命名目录</span></button>'
-    + '<button class="pop-item" data-folder-menu="icon">' + ic('sparkles') + '<span class="pi-t">更换图标</span><span class="scope-badge" style="margin-left:auto">即将推出</span></button>'
+    + '<button class="pop-item" data-folder-menu="icon">' + ic('sparkles') + '<span class="pi-t">更换图标</span></button>'
     + '<button class="pop-item" data-folder-menu="move">' + ic('folder') + '<span class="pi-t">移动目录到…</span></button>'
     + '<div class="sep" style="margin:5px 0"></div>'
     + '<button class="pop-item danger" data-folder-menu="delete">' + ic('trash') + '<span class="pi-t">删除目录</span></button>',
@@ -5985,7 +5985,7 @@ var SLASH = [
    html:'<div class="blk"><div class="attachment-block" data-attachment-name="index-benchmark.csv"><span class="a-file">'+ic('file')+'</span><span style="flex:1;min-width:0"><strong>index-benchmark.csv</strong><span>CSV · 18 KB · assets/index-benchmark.csv</span></span><button class="btn btn-outline attachment-download">'+ic('download','sm')+'下载</button></div></div>'},
   {id:'tag', group:'插入', icon:'tag', t:'标签', d:'给这篇笔记打标签', md:'#', kw:'tag label 标签',
    html:'<div class="blk"><p contenteditable="true" data-new="1" data-caret-end="1">#</p></div>'},
-  /* ---- 扩展：纯文本扩展，可降级阅读，不再标「即将推出」 ---- */
+  /* ---- 扩展：纯文本扩展，可降级阅读 ---- */
   {id:'mermaid', group:'扩展', icon:'workflow', t:'Mermaid', d:'插入后进原文编辑 · 文字画流程图', md:'```mermaid', kw:'mermaid flowchart diagram graph 流程图 图表',
    html:'<div class="blk"><div class="mermaid-box"><svg viewBox="0 0 520 92" style="width:min(520px,100%);display:block;margin:auto" role="img" aria-label="流程图预览"><defs><marker id="arr2" markerWidth="8" markerHeight="8" refX="7" refY="3" orient="auto"><path d="M0 0L7 3L0 6z" fill="var(--muted-foreground)"/></marker></defs><g font-size="13" font-weight="600" text-anchor="middle"><rect x="8" y="24" width="118" height="44" rx="9" fill="var(--card)" stroke="var(--border-strong)"/><text x="67" y="51" fill="var(--foreground)">开始</text><path d="M132 46h58" stroke="var(--muted-foreground)" marker-end="url(#arr2)"/><rect x="202" y="24" width="118" height="44" rx="9" fill="var(--card)" stroke="var(--border-strong)"/><text x="261" y="51" fill="var(--foreground)">处理</text><path d="M326 46h58" stroke="var(--muted-foreground)" marker-end="url(#arr2)"/><rect x="396" y="24" width="118" height="44" rx="9" fill="color-mix(in srgb,var(--brand1) 14%,var(--card))" stroke="var(--brand1)"/><text x="455" y="51" fill="var(--foreground)">结束</text></g></svg>'
      +'<div class="mermaid-src" data-new="1">graph LR\n  开始 --&gt; 处理 --&gt; 结束</div></div></div>'},
@@ -6962,16 +6962,16 @@ function openMoreMenu(anchor, note){
   var n = note || byId[state.noteId];
   var p = openPop(anchor,
     '<div class="pop-label">'+esc(n.title)+'</div>'
-    +'<button class="pop-item" data-m="fav">'+ic('star')+'<span class="pi-t">'+(n.fav?'取消收藏':'加入收藏')+'</span><span class="scope-badge" style="margin-left:auto">即将推出</span></button>'
+    +'<button class="pop-item" data-m="fav">'+ic('star')+'<span class="pi-t">'+(n.fav?'取消收藏':'加入收藏')+'</span></button>'
     +'<button class="pop-item" data-m="copy">'+ic('link')+'<span class="pi-t">复制双链</span>'
     + (settings.shortcuts.copyLink ? '<span style="margin-left:auto" class="mono">' + bindingHTML(settings.shortcuts.copyLink) + '</span>' : '') + '</button>'
     +'<button class="pop-item" data-m="src">'+ic('code')+'<span class="pi-t">Markdown 源码</span>'
     + (settings.shortcuts.markdownSource ? '<span style="margin-left:auto">' + bindingHTML(settings.shortcuts.markdownSource) + '</span>' : '') + '</button>'
-    +'<button class="pop-item" data-m="history">'+ic('history')+'<span class="pi-t">版本历史</span><span class="scope-badge" style="margin-left:auto">即将推出</span></button>'
+    +'<button class="pop-item" data-m="history">'+ic('history')+'<span class="pi-t">版本历史</span></button>'
     +'<button class="pop-item" data-m="rename">'+ic('type')+'<span class="pi-t">重命名</span></button>'
     +'<button class="pop-item" data-m="move">'+ic('folder')+'<span class="pi-t">移动到目录…</span></button>'
-    +'<button class="pop-item" data-m="duplicate">'+ic('copy')+'<span class="pi-t">创建副本</span><span class="scope-badge" style="margin-left:auto">即将推出</span></button>'
-    +'<button class="pop-item" data-m="save-template">'+ic('layout-template')+'<span class="pi-t">存为模板</span><span class="scope-badge" style="margin-left:auto">即将推出</span></button>'
+    +'<button class="pop-item" data-m="duplicate">'+ic('copy')+'<span class="pi-t">创建副本</span></button>'
+    +'<button class="pop-item" data-m="save-template">'+ic('layout-template')+'<span class="pi-t">存为模板</span></button>'
     +'<button class="pop-item" data-m="focus">'+ic('maximize')+'<span class="pi-t">'+(settings.focus?'退出专注模式':'专注模式')+'</span>'
     + (settings.shortcuts.focusMode ? '<span style="margin-left:auto">' + bindingHTML(settings.shortcuts.focusMode) + '</span>' : '') + '</button>'
     +'<div class="sep" style="margin:5px 0"></div>'
@@ -7125,7 +7125,7 @@ function renderRightPanel(){
       return '<button class="bl-card" data-rbl="'+bl.id+'" style="margin-bottom:9px"><span class="t">'+src.icon+' '+esc(src.title)+'</span><span class="s" style="-webkit-line-clamp:3">'+backlinkContextHTML(bl.s)+'</span></button>';
     }).join('');
     var mentions = findUnlinkedMentions(n);
-    html2 += '<div class="rp-h">未链接的提及 · '+mentions.length+' <span class="scope-badge">即将推出</span></div>';
+    html2 += '<div class="rp-h">未链接的提及 · '+mentions.length+'</div>';
     if(!mentions.length) html2 += '<p style="color:var(--muted-foreground);font-size:13px;line-height:1.65">其他笔记里还没有提到这篇。提到时会出现在这里，一键转成双链。</p>';
     html2 += mentions.map(function(m){
       return '<div class="mention-row"><span style="font-size:17px">'+m.note.icon+'</span><span style="flex:1;min-width:0">'
@@ -7149,7 +7149,7 @@ function renderRightPanel(){
     body.innerHTML = '<div class="rp-h">局部图谱 · 深度 1</div>'
       + '<div class="mini-graph"><div class="dot-pattern"></div>'+miniGraphSVG(n)+'</div>'
       + '<button class="btn btn-outline" id="rp-open-graph" style="width:100%;margin-top:11px">'+ic('graph')+'打开局部图谱</button>'
-      + '<p style="color:var(--muted-foreground);font-size:12px;line-height:1.6;margin:8px 0 0">局部图谱可调深度；全局图谱显示全部深度、不设深度调节，<span class="scope-badge">即将推出</span>。</p>'
+      + '<p style="color:var(--muted-foreground);font-size:12px;line-height:1.6;margin:8px 0 0">局部图谱可调深度；全局图谱显示全部深度、不设深度调节。</p>'
       + '<div class="rp-h">图例</div>'
       + kv('● 当前页', '') + kv('● 链接笔记', '') + kv('● 标签', '');
     $$('[data-mg]', body).forEach(function(el){
@@ -7201,7 +7201,7 @@ function showView(view){
   var sec = $('#view-' + view);
   sec.classList.remove('view-in'); void sec.offsetWidth; sec.classList.add('view-in');
   if(view === 'home'){ renderHome(); $('#crumbs').innerHTML = '<button class="crumb cur">'+ic('home','sm')+' 主页</button>'; }
-  if(view === 'graph'){ renderGraph(); $('#crumbs').innerHTML = '<button class="crumb cur">'+ic('graph','sm')+' '+(state.graphMode==='local'?'局部图谱':'全局图谱 · 即将推出')+'</button><span class="crumb-meta" style="color:var(--muted-foreground);font-size:12.5px;margin-left:6px;white-space:nowrap">'+(state.graphMode==='local' ? '以《'+esc(byId[state.noteId].title)+'》为中心 · 深度 '+state.graphDepth : '全部深度 · 1,284 篇笔记 · 3,421 条双链')+'</span>'; }
+  if(view === 'graph'){ renderGraph(); $('#crumbs').innerHTML = '<button class="crumb cur">'+ic('graph','sm')+' '+(state.graphMode==='local'?'局部图谱':'全局图谱')+'</button><span class="crumb-meta" style="color:var(--muted-foreground);font-size:12.5px;margin-left:6px;white-space:nowrap">'+(state.graphMode==='local' ? '以《'+esc(byId[state.noteId].title)+'》为中心 · 深度 '+state.graphDepth : '全部深度 · 1,284 篇笔记 · 3,421 条双链')+'</span>'; }
   if(view === 'utility'){
     renderUtility();
     if(state.utility === 'template-edit'){
@@ -7274,7 +7274,7 @@ function renderHome(){
   +   '<h2 class="sec-h" style="margin-top:30px">'+ic('tag')+'热门标签</h2>'
   +   '<div class="tag-cloud" style="padding:0">'+TAGS.map(function(t){ return '<button class="badge tag-badge'+tagSelectedClass(t[0])+'" data-tag="'+t[0]+'" aria-pressed="'+!!tagSelectedClass(t[0])+'" style="font-size:13px;padding:5px 11px">#'+t[0]+' <span class="t-cnt">'+t[2]+'</span></button>'; }).join('')+'</div>'
   + '</div><div>'
-  +   '<h2 class="sec-h">'+ic('zap')+'库动态 <span class="scope-badge" title="库动态即将推出">即将推出</span></h2>'
+  +   '<h2 class="sec-h">'+ic('zap')+'库动态</h2>'
   +   '<div class="act-list" id="act-list">'
   +   ACTIVITY.map(function(a, i){
         var aAt = a.minsAgo == null ? calibration.last : new Date(Date.now() - a.minsAgo * 60000);
@@ -7392,11 +7392,11 @@ function renderGraph(){
   '<div class="graph-wrap"><div class="dot-pattern"></div>'
   + '<svg id="graph-svg" viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="xMidYMid meet" aria-label="笔记图谱">'
   + '<g id="graph-world">' + edgeHTML + nodeHTML + '</g></svg>'
-  + '<div class="graph-bar"><div class="seg"><button class="' + (state.graphMode==='local'?'active':'') + '" id="g-local">局部图谱</button><button class="' + (state.graphMode==='global'?'active':'') + '" id="g-global">全局图谱 · 即将推出</button></div>'
+  + '<div class="graph-bar"><div class="seg"><button class="' + (state.graphMode==='local'?'active':'') + '" id="g-local">局部图谱</button><button class="' + (state.graphMode==='global'?'active':'') + '" id="g-global">全局图谱</button></div>'
   + '<div class="graph-tools">'
   + (state.graphMode==='local'
       ? '<span>深度</span><input type="range" min="1" max="3" value="' + state.graphDepth + '" id="g-depth" aria-label="局部图谱深度" /><span id="g-depth-lab">' + state.graphDepth + '</span>'
-      : '<span>全部深度</span><span class="scope-badge">即将推出</span>')
+      : '<span>全部深度</span>')
   + '<span class="g-hint-sep" style="width:1px;height:16px;background:var(--border-strong)"></span><span class="g-hint">拖拽节点 · 滚轮缩放 · 拖空白平移</span></div>'
   + '<span style="flex:1"></span><button class="btn btn-outline" id="g-recenter">' + ic('refresh','sm') + '重新布局</button></div>'
   + '<div class="graph-legend">'
@@ -7635,7 +7635,7 @@ function renderGraph(){
   $('#g-global').addEventListener('click', function(){
     state.graphMode = 'global';
     renderGraph();
-    $('#crumbs').innerHTML = '<button class="crumb cur">' + ic('graph','sm') + ' 全局图谱 · 即将推出</button><span class="crumb-meta" style="color:var(--muted-foreground);font-size:12.5px;margin-left:6px;white-space:nowrap">全部深度 · 1,284 篇笔记 · 3,421 条双链</span>';
+    $('#crumbs').innerHTML = '<button class="crumb cur">' + ic('graph','sm') + ' 全局图谱</button><span class="crumb-meta" style="color:var(--muted-foreground);font-size:12.5px;margin-left:6px;white-space:nowrap">全部深度 · 1,284 篇笔记 · 3,421 条双链</span>';
   });
   $('#g-recenter').addEventListener('click', function(){
     var defaults = graphDefaults(W);
@@ -7668,10 +7668,10 @@ function highlightGraph(id){
 var ACTIONS = [
   {icon:'✏️', t:'新建笔记', s:'先选模板（空白默认），按设置的位置创建', run:function(){ newNote(); }},
   {icon:'📁', t:'新建目录', s:'在根目录创建，内联命名', run:function(){ createInDir(null, 'dir'); }},
-  {icon:'🗂️', t:'打开模板管理', s:'新建笔记时可选的模板（即将推出）', run:function(){ showUtility('templates'); }},
+  {icon:'🗂️', t:'打开模板管理', s:'新建笔记时可选的模板', run:function(){ showUtility('templates'); }},
   {icon:'🏷️', t:'打开标签管理', s:'搜索、排序、合并、清理与批量整理标签', run:function(){ showUtility('tags'); }},
-  {icon:'🏠', t:'回到主页', s:'最近编辑（库动态 即将推出）', run:function(){ showView('home'); }},
-  {icon:'🕸️', t:'打开图谱', s:'默认局部图谱（可调深度）· 全局图谱 即将推出（全部深度）', run:function(){ state.graphMode = 'local'; showView('graph'); }},
+  {icon:'🏠', t:'回到主页', s:'最近编辑（库动态）', run:function(){ showView('home'); }},
+  {icon:'🕸️', t:'打开图谱', s:'默认局部图谱（可调深度）· 全局图谱（全部深度）', run:function(){ state.graphMode = 'local'; showView('graph'); }},
   {icon:'🩺', t:'打开库健康', s:'死链 / 孤儿 / 缺失附件 / 解析错误', run:function(){ showUtility('health'); }},
   {icon:'📎', t:'打开附件管理', s:'全部附件 / 引用关系 / 孤儿清理', run:function(){ showUtility('attachments'); }},
   {icon:'🌗', t:'切换深色 / 浅色', s:'圆形扩散切换', run:function(){ toggleTheme($('#theme-btn')); }},
@@ -8164,7 +8164,7 @@ function renderUtility(){
                 + '<span class="u-meta"><span class="file-chip">'+esc(item.file)+'</span><span class="badge">'+esc(item.source)+'</span>'
                 + '<span title="created: '+esc(item.capturedAt)+'">'+esc(settings.dateFormat === 'absolute' ? fmtDateTime(item.capturedAt) : fmtClock(item.capturedAt) + ' · ' + relAgo(item.capturedAt))+'</span></span></span>'
                 + '<span class="u-acts"><button class="btn btn-primary" data-inbox-note="'+item.id+'">转成笔记</button>'
-                + '<button class="btn btn-outline" data-inbox-archive="'+item.id+'" title="归档即将推出">'+ic('archive','sm')+'归档 <span class="scope-badge">即将推出</span></button>'
+                + '<button class="btn btn-outline" data-inbox-archive="'+item.id+'" title="归档">'+ic('archive','sm')+'归档</button>'
                 + '<button class="icon-btn" data-inbox-delete="'+item.id+'" title="删除">'+ic('trash')+'</button></span></article>';
             }).join('') + '</div>';
         }).join('')
@@ -8232,7 +8232,7 @@ function renderUtility(){
       ['missing','缺失附件','正文引用的附件文件不存在'],
       ['parse','解析错误','笔记属性写法有误']
     ];
-    el.innerHTML = '<div class="utility"><h1>库健康 <span class="scope-badge">一键修复 · 即将推出</span></h1>'
+    el.innerHTML = '<div class="utility"><h1>库健康</h1>'
       + '<p class="lead">死链、孤儿、缺失附件与解析错误集中在这里看，不用逐篇翻。点开笔记即可逐项处理。'
       + (healthCount() ? '当前共 <strong><span data-tick="'+healthCount()+'" data-tick-from="'+(lastHealthCount==null?0:lastHealthCount)+'">'+(lastHealthCount==null?0:lastHealthCount)+'</span> 项</strong>待处理。' : '当前没有问题。') + '</p>' 
       + (healthCount() ? groups.map(function(g){
@@ -8246,7 +8246,7 @@ function renderUtility(){
                   + '<span style="flex:1;min-width:0"><h3>'+esc(h.title)+'</h3><p>'+esc(h.desc)+'</p></span>'
                   + '<span class="u-acts">'
                   + (h.noteId ? '<button class="btn btn-outline" data-health-open="'+idx+'">打开笔记</button>' : '')
-                  + '<button class="btn btn-primary" data-health-fix="'+idx+'" title="一键修复即将推出">'+esc(h.act)+' <span class="scope-badge">即将推出</span></button>'
+                  + '<button class="btn btn-primary" data-health-fix="'+idx+'" title="一键修复">'+esc(h.act)+'</button>'
                   + '</span></article>';
               }).join('') + '</div>';
         }).join('')
@@ -9048,7 +9048,7 @@ function renderTagsPage(el){
     var first = allTags().sort(function(a, b){ return tagFamilyCount(b.name) - tagFamilyCount(a.name); })[0];
     state.tagSel = first ? first.name : null;
   }
-  el.innerHTML = '<div class="utility wide tag-page"><h1>标签管理 <span class="scope-badge">即将推出</span></h1>'
+  el.innerHTML = '<div class="utility wide tag-page"><h1>标签管理</h1>'
     + '<p class="lead">找标签、看用量、改名、合并、清理低频都在这一页：点标签链接和侧栏标签云一样弹 <span class="mono">#标签</span> 搜索浮层，点行尾「管理」就在行内展开笔记与操作。子标签显示完整名字（如 <button class="tag-link tag-lead-open" data-tag-open="前端/react" title="搜索 #前端/react（打开搜索浮层）"><span class="nm">#前端/react</span></button>），子标签紧跟父标签排在一起，缩进带连接线、父级前缀淡显；改父标签时子标签跟随，删除只摘标签，不删笔记。</p>'
     + '<div class="tag-head-meta" id="tag-summary"></div>'
     + '<div class="tag-insight" id="tag-insight" hidden></div>'
@@ -9575,7 +9575,7 @@ function refreshTagDetail(el){
 
 $('#tag-manage').addEventListener('click', function(){ showUtility('tags'); closeSidebarMobile(); });
 
-/* ================= 模板管理 + 新建选模板（即将推出） =================
+/* ================= 模板管理 + 新建选模板 =================
    入口分工：主导航「模板管理」维护模板（新建 / 编辑 / 复制 / 删除 / 预览）；
    所有新建笔记入口（文件树、命令面板、快捷键、手机底栏、主页）先弹选择器，
    空白笔记默认选中，↑↓ + Enter 可直接创建，不为选模板多加摩擦。
@@ -9970,7 +9970,7 @@ function tplSkeletonLinesHTML(body, max){
   }).join('');
 }
 function renderTemplatesPage(el){
-  el.innerHTML = '<div class="utility wide"><h1>模板管理 <span class="scope-badge">即将推出</span></h1>'
+  el.innerHTML = '<div class="utility wide"><h1>模板管理</h1>'
     + '<div class="tpl-head-row"><p class="lead">每张卡片就是今天用它新建会得到的笔记，紫色芯片是创建时才填的空。点卡片改骨架，点「用此新建」直接开始；空白笔记始终是默认。</p>'
     + '<span class="sp"></span>'
     + '<label class="tpl-search">' + ic('search')
@@ -10505,7 +10505,7 @@ function closeModal(){ scRecording = null; closeDropdown(); $('#modal-overlay').
 $('#modal-close').addEventListener('click', closeModal);
 $('#modal-overlay').addEventListener('mousedown', function(e){ if(e.target === this) closeModal(); });
 function settingSwitch(id, on, label, disabled){
-  return '<button class="switch'+(on?' on':'')+'" id="'+id+'" role="switch" aria-checked="'+on+'" aria-label="'+esc(label || id)+'"'+(disabled ? ' disabled aria-disabled="true" title="即将推出，暂不可开"' : '')+'></button>';
+  return '<button class="switch'+(on?' on':'')+'" id="'+id+'" role="switch" aria-checked="'+on+'" aria-label="'+esc(label || id)+'"'+(disabled ? ' disabled aria-disabled="true" title="暂不可用"' : '')+'></button>';
 }
 var TEXT_FONTS = [
   ['system-sans','系统默认','-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif'],
@@ -10951,7 +10951,7 @@ function openSettings(){
     + sub('布局')
     + row('紧凑侧边栏', '文件树和导航行高收紧，适合长列表。',
         settingSwitch('set-compact', settings.compact, '紧凑侧边栏'))
-    + row('页面封面 <span class="scope-badge">即将推出</span>', '笔记顶部封面图，即将推出。',
+    + row('页面封面', '笔记顶部封面图。',
         settingSwitch('set-cover', settings.showCover, '页面封面'))
     + row('内容宽度', '编辑区正文行宽；宽适合表格与代码多的笔记。',
         seg('set-width', 'pageWidth', [['narrow','窄'],['standard','标准'],['wide','宽']]))
@@ -10989,7 +10989,7 @@ function openSettings(){
     + row('混合编辑', '段落、标题、列表直接改；表格、代码、流程图、公式、提示框点一下进 Markdown 原文改，改完点完成或点别处回到渲染。', value('已开启'), 'ed-row')
     + sub('保存')
     + row('自动保存', '修改会自动保存到笔记文件，不用手动保存。', value('已开启'), 'ed-row')
-    + row('新建笔记模板 <span class="scope-badge">即将推出</span>', '新建笔记时先选模板，空白笔记是默认；模板在主导航「模板管理」里维护。',
+    + row('新建笔记模板', '新建笔记时先选模板，空白笔记是默认；模板在主导航「模板管理」里维护。',
         '<button class="btn btn-outline" id="set-open-templates">' + ic('layout-template','sm') + '打开模板管理</button>', 'ed-row')
     + '</section>'
 
@@ -11032,7 +11032,7 @@ function openSettings(){
         settingSwitch('set-search-aliases', vaultDraft.searchAliases, '别名参与搜索'))
     + row('标签参与搜索', '全文搜索同时查找标签，结果会标明是标签匹配。#标签 搜索不受此开关影响，始终只搜标签。',
         settingSwitch('set-search-tags', vaultDraft.searchTags, '标签参与搜索'))
-    + row('附件文本参与搜索 <span class="scope-badge">即将推出</span>', '搜索时也查找 PDF、文本附件里的内容，即将推出。',
+    + row('附件文本参与搜索', '搜索时也查找纯文本附件里的内容。',
         settingSwitch('set-search-attachments', false, '附件文本参与搜索', true))
     + '</section>'
 
@@ -11059,10 +11059,10 @@ function openSettings(){
     + row('附件管理', '全库附件列表、引用关系、孤儿附件清理；孤儿只手动清理，不自动删除。',
         '<button class="btn btn-outline" id="set-open-attachments">'+ic('paperclip','sm')+'打开附件管理</button>')
     + sub('版本历史')
-    + row('自动记版本 <span class="scope-badge">即将推出</span>', '开启版本历史后，不管从网页、命令行还是助手改笔记，停止改动 5 分钟都会自动记一个版本，外部改动也会记下。附件不进版本历史。', value('停止编辑 5 分钟后'))
-    + row('远端备份地址 <span class="scope-badge">即将推出</span>', '可选。填好后可开启自动备份，换设备也能同步。留空则不备份。',
+    + row('自动记版本', '开启版本历史后，不管从网页、命令行还是助手改笔记，停止改动 5 分钟都会自动记一个版本，外部改动也会记下。附件不进版本历史。', value('停止编辑 5 分钟后'))
+    + row('远端备份地址', '可选。填好后可开启自动备份，换设备也能同步。留空则不备份。',
         '<input class="setting-input mono" id="set-history-remote" value="' + esc(vaultDraft.historyRemote) + '" placeholder="git@github.com:you/notes.git" aria-label="远端备份地址" spellcheck="false" />')
-    + row('自动备份 <span class="scope-badge">即将推出</span>', '默认关。开启后每个新版本自动备份到远端；失败时会在版本历史里提示，之后自动重试。',
+    + row('自动备份', '默认关。开启后每个新版本自动备份到远端；失败时会在版本历史里提示，之后自动重试。',
         settingSwitch('set-history-push', vaultDraft.historyAutoPush, '自动备份'))
     + sub('账号')
     + row('用户名', '登录时用的名字。由部署环境管理，修改后需要重新部署才生效。',
@@ -12118,7 +12118,7 @@ function openHistory(n){
     var v = versions[selected];
     openModal('版本历史', '《' + n.title + '》 · ' + n.path,
       '<div class="history-git-bar"><span class="badge green">' + ic('check','sm') + '版本历史已开启</span>'
-      + '<span class="scope-badge">即将推出</span><span class="badge green">停止编辑 5 分钟后自动记版本</span><span class="badge">远端备份未开启</span>'
+      + '<span class="badge green">停止编辑 5 分钟后自动记版本</span><span class="badge">远端备份未开启</span>'
       + '<span style="flex:1"></span>'
       + '<button class="btn btn-ghost" id="history-nogit" style="height:28px;font-size:12.5px">预览未开启状态</button></div>'
       + '<div class="layer-note" style="margin:0 0 6px">恢复旧版本不会删掉中间的版本，恢复前会先确认；附件以当前文件为准。</div>'
@@ -12268,7 +12268,7 @@ $('#sheet-body').innerHTML =
   + mapRow('要做 · 待 core', '版本历史（自动提交 + 未开启状态 + 附件过滤 + 可选远端推送，恢复写回工作区）、serve 单用户授权与 API Token、CLI 远程模式 --server、文件树新建目录 / 笔记与内联命名、目录重命名 / 删除空目录、笔记移动目录（文件操作接口）、标签全库重命名 / 合并 / 删除（批量改 frontmatter）')
   + mapRow('MVP 后', '全局图谱（全部深度、无深度调节）、未链接提及、附件文本搜索、模板（主导航模板管理 + 新建选模板）、全库待办视图、本地 serve 自动转发 CLI、库健康一键修复（无 core 写接口）、收藏存储已定（frontmatter <code>favorite</code>，见职责划分）、主页库动态（无活动日志接口）、创建副本、收件箱归档（去向未定）')
   + mapRow('不做 / 已删除', '导出不做（文件本身就是 Markdown，复制整个库目录即可带走，界面不设导出入口）；MCP 不做（Agent 访问靠 CLI + skill）；多用户 / 分享 / 仓库切换不做（单用户单仓库）；init 命令删除（零配置启动）；导入向导不做（把 .md 复制进库，watcher 自动纳入）；代码块「运行」按钮（无沙箱不执行笔记代码）；「数据库视图」语义（Markdown 里只有表格）；常驻流光 / 粒子 / 漂浮等装饰动效（状态触发的 Border Beam、hover 的 Magic Card 除外，见「动效选型」）')
-  + '<p style="color:var(--muted-foreground);font-size:13px;line-height:1.7">界面上超出切线的元素保留演示，用户可见处统一标 <span class="scope-badge">即将推出</span>（内部切线只写在本页，不进生产界面），不进首版验收。</p>'
+  + '<p style="color:var(--muted-foreground);font-size:13px;line-height:1.7">界面上超出切线的元素保留演示并标明状态（内部切线只写在本页，不进生产界面），当前没有超出切线的演示占位，不进首版验收。</p>'
   + '<h3>'+ic('type')+'术语与语义定版</h3>'
   + mapRow('重建索引', '全量重建只有一个叫法：导航、设置、命令面板统一「重建索引」，对应 <code>POST /api/reindex</code> / <code>mica reindex</code>；不叫同步 / 整理。不设定时校准，只手动触发（core 现有 --reindex-interval 默认 3600 与规划冲突，待删）')
   + mapRow('增量更新', 'watcher 自动纳入文件变化，叫「增量更新 / 增量监听」，不叫同步——本地单机没有第二个副本要同步')
@@ -12282,7 +12282,7 @@ $('#sheet-body').innerHTML =
   + mapRow('凭据不落盘', '用户名 / 昵称 / 密码 / API Token 只走 env（<code>MICA_USERNAME</code> / <code>MICA_NICKNAME</code> / <code>MICA_PASSWORD</code> / <code>MICA_API_TOKEN</code>）或命令行，绝不写 <code>.mica.toml</code>——它会被自动提交跟踪，开了远端推送凭据就进仓库。设置页可输入并复制 env 配置，贴到 serve 后重启生效；已注入的密码 / Token 不在界面回显')
   + mapRow('env / 命令行覆盖', '被环境变量或命令行锁定的生效项在面板置灰只读并标注真实来源，不造示例变量；账号区是例外——它是生成新部署配置的编辑区（输入后复制 env 配置、重新部署生效），不是对已注入凭据的回显或直改。改 env 后重启生效。完整优先级：命令行 &gt; 环境变量 &gt; .mica.toml &gt; 默认值；零配置可跑，无 .mica.toml 也能启动')
   + mapRow('语言 / i18n', '中英双语，<strong>默认 English</strong>，可切换中文。入口只在设置「通用 · 界面语言」，头像菜单不放语言项。范围：界面文案（导航、工具栏、设置、菜单、空状态、提示）与日期格式随语言——相对时间（3 hours ago / 3 小时前）、今天 / Today、绝对日期（Dec 24, 2026, 21:41 / 2026-12-24 21:41）都跟随；<strong>笔记内容不翻译</strong>：标题、正文、标签名、别名原样显示。界面语言是客户端偏好、即时生效，不进笔记库、不写 .mica.toml；与库语言 <code>locale</code>（决定模板星期等写进文件的文本）是两回事，不互相影响')
-  + mapRow('文案原则', '规格页以外的用户可见文案只说结果、不说机制：设置说明、提示、空状态、横幅、菜单与徽标都用用户语言（如「由部署环境管理」「灰色不可改的项由部署环境管理」「即将推出」），不出现 .mica.toml、env、命令行、frontmatter、watcher、core、差异项、优先级链等内部词；这些机制只写在本规格页。复制出去的部署配置本身除外——那是给部署者用的产物')
+  + mapRow('文案原则', '规格页以外的用户可见文案只说结果、不说机制：设置说明、提示、空状态、横幅、菜单与徽标都用用户语言（如「由部署环境管理」「灰色不可改的项由部署环境管理」），不出现 .mica.toml、env、命令行、frontmatter、watcher、core、差异项、优先级链等内部词；这些机制只写在本规格页。复制出去的部署配置本身除外——那是给部署者用的产物')
   + '<h3>'+ic('zap')+'状态矩阵（点按钮预览）</h3>'
   + '<div class="demo-btns">'
   + '<button class="btn btn-outline" data-state-demo="empty">空库首启</button>'
@@ -12312,7 +12312,7 @@ $('#sheet-body').innerHTML =
   + mapRow('与全文区分', '无 # 是全文搜索（标签是否参与由设置「标签参与搜索」决定）；# 模式强制只搜标签，不受该开关影响。点侧栏标签云 / 主页 / 属性区 / 正文 / 标签管理页里的标签、图谱标签节点，都以 <code>#标签</code> 打开命令面板（搜索浮层）——全站点标签只有一个意思')
   + mapRow('标签管理页', '单独页面（侧栏「标签」旁入口 + 命令面板）。设计理由：标签管理的本质任务是找标签、看用量、改名、合并、清理低频 / 孤儿、批量整理——都是全表扫描加单标签操作，层级只是命名关系（完整名字已编码），所以不用树控件、不用主从分栏，改单列工作台；但父子关联必须一眼可见（见下）。顶部汇总（总数 / 累计篇次 / 嵌套 / 待整理）加待整理提示条：≤2 篇的低频标签直接列名、一键切到待整理筛选去合并或删除。粘性工具栏：搜索过滤、筛选（全部 / 待整理 / 嵌套 / 有子标签，带计数）、排序（用量 / 名称 / 最近使用 / 按家族）、批量整理开关。主体是可扫描的表：完整名字链接（子标签写全 #前端/react，父级前缀淡显、末段加粗）、待整理标记（行内不标 Parent / Children——父子已相邻，关联靠缩进连接线与前缀淡显，全关系在详情层级块看）、用量条加篇次（父标签含子标签、自身篇数并列）、最近使用。默认「按用量」也按家族成块：家族按含子标签总篇次定位，子标签紧跟父标签之后并按层级缩进带 └ 连接线，不被低篇数冲到表尾；「按家族」家族按根名排并出现分组头（根标签链接加家族规模，根未直接使用时虚线下划线标虚拟父级）；按名称完整名字排序天然父子相邻，搜索 / 最近使用平铺时靠前缀淡显与联动高亮认亲。hover 或键盘聚焦一行、以及选中行时，其上级与子标签行联动高亮。详情顶部层级块：祖先面包屑（上级 › … › 当前，虚拟祖先虚线）加同级、直接子标签，全部链接双向可达。点标签链接（表内、家族头、详情层级块、待整理提示）与侧栏标签云一致弹 <code>#标签</code> 搜索浮层，并展开该标签；点行尾「管理」在行内展开详情——操作就近：重命名 / 合并 / 删除一次只展开一个面板（重名冲突提示并可转合并、合并选目标先预览影响篇数、删除只摘标签不删笔记），笔记作证据列在下方（含子标签，可跳搜索看全部）。批量整理是按需模式：平时行里无勾选框，进入后勾选、全选当前列表、已选胶囊可逐个摘、批量合并 / 删除先预览再两段确认（父子同选只按最上层计）。嵌套用 / 分层，改父标签子标签跟随（要做 · 待 core 批量改 frontmatter）')
   + mapRow('标签样式', '标签分两式：主页标签云、属性区、搜索结果、正文内联标签是中性胶囊（中性底色、统一色调、带 # 前缀，hover 加深，选中态反白），不用多彩配色；标签管理页里能点的标签用链接样式（蓝色加下划线、篇数灰色跟随，选中行加粗加厚，虚拟父级虚线下划线），不可点的批量已选与笔记来源仍是胶囊，可点与否靠样式区分；侧栏导航的标签不用树——是标签云：完整名字胶囊流式排布（子标签写全 #前端/react）、按篇数排序，字号 / 字重 / 底色深浅按篇数占最高篇数比例分四档，常用更大更醒目，篇数进 title 不占云面；默认只露常用前 6 个，其余折进「更多 +N」胶囊展开 / 收起，当前搜索选中的标签不被折叠藏起；点胶囊进 #标签 搜索浮层，标题旁保留标签管理入口；层级关系只在标签管理页看（家族相邻排布加缩进连接线与前缀淡显、联动高亮、详情层级块；行内不标 Parent / Children），管理页不用树控件')
-  + '<h3>'+ic('layout-template')+'模板（即将推出）</h3>'
+  + '<h3>'+ic('layout-template')+'模板</h3>'
   + mapRow('入口', '主导航「模板管理」（图谱之后，带模板数）+ 命令面板「打开模板管理」+ 设置「编辑器 · 新建笔记模板」；移动端经底栏「菜单」抽屉进入，层级与桌面一致')
   + mapRow('管理页', '第一性原理：模板是一篇还没发生的笔记，变量是留给创建时刻的空。所以管理页是样张画廊而非列表：每张卡直接展示今天用它新建会得到的笔记——生成标题、标签与骨架行，变量以紫色芯片标出空位、未知变量标红，预览不再是展开动作。主动作只有「用此新建」，点卡片本身就是编辑，复制 / 删除（两段确认，删模板不删已创建的笔记）收进 ⋯ 菜单；新建模板是画廊里第一张虚线卡。顶部只留搜索，空状态给新建入口并说明空白笔记始终可用')
   + mapRow('编辑模板', '独立页面（不用弹窗，移动端友好），一张可写的样张加校样栏：顶部是模板身份（图标点开 emoji 选择器、名称、说明、使用次数），纸面上直接改——标题格式就是样张的大标题行（下方实时显示今天生成的标题与文件名），标签是属性行胶囊输入，正文骨架是纸面上的 Markdown 源码；变量在源码里高亮成芯片，输入 {{ 就地补全（↑↓ + Enter 选定、带示例值），也可点校样栏变量芯片插入光标处。右栏校样：今天生成的整页笔记预览、「留的空」逐个列出本模板实际用到的变量与今天的值（未知变量标红）、插入面板与格式 / 偏移写法。手机单列「骨架 / 生成」分段切换 + 底部粘性保存栏、不自动弹键盘；草稿切走再回来不丢，保存/取消回模板管理。名称不能为空、不能与已有模板重名，就地报错；⌘/Ctrl + Enter 保存。笔记更多菜单「存为模板」把现有笔记的图标、标签与正文存成模板')
@@ -12353,7 +12353,7 @@ $('#sheet-body').innerHTML =
   + mapRow('选中浮动工具栏', '只放选区级格式：编辑时选中文本、松手（或键盘选区稳定）后在选区上方弹出加粗、斜体、删除线、行内代码、链接（内联输入地址）、双链、高亮；已生效格式高亮显示，选区靠近顶部时改到下方。移动端按钮 40px、工具栏横向可滚并钳制在视口内，触控选中同样触发。动效见「动效选型 · Bubble Menu」')
   + mapRow('下拉选择', '全站不用原生 select：一套自研下拉（shadcn Select 语言）供设置时区 / 字体与标签合并共用——触发器显示当前值 + 元信息，菜单选中项打勾、右侧元信息（篇数 / UTC 偏移 / 字体 AaBb 样张且每项用自己的字体显示），时区按地区分组，选项多时带搜索过滤；键盘 ↑↓ + Enter、Esc 关闭回焦，下方空间不足向上展开，滚动时关闭。标签合并下拉平铺完整名字（子标签写全 #前端/react，不缩进、不只末段）、父标签显示含子标签总篇次')
   + mapRow('编辑器设置排版', '设置 · 编辑器顶部一张统一实时预览卡（标题 / 正文 / 代码小样张），字体、字号、行高改动都在样张上呈现：字号与行高走 380ms 过渡平滑变化，换字体轻模糊淡入；不再每行塞小预览框。控件列固定 264px 右对齐，下拉、字阶、行高、开关右缘全行一致。字号不用原生滑杆：15–18px 每 0.5 一档的字阶分段控件，每档 A 按真实字号排、基线对齐，白色滑块弹簧滑动跟随，可点选、按住横向拖拽 scrub、方向键 / Home / End 步进（radiogroup 语义），右侧读数随变化弹出。行高同款滑动指示器，配三线间距图标。手机端控件整行、触控目标 42px。减动效时全部归零')
-  + mapRow('斜杠菜单（Notion 式）', '块插入入口，管「新增」；块手柄 / 块操作条管「已有块」，两者不混。触发：行首输入 <code>/</code>——新块输入行、已有文本块（段落 / 标题 / 列表项 / 引用 / 任务 / Callout）整块只有 <code>/</code> + 无空格过滤词时唤起，正文里写路径、日期不误开；桌面块手柄 <code>+</code> 在下方插入新块并唤起，手机编辑工具栏「/ 块」唤起同一套菜单。浮层贴输入行：桌面在下方展开、空间不足翻上方，滚动跟随；移动端贴输入行上方，按 visualViewport 避让软键盘，键盘弹起 / 收起重新定位、高度钳制在可视区内，条目触控目标 52px。分组固定四组：<strong>基础</strong>（标题 1 / 标题 2 / 标题 3 / 段落 / 引用 / 分割线）、<strong>列表</strong>（无序列表 / 有序列表 / 任务）、<strong>插入</strong>（表格 / 代码块 / 双链 / 附件 / 标签）、<strong>扩展</strong>（Mermaid / 数学公式 / Callout）。每项带图标、名称、一句说明与 Markdown 语法芯片（<code>#</code>、<code>- [ ]</code>、<code>```mermaid</code> 等）。只插入 Markdown 能表达的块，不做数据库 / 看板 / 嵌入网页。扩展组是纯文本扩展（<code>```mermaid</code> / <code>$$</code> / <code>&gt; [!note]</code>）、可降级阅读，<strong>不标「即将推出」</strong>')
+  + mapRow('斜杠菜单（Notion 式）', '块插入入口，管「新增」；块手柄 / 块操作条管「已有块」，两者不混。触发：行首输入 <code>/</code>——新块输入行、已有文本块（段落 / 标题 / 列表项 / 引用 / 任务 / Callout）整块只有 <code>/</code> + 无空格过滤词时唤起，正文里写路径、日期不误开；桌面块手柄 <code>+</code> 在下方插入新块并唤起，手机编辑工具栏「/ 块」唤起同一套菜单。浮层贴输入行：桌面在下方展开、空间不足翻上方，滚动跟随；移动端贴输入行上方，按 visualViewport 避让软键盘，键盘弹起 / 收起重新定位、高度钳制在可视区内，条目触控目标 52px。分组固定四组：<strong>基础</strong>（标题 1 / 标题 2 / 标题 3 / 段落 / 引用 / 分割线）、<strong>列表</strong>（无序列表 / 有序列表 / 任务）、<strong>插入</strong>（表格 / 代码块 / 双链 / 附件 / 标签）、<strong>扩展</strong>（Mermaid / 数学公式 / Callout）。每项带图标、名称、一句说明与 Markdown 语法芯片（<code>#</code>、<code>- [ ]</code>、<code>```mermaid</code> 等）。只插入 Markdown 能表达的块，不做数据库 / 看板 / 嵌入网页。扩展组是纯文本扩展（<code>```mermaid</code> / <code>$$</code> / <code>&gt; [!note]</code>）、可降级阅读')
   + mapRow('斜杠过滤与键盘', '继续打字模糊过滤：中英关键词都匹配（如「表格」/ table、「标题」/ h1、「任务」/ todo、「提示框」/ callout），精确与前缀命中排前、子序列也算命中；过滤后仍按四组分组展示、空组不出现，无匹配显示空状态且 Enter 不插入。↑↓ 循环选择（选中项滚入可视区）、Enter 插入、Esc 关闭（保留已输入的 /过滤词）、鼠标 hover 跟随选中、点选插入。删掉 <code>/</code> 或输入空格关闭菜单')
   + mapRow('插入骨架与光标落点', '选中后替换 <code>/过滤词</code>（已有块就地替换、新块输入行在文末追加），插入 Markdown 骨架，光标落第一个填写位并全选占位文字：标题 / 段落 / 引用 / 列表 / 任务 / Callout 落正文占位；表格 / 代码块直接进原文编辑并全选占位（表格原文 Tab 跳格、末格 Tab 追加一行；代码不执行、渲染态复制按钮常驻）；双链落 <code>[[</code> 后并立即打开双链补全；标签落 <code>#</code> 后补全已有标签或新建；附件唤起文件选择、插入 <code>![[附件]]</code> 文件卡；Mermaid / 数学公式 / Callout 直接进原文编辑并全选占位；分割线与附件无填写位，插入后焦点进新块输入行。所有骨架落盘与源码视图往返一致')
   + mapRow('块模型（Notion 式）', '每块独立可编辑，块与块之间靠键盘自然流动：<strong>回车拆块</strong>——段落拆成两段、标题回车落新段落、引用回车续引用（空引用回车退出变段落），光标后文字整体带到新块、光标落新块开头；<strong>行首退格合并</strong>——本块内容并入紧邻上一块末尾、光标落接缝处，上一块是代码 / 表格 / 分割线等非文本块时不跨块合并；<strong>空块退格删除</strong>该块并落上一块末尾；标题 / 引用在文首行首退格先降为段落。结构块不参与回车拆块 / 退格合并，整块移动、复制、删除走块手柄 / 操作条，内容改动走原文。新块输入行空着回车落一个空段落、空着退格回上一块末尾。Shift+回车只在块内换行；输入法组词中的回车 / 退格不触发')
@@ -12424,7 +12424,7 @@ $('#sheet-body').innerHTML =
   + mapRow('Animated Tabs', '全站分段控件统一滑动指示器：设置各分段、搜索 / 标签 / 附件筛选、右栏页签、图谱模式，白色滑块量选中项位置后带轻微过冲弹簧滑动（380ms），交代选中态从哪滑到哪。设置 · 编辑器的字号字阶与行高是同款，字号另可按住拖拽 scrub、滑块与实时预览一起跟手。只服务选中态的空间连续性，不做常驻动效')
   + mapRow('不用', 'Dock 放大镜、Particles、Meteors、Aurora Text、Rainbow 按钮、常驻 Shimmer、Hyper Text、Morphing Text 等营销页特效；ShinyText、WordRotate、图谱粒子与节点漂浮维持删除。手机底栏只取选中胶囊生长 + 图标弹跳，不做 Dock 放大')
   + '<h3>'+ic('code')+'技术落点</h3>'
-  + mapRow('编辑器', '混合编辑（见「编辑器交互」）：简单块所见即所得，表格 / 代码 / Mermaid / 数学公式 / Callout 点击进 Markdown 原文编辑、失焦 / Esc 回渲染，斜杠插入结构块直接进原文，全文原文兜底；块切分与渲染归 Web，core 不新增块概念。代码块渲染态保留语言 / 复制、不执行；斜杠菜单扩展组是纯文本扩展、落盘可往返，不标「即将推出」')
+  + mapRow('编辑器', '混合编辑（见「编辑器交互」）：简单块所见即所得，表格 / 代码 / Mermaid / 数学公式 / Callout 点击进 Markdown 原文编辑、失焦 / Esc 回渲染，斜杠插入结构块直接进原文，全文原文兜底；块切分与渲染归 Web，core 不新增块概念。代码块渲染态保留语言 / 复制、不执行；斜杠菜单扩展组是纯文本扩展、落盘可往返')
   + mapRow('图谱', '入口默认打开局部图谱（core 已有图谱数据），深度 1–3 可调；全局图谱 MVP 后，显示全部深度、不设深度调节控件，节点过万再考虑 WebGL')
   + mapRow('时间与时区', 'frontmatter 存 ISO 8601 UTC，core 只返回 UTC 原始值；显示归调用方（CLI 系统时区、Web 显示时区默认跟随系统）；日期语义（模板 / 收件箱命名 / 按日分组）按库时区 <code>timezone</code>，星期文本按库语言 <code>locale</code>')
   + '<h3>'+ic('eye')+'色彩令牌</h3>'
@@ -12506,7 +12506,7 @@ var I18N_EN = {
   
   '更多':'More','切换深色 / 浅色':'Toggle dark / light','切换到浅色':'Switch to light','切换到深色':'Switch to dark',
   '右侧面板':'Right panel','关闭面板':'Close panel','大纲':'Outline','反链':'Backlinks','附件':'Attachments',
-  '封面 · 即将推出':'Cover · coming soon','更换封面':'Change cover','调整位置':'Reposition','移除':'Remove','添加封面':'Add cover',
+  '更换封面':'Change cover','调整位置':'Reposition','移除':'Remove','添加封面':'Add cover',
   '属性 · 别名 / 标签 / 源文件':'Properties · aliases / tags / source file',
   '输入 / 打开命令菜单，或直接开始写…':'Type / for commands, or just start writing…',
   '编辑工具栏':'Editor toolbar','待办':'Todo','双链':'Link','代码':'Code','表格':'Table','/ 块':'/ Block',
@@ -12545,7 +12545,7 @@ var I18N_EN = {
   '空库，先写第一篇':'Empty vault — write the first note','还没有笔记':'No notes yet',
   '新建第一篇':'Create your first note','去收件箱捕获':'Capture in inbox',
   '回收站':'Trash','附件管理':'Attachments','标签管理':'Tag management','全文搜索':'Full-text search','标签搜索':'Tag search',
-  '模板管理':'Templates','打开模板管理':'Open template management','模板列表、编辑与新建时选用（即将推出）':'Template list, editing, and pick-on-create (coming soon)','新建模板':'New template',
+  '模板管理':'Templates','打开模板管理':'Open template management','模板列表、编辑与新建时选用':'Template list, editing, and pick-on-create','新建模板':'New template',
   '编辑模板':'Edit template','创建模板':'Create template','保存模板':'Save template','存为模板':'Save as template','编辑':'Edit','预览':'Preview',
   '搜索模板':'Search templates','搜索模板…':'Search templates…',
   '按名称、说明或标签搜索模板…':'Search templates by name, description or tag…',
@@ -12593,7 +12593,7 @@ var I18N_EN = {
   '格式':'Format','（YYYY MM DD HH mm ss dddd ww）· 偏移':' (YYYY MM DD HH mm ss dddd ww) · Offset','，可组合':', combinable as',
   '。变量只做替换，不做条件、循环与脚本；未知变量原样保留。':'. Variables only substitute — no conditions, loops or scripts; unknown variables stay as-is.',
   '先选模板（空白默认），按设置的位置创建':'Pick a template first (blank by default), created per your location setting',
-  '新建笔记时可选的模板（即将推出）':'Templates for new notes (coming soon)',
+  '新建笔记时可选的模板':'Templates for new notes',
   '每张卡片就是今天用它新建会得到的笔记，紫色芯片是创建时才填的空。点卡片改骨架，点「用此新建」直接开始；空白笔记始终是默认。':'Each card is the note you would get creating from it today — purple chips are blanks filled at creation time. Click a card to edit its skeleton, or start right away; blank is always the default.',
   '按名称、说明或标签搜索…':'Search by name, description or tag…',
   '用此新建':'Use template','更多操作':'More actions','复制模板':'Duplicate template','删除模板':'Delete template',
@@ -12614,7 +12614,7 @@ var I18N_EN = {
   '新建笔记模板':'New-note template',
   '新建笔记时先选模板，空白笔记是默认；模板在主导航「模板管理」里维护。':'Pick a template when creating a note — blank is the default. Manage templates under Templates in the main navigation.',
   '先选模板（空白默认），按「新建笔记位置」创建并打开。默认未绑定，需要时自己设。':'Pick a template first (blank by default), then create and open per the new-note location setting. Unbound by default — set one if you want it.',
-  '即将推出':'Coming soon','MVP 后':'Post-MVP',
+  'MVP 后':'Post-MVP',
   '找标签、看用量、改名、合并、清理低频都在这一页：点标签链接和侧栏标签云一样弹':'Find tags, check usage, rename, merge and clean up low-frequency tags here: click a tag link to open the',
   '搜索浮层，点行尾「管理」就在行内展开笔记与操作。子标签显示完整名字（如':'search overlay, just like the sidebar tag cloud; click Manage at the end of a row to expand its notes and actions inline. Nested tags show full names (e.g.',
   '），子标签紧跟父标签排在一起，缩进带连接线、父级前缀淡显；改父标签时子标签跟随，删除只摘标签，不删笔记。':'); child tags sit right under their parent, indented with a connector and the parent prefix dimmed. Renaming a parent updates its children, and deleting only removes the tag — never the note.',
@@ -12746,7 +12746,7 @@ var I18N_EN = {
   '状态矩阵（点按钮预览）':'State matrix (tap to preview)','空库首启':'Empty vault first run',
   'watcher 溢出':'Watcher overflow','外部修改冲突':'External edit conflict','服务断连':'Disconnected','解析错误':'Parse errors',
   '登录页（登出）':'Login page (log out)',
-  '收藏即将推出':'Favorites coming soon','归档即将推出':'Archive coming soon','合并预览：':'Merge preview: ',
+  '合并预览：':'Merge preview: ',
   '，子标签移入 ':'; child tags move under ',' 之下；合并后 ':'; after merging, ',' 至多 ':' has at most ',
   '，重复标注去重。':'; duplicate taggings are deduplicated.',
   '，同一篇重复标注自动去重。删除则只摘掉这些标签，笔记保留。':'; duplicates on the same note are deduplicated. Deleting only removes these tags — notes stay.',
@@ -12773,7 +12773,7 @@ var I18N_EN = {
 
   '+ 添加别名':'+ Add alias','+ 添加':'+ Add','复制路径':'Copy path','添加块':'Add block',
   '拖拽排序 / 点击打开块菜单':'Drag to reorder / click for block menu',
-  '移除别名':'Remove alias','移除标签':'Remove tag','更换图标（即将推出）':'Change icon (coming soon)',
+  '移除别名':'Remove alias','移除标签':'Remove tag','更换图标':'Change icon',
   '无标题':'Untitled','添加标题':'Add heading','暂无别名':'No aliases','复制代码':'Copy code',
 
   '设计稿专用，发布版移除此入口。以仓库 wxxxcxx/mica 现有实现为基线标切线，口径只有三档：P0 = MVP 内必须补齐；要做 · 待 core = 已定要做、排在 MVP 之后接 core；MVP 后 = 规划外或未定，先标注不进验收。不假设未实现的功能已存在。':'Design draft only; removed in release. Scope is marked against the current wxxxcxx/mica implementation in three tiers: P0 = must land in MVP; Planned · needs core = decided, after MVP; Post-MVP = out of scope or undecided, labeled and not accepted yet. Nothing unimplemented is assumed to exist.',
@@ -12787,7 +12787,7 @@ var I18N_EN = {
   '新双链建立':'New link created','全量重建完成':'Full rebuild finished',
   '手动触发 · 搜索结果已更新':'Manual · search results updated',
   '变化自动纳入 · 需要时手动重建':'Changes apply automatically · rebuild manually when needed',
-  '局部图谱':'Local graph','全局图谱 · 即将推出':'Global graph · coming soon',
+  '局部图谱':'Local graph',
   '全部深度':'All depths','重新布局':'Re-layout','当前笔记':'Current note','笔记':'Notes',
   '笔记图谱':'Note graph','局部图谱深度':'Local graph depth',
   '全部深度 · 1,284 篇笔记 · 3,421 条双链':'All depths · 1,284 notes · 3,421 links',
@@ -12799,7 +12799,7 @@ var I18N_EN = {
   'Hermes 捕获':'Captured by Hermes','待整理。转成笔记后补充上下文、标签与双链。':'To sort. Add context, tags and links after converting to a note.',
   '收件箱已清空':'Inbox zero','新的随手记和 Hermes 摘录会出现在这里。':'New captures and Hermes excerpts will show up here.',
   '已转成笔记':'Converted to note','已归档':'Archived','已删除这条':'Deleted',
-  '一键修复 · 即将推出':'One-click fix · coming soon','一键修复即将推出':'One-click fix coming soon',
+  
   '死链、孤儿、缺失附件与解析错误集中在这里看，不用逐篇翻。点开笔记即可逐项处理。':'Dead links, orphans, missing attachments and parse errors in one place — no need to flip through notes. Open a note to handle each item.',
   '当前没有问题。':'Nothing to fix right now.','打开笔记':'Open note',
   '死链':'Dead links','引用了不存在的笔记':'Links to notes that do not exist',
@@ -12840,8 +12840,8 @@ var I18N_EN = {
   '按设置的位置创建（默认库根目录）':'Created at the configured location (vault root by default)',
   '在根目录创建，内联命名':'Created at the root, named inline',
   '搜索、排序、合并、清理与批量整理标签':'Search, sort, merge, clean up and bulk-organize tags',
-  '最近编辑（库动态即将推出）':'Recent edits (vault activity coming soon)',
-  '默认局部图谱（可调深度）· 全局图谱即将推出（全部深度）':'Local graph by default (adjustable depth) · global graph coming soon (all depths)',
+  '最近编辑（库动态）':'Recent edits (vault activity)',
+  '默认局部图谱（可调深度）· 全局图谱（全部深度）':'Local graph by default (adjustable depth) · global graph (all depths)',
   '全部附件 / 引用关系 / 孤儿清理':'All attachments / references / orphan cleanup',
   '圆形扩散切换':'Circular reveal toggle','按标题、别名、正文、标签查找':'Find by title, alias, body and tag',
   '随手记下的想法，慢慢整理':'Jotted ideas, sorted at your pace','恢复或彻底删除笔记':'Restore or permanently delete notes',
@@ -12870,7 +12870,7 @@ var I18N_EN = {
   '重新整理全部笔记的搜索索引。不会修改笔记内容，重建时不影响阅读和编辑。':'Rebuilds the search index for all notes. Note content is untouched, and reading and editing keep working during the rebuild.',
   '搜索范围':'Search scope',
   '全文搜索同时查找标签，结果会标明是标签匹配。#标签 搜索不受此开关影响，始终只搜标签。':'Full-text search also matches tags, and results say so. #tag search ignores this switch and always searches tags only.',
-  '搜索时也查找 PDF、文本附件里的内容，即将推出。':'Also search inside PDF and text attachments. Coming soon.',
+  '搜索时也查找纯文本附件里的内容。':'Also search inside plain-text attachments.',
   '笔记是普通 Markdown 文件，标题、别名、标签都记在文件里。复制整个文件夹即可带走全部笔记。':'Notes are plain Markdown files; title, aliases and tags live in the file. Copy the folder to take everything with you.',
   'Markdown 文件':'Markdown files',
   '死链、孤儿、缺失附件与解析错误集中处理。也可以从侧栏底部头像菜单、主页卡片进入。':'Dead links, orphans, missing attachments and parse errors in one place. Also reachable from the avatar menu and the Home card.',
@@ -12894,9 +12894,9 @@ var I18N_EN = {
   '把通用、外观、编辑器等偏好恢复默认；笔记与笔记库设置都不动。':'Reset General, Appearance, Editor and other preferences. Notes and vault settings are untouched.',
   '跟随系统时随操作系统外观切换；顶栏按钮手动切换带圆形扩散动画。':'System follows your OS appearance; the top-bar button toggles manually with a circular reveal.',
   '文件树和导航行高收紧，适合长列表。':'Tighter file-tree and navigation rows for long lists.',
-  '笔记顶部封面图，即将推出。':'Cover image at the top of notes. Coming soon.',
+  '笔记顶部封面图。':'Cover image at the top of notes.',
   '编辑区正文行宽；宽适合表格与代码多的笔记。':'Body line width. Wide suits notes with many tables and code.',
-  '即将推出，暂不可开':'Coming soon — cannot enable yet',
+  '暂不可用':'Unavailable',,
   '系统默认':'System default','苹方 PingFang SC':'PingFang SC','微软雅黑':'Microsoft YaHei',
   '思源黑体':'Noto Sans SC','宋体':'Songti SC','思源宋体':'Noto Serif SC','楷体':'Kaiti SC',
   '系统等宽':'System monospace','更纱黑体 Sarasa':'Sarasa Mono',

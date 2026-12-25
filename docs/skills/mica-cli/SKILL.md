@@ -121,7 +121,8 @@ ending in `.md`, for example `inbox/2025-01-01-thought.md`.
 - `mica folder list [DIR] [--json]` — all folders including empty ones. Human: one path per line
   or `no folders`.
 - `mica folder icon <PATH> [EMOJI] [DIR] [--json]` / `mica folder icon <PATH> --clear [DIR] [--json]`
-  — set or clear a folder icon (stored in `.mica/folder-icons.toml`; follows folder moves).
+  — set or clear a folder icon (stored in `.mica.toml` under `[folders]`, tracked by Git and
+  following folder moves; legacy `.mica/folder-icons.toml` migrates on read).
 - `mica folder delete <PATH> [DIR] [--json]` — move a folder (and its contents) into the trash;
   JSON is a `TrashDeleteReport` (`entry`, `backlink_count`).
 
@@ -150,7 +151,9 @@ index, search, graph and orphan reports, but the folder still appears in `mica f
 `template` output shapes are identical locally and remotely. Rendering happens when the note is
 created, via `mica new --template` or `POST /api/notes`:
 
-- `{{date}}`, `{{time}}`, `{{datetime}}`, `{{weekday}}` (locale-aware via API `locale`, default English), `{{week}}` (ISO week)
+- `{{date}}`, `{{time}}`, `{{datetime}}`, `{{weekday}}`, `{{week}}` (ISO week) — rendered with
+  the vault `timezone` and `locale` from `.mica.toml` (defaults `Asia/Shanghai` and `zh-CN`);
+  per-request `--tz`/`--locale` or API `tz_offset_minutes`/`locale` override them
 - `{{date:FMT}}` and `{{date:+1d:YYYY/MM/DD}}` (offsets `d`/`w`/`m`/`y`)
 - `{{title}}`, `{{filename}}`, `{{folder}}`, `{{clipboard}}` (missing clipboard becomes empty)
 - `{{cursor}}` — the first occurrence sets `cursor_offset` (UTF-16 code units); every occurrence is replaced by empty
@@ -188,11 +191,12 @@ like `rust/async` are supported. `--dry-run` returns a `TagOpPlan` (`op`, `from`
 ### Config, inbox, mentions, history, tasks
 
 - `mica config get [DIR] [--json]` — show effective config values and provenance
-  (`cli|env|file|default`), including `search.aliases`, `search.tags`,
+  (`cli|env|file|default`), including `timezone`, `locale`, `search.aliases`, `search.tags`,
   `attachments.paste_image`.
 - `mica config set <KEY=VALUE>... [DIR] [--json]` — patch vault config (for example
-  `search.aliases=false attachments.paste_image=false`); returns the same resolved JSON shape
-  as `GET/PUT /api/config`. Env/CLI-overridden fields fail with a conflict error.
+  `timezone=UTC locale=en search.aliases=false attachments.paste_image=false`); returns the same
+  resolved JSON shape as `GET/PUT /api/config`. Env/CLI-overridden fields fail with a conflict
+  error; credential keys are rejected.
 - `mica inbox list [DIR] [--json]` — inbox items grouped by date (`date`, `items`).
 - `mica inbox promote <ID> [--folder <FOLDER>] [--title <TITLE>] [DIR] [--json]` — promote an
   inbox item into the vault and register its timestamp alias.
@@ -212,6 +216,11 @@ like `rust/async` are supported. `--dry-run` returns a `TagOpPlan` (`op`, `from`
 - `mica history show <NOTE_ID> <REV> [DIR] [--json]` — raw content of a note at one revision.
 - `mica history restore <NOTE_ID> <REV> --confirm [DIR] [--json]` — restore an older revision
   (requires `--confirm`; uncommitted changes are auto-committed first).
+- Auto-commit is a core post-write hook shared by CLI and serve: writes register
+  `.mica/auto-commit.pending`, and the next CLI invocation or serve daemon commits once the
+  quiet period (5 minutes by default) has elapsed. CLI one-shot commands never block on the
+  quiet period; commit messages use the vault time zone. External edits are picked up by the
+  serve watcher into the same pending queue.
 - `mica tasks list [--checked <true|false>] [--tag <TAG>] [--note <NOTE_ID>] [DIR] [--json]`
   — vault-wide task items (`note_id`, `note_title`, `checked`, `text`, `span`).
 - `mica tasks toggle <NOTE_ID> <INDEX> [--checked <true|false>] [DIR] [--json]` — toggle or set
@@ -245,9 +254,10 @@ like `rust/async` are supported. `--dry-run` returns a `TagOpPlan` (`op`, `from`
   3. Legacy aliases: `MICA_AUTH_USERNAME`, `MICA_AUTH_NICKNAME`, `MICA_AUTH_PASSWORD`
 - Credentials never live on disk (not in `.mica.toml`, and legacy `<vault>/.mica/auth.toml` is
   ignored with a startup warning and must be deleted manually). `.mica.toml` stays vault config
-  (`frontmatter_format`, `ignore`, `search.*` including `search.attachments`,
-  `naming.template`, `attachments.*`,
-  `templates.dir`, `history.remote`, `history.auto_push`, `history.auto_commit`) and `GET /api/config` never returns secrets. Prefer
+  (`timezone`, `locale`, `frontmatter_format`, `ignore`, `search.*` including
+  `search.attachments`, `naming.template`, `attachments.*`, `templates.dir`, `history.remote`,
+  `history.auto_push`, `history.auto_commit`, `[folders]`) and `GET /api/config` never returns
+  secrets. Prefer
   `MICA_API_TOKEN` / `MICA_USERNAME` / `MICA_NICKNAME` / `MICA_PASSWORD` (or the legacy
   `MICA_AUTH_*` aliases) over CLI flags when launching the server so secrets do not land in
   shell history or the process list.

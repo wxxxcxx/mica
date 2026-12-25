@@ -9,7 +9,7 @@ A local-first Markdown knowledge base: plain `.md` files as the single source of
 - **Format-preserving atomic writes** — YAML, TOML (`toml_edit` keeps comments & key order), and JSON frontmatter; safe rename/move with link rewriting and ambiguity refusal.
 - **Complete vault primitives** — soft-delete trash, managed attachments, inbox capture & promotion, vault-wide tag ops & `#tag` search, unlinked mentions, first-class `cover`/`icon`, file-based templates, and opt-in Git version history with silent debounced auto-commit.
 - **Zero-config local start, ready for remote & agents** — works with no config file on localhost; single-user auth + `Authorization: Bearer` token + CLI `--server` remote forwarding + companion [Agent CLI Skill](./docs/skills/mica-cli/SKILL.md) (no MCP required).
-- **Block editor with slash menu & mobile blocks** — grouped `/` menu (basic, lists, insert, extensions including Markdown tables, code, wiki links, attachments, tags, Mermaid, math and callouts) with bilingual fuzzy filtering, keyboard navigation and first-field cursor placement; desktop block handles/menu/drag reorder; mobile tap-to-select block action bar, long-press drag reorder, bottom editor toolbar and keyboard-aware slash popover.
+- **Hybrid block editing (desktop + mobile)** — simple blocks (paragraph, headings, lists, tasks, quotes) are edited inline WYSIWYG; structural blocks (tables, code, Mermaid, math, callouts) open a monospace, syntax-highlighted Markdown source editor on click with blur/Esc return, table Tab navigation and placeholder selection after slash insertion. Includes grouped `/` menu with bilingual fuzzy filtering, full-document source mode via command palette/shortcut, session-merged undo/redo, multi-line paste parsing, and mobile full-width source editing with a keyboard-aware symbol toolbar; tap-to-select block actions and long-press drag reorder are preserved.
 
 ## Quick Start
 
@@ -66,6 +66,8 @@ Precedence: **CLI flags > Environment variables (`MICA_*`) > `.mica.toml` > Buil
 
 | Key | Default | Environment Variable | Purpose |
 | --- | --- | --- | --- |
+| `timezone` | `"Asia/Shanghai"` | `MICA_TIMEZONE` | Vault IANA time zone for template dates, inbox naming and date grouping (display stays caller-local) |
+| `locale` | `"zh-CN"` | `MICA_LOCALE` | Vault language for localized template text such as `{{weekday}}` (`zh-CN` or `en`) |
 | `frontmatter_format` | `"yaml"` | `MICA_FRONTMATTER_FORMAT` | Default format for new notes (`yaml`, `toml`, `json`, `none`) |
 | `ignore` | `[]` | `MICA_IGNORE` | Comma-separated ignore globs (`.git`, `.mica`, `node_modules`, `target`, hidden dirs always ignored) |
 | `search.tokenizer` | `"cjk_bigram"` | `MICA_SEARCH_TOKENIZER` | BM25 tokenizer (`cjk_bigram`, `trigram`, `unicode61`) |
@@ -78,7 +80,10 @@ Precedence: **CLI flags > Environment variables (`MICA_*`) > `.mica.toml` > Buil
 | `templates.dir` | `"templates"` | `MICA_TEMPLATES_DIR` | Markdown templates directory (excluded from Index/graph) |
 | `history.remote` | `null` | `MICA_HISTORY_REMOTE` | Optional git remote name for auto-push |
 | `history.auto_push` | `false` | `MICA_HISTORY_AUTO_PUSH` | Opt-in push after auto-commit (`true`/`false`) |
-| `history.auto_commit` | `true` | `MICA_HISTORY_AUTO_COMMIT` | Whether the serve daemon automatically records versions after edits pause (`true`/`false`) |
+| `history.auto_commit` | `true` | `MICA_HISTORY_AUTO_COMMIT` | Core post-write hook records pending edits and commits after the 5-minute quiet period from CLI or serve (`true`/`false`) |
+| `folders` | `{}` | — | Folder path → icon table stored in `.mica.toml` (legacy `.mica/folder-icons.toml` migrates on read) |
+
+**Version history auto-commit**: when Git history is initialized and `history.auto_commit` is on, core write hooks record a pending marker in `.mica/auto-commit.pending`. CLI one-shot commands do not block on the quiet period; the next CLI invocation or the serve daemon commits once 5 minutes have elapsed. Commit messages use the vault time zone (`mica: YYYY-MM-DD HH:MM, N files changed`), author `mica <mica@localhost>`, and skip in-progress Git operations until retry. Attachments and `.mica/` remain excluded from version history; Markdown, templates and `.mica.toml` (including `[folders]`) are tracked.
 
 ### Instance Authentication (Never on Disk)
 
@@ -169,7 +174,7 @@ For the complete command reference, `--json` output schemas, and agent workflows
 
 Templates are plain Markdown files under `templates/` (configurable via `templates.dir`). Supported `{{var}}` substitutions on creation (unknown variables are kept verbatim):
 
-- **Time**: `{{date}}`, `{{time}}`, `{{datetime}}`, `{{weekday}}` (locale-aware), `{{week}}` (ISO week), custom formats `{{date:YYYY/MM/DD}}` / `{{date:%Y-%m-%d}}`, and offsets `{{date:+1d}}`, `{{date:-1w}}`, `{{date:+1d:YYYY/MM/DD}}`.
+- **Time**: `{{date}}`, `{{time}}`, `{{datetime}}`, `{{weekday}}`, `{{week}}` (ISO week), custom formats `{{date:YYYY/MM/DD}}` / `{{date:%Y-%m-%d}}`, and offsets `{{date:+1d}}`, `{{date:-1w}}`, `{{date:+1d:YYYY/MM/DD}}`. Dates use the vault `timezone` and weekday text uses the vault `locale`; explicit `--tz` / `--locale` (or API `tz_offset_minutes` / `locale`) override per request. Stored timestamps stay ISO 8601 UTC.
 - **Note**: `{{title}}`, `{{filename}}`, `{{folder}}`.
 - **Interactive**: `{{cursor}}` (stripped; first occurrence reported as `cursor_offset` in UTF-16 code units, matching Web/JS indexes), `{{clipboard}}` (empty if omitted).
 - **Title & Frontmatter**: optional `title_format` generates the title; template `tags`, `aliases`, `icon`, `cover`, and extra fields are merged into the new note while `created`/`updated`/`title_format` are excluded. `description` is metadata for template listings; `use_count` is tracked in `.mica/template_usage.json` (never written into template files).
@@ -200,8 +205,9 @@ under `/api/mentions/...`. Earlier gap-plan notes sketched `/api/note/<path>/his
 paths above (no compatibility aliases are needed).
 
 **Favorites & folder metadata**: favorites live in note frontmatter as `favorite: true`; folder
-icons live in `.mica/folder-icons.toml` and follow folder moves/deletes; dismissed health issues
-live in `.mica/health-dismissed.toml` and expire when the note content changes.
+icons live in `.mica.toml` under `[folders]` (tracked by Git, migrated from legacy
+`.mica/folder-icons.toml` on read) and follow folder moves/deletes; dismissed health issues live
+in `.mica/health-dismissed.toml` and expire when the note content changes.
 
 **Editor writes**: `PATCH /api/note/{*path}` accepts optional `body` (full body replacement,
 keeping frontmatter format), `frontmatter`, `toggle_task`, `append` and `expected_hash` for

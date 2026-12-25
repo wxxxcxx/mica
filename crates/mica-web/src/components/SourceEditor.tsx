@@ -20,6 +20,8 @@ type Props = {
   initialSelection?: SourceSelection | null;
   showHeader?: boolean;
   doneLabel?: string;
+  onTextarea?: (el: HTMLTextAreaElement | null) => void;
+  insertRequest?: { text?: string; action?: "tab"; seq: number } | null;
 };
 
 function escapeHtml(raw: string): string {
@@ -182,6 +184,8 @@ export function SourceEditor({
   initialSelection = null,
   showHeader = false,
   doneLabel,
+  onTextarea,
+  insertRequest,
 }: Props) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const highlightRef = useRef<HTMLPreElement>(null);
@@ -212,6 +216,25 @@ export function SourceEditor({
     textarea.style.height = "auto";
     textarea.style.height = `${Math.max(textarea.scrollHeight, minHeight)}px`;
   }, [value, minHeight]);
+
+  useEffect(() => {
+    onTextarea?.(textareaRef.current);
+    return () => onTextarea?.(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    if (!insertRequest) return;
+    const textarea = textareaRef.current;
+    if (!textarea) return;
+    if (insertRequest.action === "tab") {
+      if (kind === "table" && applyTableTab(textarea, false)) return;
+      insertAtCaret(textarea, "  ");
+      return;
+    }
+    if (insertRequest.text) insertAtCaret(textarea, insertRequest.text);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [insertRequest?.seq]);
 
   function commitOnce(next: string) {
     if (committedRef.current) return;

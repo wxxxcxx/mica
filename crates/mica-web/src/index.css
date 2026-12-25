@@ -1025,3 +1025,43 @@ html[data-theme="dark"] .callout-danger { background: rgba(224, 62, 62, 0.12); }
   .block-actionbar { bottom: calc(124px + max(env(safe-area-inset-bottom, 0px), 0px)); }
   .block-convert-popover { bottom: calc(190px + max(env(safe-area-inset-bottom, 0px), 0px)); }
 }
+
+/* F3: mobile hybrid source editing */
+.source-symbolbar {
+  position: fixed; left: 0; right: 0; z-index: 110; display: flex; align-items: center; gap: 4px;
+  overflow-x: auto; overscroll-behavior: contain; padding: 6px 8px calc(6px + env(safe-area-inset-bottom, 0px));
+  background: color-mix(in srgb, var(--background) 94%, transparent); backdrop-filter: blur(12px);
+  border-top: 1px solid var(--border); box-shadow: 0 -4px 18px rgba(15, 15, 15, 0.08);
+}
+.source-symbolbar .symbol-btn {
+  flex: none; min-width: 42px; min-height: 44px; padding: 0 10px; border-radius: 8px;
+  background: var(--secondary); color: var(--foreground); font-size: 13px; font-weight: 600;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.source-symbolbar .symbol-btn:active { background: var(--sidebar-active); }
+.source-symbolbar .symbol-btn.wide { min-width: 62px; font-size: 12px; }
+.source-symbolbar .symbol-btn.done { background: var(--primary); color: var(--primary-foreground); }
+
+@media (max-width: 1024px) {
+  .block-row.src-editing { margin-left: -32px; margin-right: -32px; }
+  .block-row.src-editing .blk-src { border-left: 0; border-right: 0; border-radius: 0; margin: 6px 0; }
+  .block-row.struct .blk-src-chip { display: none; }
+}
+@media (max-width: 900px) {
+  .block-row.src-editing { margin-left: -18px; margin-right: -18px; }
+  .source-editor {
+    margin-left: -18px; margin-right: -18px; width: calc(100% + 36px);
+    border-left: 0; border-right: 0; border-radius: 0; font-size: 14px; padding: 12px 14px;
+  }
+}
+@media (max-width: 767px) {
+  .blk-src-head { padding: 6px 12px; }
+  .blk-src-ta, .blk-src-highlight { font-size: 14px; padding: 12px 14px; }
+  .blk-src-head .bs-hint { display: none; }
+  .blk-src-head .bs-t { flex: 1; }
+  .editor-page { padding-bottom: 210px; }
+}
+.block-row.src-editing,
+.block-row.src-editing .blk-src-ta,
+.block-row.src-editing .blk-src-highlight { -webkit-touch-callout: default; user-select: text; }
+.source-symbolbar .symbol-btn { touch-action: manipulation; }

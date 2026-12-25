@@ -167,6 +167,8 @@ export function EditorView({
   const [sourceDraft, setSourceDraft] = useState("");
   const [sourceSelection, setSourceSelection] = useState<{ start: number; end: number } | null>(null);
   const [sourceSessionKey, setSourceSessionKey] = useState(0);
+  const [sourceInsertRequest, setSourceInsertRequest] = useState<{ text?: string; action?: "tab"; seq: number } | null>(null);
+  const [symbolBarBottom, setSymbolBarBottom] = useState(0);
   const [newBlockAt, setNewBlockAt] = useState<number | null>(null);
   const [newBlock, setNewBlock] = useState("");
   const [blockMenu, setBlockMenu] = useState<number | null>(null);
@@ -191,6 +193,8 @@ export function EditorView({
   const redoStackRef = useRef<string[]>([]);
   const sessionBeforeRef = useRef<string | null>(null);
   const sourceSessionBeforeRef = useRef<string | null>(null);
+  const sourceInsertSeqRef = useRef(0);
+  const activeSourceRef = useRef<HTMLTextAreaElement | null>(null);
   const simpleInsertSeqRef = useRef(0);
   const editorScrollRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<{ fromIndex: number; startY: number; moved: boolean; lastX: number; lastY: number } | null>(null);
@@ -279,6 +283,26 @@ export function EditorView({
       phone.removeEventListener("change", update);
     };
   }, []);
+
+  useEffect(() => {
+    if (!isNarrow || (sourceEditingBlock === null && !sourceMode)) return;
+    const update = () => {
+      const viewport = window.visualViewport;
+      const inset = viewport
+        ? Math.max(0, window.innerHeight - (viewport.offsetTop + viewport.height))
+        : 0;
+      setSymbolBarBottom(inset);
+    };
+    update();
+    window.addEventListener("resize", update);
+    window.visualViewport?.addEventListener("resize", update);
+    window.visualViewport?.addEventListener("scroll", update);
+    return () => {
+      window.removeEventListener("resize", update);
+      window.visualViewport?.removeEventListener("resize", update);
+      window.visualViewport?.removeEventListener("scroll", update);
+    };
+  }, [isNarrow, sourceEditingBlock, sourceMode]);
 
   useEffect(() => {
     if (selectedBlock !== null && selectedBlock >= blocks.length) {
@@ -787,6 +811,7 @@ export function EditorView({
     setSourceEditingBlock(index);
     setSourceDraft(meta.source);
     setSourceSelection(selection ?? null);
+    setSourceInsertRequest(null);
     sourceSessionBeforeRef.current = bodyRef.current;
     setSourceSessionKey((value) => value + 1);
     closeSlash();
@@ -978,6 +1003,7 @@ export function EditorView({
     setSourceEditingBlock(null);
     setSourceDraft("");
     setSourceSelection(null);
+    setSourceInsertRequest(null);
     closeSlash();
     setCompletion(null);
   }
@@ -1281,6 +1307,7 @@ export function EditorView({
     setSourceEditingBlock(insertPos);
     setSourceDraft(content);
     setSourceSelection(selection ?? null);
+    setSourceInsertRequest(null);
     sourceSessionBeforeRef.current = bodyRef.current;
     setSourceSessionKey((value) => value + 1);
     closeSlash();
@@ -1298,6 +1325,7 @@ export function EditorView({
     setSourceEditingBlock(index);
     setSourceDraft(content);
     setSourceSelection(selection ?? null);
+    setSourceInsertRequest(null);
     sourceSessionBeforeRef.current = next;
     setSourceSessionKey((value) => value + 1);
     closeSlash();
@@ -1845,6 +1873,46 @@ export function EditorView({
     }
   }
 
+  function insertFullSourceText(text: string) {
+    const textarea = sourceRef.current;
+    if (!textarea) return;
+    const start = textarea.selectionStart;
+    const end = textarea.selectionEnd;
+    const next = `${textarea.value.slice(0, start)}${text}${textarea.value.slice(end)}`;
+    applyDiscreteBody(next);
+    const caret = start + text.length;
+    requestAnimationFrame(() => {
+      textarea.focus();
+      textarea.setSelectionRange(caret, caret);
+    });
+  }
+
+  function insertSourceSymbol(text: string) {
+    if (sourceEditingBlock !== null) {
+      sourceInsertSeqRef.current += 1;
+      setSourceInsertRequest({ text, seq: sourceInsertSeqRef.current });
+      return;
+    }
+    if (sourceMode) insertFullSourceText(text);
+  }
+
+  function handleSourceSymbolTab() {
+    if (sourceEditingBlock !== null) {
+      sourceInsertSeqRef.current += 1;
+      setSourceInsertRequest({ action: "tab", seq: sourceInsertSeqRef.current });
+      return;
+    }
+    if (sourceMode) insertFullSourceText("  ");
+  }
+
+  function handleSourceSymbolDone() {
+    if (sourceEditingBlock !== null) {
+      commitSourceEdit(sourceDraft);
+      return;
+    }
+    if (sourceMode) setSourceMode(false);
+  }
+
   const newBlockEditor = (newBlockAt !== null) && (
     <div className="add-block new-block-editor">
       <textarea
@@ -2201,6 +2269,10 @@ export function EditorView({
                         initialSelection={sourceSelection}
                         showHeader
                         minHeight={parsedBlocks[index]?.kind === "table" ? 120 : 96}
+                        onTextarea={(el) => {
+                          activeSourceRef.current = el;
+                        }}
+                        insertRequest={sourceInsertRequest}
                       />
                     ) : editingBlock === index && parsedBlocks[index] && simpleKindOf(parsedBlocks[index].kind) ? (
                       <SimpleBlockEditor
@@ -2291,7 +2363,7 @@ export function EditorView({
         </article>
       </div>
 
-      {isNarrow && selectedBlock !== null && editingBlock === null && !touchDrag && (
+      {isNarrow && selectedBlock !== null && editingBlock === null && sourceEditingBlock === null && !touchDrag && (
         <div className="block-actionbar" role="toolbar" aria-label={tr(lang, "块操作", "Block actions")}>
           <button
             type="button"
@@ -2396,7 +2468,7 @@ export function EditorView({
         </div>
       )}
 
-      {isPhone && !sourceMode && (
+      {isPhone && !sourceMode && editingBlock === null && sourceEditingBlock === null && (
         <div className="editor-mobile-toolbar" role="toolbar" aria-label={tr(lang, "编辑工具栏", "Editor toolbar")}>
           <button type="button" onClick={() => insertToolbarItem("h2")}>
             <Heading2 className="size-4" />
@@ -2429,6 +2501,44 @@ export function EditorView({
           >
             <Type className="size-4" />
             <span>/ {tr(lang, "块", "Block")}</span>
+          </button>
+        </div>
+      )}
+
+      {isNarrow && (sourceEditingBlock !== null || sourceMode) && (
+        <div
+          className="source-symbolbar"
+          role="toolbar"
+          aria-label={tr(lang, "Markdown 符号", "Markdown symbols")}
+          style={{ bottom: symbolBarBottom }}
+        >
+          {["|", "-", "```", "$", ">", "#", "[[", "]]", "(", ")", "\\", "/", "*"].map((symbol) => (
+            <button
+              key={symbol}
+              type="button"
+              className="symbol-btn mono"
+              aria-label={tr(lang, `插入 ${symbol}`, `Insert ${symbol}`)}
+              onPointerDown={(event) => event.preventDefault()}
+              onClick={() => insertSourceSymbol(symbol)}
+            >
+              {symbol}
+            </button>
+          ))}
+          <button
+            type="button"
+            className="symbol-btn wide"
+            onPointerDown={(event) => event.preventDefault()}
+            onClick={handleSourceSymbolTab}
+          >
+            {tr(lang, "跳格", "Next cell")}
+          </button>
+          <button
+            type="button"
+            className="symbol-btn wide done"
+            onPointerDown={(event) => event.preventDefault()}
+            onClick={handleSourceSymbolDone}
+          >
+            {tr(lang, "完成", "Done")}
           </button>
         </div>
       )}
