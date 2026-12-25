@@ -1,5 +1,6 @@
 //! In-memory index module exports and sync report types.
 
+mod attachments;
 mod live;
 mod memory;
 pub mod plaintext;

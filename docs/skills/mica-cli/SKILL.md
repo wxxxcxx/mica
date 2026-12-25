@@ -71,15 +71,20 @@ ending in `.md`, for example `inbox/2025-01-01-thought.md`.
 - `mica search <QUERY> [DIR] [--tag <TAG>]... [--fuzzy] [--limit <N>] [--json]` — BM25
   full-text search; `--fuzzy` switches to fuzzy matching; `--limit` defaults to 20; a query
   starting with `#` runs tag search mode. Locally `--tag` is repeatable (all must match);
-  remote mode forwards only the first `--tag`.
+  remote mode forwards all tags. When `search.attachments = true`, plain-text attachments
+  under `attachments.dir` (≤1 MiB each; text formats such as txt/csv/json/log/md; PDF
+  extraction is not supported) are also searched and returned with `kind: "attachment"` plus
+  `attachment_path` and snippet.
 - `mica backlinks <NOTE_ID> [DIR] [--json]` — notes linking to `NOTE_ID`. Local human output is
   `source_id<TAB>source_title`; remote human output is one source path per line.
 - `mica tags [DIR] [--json] [--details]` — list tags with distinct-note counts. Human output
   is `tag (count)`. Local JSON is `[{"tag":"rust","count":3}]`; remote JSON is `{"rust":3}`.
   With `--details`, both local and remote JSON return `TagMetadata` entries:
   `{"tag","count","last_used"?,"family_total"}` (`family_total` includes nested child tags).
-- `mica graph [DIR] [--center <NOTE_ID>] [--depth <N>] [--include-unresolved] [--json]` — full
-  vault graph or the neighborhood of `--center` (`--depth` defaults to 1).
+- `mica graph [DIR] [--global | --center <NOTE_ID> --depth <N>] [--limit <N>]
+  [--include-unresolved] [--json]` — local neighborhood (`--center`, `--depth` defaults to 1),
+  or `--global` for all notes plus tag nodes and note-to-tag edges. `--limit` defaults to 2000;
+  `truncated: true` indicates the node cap was hit. API: `GET /api/graph?scope=global|local`.
 
 ### Create, edit, move
 
@@ -240,7 +245,8 @@ like `rust/async` are supported. `--dry-run` returns a `TagOpPlan` (`op`, `from`
   3. Legacy aliases: `MICA_AUTH_USERNAME`, `MICA_AUTH_NICKNAME`, `MICA_AUTH_PASSWORD`
 - Credentials never live on disk (not in `.mica.toml`, and legacy `<vault>/.mica/auth.toml` is
   ignored with a startup warning and must be deleted manually). `.mica.toml` stays vault config
-  (`frontmatter_format`, `ignore`, `search.*`, `naming.template`, `attachments.*`,
+  (`frontmatter_format`, `ignore`, `search.*` including `search.attachments`,
+  `naming.template`, `attachments.*`,
   `templates.dir`, `history.*`) and `GET /api/config` never returns secrets. Prefer
   `MICA_API_TOKEN` / `MICA_USERNAME` / `MICA_NICKNAME` / `MICA_PASSWORD` (or the legacy
   `MICA_AUTH_*` aliases) over CLI flags when launching the server so secrets do not land in

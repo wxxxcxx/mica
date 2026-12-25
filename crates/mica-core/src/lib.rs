@@ -73,7 +73,7 @@ pub use model::{
 };
 pub use parse::{FrontmatterExtraction, extract_frontmatter, parse_note};
 pub use query::{
-    Backlink, FrontmatterPredicate, FuzzyMatch, GraphEdge, GraphNode, GraphOptions,
+    Backlink, FrontmatterPredicate, FuzzyMatch, GraphEdge, GraphNode, GraphOptions, GraphScope,
     LinkMentionReport, NoteDetail, NoteFilter, NoteSort, NoteSummary, OutgoingLink, SearchHit,
     SearchOptions, TagCount, TagMetadata, TaskFilter, TaskRecord, TaskToggleReport,
     UnlinkedMention, VaultGraph, backlinks, export_graph, find_unlinked_mentions, fuzzy_find,

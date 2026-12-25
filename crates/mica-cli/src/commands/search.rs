@@ -45,6 +45,7 @@ pub fn run(args: SearchArgs) -> Result<(), CommandError> {
     let options = SearchOptions {
         aliases: config.search.aliases,
         tags: config.search.tags,
+        attachments: config.search.attachments,
     };
     (|| -> Result<(), CommandError> {
         if is_tag_query(&args.query) {

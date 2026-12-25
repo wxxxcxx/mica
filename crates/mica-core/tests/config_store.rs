@@ -47,6 +47,7 @@ fn config_round_trips_through_disk() {
             tokenizer: TokenizerKind::Trigram,
             aliases: true,
             tags: true,
+            attachments: false,
         },
         naming: NamingConfig {
             template: "{{date}}-{{slug}}".to_owned(),

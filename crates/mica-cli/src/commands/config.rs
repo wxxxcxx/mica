@@ -174,6 +174,12 @@ fn apply_assignment(
                 .get_or_insert_with(SearchConfigPatch::default)
                 .tags = Some(parse_bool(key, value)?);
         }
+        "search.attachments" => {
+            patch
+                .search
+                .get_or_insert_with(SearchConfigPatch::default)
+                .attachments = Some(parse_bool(key, value)?);
+        }
         "naming.template" => {
             patch
                 .naming

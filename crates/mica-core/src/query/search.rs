@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::error::MicaError;
 use crate::index::VaultIndex;
+use crate::model::{FrontmatterFormat, NoteId};
 use crate::store::VaultStore;
 
 use super::filter::NoteFilter;
@@ -24,6 +25,16 @@ pub struct SearchHit {
     pub note: NoteSummary,
     pub score: f64,
     pub snippet: Option<String>,
+    /// `"note"` or `"attachment"`.
+    #[serde(default = "default_hit_kind")]
+    pub kind: String,
+    /// Attachment path when `kind == "attachment"`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub attachment_path: Option<String>,
+}
+
+fn default_hit_kind() -> String {
+    "note".to_owned()
 }
 
 /// A fuzzy finder match with its best candidate score.
@@ -38,6 +49,7 @@ pub struct FuzzyMatch {
 pub struct SearchOptions {
     pub aliases: bool,
     pub tags: bool,
+    pub attachments: bool,
 }
 
 impl Default for SearchOptions {
@@ -45,6 +57,7 @@ impl Default for SearchOptions {
         Self {
             aliases: true,
             tags: true,
+            attachments: false,
         }
     }
 }
@@ -73,6 +86,11 @@ pub fn search_notes_with_options(
         return Ok(Vec::new());
     }
     let fetch_limit = index.notes().len().max(1);
+    let note_limit = if options.attachments {
+        fetch_limit
+    } else {
+        limit
+    };
     let ranked = index.search_bm25(query, fetch_limit)?;
     let records: BTreeMap<String, NoteRecord> = load_records(index)
         .into_iter()
@@ -97,13 +115,15 @@ pub fn search_notes_with_options(
             note: record.summary.clone(),
             score,
             snippet,
+            kind: "note".to_owned(),
+            attachment_path: None,
         });
-        if hits.len() >= limit {
+        if hits.len() >= note_limit {
             break;
         }
     }
     let needle = query.trim().to_lowercase();
-    if !needle.is_empty() && (options.aliases || options.tags) && hits.len() < limit {
+    if !needle.is_empty() && (options.aliases || options.tags) && hits.len() < note_limit {
         let existing: std::collections::BTreeSet<String> = hits
             .iter()
             .map(|hit| hit.note.id.as_str().to_owned())
@@ -129,13 +149,47 @@ pub fn search_notes_with_options(
                     note: record.summary,
                     score: 0.5,
                     snippet: None,
+                    kind: "note".to_owned(),
+                    attachment_path: None,
                 });
-                if hits.len() >= limit {
+                if hits.len() >= note_limit {
                     break;
                 }
             }
         }
     }
+    if options.attachments {
+        let attachment_limit = limit.max(index.attachment_paths().len()).max(1);
+        for (path, score) in index.search_attachments_bm25(query, attachment_limit)? {
+            let title = path.rsplit('/').next().unwrap_or(&path).to_owned();
+            let snippet = index
+                .attachment_text(&path)
+                .and_then(|text| extract_snippet(text, query, 160));
+            let id = NoteId::new(path.clone())?;
+            let summary = NoteSummary {
+                id,
+                title,
+                frontmatter_format: FrontmatterFormat::None,
+                tags: Vec::new(),
+                aliases: Vec::new(),
+                created: None,
+                updated: None,
+                cover: None,
+                icon: None,
+                favorite: false,
+                extra: BTreeMap::new(),
+            };
+            hits.push(SearchHit {
+                note: summary,
+                score,
+                snippet,
+                kind: "attachment".to_owned(),
+                attachment_path: Some(path),
+            });
+        }
+        hits.sort_by(|left, right| right.score.total_cmp(&left.score));
+    }
+    hits.truncate(limit);
     Ok(hits)
 }
 
@@ -152,6 +206,7 @@ pub fn fuzzy_find(
         SearchOptions {
             aliases: true,
             tags: false,
+            attachments: false,
         },
     )
 }
@@ -247,6 +302,8 @@ pub fn search_by_tag(
             note: record.summary,
             score,
             snippet: None,
+            kind: "note".to_owned(),
+            attachment_path: None,
         });
     }
     hits.sort_by(|left, right| {

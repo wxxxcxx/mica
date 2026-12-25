@@ -20,7 +20,10 @@ use crate::parse::parse_note;
 use crate::store::VaultStore;
 
 pub use filter::{FrontmatterPredicate, NoteFilter, NoteSort};
-pub use graph::{GraphEdge, GraphNode, GraphOptions, VaultGraph, export_graph};
+pub use graph::{
+    DEFAULT_GRAPH_NODE_LIMIT, GraphEdge, GraphNode, GraphOptions, GraphScope, VaultGraph,
+    export_graph,
+};
 pub use links::{Backlink, OutgoingLink, backlinks, outgoing_links};
 pub use mentions::{LinkMentionReport, UnlinkedMention, find_unlinked_mentions};
 pub use search::{

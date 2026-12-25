@@ -70,6 +70,7 @@ Precedence: **CLI flags > Environment variables (`MICA_*`) > `.mica.toml` > Buil
 | `search.tokenizer` | `"cjk_bigram"` | `MICA_SEARCH_TOKENIZER` | BM25 tokenizer (`cjk_bigram`, `trigram`, `unicode61`) |
 | `search.aliases` | `true` | `MICA_SEARCH_ALIASES` | Include note aliases in search matching |
 | `search.tags` | `true` | `MICA_SEARCH_TAGS` | Include note tags in search matching |
+| `search.attachments` | `false` | `MICA_SEARCH_ATTACHMENTS` | Include plain-text attachments under `attachments.dir` (≤1 MiB each; PDF extraction is not supported) |
 | `naming.template` | `"{{slug}}"` | `MICA_NAMING_TEMPLATE` | Filename pattern for new notes (`{{slug}}`, `{{title}}`, `{{date}}`) |
 | `attachments.dir` | `"assets/"` | `MICA_ATTACHMENTS_DIR` | Managed attachment directory inside the vault |
 | `attachments.paste_image` | `true` | `MICA_ATTACHMENTS_PASTE_IMAGE` | Allow unnamed pasted images to be saved with timestamp names |
@@ -116,6 +117,7 @@ mica inbox promote <id> --folder notes --title "Parser benchmarks" ./vault --jso
 # Search, tags, mentions, tasks & audit
 mica search "benchmarks" ./vault --json
 mica search "#rust" ./vault --json
+mica graph ./vault --global --json
 mica tags ./vault --details --json
 mica tags rename old-tag new-tag ./vault --dry-run
 mica tags merge target --from a --from b ./vault
@@ -179,7 +181,7 @@ All `/api/*` routes (except `/api/auth/me`, `/api/auth/login`, `/api/auth/logout
 | **Notes** | `GET /api/notes` (`tag`, `favorite`) · `POST /api/notes` · `GET /api/note/{*path}` · `PATCH /api/note/{*path}` · `DELETE /api/note/{*path}` · `POST /api/notes/{id}/favorite` · `POST /api/notes/{id}/duplicate` |
 | **Templates** | `GET /api/templates` · `POST /api/templates` · `POST /api/templates/new` · `GET /api/templates/{*name}` · `PUT /api/templates/{*name}` · `DELETE /api/templates/{*name}` · `POST /api/templates/copy` |
 | **Inbox** | `GET /api/inbox` (`archived=true`) · `POST /api/inbox` · `POST /api/inbox/{id}/promote` · `POST /api/inbox/{id}/archive` · `POST /api/inbox/{id}/unarchive` |
-| **Search & Graph** | `GET /api/search` (`fts`\|`fuzzy`\|`tag` or `#` prefix) · `GET /api/graph` · `GET /api/audit` |
+| **Search & Graph** | `GET /api/search` (`fts`\|`fuzzy`\|`tag` or `#` prefix; hits carry `kind: note\|attachment`) · `GET /api/graph` (`scope=local\|global`, `center`, `depth`, `limit`, `truncated`) · `GET /api/audit` |
 | **Tags & Tasks** | `GET /api/tags` · `GET /api/tags/details` · `POST /api/tags/rename` · `POST /api/tags/merge` · `DELETE /api/tags/{*tag}` · `GET /api/tasks` · `POST /api/tasks/toggle` |
 | **Mentions** | `GET /api/mentions/{*path}` · `POST /api/mentions/link/{*path}` |
 | **Folders & Move** | `GET /api/folders` (`icons=true`) · `POST /api/folders` · `GET /api/folders/icons` · `GET /api/folders/tree` · `PUT /api/folders/icon` · `DELETE /api/folders/{*path}` · `POST /api/move` · `POST /api/rename` · `POST /api/rename-title` |

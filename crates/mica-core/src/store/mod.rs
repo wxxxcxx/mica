@@ -8,7 +8,9 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use ignore::WalkBuilder;
 use ignore::overrides::{Override, OverrideBuilder};
 
-use crate::config::{CONFIG_FILE_NAME, VaultConfig, validate_templates_dir};
+use crate::config::{
+    CONFIG_FILE_NAME, VaultConfig, validate_attachments_dir, validate_templates_dir,
+};
 use crate::error::MicaError;
 use crate::model::{NoteId, NoteTimestamps};
 
@@ -41,6 +43,7 @@ pub struct VaultStore {
     root: PathBuf,
     extra_ignores: Vec<String>,
     templates_dir: String,
+    attachments_dir: String,
 }
 
 impl VaultStore {
@@ -52,10 +55,18 @@ impl VaultStore {
             source,
         })?;
         validate_templates_dir(&config.templates.dir)?;
+        validate_attachments_dir(&config.attachments.dir)?;
+        let attachments_dir = config
+            .attachments
+            .dir
+            .trim()
+            .trim_end_matches('/')
+            .to_owned();
         let store = Self {
             root,
             extra_ignores: config.ignore.clone(),
             templates_dir: config.templates.normalized_dir(),
+            attachments_dir,
         };
         store.build_overrides()?;
         Ok(store)
@@ -64,6 +75,11 @@ impl VaultStore {
     /// Canonical vault root.
     pub fn root(&self) -> &Path {
         &self.root
+    }
+
+    /// Normalized vault-relative attachments directory (no leading/trailing slash).
+    pub fn attachments_dir(&self) -> &str {
+        &self.attachments_dir
     }
 
     /// Whether a note id lies inside the configured templates directory.
@@ -318,7 +334,7 @@ fn error_path(err: &ignore::Error) -> Option<PathBuf> {
     }
 }
 
-fn system_time_to_nanos(time: SystemTime) -> i64 {
+pub(crate) fn system_time_to_nanos(time: SystemTime) -> i64 {
     match time.duration_since(UNIX_EPOCH) {
         Ok(duration) => i64::try_from(duration.as_nanos()).unwrap_or(i64::MAX),
         Err(err) => -i64::try_from(err.duration().as_nanos()).unwrap_or(i64::MAX),

@@ -202,11 +202,18 @@ pub(super) fn show_backlinks(
 pub(super) fn show_graph(client: &RemoteClient, args: GraphArgs) -> Result<(), CommandError> {
     reject_remote_dir(args.dir.as_ref(), "graph")?;
     let mut params = Vec::new();
+    params.push(format!(
+        "scope={}",
+        if args.global { "global" } else { "local" }
+    ));
     if let Some(center) = &args.center {
         params.push(format!("center={}", encode_component(center)));
     }
     if let Some(depth) = args.depth {
         params.push(format!("depth={depth}"));
+    }
+    if let Some(limit) = args.limit {
+        params.push(format!("limit={limit}"));
     }
     params.push(format!("include_unresolved={}", args.include_unresolved));
     let path = format!("/api/graph?{}", params.join("&"));

@@ -9,10 +9,11 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, post};
 use axum::{Json, Router};
 use mica_core::{
-    GraphOptions, IndexStatus, NoteFilter, NoteId, NoteSort, ResolvedVaultConfig, SearchOptions,
-    SyncReport, TagMetadata, TrashEntry, audit_vault, export_graph, fuzzy_find_with_options,
-    get_note_detail, is_tag_query, list_notes, list_tags, list_tags_with_metadata,
-    list_trash_with_diagnostics, search_by_tag, search_notes_with_options, strip_tag_prefix,
+    GraphOptions, GraphScope, IndexStatus, NoteFilter, NoteId, NoteSort, ResolvedVaultConfig,
+    SearchOptions, SyncReport, TagMetadata, TrashEntry, audit_vault, export_graph,
+    fuzzy_find_with_options, get_note_detail, is_tag_query, list_notes, list_tags,
+    list_tags_with_metadata, list_trash_with_diagnostics, search_by_tag, search_notes_with_options,
+    strip_tag_prefix,
 };
 use rust_embed::RustEmbed;
 
@@ -244,6 +245,7 @@ async fn api_search(
                     let options = SearchOptions {
                         aliases: config.search.aliases,
                         tags: config.search.tags,
+                        attachments: config.search.attachments,
                     };
                     let hits = search_notes_with_options(
                         index,
@@ -330,6 +332,7 @@ async fn run_fuzzy(
         let options = SearchOptions {
             aliases: config.search.aliases,
             tags: config.search.tags,
+            attachments: config.search.attachments,
         };
         let matches = fuzzy_find_with_options(index, &text, fetch, options)?;
         Ok(matches
@@ -382,10 +385,26 @@ async fn api_graph(
         ),
         None => None,
     };
+    let scope = match query
+        .scope
+        .as_deref()
+        .map(str::trim)
+        .filter(|raw| !raw.is_empty())
+    {
+        None | Some("local") => GraphScope::Local,
+        Some("global") => GraphScope::Global,
+        Some(other) => {
+            return Err(ApiError::bad_request(format!(
+                "invalid graph scope: {other} (expected local or global)"
+            )));
+        }
+    };
     let options = GraphOptions {
         center,
         depth: query.depth,
         include_unresolved: query.include_unresolved.unwrap_or(false),
+        scope,
+        limit: query.limit,
     };
     let graph = run_read(&state, move |_store, index, _config| {
         export_graph(index, &options)

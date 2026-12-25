@@ -5,6 +5,7 @@ use std::time::Instant;
 
 use rayon::prelude::*;
 
+use super::super::attachments::{IndexedAttachment, attachment_search_docs, scan_text_attachments};
 use super::super::search::SearchIndex;
 use super::super::{FileDiagnostic, SyncReport};
 use super::{ParsedFile, VaultIndex, parse_parts};
@@ -56,6 +57,23 @@ impl VaultIndex {
             notes.insert(id, entry.note);
         }
         let search = SearchIndex::build_batch(tokenizer, &docs)?;
+        let scanned_attachments = scan_text_attachments(store)?;
+        let attachment_search =
+            SearchIndex::build_batch(tokenizer, &attachment_search_docs(&scanned_attachments))?;
+        let attachments = scanned_attachments
+            .into_iter()
+            .map(|item| {
+                (
+                    item.path.clone(),
+                    IndexedAttachment {
+                        mtime_ns: item.mtime_ns,
+                        size: item.size,
+                        content_hash: item.content_hash,
+                        text: item.text,
+                    },
+                )
+            })
+            .collect();
         let mut index = Self {
             tokenizer,
             notes,
@@ -63,6 +81,8 @@ impl VaultIndex {
             backlinks: BTreeMap::new(),
             tags,
             search,
+            attachments,
+            attachment_search,
             file_diagnostics: diagnostics,
             needs_rebuild: false,
             #[cfg(test)]
@@ -199,6 +219,7 @@ impl VaultIndex {
             self.rebuild_graph();
             report.links_recomputed = true;
         }
+        self.sync_attachments(store)?;
         self.file_diagnostics = diagnostics;
         report.duration_ms = elapsed_ms(started);
         Ok(report)

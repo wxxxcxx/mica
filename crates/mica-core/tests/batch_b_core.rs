@@ -96,10 +96,12 @@ fn search_options_control_alias_and_tag_participation() {
     let on = SearchOptions {
         aliases: true,
         tags: true,
+        attachments: false,
     };
     let off = SearchOptions {
         aliases: false,
         tags: false,
+        attachments: false,
     };
     let alias_on =
         search_notes_with_options(&index, Some(&store), "uniquealias", &filter, 10, on).unwrap();

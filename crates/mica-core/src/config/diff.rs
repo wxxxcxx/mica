@@ -81,6 +81,9 @@ fn check_conflicts(
         if search.tags.is_some() {
             reject_override("search.tags", &current.search.tags)?;
         }
+        if search.attachments.is_some() {
+            reject_override("search.attachments", &current.search.attachments)?;
+        }
     }
     if let Some(naming) = &patch.naming
         && naming.template.is_some()
@@ -148,6 +151,9 @@ fn apply_patch_to_config(
         }
         if let Some(tags) = search.tags {
             config.search.tags = tags;
+        }
+        if let Some(attachments) = search.attachments {
+            config.search.attachments = attachments;
         }
     }
     if let Some(naming) = &patch.naming
@@ -233,6 +239,12 @@ fn write_diff(doc: &mut DocumentMut, file: &VaultConfig) {
         "search",
         "tags",
         (file.search.tags != defaults.search.tags).then_some(file.search.tags),
+    );
+    set_section_bool_optional(
+        root,
+        "search",
+        "attachments",
+        (file.search.attachments != defaults.search.attachments).then_some(file.search.attachments),
     );
 
     let template =

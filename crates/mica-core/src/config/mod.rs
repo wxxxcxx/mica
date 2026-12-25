@@ -62,6 +62,7 @@ pub struct SearchConfig {
     pub tokenizer: TokenizerKind,
     pub aliases: bool,
     pub tags: bool,
+    pub attachments: bool,
 }
 
 impl Default for SearchConfig {
@@ -70,6 +71,7 @@ impl Default for SearchConfig {
             tokenizer: TokenizerKind::default(),
             aliases: true,
             tags: true,
+            attachments: false,
         }
     }
 }

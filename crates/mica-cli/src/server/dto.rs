@@ -41,8 +41,11 @@ pub struct SearchQuery {
 /// Query parameters for `GET /api/graph`.
 #[derive(Debug, Default, Deserialize)]
 pub struct GraphQuery {
+    pub scope: Option<String>,
     pub center: Option<String>,
     pub depth: Option<usize>,
+    #[serde(alias = "node_limit")]
+    pub limit: Option<usize>,
     pub include_unresolved: Option<bool>,
 }
 
@@ -223,6 +226,9 @@ pub struct SearchHitDto {
     pub tags: Vec<String>,
     pub score: f64,
     pub snippet: Option<String>,
+    pub kind: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub attachment_path: Option<String>,
 }
 
 impl NoteSummaryDto {
@@ -308,6 +314,8 @@ impl SearchHitDto {
             tags: hit.note.tags,
             score: hit.score,
             snippet: hit.snippet,
+            kind: hit.kind,
+            attachment_path: hit.attachment_path,
         }
     }
 
@@ -318,6 +326,8 @@ impl SearchHitDto {
             tags: hit.note.tags,
             score: f64::from(hit.score),
             snippet: None,
+            kind: "note".to_owned(),
+            attachment_path: None,
         }
     }
 }

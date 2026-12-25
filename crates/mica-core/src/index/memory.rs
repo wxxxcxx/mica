@@ -11,6 +11,8 @@ use crate::resolve::{LinkResolution, LinkResolver, NoteRef};
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::FileDiagnostic;
+use super::attachments::{IndexedAttachment, attachment_title, scan_text_attachments};
+use crate::store::VaultStore;
 
 #[path = "memory_sync.rs"]
 mod memory_sync;
@@ -39,6 +41,8 @@ pub struct VaultIndex {
     backlinks: BTreeMap<NoteId, Vec<Backlink>>,
     tags: BTreeMap<String, BTreeSet<NoteId>>,
     search: SearchIndex,
+    attachments: BTreeMap<String, IndexedAttachment>,
+    attachment_search: SearchIndex,
     file_diagnostics: Vec<FileDiagnostic>,
     needs_rebuild: bool,
     #[cfg(test)]
@@ -63,6 +67,8 @@ impl VaultIndex {
             backlinks: BTreeMap::new(),
             tags: BTreeMap::new(),
             search: SearchIndex::new(tokenizer)?,
+            attachments: BTreeMap::new(),
+            attachment_search: SearchIndex::new(tokenizer)?,
             file_diagnostics: Vec::new(),
             needs_rebuild: false,
             #[cfg(test)]
@@ -75,6 +81,80 @@ impl VaultIndex {
     /// BM25 search over note titles and plain-text bodies.
     pub fn search_bm25(&self, query: &str, limit: usize) -> Result<Vec<(NoteId, f64)>, MicaError> {
         self.search.search(query, limit)
+    }
+
+    /// BM25 search over indexed text attachments, returning attachment paths and scores.
+    pub fn search_attachments_bm25(
+        &self,
+        query: &str,
+        limit: usize,
+    ) -> Result<Vec<(String, f64)>, MicaError> {
+        Ok(self
+            .attachment_search
+            .search(query, limit)?
+            .into_iter()
+            .map(|(id, score)| (id.as_str().to_owned(), score))
+            .collect())
+    }
+
+    /// Indexed plain text of one attachment, used for snippets.
+    pub fn attachment_text(&self, path: &str) -> Option<&str> {
+        self.attachments.get(path).map(|item| item.text.as_str())
+    }
+
+    /// Paths of all indexed text attachments.
+    pub fn attachment_paths(&self) -> Vec<String> {
+        self.attachments.keys().cloned().collect()
+    }
+
+    /// Incrementally rescan text attachments under the configured attachments directory.
+    pub fn sync_attachments(&mut self, store: &VaultStore) -> Result<bool, MicaError> {
+        let scanned = scan_text_attachments(store)?;
+        let seen: BTreeSet<String> = scanned.iter().map(|item| item.path.clone()).collect();
+        let mut changed = false;
+        for item in scanned {
+            if let Some(prev) = self.attachments.get(&item.path)
+                && prev.mtime_ns == item.mtime_ns
+                && prev.size == item.size
+            {
+                continue;
+            }
+            if let Some(prev) = self.attachments.get(&item.path)
+                && prev.content_hash == item.content_hash
+            {
+                if let Some(existing) = self.attachments.get_mut(&item.path) {
+                    existing.mtime_ns = item.mtime_ns;
+                    existing.size = item.size;
+                }
+                continue;
+            }
+            let id = NoteId::new(item.path.clone())?;
+            self.attachment_search
+                .upsert(&id, &attachment_title(&item.path), &item.text)?;
+            self.attachments.insert(
+                item.path.clone(),
+                IndexedAttachment {
+                    mtime_ns: item.mtime_ns,
+                    size: item.size,
+                    content_hash: item.content_hash,
+                    text: item.text,
+                },
+            );
+            changed = true;
+        }
+        let removed: Vec<String> = self
+            .attachments
+            .keys()
+            .filter(|path| !seen.contains(*path))
+            .cloned()
+            .collect();
+        for path in removed {
+            let id = NoteId::new(path.clone())?;
+            self.attachment_search.remove(&id)?;
+            self.attachments.remove(&path);
+            changed = true;
+        }
+        Ok(changed)
     }
 
     /// All indexed notes keyed by id.

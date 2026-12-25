@@ -369,6 +369,7 @@ fn export_graph_local_neighborhood_bfs_depths() {
             center: Some(center.clone()),
             depth: Some(0),
             include_unresolved: false,
+            ..GraphOptions::default()
         },
     )
     .unwrap();
@@ -384,6 +385,7 @@ fn export_graph_local_neighborhood_bfs_depths() {
             center: Some(center.clone()),
             depth: Some(1),
             include_unresolved: false,
+            ..GraphOptions::default()
         },
     )
     .unwrap();
@@ -413,6 +415,7 @@ fn export_graph_local_neighborhood_bfs_depths() {
             center: Some(center.clone()),
             depth: Some(2),
             include_unresolved: false,
+            ..GraphOptions::default()
         },
     )
     .unwrap();
@@ -428,6 +431,7 @@ fn export_graph_local_neighborhood_bfs_depths() {
             center: Some(center.clone()),
             depth: None,
             include_unresolved: true,
+            ..GraphOptions::default()
         },
     )
     .unwrap();
@@ -451,6 +455,7 @@ fn export_graph_local_neighborhood_bfs_depths() {
             center: Some(center),
             depth: Some(0),
             include_unresolved: true,
+            ..GraphOptions::default()
         },
     )
     .unwrap();
@@ -474,6 +479,7 @@ fn export_graph_local_neighborhood_limits_unresolved_to_visited_sources() {
             center: Some(note_id("dir/delta.md")),
             depth: Some(1),
             include_unresolved: true,
+            ..GraphOptions::default()
         },
     )
     .unwrap();
@@ -502,6 +508,7 @@ fn export_graph_local_neighborhood_unknown_center_is_empty() {
             center: Some(note_id("ghost.md")),
             depth: Some(2),
             include_unresolved: true,
+            ..GraphOptions::default()
         },
     )
     .unwrap();

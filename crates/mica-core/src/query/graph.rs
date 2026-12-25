@@ -12,13 +12,29 @@ use crate::resolve::LinkResolution;
 use super::filter::NoteFilter;
 use super::{NoteSummary, list_notes};
 
-/// Options controlling graph scope and unresolved link inclusion.
+/// Default maximum number of nodes returned by a graph export.
+pub const DEFAULT_GRAPH_NODE_LIMIT: usize = 2000;
+
+/// Scope of a graph export.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum GraphScope {
+    #[default]
+    Local,
+    Global,
+}
+
+/// Options controlling graph scope, unresolved links and node limits.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GraphOptions {
     pub center: Option<NoteId>,
     /// Maximum number of hops for the resolved BFS when `center` is set; defaults to 1.
     pub depth: Option<usize>,
     pub include_unresolved: bool,
+    #[serde(default)]
+    pub scope: GraphScope,
+    #[serde(default)]
+    pub limit: Option<usize>,
 }
 
 /// One node in the exported graph.
@@ -28,6 +44,9 @@ pub struct GraphNode {
     pub title: String,
     pub tags: Vec<String>,
     pub resolved: bool,
+    /// `"note"` or `"tag"`.
+    #[serde(default)]
+    pub kind: String,
 }
 
 /// One directed edge in the exported graph.
@@ -38,6 +57,9 @@ pub struct GraphEdge {
     pub kind: LinkKind,
     /// One of `"resolved"`, `"broken"` or `"ambiguous"`.
     pub status: String,
+    /// `"link"` for note links or `"tag"` for note-to-tag edges.
+    #[serde(default)]
+    pub relation: String,
 }
 
 /// Nodes and edges of an exported vault graph.
@@ -45,15 +67,37 @@ pub struct GraphEdge {
 pub struct VaultGraph {
     pub nodes: Vec<GraphNode>,
     pub edges: Vec<GraphEdge>,
+    /// Whether the graph was truncated to the configured node limit.
+    #[serde(default)]
+    pub truncated: bool,
 }
 
-/// Export the whole vault graph or the BFS neighborhood around `options.center`.
+/// Export the graph according to `options`.
 pub fn export_graph(index: &VaultIndex, options: &GraphOptions) -> Result<VaultGraph, MicaError> {
     let source = GraphSource::load(index, options.include_unresolved)?;
-    match &options.center {
-        None => Ok(source.export_full()),
-        Some(center) => Ok(source.export_local(center, options.depth.unwrap_or(1))),
+    let graph = match options.scope {
+        GraphScope::Global => source.export_global(),
+        GraphScope::Local => match &options.center {
+            None => source.export_full(),
+            Some(center) => source.export_local(center, options.depth.unwrap_or(1)),
+        },
+    };
+    let limit = options.limit.unwrap_or(DEFAULT_GRAPH_NODE_LIMIT);
+    Ok(truncate_graph(graph, limit))
+}
+
+fn truncate_graph(mut graph: VaultGraph, limit: usize) -> VaultGraph {
+    if graph.nodes.len() <= limit {
+        return graph;
     }
+    graph.nodes.sort_by(|left, right| left.id.cmp(&right.id));
+    graph.nodes.truncate(limit);
+    let keep: BTreeSet<String> = graph.nodes.iter().map(|node| node.id.clone()).collect();
+    graph
+        .edges
+        .retain(|edge| keep.contains(&edge.source) && keep.contains(&edge.target));
+    graph.truncated = true;
+    graph
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -84,6 +128,7 @@ struct LinkRecord {
 struct GraphSource {
     summaries: Vec<NoteSummary>,
     indexed: BTreeSet<String>,
+    tags: BTreeMap<String, BTreeSet<NoteId>>,
     links: Vec<LinkRecord>,
     include_unresolved: bool,
 }
@@ -98,6 +143,7 @@ impl GraphSource {
         Ok(Self {
             summaries,
             indexed,
+            tags: index.tags().clone(),
             links: load_links(index),
             include_unresolved,
         })
@@ -113,6 +159,7 @@ impl GraphSource {
                     title: summary.title.clone(),
                     tags: summary.tags.clone(),
                     resolved: true,
+                    kind: "note".to_owned(),
                 };
                 (id, node)
             })
@@ -125,6 +172,36 @@ impl GraphSource {
         VaultGraph {
             nodes: nodes.into_values().collect(),
             edges,
+            truncated: false,
+        }
+    }
+
+    fn export_global(&self) -> VaultGraph {
+        let mut nodes = self.initial_nodes();
+        let mut edges = self.collect_edges(|_| true, &mut nodes);
+        for (tag, ids) in &self.tags {
+            let tag_id = format!("#{tag}");
+            nodes.entry(tag_id.clone()).or_insert_with(|| GraphNode {
+                id: tag_id.clone(),
+                title: tag_id.clone(),
+                tags: vec![tag.clone()],
+                resolved: true,
+                kind: "tag".to_owned(),
+            });
+            for id in ids {
+                edges.push(GraphEdge {
+                    source: id.as_str().to_owned(),
+                    target: tag_id.clone(),
+                    kind: LinkKind::Wiki,
+                    status: "resolved".to_owned(),
+                    relation: "tag".to_owned(),
+                });
+            }
+        }
+        VaultGraph {
+            nodes: nodes.into_values().collect(),
+            edges,
+            truncated: false,
         }
     }
 
@@ -133,6 +210,7 @@ impl GraphSource {
             return VaultGraph {
                 nodes: Vec::new(),
                 edges: Vec::new(),
+                truncated: false,
             };
         }
         // `depth` bounds the resolved neighborhood only; unresolved edges from
@@ -156,6 +234,7 @@ impl GraphSource {
         VaultGraph {
             nodes: nodes.into_values().collect(),
             edges,
+            truncated: false,
         }
     }
 
@@ -179,6 +258,7 @@ impl GraphSource {
                         target: target_id.clone(),
                         kind: link.kind,
                         status: link.status.as_str().to_owned(),
+                        relation: "link".to_owned(),
                     });
                 }
                 (LinkStatus::Resolved, None) => {}
@@ -189,6 +269,7 @@ impl GraphSource {
                         target: link.raw_target.clone(),
                         kind: link.kind,
                         status: link.status.as_str().to_owned(),
+                        relation: "link".to_owned(),
                     });
                 }
                 _ => {}
@@ -208,6 +289,7 @@ impl GraphSource {
                 title: raw_target.to_owned(),
                 tags: Vec::new(),
                 resolved: false,
+                kind: "note".to_owned(),
             });
     }
 }

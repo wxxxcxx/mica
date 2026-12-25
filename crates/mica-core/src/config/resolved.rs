@@ -18,6 +18,7 @@ const ENV_IGNORE: &str = "MICA_IGNORE";
 const ENV_SEARCH_TOKENIZER: &str = "MICA_SEARCH_TOKENIZER";
 const ENV_SEARCH_ALIASES: &str = "MICA_SEARCH_ALIASES";
 const ENV_SEARCH_TAGS: &str = "MICA_SEARCH_TAGS";
+const ENV_SEARCH_ATTACHMENTS: &str = "MICA_SEARCH_ATTACHMENTS";
 const ENV_NAMING_TEMPLATE: &str = "MICA_NAMING_TEMPLATE";
 const ENV_ATTACHMENTS_DIR: &str = "MICA_ATTACHMENTS_DIR";
 const ENV_ATTACHMENTS_PASTE_IMAGE: &str = "MICA_ATTACHMENTS_PASTE_IMAGE";
@@ -50,6 +51,7 @@ pub struct ResolvedSearchConfig {
     pub tokenizer: ConfigField<TokenizerKind>,
     pub aliases: ConfigField<bool>,
     pub tags: ConfigField<bool>,
+    pub attachments: ConfigField<bool>,
 }
 
 /// Resolved naming settings.
@@ -121,6 +123,7 @@ pub struct SearchConfigPatch {
     pub tokenizer: Option<TokenizerKind>,
     pub aliases: Option<bool>,
     pub tags: Option<bool>,
+    pub attachments: Option<bool>,
 }
 
 /// Partial `[naming]` patch.
@@ -161,6 +164,7 @@ struct FileKeys {
     tokenizer: bool,
     search_aliases: bool,
     search_tags: bool,
+    search_attachments: bool,
     naming_template: bool,
     attachments_dir: bool,
     attachments_paste_image: bool,
@@ -195,6 +199,7 @@ impl FileKeys {
             tokenizer: has_nested("search", "tokenizer"),
             search_aliases: has_nested("search", "aliases"),
             search_tags: has_nested("search", "tags"),
+            search_attachments: has_nested("search", "attachments"),
             naming_template: has_nested("naming", "template"),
             attachments_dir: has_nested("attachments", "dir"),
             attachments_paste_image: has_nested("attachments", "paste_image"),
@@ -271,6 +276,15 @@ pub fn resolve_vault_config(
         file.search.tags,
         keys.search_tags,
         defaults.search.tags,
+    )?;
+    let search_attachments = resolve_field(
+        None,
+        ENV_SEARCH_ATTACHMENTS,
+        &env_lookup,
+        |raw| parse_env_bool(ENV_SEARCH_ATTACHMENTS, &raw),
+        file.search.attachments,
+        keys.search_attachments,
+        defaults.search.attachments,
     )?;
     let naming_template = resolve_field(
         cli.naming_template.clone(),
@@ -356,6 +370,7 @@ pub fn resolve_vault_config(
             tokenizer: tokenizer.value,
             aliases: search_aliases.value,
             tags: search_tags.value,
+            attachments: search_attachments.value,
         },
         naming: NamingConfig {
             template: naming_template.value.clone(),
@@ -384,6 +399,7 @@ pub fn resolve_vault_config(
             tokenizer,
             aliases: search_aliases,
             tags: search_tags,
+            attachments: search_attachments,
         },
         naming: ResolvedNamingConfig {
             template: naming_template,
