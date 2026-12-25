@@ -115,6 +115,13 @@ export function EditorView({
   // ADR 0019 guard: bodies with constructs Tiptap would corrupt open in
   // source mode until the user explicitly opts into block editing.
   const [guardOverride, setGuardOverride] = useState(false);
+  // Guard decision is frozen at note load: rescanning the baseline
+  // after every autosave would flip the editor into/out of source mode
+  // mid-edit when the user types (or removes) a guarded construct.
+  const [guardSnapshot, setGuardSnapshot] = useState(() => ({
+    path: note.path,
+    hits: scanGuard(initialBody),
+  }));
   const [symbolBarBottom, setSymbolBarBottom] = useState(0);
   const [saveState, setSaveState] = useState<SaveState>("saved");
   const [conflict, setConflict] = useState(false);
@@ -140,6 +147,8 @@ export function EditorView({
   const pendingOverwriteRef = useRef(false);
   const retryDelayRef = useRef(1000);
   const inFlightHashRef = useRef<string | null>(null);
+  const inFlightPayloadRef = useRef<string | null>(null);
+  const keepalivePayloadRef = useRef<string | null>(null);
   const flushRef = useRef<() => Promise<boolean>>(async () => true);
   const computeDirtyRef = useRef<() => boolean>(() => false);
   const sendKeepaliveRef = useRef<() => void>(() => undefined);
@@ -174,7 +183,7 @@ export function EditorView({
     JSON.stringify(aliases) !== JSON.stringify(baseline.aliases) ||
     body !== baseline.body;
 
-  const guardHits = useMemo(() => scanGuard(baseline.body), [baseline.body]);
+  const guardHits = guardSnapshot.hits;
   const guarded = guardHits.length > 0 && !guardOverride;
   const effectiveSource = sourceMode || guarded;
 
@@ -223,6 +232,7 @@ export function EditorView({
     clearSourceUndo();
     setConflict(false);
     setGuardOverride(false);
+    setGuardSnapshot({ path: note.path, hits: scanGuard(snapshot.body) });
     setSaveState("saved");
     retryDelayRef.current = 1000;
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -409,15 +419,21 @@ export function EditorView({
 
   function sendKeepaliveSave() {
     if (!computeDirtyRef.current() || conflictRef.current) return;
-    if (savingRef.current) return;
     const payload = buildSavePayload(false);
     if (!payload) return;
-    const url = `/api/note/${encodePath(notePathRef.current)}`;
-    void fetch(url, {
+    const body = JSON.stringify(payload);
+    // The in-flight save already carries exactly this payload (and is
+    // itself keepalive); a newer payload must still go out on pagehide
+    // even while a save is in flight, or the last edits are lost.
+    if (savingRef.current && inFlightPayloadRef.current === body) return;
+    if (new Blob([body]).size > 60000) return;
+    const path = notePathRef.current;
+    keepalivePayloadRef.current = body;
+    void fetch(`/api/note/${encodePath(path)}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       credentials: "same-origin",
-      body: JSON.stringify(payload),
+      body,
       keepalive: true,
     }).catch(() => undefined);
   }
@@ -428,10 +444,19 @@ export function EditorView({
       setSaveState(computeDirty() ? "dirty" : "saved");
       return true;
     }
+    // Capture the path with the payload: if the user switches notes
+    // while this save is in flight, the response belongs to the old
+    // note and must not overwrite the new note's baseline/state.
+    const path = notePathRef.current;
+    const payloadJson = JSON.stringify(payload);
     setSaveState("saving");
     inFlightHashRef.current = baselineRef.current.hash;
+    inFlightPayloadRef.current = payloadJson;
     try {
-      const updated = await apiClient.patchNote(notePathRef.current, payload);
+      const updated = await apiClient.patchNote(path, payload, {
+        keepalive: new Blob([payloadJson]).size <= 60000,
+      });
+      if (notePathRef.current !== path) return true;
       ownSavedHashRef.current = updated.content_hash ?? "";
       setBaselineSnapshot(snapshotFromNote(updated));
       onSaved(updated);
@@ -441,6 +466,17 @@ export function EditorView({
       onToast(tr(lang, "已保存", "Saved"), "success");
       return true;
     } catch (err) {
+      if (notePathRef.current !== path) return true;
+      // A newer keepalive payload already superseded this save on
+      // pagehide; its CAS win makes this 409 expected, not a conflict.
+      if (
+        err instanceof ApiError &&
+        err.status === 409 &&
+        keepalivePayloadRef.current !== null &&
+        keepalivePayloadRef.current !== payloadJson
+      ) {
+        return true;
+      }
       if (err instanceof ApiError && err.status === 409) {
         setConflict(true);
         setSaveState("error");
@@ -453,6 +489,10 @@ export function EditorView({
       return false;
     } finally {
       inFlightHashRef.current = null;
+      if (inFlightPayloadRef.current === payloadJson) inFlightPayloadRef.current = null;
+      // The superseding-keepalive exemption only applies to the save
+      // that was in flight when it was sent.
+      keepalivePayloadRef.current = null;
     }
   }
 
@@ -829,6 +869,7 @@ export function EditorView({
         <button
           type="button"
           className={cn("btn btn-ghost btn-xs", effectiveSource && "active")}
+          aria-pressed={effectiveSource}
           onClick={() => {
             clearSourceUndo();
             setCompletion(null);
@@ -1106,7 +1147,7 @@ export function EditorView({
                   `This note contains constructs block editing would corrupt (${guardHits.map((hit) => hit.en).join(", ")}); opened in source mode.`,
                 )}
               </span>
-              <button type="button" className="btn btn-outline btn-xs" onClick={() => { clearSourceUndo(); setCompletion(null); setGuardOverride(true); }}>
+              <button type="button" className="btn btn-outline btn-xs" onClick={() => { clearSourceUndo(); setCompletion(null); setGuardOverride(true); setSourceMode(false); }}>
                 {tr(lang, "仍用块编辑", "Use block editor anyway")}
               </button>
             </div>

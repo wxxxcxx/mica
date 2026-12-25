@@ -1,7 +1,7 @@
 // Table row/column handles + add-row/add-column bars (replication doc §8).
 // Everything is absolutely positioned over the table; nothing here takes
 // layout space, so the table never shifts when handles appear.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Editor } from "@tiptap/core";
 import { GripHorizontal, GripVertical, Plus } from "lucide-react";
 import { tr } from "@/lib/i18n";
@@ -75,6 +75,8 @@ export function TableOverlay({
   wrapRef: React.RefObject<HTMLDivElement | null>;
 }) {
   const [, setTick] = useState(0);
+  const dragCleanupRef = useRef<(() => void) | null>(null);
+  useEffect(() => () => dragCleanupRef.current?.(), []);
   useEffect(() => {
     const update = () => setTick((value) => value + 1);
     editor.on("selectionUpdate", update);
@@ -103,9 +105,15 @@ export function TableOverlay({
         moved = true;
       }
     };
-    const up = (upEvent: PointerEvent) => {
+    const cleanup = () => {
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", cancel);
+      if (dragCleanupRef.current === cleanup) dragCleanupRef.current = null;
+    };
+    const cancel = () => cleanup();
+    const up = (upEvent: PointerEvent) => {
+      cleanup();
       if (!moved) return;
       const wrapRect = wrap.getBoundingClientRect();
       if (kind === "row") {
@@ -118,8 +126,11 @@ export function TableOverlay({
         if (to >= 0) moveTableColumn(editor, table, from, to);
       }
     };
+    dragCleanupRef.current?.();
+    dragCleanupRef.current = cleanup;
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", cancel);
   };
 
   const selectCell = (row: number, col: number) => {

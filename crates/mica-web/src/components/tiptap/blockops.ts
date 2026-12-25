@@ -21,11 +21,33 @@ export function blockAt(editor: Editor, pos: number): BlockRef | null {
 }
 
 export function currentBlock(editor: Editor): BlockRef | null {
-  const { selection } = editor.state;
-  if (selection instanceof NodeSelection) {
-    return { pos: selection.from, node: selection.node };
+  // Always normalise to the top-level ancestor: block operations (delete,
+  // duplicate, move, turn-into, menus) are defined on top-level blocks,
+  // while a NodeSelection can sit on a nested node (list item, image).
+  return blockAt(editor, editor.state.selection.from);
+}
+
+/**
+ * Re-resolve a captured block against the current document. Async flows
+ * (convert-to-page, move-to-note) and menus hold a BlockRef across edits
+ * that can shift or replace it; acting on the stale pos would delete or
+ * replace whatever block now happens to sit there. Returns the fresh
+ * ref when the exact node is still present (at the captured pos, or
+ * uniquely elsewhere after a shift), otherwise null so the caller can
+ * abort/roll back instead of corrupting a different block. Identical
+ * duplicate blocks are ambiguous and also return null.
+ */
+export function revalidateBlock(editor: Editor, block: BlockRef): BlockRef | null {
+  const { doc } = editor.state;
+  if (block.pos >= 0 && block.pos <= doc.content.size) {
+    const atPos = doc.nodeAt(block.pos);
+    if (atPos && atPos.eq(block.node)) return { pos: block.pos, node: atPos };
   }
-  return blockAt(editor, selection.from);
+  const matches: BlockRef[] = [];
+  doc.forEach((node, offset) => {
+    if (node.eq(block.node)) matches.push({ pos: offset, node });
+  });
+  return matches.length === 1 ? matches[0] : null;
 }
 
 export function selectBlock(editor: Editor, pos: number): boolean {
@@ -45,9 +67,11 @@ export function blockMarkdown(editor: Editor, block: BlockRef): string {
     .replace(/\n+$/, "");
 }
 
-export function replaceBlockWithMarkdown(editor: Editor, block: BlockRef, markdown: string) {
+export function replaceBlockWithMarkdown(editor: Editor, captured: BlockRef, markdown: string) {
   const manager = editor.markdown;
   if (!manager) return false;
+  const block = revalidateBlock(editor, captured);
+  if (!block) return false;
   const parsed = manager.parse(markdown);
   const nodes = (parsed.content ?? []).map((child) =>
     editor.schema.nodeFromJSON(child),
@@ -62,25 +86,33 @@ export function replaceBlockWithMarkdown(editor: Editor, block: BlockRef, markdo
   return true;
 }
 
-export function duplicateBlock(editor: Editor, block: BlockRef) {
+export function duplicateBlock(editor: Editor, captured: BlockRef): boolean {
+  const block = revalidateBlock(editor, captured);
+  if (!block) return false;
   const at = block.pos + block.node.nodeSize;
   editor.view.dispatch(editor.state.tr.insert(at, block.node));
   selectBlock(editor, at);
+  return true;
 }
 
-export function deleteBlock(editor: Editor, block: BlockRef) {
+export function deleteBlock(editor: Editor, captured: BlockRef): boolean {
+  const block = revalidateBlock(editor, captured);
+  if (!block) return false;
   const { doc } = editor.state;
   if (doc.childCount <= 1) {
     editor.chain().focus().clearContent().run();
-    return;
+    return true;
   }
   editor.view.dispatch(
     editor.state.tr.delete(block.pos, block.pos + block.node.nodeSize),
   );
   editor.view.focus();
+  return true;
 }
 
-export function moveBlock(editor: Editor, block: BlockRef, direction: -1 | 1): boolean {
+export function moveBlock(editor: Editor, captured: BlockRef, direction: -1 | 1): boolean {
+  const block = revalidateBlock(editor, captured);
+  if (!block) return false;
   const { doc } = editor.state;
   const blocks: BlockRef[] = [];
   doc.forEach((node, offset) => blocks.push({ pos: offset, node }));
@@ -105,7 +137,9 @@ export function moveBlock(editor: Editor, block: BlockRef, direction: -1 | 1): b
 export type TurnIntoId =
   | "p" | "h1" | "h2" | "h3" | "ul" | "ol" | "todo" | "quote" | "callout" | "code";
 
-export function turnInto(editor: Editor, block: BlockRef, id: TurnIntoId) {
+export function turnInto(editor: Editor, captured: BlockRef, id: TurnIntoId): boolean {
+  const block = revalidateBlock(editor, captured);
+  if (!block) return false;
   // Select inside the block first so chain commands apply to it.
   const inside = Math.min(block.pos + 1, block.pos + block.node.nodeSize - 1);
   editor.view.dispatch(
@@ -156,6 +190,7 @@ export function turnInto(editor: Editor, block: BlockRef, id: TurnIntoId) {
       break;
     }
   }
+  return true;
 }
 
 // ------------------------------------------------------------------- table
@@ -283,11 +318,14 @@ export function alignTableColumn(
 }
 
 /** Insert an empty paragraph after the block and put the cursor in it. */
-export function insertParagraphAfter(editor: Editor, block: BlockRef, before = false) {
+export function insertParagraphAfter(editor: Editor, captured: BlockRef, before = false): boolean {
+  const block = revalidateBlock(editor, captured);
+  if (!block) return false;
   const at = before ? block.pos : block.pos + block.node.nodeSize;
   const paragraph = editor.schema.nodes.paragraph.create();
   const tr = editor.state.tr.insert(at, paragraph);
   tr.setSelection(TextSelection.create(tr.doc, at + 1));
   editor.view.dispatch(tr);
   editor.view.focus();
+  return true;
 }

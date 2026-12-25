@@ -9,7 +9,7 @@ import type { Editor } from "@tiptap/core";
 import { Extension } from "@tiptap/core";
 import { PluginKey } from "@tiptap/pm/state";
 import { Suggestion, type SuggestionProps } from "@tiptap/suggestion";
-import { ReactRenderer } from "@tiptap/react";
+import { ReactRenderer, useEditorState } from "@tiptap/react";
 import {
   Bold,
   Code,
@@ -53,7 +53,7 @@ import {
   type BlockRef,
   type TurnIntoId,
 } from "./blockops";
-import type { EditorCtx } from "./extensions";
+import { completionAllowed, type EditorCtx } from "./extensions";
 
 export type BlockMenuActions = {
   onSourceEdit: (block: BlockRef) => void;
@@ -74,12 +74,19 @@ const TURN_INTO: { id: TurnIntoId; zh: string; en: string }[] = [
   { id: "code", zh: "代码块", en: "Code block" },
 ];
 
-async function copyText(text: string, ctx: EditorCtx) {
+/** Resolves true only when the text actually reached the clipboard. */
+async function copyText(text: string, ctx: EditorCtx): Promise<boolean> {
+  if (!navigator.clipboard?.writeText) {
+    ctx.onToast(tr(ctx.lang, "无法访问剪贴板，请用快捷键", "Clipboard unavailable; use the shortcut"), "error");
+    return false;
+  }
   try {
     await navigator.clipboard.writeText(text);
     ctx.onToast(tr(ctx.lang, "已复制", "Copied"), "success");
+    return true;
   } catch {
     ctx.onToast(tr(ctx.lang, "无法访问剪贴板，请用快捷键", "Clipboard unavailable; use the shortcut"), "error");
+    return false;
   }
 }
 
@@ -113,13 +120,25 @@ export function BlockMenuItems({
     <>
       <Item
         onSelect={() => {
-          if (selectedText !== null) {
-            void copyText(selectedText, ctx);
-            editor.chain().focus().deleteSelection().run();
-          } else {
-            void copyText(blockMarkdown(editor, block), ctx);
-            deleteBlock(editor, block);
-          }
+          // Cut must not delete before the copy is known to have
+          // succeeded — a blocked clipboard would lose the content.
+          void (async () => {
+            if (selectedText !== null) {
+              const { from, to } = selection;
+              if (!(await copyText(selectedText, ctx))) return;
+              const now = editor.state.selection;
+              if (
+                now.from === from &&
+                now.to === to &&
+                editor.state.doc.textBetween(from, to, "\n") === selectedText
+              ) {
+                editor.chain().focus().deleteSelection().run();
+              }
+            } else if (await copyText(blockMarkdown(editor, block), ctx)) {
+              // deleteBlock revalidates the captured pos internally.
+              deleteBlock(editor, block);
+            }
+          })();
         }}
       >
         {tr(ctx.lang, "剪切", "Cut")}
@@ -133,8 +152,15 @@ export function BlockMenuItems({
       </Item>
       <Item
         onSelect={() => {
+          if (!navigator.clipboard?.readText) {
+            ctx.onToast(
+              tr(ctx.lang, "无法读取剪贴板，请用 Cmd/Ctrl+V", "Clipboard read blocked; use Cmd/Ctrl+V"),
+              "error",
+            );
+            return;
+          }
           void navigator.clipboard
-            ?.readText()
+            .readText()
             .then((text) => {
               if (text) {
                 editor.chain().focus().insertContent(text, { contentType: "markdown" }).run();
@@ -219,6 +245,12 @@ export function BlockMenuItems({
 /** Replication doc §5.1: only where inline marks can land. */
 export function selectionMenuShouldShow(editor: Editor): boolean {
   const { selection, doc } = editor.state;
+  // Focus inside the toolbar's own link input still counts: the editor
+  // blurs when the input takes focus, but the menu must stay open.
+  const inToolbar =
+    typeof document !== "undefined" &&
+    Boolean(document.activeElement?.closest?.(".mica-sel-toolbar"));
+  if (!editor.isFocused && !inToolbar) return false;
   if (selection.empty) return false;
   if (editor.isActive("codeBlock") || editor.isActive("inlineMath") || editor.isActive("blockMath")) {
     return false;
@@ -234,7 +266,44 @@ export function selectionMenuShouldShow(editor: Editor): boolean {
 export function SelectionToolbar({ editor, ctx }: { editor: Editor; ctx: EditorCtx }) {
   const [linkMode, setLinkMode] = useState(false);
   const [linkUrl, setLinkUrl] = useState("");
-  const inCode = editor.isActive("code");
+  const linkSelectionRef = useRef<string | null>(null);
+  // Subscribe to editor state so active marks / selection / focus are
+  // never stale render-time reads.
+  const state = useEditorState({
+    editor,
+    selector: ({ editor: ed }) => ({
+      focused: ed.isFocused,
+      from: ed.state.selection.from,
+      to: ed.state.selection.to,
+      empty: ed.state.selection.empty,
+      code: ed.isActive("code"),
+      bold: ed.isActive("bold"),
+      italic: ed.isActive("italic"),
+      strike: ed.isActive("strike"),
+      highlight: ed.isActive("highlight"),
+      link: ed.isActive("link"),
+      linkHref: String(ed.getAttributes("link").href ?? ""),
+    }),
+  });
+  const selectionKey = state ? `${state.from}:${state.to}` : "";
+  useEffect(() => {
+    // Link mode belongs to the selection it was opened for: any other
+    // selection, an empty selection, or losing focus closes it instead
+    // of applying the URL to whatever is selected now.
+    if (!linkMode) return;
+    const inToolbar = Boolean(document.activeElement?.closest?.(".mica-sel-toolbar"));
+    if (
+      !state ||
+      state.empty ||
+      (!state.focused && !inToolbar) ||
+      linkSelectionRef.current !== selectionKey
+    ) {
+      setLinkMode(false);
+      setLinkUrl("");
+      linkSelectionRef.current = null;
+    }
+  }, [linkMode, selectionKey, state]);
+  const inCode = state?.code ?? false;
   const btn = (
     label: string,
     active: boolean,
@@ -254,12 +323,23 @@ export function SelectionToolbar({ editor, ctx }: { editor: Editor; ctx: EditorC
     </button>
   );
   if (linkMode) {
+    const stemCounts = new Map<string, number>();
+    for (const note of ctx.allNotes) {
+      const stem = (note.path.split("/").pop() ?? "").replace(/\.md$/i, "").toLowerCase();
+      stemCounts.set(stem, (stemCounts.get(stem) ?? 0) + 1);
+    }
     const wikiMatches = ctx.allNotes
       .filter((note) => {
         const stem = (note.path.split("/").pop() ?? "").replace(/\.md$/i, "");
         return !linkUrl || stem.toLowerCase().includes(linkUrl.toLowerCase()) || note.title.toLowerCase().includes(linkUrl.toLowerCase());
       })
-      .slice(0, 5);
+      .slice(0, 5)
+      .map((note) => {
+        const stem = (note.path.split("/").pop() ?? "").replace(/\.md$/i, "");
+        const ambiguous = (stemCounts.get(stem.toLowerCase()) ?? 0) > 1;
+        // Same-stem notes need the full path as target, not the stem.
+        return { note, stem, target: ambiguous ? note.path.replace(/\.md$/i, "") : stem };
+      });
     return (
       <div className="mica-sel-toolbar" role="toolbar">
         <input
@@ -279,33 +359,31 @@ export function SelectionToolbar({ editor, ctx }: { editor: Editor; ctx: EditorC
             event.stopPropagation();
           }}
         />
-        {wikiMatches.map((note) => {
-          const stem = (note.path.split("/").pop() ?? "").replace(/\.md$/i, "");
-          return (
-            <button
-              key={note.path}
-              type="button"
-              className="mica-sel-wiki"
-              onMouseDown={(event) => event.preventDefault()}
-              onClick={() => {
-                const { from, to } = editor.state.selection;
-                const label = editor.state.doc.textBetween(from, to);
-                editor
-                  .chain()
-                  .focus()
-                  .deleteRange({ from, to })
-                  .insertContent({
-                    type: "wikiLink",
-                    attrs: { target: stem, heading: null, alias: label && label !== stem ? label : null },
-                  })
-                  .run();
-                setLinkMode(false);
-              }}
-            >
-              [[{stem}]]
-            </button>
-          );
-        })}
+        {wikiMatches.map(({ note, stem, target }) => (
+          <button
+            key={note.path}
+            type="button"
+            className="mica-sel-wiki"
+            title={note.path}
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => {
+              const { from, to } = editor.state.selection;
+              const label = editor.state.doc.textBetween(from, to);
+              editor
+                .chain()
+                .focus()
+                .deleteRange({ from, to })
+                .insertContent({
+                  type: "wikiLink",
+                  attrs: { target, heading: null, alias: label && label !== stem ? label : null },
+                })
+                .run();
+              setLinkMode(false);
+            }}
+          >
+            [[{target}]]
+          </button>
+        ))}
       </div>
     );
   }
@@ -313,17 +391,18 @@ export function SelectionToolbar({ editor, ctx }: { editor: Editor; ctx: EditorC
     <div className="mica-sel-toolbar" role="toolbar" aria-label={tr(ctx.lang, "行内格式", "Inline format")}>
       {!inCode && (
         <>
-          {btn(tr(ctx.lang, "加粗", "Bold"), editor.isActive("bold"), () => editor.chain().focus().toggleBold().run(), <Bold className="size-4" />)}
-          {btn(tr(ctx.lang, "斜体", "Italic"), editor.isActive("italic"), () => editor.chain().focus().toggleItalic().run(), <Italic className="size-4" />)}
-          {btn(tr(ctx.lang, "删除线", "Strikethrough"), editor.isActive("strike"), () => editor.chain().focus().toggleStrike().run(), <Strikethrough className="size-4" />)}
-          {btn(tr(ctx.lang, "高亮", "Highlight"), editor.isActive("highlight"), () => editor.chain().focus().toggleHighlight().run(), <Highlighter className="size-4" />)}
+          {btn(tr(ctx.lang, "加粗", "Bold"), state?.bold ?? false, () => editor.chain().focus().toggleBold().run(), <Bold className="size-4" />)}
+          {btn(tr(ctx.lang, "斜体", "Italic"), state?.italic ?? false, () => editor.chain().focus().toggleItalic().run(), <Italic className="size-4" />)}
+          {btn(tr(ctx.lang, "删除线", "Strikethrough"), state?.strike ?? false, () => editor.chain().focus().toggleStrike().run(), <Strikethrough className="size-4" />)}
+          {btn(tr(ctx.lang, "高亮", "Highlight"), state?.highlight ?? false, () => editor.chain().focus().toggleHighlight().run(), <Highlighter className="size-4" />)}
         </>
       )}
       {btn(tr(ctx.lang, "行内代码", "Inline code"), inCode, () => editor.chain().focus().toggleCode().run(), <Code className="size-4" />)}
       {!inCode && (
         <>
-          {btn(tr(ctx.lang, "链接", "Link"), editor.isActive("link"), () => {
-            setLinkUrl(String(editor.getAttributes("link").href ?? ""));
+          {btn(tr(ctx.lang, "链接", "Link"), state?.link ?? false, () => {
+            linkSelectionRef.current = selectionKey;
+            setLinkUrl(state?.linkHref ?? "");
             setLinkMode(true);
           }, <LinkIcon className="size-4" />)}
           {btn(tr(ctx.lang, "行内公式", "Inline math"), false, () => {
@@ -393,8 +472,9 @@ const SlashList = forwardRef<
   }, [selected]);
   useImperativeHandle(ref, () => ({
     onKeyDown(event) {
-      if (event.key === "ArrowDown") { setSelected((v) => (items.length ? (v + 1) % items.length : 0)); return true; }
-      if (event.key === "ArrowUp") { setSelected((v) => (items.length ? (v - 1 + items.length) % items.length : 0)); return true; }
+      if (!items.length) return false;
+      if (event.key === "ArrowDown") { setSelected((v) => (v + 1) % items.length); return true; }
+      if (event.key === "ArrowUp") { setSelected((v) => (v - 1 + items.length) % items.length); return true; }
       if ((event.key === "Enter" || event.key === "Tab") && items[selected]) { command(items[selected]); return true; }
       return false;
     },
@@ -453,6 +533,7 @@ export function makeSlash(ctxRef: { current: EditorCtx }) {
           pluginKey: new PluginKey("micaSlash"),
           startOfLine: true,
           allowSpaces: false,
+          shouldShow: ({ editor: ed, range }) => completionAllowed(ed, range.from),
           items: ({ query }) => {
             const items: SlashEntry[] = filterSlashItems(query, ctxRef.current.lang).map((item) => ({ item }));
             const q = query.toLowerCase();
