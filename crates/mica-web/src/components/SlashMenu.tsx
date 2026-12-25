@@ -114,10 +114,8 @@ export function SlashMenu({
                 aria-selected={index === selected}
                 className={cn("slash-item", index === selected && "sel")}
                 onMouseEnter={() => onHover(index)}
-                onMouseDown={(event) => {
-                  event.preventDefault();
-                  onPick(index);
-                }}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => onPick(index)}
               >
                 <span className="slash-icon">{ICONS[item.id] ?? <Type className="size-4" />}</span>
                 <span className="slash-main">

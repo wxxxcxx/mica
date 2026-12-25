@@ -1,14 +1,20 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  ArrowDown,
+  ArrowUp,
   Bold,
+  CheckSquare,
   ChevronRight,
   Code,
   Copy,
   FileCode2,
+  Heading2,
   Italic,
   Link,
   Save,
+  Table2,
   Trash2,
+  Type,
   X,
 } from "lucide-react";
 import { apiClient, ApiError, encodePath } from "@/lib/api";
@@ -23,6 +29,7 @@ import { IconButton, Modal } from "./ui";
 import { SlashMenu, type SlashMenuPosition } from "./SlashMenu";
 import { CalloutBlock, MathBlock, MermaidBlock } from "./ExtensionBlocks";
 import {
+  SLASH_ITEMS,
   filterSlashItems,
   slashSkeleton,
   type SlashItemDef,
@@ -63,6 +70,20 @@ type FocusRequest = {
 };
 
 type DropIndicator = { index: number; position: "before" | "after" };
+type TouchStart = {
+  index: number;
+  startX: number;
+  startY: number;
+  pointerId: number;
+  wasSelected: boolean;
+  moved: boolean;
+};
+type TouchDragState = {
+  fromIndex: number;
+  pointerId: number;
+  lastX: number;
+  lastY: number;
+};
 
 const BLOCK_CONVERT_TYPES: { id: string; zh: string; en: string }[] = [
   { id: "p", zh: "段落", en: "Paragraph" },
@@ -139,6 +160,18 @@ export function EditorView({
   const dropRef = useRef<DropIndicator | null>(null);
   const suppressBlockClick = useRef(false);
   const [propsOpen, setPropsOpen] = useState(true);
+  const [isNarrow, setIsNarrow] = useState(() =>
+    typeof window === "undefined" ? false : window.matchMedia("(max-width: 1024px)").matches,
+  );
+  const [isPhone, setIsPhone] = useState(() =>
+    typeof window === "undefined" ? false : window.matchMedia("(max-width: 767px)").matches,
+  );
+  const [selectedBlock, setSelectedBlock] = useState<number | null>(null);
+  const [actionConvertOpen, setActionConvertOpen] = useState(false);
+  const [touchDrag, setTouchDrag] = useState<{ fromIndex: number; x: number; y: number } | null>(null);
+  const touchStartRef = useRef<TouchStart | null>(null);
+  const touchDragRef = useRef<TouchDragState | null>(null);
+  const touchTimerRef = useRef<number | null>(null);
 
   const blocks = useMemo(() => splitBlocks(body), [body]);
   const slashItems = useMemo(
@@ -167,9 +200,48 @@ export function EditorView({
     setBlockMenu(null);
     setSlashMenu(null);
     setCompletion(null);
+    setSelectedBlock(null);
+    setActionConvertOpen(false);
+    setTouchDrag(null);
+    touchDragRef.current = null;
+    touchStartRef.current = null;
     setConflict(false);
     setSaveState("saved");
   }, [note.path, note.content_hash]);
+
+  useEffect(() => {
+    const narrow = window.matchMedia("(max-width: 1024px)");
+    const phone = window.matchMedia("(max-width: 767px)");
+    const update = () => {
+      setIsNarrow(narrow.matches);
+      setIsPhone(phone.matches);
+      if (!narrow.matches) {
+        setSelectedBlock(null);
+        setActionConvertOpen(false);
+        setTouchDrag(null);
+        touchDragRef.current = null;
+        touchStartRef.current = null;
+      }
+    };
+    update();
+    narrow.addEventListener("change", update);
+    phone.addEventListener("change", update);
+    return () => {
+      narrow.removeEventListener("change", update);
+      phone.removeEventListener("change", update);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (selectedBlock !== null && selectedBlock >= blocks.length) {
+      setSelectedBlock(null);
+      setActionConvertOpen(false);
+    }
+  }, [blocks.length, selectedBlock]);
+
+  useEffect(() => {
+    setActionConvertOpen(false);
+  }, [selectedBlock]);
 
   useEffect(() => {
     setSaveState(dirty ? "dirty" : "saved");
@@ -287,19 +359,33 @@ export function EditorView({
     const element = slashMenu.anchor === "new" ? newBlockRef.current : blockRef.current;
     if (!element) return;
     const rect = element.getBoundingClientRect();
+    const viewport = window.visualViewport;
+    const visibleTop = viewport ? viewport.offsetTop : 0;
+    const visibleHeight = viewport ? viewport.height : window.innerHeight;
+    const visibleBottom = visibleTop + visibleHeight;
+    const visibleLeft = viewport ? viewport.offsetLeft : 0;
+    const visibleWidth = viewport ? viewport.width : window.innerWidth;
     const margin = 8;
-    const width = Math.min(320, window.innerWidth - margin * 2);
-    const left = Math.max(margin, Math.min(rect.left, window.innerWidth - width - margin));
-    const below = window.innerHeight - rect.bottom - margin;
-    const above = rect.top - margin;
-    const placement: "above" | "below" = below < 240 && above > below ? "above" : "below";
-    const available = placement === "above" ? above : below;
+    const gap = 6;
+    const width = Math.min(320, visibleWidth - margin * 2);
+    const left = Math.max(visibleLeft + margin, Math.min(rect.left, visibleLeft + visibleWidth - width - margin));
+    const aboveSpace = rect.top - visibleTop - gap - margin;
+    const belowSpace = visibleBottom - rect.bottom - gap - margin;
+    const phone = window.matchMedia("(max-width: 767px)").matches;
+    const placement: "above" | "below" = phone
+      ? aboveSpace >= 140 || aboveSpace >= belowSpace
+        ? "above"
+        : "below"
+      : belowSpace < 240 && aboveSpace > belowSpace
+        ? "above"
+        : "below";
+    const available = placement === "above" ? aboveSpace : belowSpace;
     setSlashPos({
       left,
       ...(placement === "above"
-        ? { bottom: window.innerHeight - rect.top + 6 }
-        : { top: rect.bottom + 6 }),
-      maxHeight: Math.max(140, Math.min(380, available - 6)),
+        ? { bottom: window.innerHeight - rect.top + gap }
+        : { top: rect.bottom + gap }),
+      maxHeight: Math.max(120, Math.min(380, available)),
       placement,
     });
   }, [slashMenu]);
@@ -313,23 +399,16 @@ export function EditorView({
     const onReposition = () => updateSlashPosition();
     window.addEventListener("scroll", onReposition, true);
     window.addEventListener("resize", onReposition);
+    const viewport = window.visualViewport;
+    viewport?.addEventListener("resize", onReposition);
+    viewport?.addEventListener("scroll", onReposition);
     return () => {
       window.removeEventListener("scroll", onReposition, true);
       window.removeEventListener("resize", onReposition);
+      viewport?.removeEventListener("resize", onReposition);
+      viewport?.removeEventListener("scroll", onReposition);
     };
   }, [slashMenu, editingBlock, newBlockAt, updateSlashPosition]);
-
-  useEffect(() => {
-    if (blockMenu === null) return;
-    const onPointer = (event: PointerEvent) => {
-      const target = event.target as Element | null;
-      if (target?.closest(".block-menu-anchor") || target?.closest(".grip-btn")) return;
-      setBlockMenu(null);
-      setBlockConvertOpen(false);
-    };
-    window.addEventListener("pointerdown", onPointer);
-    return () => window.removeEventListener("pointerdown", onPointer);
-  }, [blockMenu]);
 
   function openCompletionForTextarea(target: "block" | "new", textarea: HTMLTextAreaElement) {
     if (!prefs.wikiComplete) return;
@@ -438,6 +517,233 @@ export function EditorView({
     return () => window.clearInterval(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [draggingBlock]);
+
+  function isInteractiveTarget(target: EventTarget | null): boolean {
+    const element = target as Element | null;
+    if (!element?.closest) return false;
+    return Boolean(
+      element.closest(
+        "button, a, input, label, textarea, select, summary, [contenteditable='true'], .wikilink, .inline-tag, .task-line",
+      ),
+    );
+  }
+
+  function clearBlockSelection() {
+    setSelectedBlock(null);
+    setActionConvertOpen(false);
+  }
+
+  function selectBlockForMobile(index: number) {
+    setSelectedBlock(index);
+    setActionConvertOpen(false);
+    setEditingBlock(null);
+    closeSlash();
+    setCompletion(null);
+    setSelectionMenu(null);
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+  }
+
+  function enterBlockEdit(index: number) {
+    const block = blocks[index];
+    if (block === undefined) return;
+    setSelectedBlock(null);
+    setActionConvertOpen(false);
+    setDraftBlock(block);
+    setEditingBlock(index);
+    closeSlash();
+    setFocusRequest({ target: "block", start: block.length, end: block.length });
+  }
+
+  function handleBlockClick(event: React.MouseEvent, index: number) {
+    if (!isNarrow || editingBlock !== null) return;
+    if (suppressBlockClick.current) return;
+    if (isInteractiveTarget(event.target)) return;
+    if (selectedBlock === index) enterBlockEdit(index);
+    else selectBlockForMobile(index);
+  }
+
+  function handleBlockPointerDown(event: React.PointerEvent, index: number) {
+    if (!isNarrow || editingBlock !== null) return;
+    if (event.pointerType === "mouse" && event.button !== 0) return;
+    if (isInteractiveTarget(event.target)) return;
+    suppressBlockClick.current = false;
+    if (touchTimerRef.current !== null) window.clearTimeout(touchTimerRef.current);
+    const start: TouchStart = {
+      index,
+      startX: event.clientX,
+      startY: event.clientY,
+      pointerId: event.pointerId,
+      wasSelected: selectedBlock === index,
+      moved: false,
+    };
+    touchStartRef.current = start;
+    touchTimerRef.current = window.setTimeout(() => {
+      if (touchStartRef.current !== start) return;
+      touchStartRef.current = null;
+      touchTimerRef.current = null;
+      setSelectedBlock(index);
+      setActionConvertOpen(false);
+      setEditingBlock(null);
+      closeSlash();
+      setCompletion(null);
+      setSelectionMenu(null);
+      touchDragRef.current = {
+        fromIndex: index,
+        pointerId: event.pointerId,
+        lastX: start.startX,
+        lastY: start.startY,
+      };
+      setTouchDrag({ fromIndex: index, x: start.startX, y: start.startY });
+      if (navigator.vibrate) navigator.vibrate(10);
+    }, 450);
+  }
+
+  function applyDrop(from: number, indicator: DropIndicator): number {
+    let target = indicator.position === "before" ? indicator.index : indicator.index + 1;
+    if (from < target) target -= 1;
+    if (target === from) return from;
+    const next = [...blocks];
+    const [moved] = next.splice(from, 1);
+    next.splice(target, 0, moved);
+    setBody(joinBlocks(next));
+    setEditingBlock(null);
+    onToast(tr(lang, "块顺序已更新", "Block order updated"), "success");
+    return target;
+  }
+
+  useEffect(() => {
+    if (!isNarrow) return;
+    const clearPending = () => {
+      if (touchTimerRef.current !== null) {
+        window.clearTimeout(touchTimerRef.current);
+        touchTimerRef.current = null;
+      }
+      touchStartRef.current = null;
+    };
+    const onMove = (event: PointerEvent) => {
+      const drag = touchDragRef.current;
+      if (drag) {
+        if (event.pointerId !== drag.pointerId) return;
+        event.preventDefault();
+        drag.lastX = event.clientX;
+        drag.lastY = event.clientY;
+        setTouchDrag((current) => (current ? { ...current, x: event.clientX, y: event.clientY } : current));
+        updateDropIndicator(event.clientX, event.clientY);
+        return;
+      }
+      const start = touchStartRef.current;
+      if (!start || event.pointerId !== start.pointerId) return;
+      if (!start.moved && Math.hypot(event.clientX - start.startX, event.clientY - start.startY) > 10) {
+        start.moved = true;
+        clearPending();
+        suppressBlockClick.current = true;
+        window.setTimeout(() => {
+          suppressBlockClick.current = false;
+        }, 400);
+      }
+    };
+    const onUp = (event: PointerEvent) => {
+      clearPending();
+      const drag = touchDragRef.current;
+      if (!drag || event.pointerId !== drag.pointerId) return;
+      touchDragRef.current = null;
+      setTouchDrag(null);
+      suppressBlockClick.current = true;
+      window.setTimeout(() => {
+        suppressBlockClick.current = false;
+      }, 80);
+      const indicator = dropRef.current;
+      dropRef.current = null;
+      setDropIndicator(null);
+      if (indicator) {
+        const nextIndex = applyDrop(drag.fromIndex, indicator);
+        setSelectedBlock(nextIndex);
+      } else {
+        setSelectedBlock(drag.fromIndex);
+      }
+    };
+    const onCancel = (event: PointerEvent) => {
+      const drag = touchDragRef.current;
+      if (drag && event.pointerId === drag.pointerId) {
+        touchDragRef.current = null;
+        setTouchDrag(null);
+        dropRef.current = null;
+        setDropIndicator(null);
+        setSelectedBlock(drag.fromIndex);
+      }
+      clearPending();
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && touchDragRef.current) {
+        event.preventDefault();
+        const drag = touchDragRef.current;
+        touchDragRef.current = null;
+        setTouchDrag(null);
+        dropRef.current = null;
+        setDropIndicator(null);
+        setSelectedBlock(drag.fromIndex);
+      }
+    };
+    window.addEventListener("pointermove", onMove, { passive: false });
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onCancel);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onCancel);
+      window.removeEventListener("keydown", onKey);
+      clearPending();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isNarrow, blocks, lang]);
+
+  useEffect(() => {
+    if (!touchDrag) return;
+    const container = editorScrollRef.current;
+    const previousTouchAction = container?.style.touchAction ?? "";
+    if (container) container.style.touchAction = "none";
+    document.body.style.userSelect = "none";
+    const timer = window.setInterval(() => {
+      const drag = touchDragRef.current;
+      if (!container || !drag) return;
+      const rect = container.getBoundingClientRect();
+      if (drag.lastY < rect.top + 56) container.scrollBy({ top: -14 });
+      else if (drag.lastY > rect.bottom - 56) container.scrollBy({ top: 14 });
+      updateDropIndicator(drag.lastX, drag.lastY);
+    }, 60);
+    return () => {
+      window.clearInterval(timer);
+      if (container) container.style.touchAction = previousTouchAction;
+      document.body.style.userSelect = "";
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [touchDrag !== null]);
+
+  useEffect(() => {
+    if (!isNarrow || selectedBlock === null) return;
+    const onPointer = (event: PointerEvent) => {
+      const target = event.target as Element | null;
+      if (!target?.closest) return;
+      if (
+        target.closest(
+          ".block-row, .block-actionbar, .block-convert-popover, .slash-pop, .dropdown, .modal-overlay, .completion-menu, .sel-toolbar, .touch-block-ghost, .editor-mobile-toolbar",
+        )
+      ) {
+        return;
+      }
+      clearBlockSelection();
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !touchDragRef.current) clearBlockSelection();
+    };
+    window.addEventListener("pointerdown", onPointer);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("pointerdown", onPointer);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [isNarrow, selectedBlock]);
 
   function updateDropIndicator(clientX: number, clientY: number) {
     const container = editorScrollRef.current;
@@ -801,6 +1107,41 @@ export function EditorView({
     closeSlash();
   }
 
+  function insertToolbarItem(id: string) {
+    const item = SLASH_ITEMS.find((entry) => entry.id === id);
+    if (!item) return;
+    const skeleton = slashSkeleton(item, lang);
+    closeSlash();
+    clearBlockSelection();
+    const insertPos = blocks.length;
+    if (skeleton.newBlockAfter) {
+      insertBlockAt(insertPos, skeleton.content);
+      setNewBlockAt(insertPos);
+      setNewBlock("");
+      setFocusRequest({ target: "new", start: 0, end: 0 });
+      return;
+    }
+    if (skeleton.emptyParagraph) {
+      setNewBlockAt(blocks.length - 1);
+      setNewBlock("");
+      setFocusRequest({ target: "new", start: 0, end: 0 });
+      return;
+    }
+    insertBlockAt(insertPos, skeleton.content);
+    setEditingBlock(insertPos);
+    setDraftBlock(skeleton.content);
+    const selection = skeleton.selection ?? {
+      start: skeleton.content.length,
+      end: skeleton.content.length,
+    };
+    setFocusRequest({
+      target: "block",
+      start: selection.start,
+      end: selection.end,
+      completion: skeleton.openCompletion,
+    });
+  }
+
   function isTableBlock(value: string): boolean {
     const lines = value.split("\n").map((line) => line.trim());
     if (lines.length < 2) return false;
@@ -993,7 +1334,8 @@ export function EditorView({
             addBlock();
           }
         }}
-        onBlur={() => {
+        onBlur={(event) => {
+          if ((event.relatedTarget as Element | null)?.closest?.(".slash-pop")) return;
           if (newBlock.trim() === "") setNewBlockAt(null);
           closeSlash();
         }}
@@ -1041,6 +1383,8 @@ export function EditorView({
               setSourceMode((v) => !v);
               setEditingBlock(null);
               setNewBlockAt(null);
+              setSelectedBlock(null);
+              setActionConvertOpen(false);
               closeSlash();
             }}
           >
@@ -1193,11 +1537,18 @@ export function EditorView({
                       editingBlock === index && "editing",
                       blockMenu === index && "menu-open",
                       draggingBlock === index && "dragging",
+                      selectedBlock === index && "selected",
+                      touchDrag?.fromIndex === index && "touch-dragging",
                       dropIndicator?.index === index && dropIndicator.position === "before" && "drop-before",
                       dropIndicator?.index === index && dropIndicator.position === "after" && "drop-after",
                     )}
+                    onClick={(event) => handleBlockClick(event, index)}
+                    onPointerDown={(event) => handleBlockPointerDown(event, index)}
+                    onContextMenu={(event) => {
+                      if (isNarrow && editingBlock !== index) event.preventDefault();
+                    }}
                   >
-                    <div className="block-handle">
+                    {!isNarrow && <div className="block-handle">
                       <button
                         type="button"
                         className="handle-btn"
@@ -1290,7 +1641,7 @@ export function EditorView({
                           )}
                         </div>
                       )}
-                    </div>
+                    </div>}
                     {editingBlock === index ? (
                       <textarea
                         ref={blockRef}
@@ -1298,7 +1649,10 @@ export function EditorView({
                         value={draftBlock}
                         autoFocus
                         onChange={(e) => handleBlockInput(e.target.value)}
-                        onBlur={() => commitBlock(index)}
+                        onBlur={(event) => {
+                          if ((event.relatedTarget as Element | null)?.closest?.(".slash-pop")) return;
+                          commitBlock(index);
+                        }}
                         onKeyDown={(e) => {
                           if (handleSlashKey(e, "block")) return;
                           if (e.key === "Tab" && isTableBlock(e.currentTarget.value)) {
@@ -1371,6 +1725,143 @@ export function EditorView({
           )}
         </article>
       </div>
+
+      {isNarrow && selectedBlock !== null && editingBlock === null && !touchDrag && (
+        <div className="block-actionbar" role="toolbar" aria-label={tr(lang, "块操作", "Block actions")}>
+          <button
+            type="button"
+            onClick={() => setActionConvertOpen((value) => !value)}
+            aria-expanded={actionConvertOpen}
+          >
+            <Type className="size-4" />
+            <span>{tr(lang, "转换类型", "Convert")}</span>
+          </button>
+          <button
+            type="button"
+            disabled={selectedBlock === 0}
+            onClick={() => {
+              const target = selectedBlock - 1;
+              if (target < 0) return;
+              moveBlock(selectedBlock, -1);
+              setSelectedBlock(target);
+            }}
+          >
+            <ArrowUp className="size-4" />
+            <span>{tr(lang, "上移", "Up")}</span>
+          </button>
+          <button
+            type="button"
+            disabled={selectedBlock >= blocks.length - 1}
+            onClick={() => {
+              const target = selectedBlock + 1;
+              if (target >= blocks.length) return;
+              moveBlock(selectedBlock, 1);
+              setSelectedBlock(target);
+            }}
+          >
+            <ArrowDown className="size-4" />
+            <span>{tr(lang, "下移", "Down")}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              const index = selectedBlock;
+              duplicateBlock(index);
+              setSelectedBlock(index + 1);
+            }}
+          >
+            <Copy className="size-4" />
+            <span>{tr(lang, "复制", "Duplicate")}</span>
+          </button>
+          <button
+            type="button"
+            className="danger"
+            onClick={() => {
+              const index = selectedBlock;
+              deleteBlock(index);
+              setSelectedBlock(null);
+              setActionConvertOpen(false);
+            }}
+          >
+            <Trash2 className="size-4" />
+            <span>{tr(lang, "删除", "Delete")}</span>
+          </button>
+          <button type="button" onClick={clearBlockSelection} aria-label={tr(lang, "取消选中", "Clear selection")}>
+            <X className="size-4" />
+            <span>{tr(lang, "取消", "Cancel")}</span>
+          </button>
+        </div>
+      )}
+
+      {isNarrow && actionConvertOpen && selectedBlock !== null && (
+        <div className="block-convert-popover" role="menu">
+          <div className="pop-label">{tr(lang, "转换为", "Turn into")}</div>
+          {BLOCK_CONVERT_TYPES.map((type) => {
+            const current = blockTypeOf(blocks[selectedBlock] ?? "") === type.id;
+            return (
+              <button
+                key={type.id}
+                type="button"
+                className="menu-item"
+                disabled={current}
+                onClick={() => {
+                  convertBlock(selectedBlock, type.id);
+                  setActionConvertOpen(false);
+                }}
+              >
+                <span>{tr(lang, type.zh, type.en)}</span>
+                {current && <span className="badge ml-auto">{tr(lang, "当前", "Current")}</span>}
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {isPhone && !sourceMode && (
+        <div className="editor-mobile-toolbar" role="toolbar" aria-label={tr(lang, "编辑工具栏", "Editor toolbar")}>
+          <button type="button" onClick={() => insertToolbarItem("h2")}>
+            <Heading2 className="size-4" />
+            <span>{tr(lang, "标题", "Heading")}</span>
+          </button>
+          <button type="button" onClick={() => insertToolbarItem("todo")}>
+            <CheckSquare className="size-4" />
+            <span>{tr(lang, "待办", "To-do")}</span>
+          </button>
+          <button type="button" onClick={() => insertToolbarItem("wikilink")}>
+            <Link className="size-4" />
+            <span>{tr(lang, "双链", "Link")}</span>
+          </button>
+          <button type="button" onClick={() => insertToolbarItem("code")}>
+            <Code className="size-4" />
+            <span>{tr(lang, "代码", "Code")}</span>
+          </button>
+          <button type="button" onClick={() => insertToolbarItem("table")}>
+            <Table2 className="size-4" />
+            <span>{tr(lang, "表格", "Table")}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setSelectedBlock(null);
+              setActionConvertOpen(false);
+              setEditingBlock(null);
+              openNewBlockAtEnd();
+            }}
+          >
+            <Type className="size-4" />
+            <span>/ {tr(lang, "块", "Block")}</span>
+          </button>
+        </div>
+      )}
+
+      {touchDrag && (
+        <div
+          className="touch-block-ghost"
+          style={{ left: touchDrag.x, top: touchDrag.y }}
+        >
+          {blockPlainText(blocks[touchDrag.fromIndex] ?? "").slice(0, 120) || tr(lang, "空块", "Empty block")}
+        </div>
+      )}
 
       {slashMenu && slashPos && (
         <SlashMenu
