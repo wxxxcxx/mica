@@ -74,10 +74,15 @@ export function joinBlocks(blocks: string[]): string {
   return `${cleaned.join("\n\n")}\n`;
 }
 
-export function isTaskLine(line: string): { checked: boolean; text: string } | null {
+export function isTaskLine(line: string): { checked: boolean; text: string; level: number } | null {
   const match = line.match(/^(\s*)[-*+]\s+\[([ xX])\]\s+(.*)$/);
   if (!match) return null;
-  return { checked: match[2].toLowerCase() === "x", text: match[3] };
+  const width = match[1].replace(/\t/g, "    ").length;
+  return {
+    checked: match[2].toLowerCase() === "x",
+    text: match[3],
+    level: Math.min(5, Math.floor(width / 2)),
+  };
 }
 
 export function taskCountBefore(blocks: string[], blockIndex: number): number {

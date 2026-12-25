@@ -80,7 +80,7 @@ export function SlashMenu({
   let lastGroup: string | null = null;
   return (
     <div
-      className="slash-pop"
+      className={cn("slash-pop", `placement-${position.placement}`)}
       role="listbox"
       aria-label={tr(lang, "插入块", "Insert block")}
       style={{

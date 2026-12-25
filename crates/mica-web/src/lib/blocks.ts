@@ -32,6 +32,13 @@ type MdNode = {
 
 const parser = unified().use(remarkParse).use(remarkGfm);
 
+/** Nesting level from leading indent: two spaces per level (design serialization), capped at 5. */
+export function indentLevel(line: string): number {
+  const indent = line.match(/^[ \t]*/)?.[0] ?? "";
+  const width = indent.replace(/\t/g, "    ").length;
+  return Math.min(5, Math.floor(width / 2));
+}
+
 export function isStructuralKind(kind: BlockKind): boolean {
   return kind === "table" || kind === "code" || kind === "mermaid" || kind === "math" || kind === "callout";
 }

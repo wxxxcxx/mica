@@ -3,11 +3,11 @@ import type { Lang } from "@/lib/i18n";
 import { tr } from "@/lib/i18n";
 import type { Prefs } from "@/lib/prefs";
 import { cn } from "@/lib/utils";
-import { parsePastedText } from "@/lib/blocks";
+import { indentLevel, parsePastedText } from "@/lib/blocks";
 
 type SimpleKind = "paragraph" | "heading" | "quote" | "list" | "todo";
 
-export type SimpleFocus = { line?: number; offset?: number };
+export type SimpleFocus = { line?: number; offset?: number; endOffset?: number };
 
 type CompletionInfo = {
   query: string;
@@ -39,7 +39,7 @@ type Props = {
   onDone: () => void;
   onConvertStructural: (source: string, selection?: { start: number; end: number }) => void;
   onDeleteEmpty: () => void;
-  insertRequest?: { text: string; start: number; end: number; line?: number; seq: number } | null;
+  insertRequest?: { text: string; start: number; end: number; line?: number; seq: number; selectStart?: number; selectEnd?: number } | null;
 };
 
 type ListLine = { prefix: string; text: string };
@@ -124,7 +124,14 @@ function markerLabel(prefix: string, kind: "list" | "todo"): string {
   if (kind === "todo") return "";
   const ordered = prefix.match(/^\s*(\d+)\./);
   if (ordered) return `${ordered[1]}.`;
+  const level = indentLevel(prefix);
+  if (level === 1) return "◦";
+  if (level >= 2) return "▪";
   return "•";
+}
+
+function setPrefixLevel(prefix: string, level: number): string {
+  return `${"  ".repeat(level)}${prefix.replace(/^[ \t]*/, "")}`;
 }
 
 function caretOffset(root: HTMLElement): number {
@@ -160,7 +167,41 @@ function selectionOffsets(root: HTMLElement): { start: number; end: number } {
   return start <= end ? { start, end } : { start: end, end: start };
 }
 
-function setCaret(root: HTMLElement, offset: number) {
+function setCaret(root: HTMLElement, offset: number, endOffset?: number) {
+  if (endOffset !== undefined && endOffset !== offset) {
+    const selection = window.getSelection();
+    if (!selection) return;
+    const range = document.createRange();
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    let remainingStart = Math.max(0, offset);
+    let remainingEnd = Math.max(0, endOffset);
+    let startNode: Node | null = null;
+    let startAt = 0;
+    let endNode: Node | null = null;
+    let endAt = 0;
+    let node = walker.nextNode();
+    let last: Node | null = null;
+    while (node) {
+      const length = node.textContent?.length ?? 0;
+      if (!startNode && remainingStart <= length) { startNode = node; startAt = remainingStart; }
+      if (!endNode && remainingEnd <= length) { endNode = node; endAt = remainingEnd; break; }
+      remainingStart -= length;
+      remainingEnd -= length;
+      last = node;
+      node = walker.nextNode();
+    }
+    if (!startNode) { startNode = last; startAt = last?.textContent?.length ?? 0; }
+    if (!endNode) { endNode = last; endAt = last?.textContent?.length ?? 0; }
+    if (startNode && endNode) {
+      range.setStart(startNode, startAt);
+      range.setEnd(endNode, endAt);
+    } else {
+      range.selectNodeContents(root);
+    }
+    selection.removeAllRanges();
+    selection.addRange(range);
+    return;
+  }
   const selection = window.getSelection();
   if (!selection) return;
   const range = document.createRange();
@@ -197,6 +238,17 @@ function normalizeEditableText(raw: string): string {
 
 function slashQueryOf(text: string): string | null {
   return /^\/[^\s/]*$/.test(text) ? text.slice(1) : null;
+}
+
+function placeholderFor(kind: SimpleKind, heading: string, lang: Lang): string {
+  if (kind === "heading") {
+    const level = Math.min(6, Math.max(1, heading.trim().length));
+    return tr(lang, `标题 ${level}`, `Heading ${level}`);
+  }
+  if (kind === "quote") return tr(lang, "引用", "Quote");
+  if (kind === "list") return tr(lang, "列表项", "List item");
+  if (kind === "todo") return tr(lang, "待办事项", "To-do");
+  return tr(lang, "输入 / 唤起菜单，或直接开始写…", "Type '/' for commands");
 }
 
 function completionFromText(
@@ -269,7 +321,7 @@ export function SimpleBlockEditor({
       el.textContent = text;
       applyingProgrammatic.current = false;
       el.focus();
-      setCaret(el, focus?.offset ?? text.length);
+      setCaret(el, focus?.offset ?? text.length, focus?.endOffset);
       return;
     }
     lineRefs.current.forEach((el, index) => {
@@ -282,7 +334,7 @@ export function SimpleBlockEditor({
     const el = lineRefs.current[lineIndex];
     if (el) {
       el.focus();
-      setCaret(el, focus?.offset ?? (lines[lineIndex]?.text.length ?? 0));
+      setCaret(el, focus?.offset ?? (lines[lineIndex]?.text.length ?? 0), focus?.endOffset);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -299,7 +351,7 @@ export function SimpleBlockEditor({
       if (focus && el) {
         pendingFocus.current = null;
         el.focus();
-        setCaret(el, focus.offset ?? text.length);
+        setCaret(el, focus.offset ?? text.length, focus.endOffset);
       }
     } else {
       lineRefs.current.forEach((el, index) => {
@@ -316,7 +368,7 @@ export function SimpleBlockEditor({
         const el = lineRefs.current[lineIndex];
         if (el) {
           el.focus();
-          setCaret(el, focus.offset ?? (lines[lineIndex]?.text.length ?? 0));
+          setCaret(el, focus.offset ?? (lines[lineIndex]?.text.length ?? 0), focus.endOffset);
         }
       }
     }
@@ -326,7 +378,7 @@ export function SimpleBlockEditor({
     if (!insertRequest) return;
     if (insertRequest.line === undefined) {
       const next = `${text.slice(0, insertRequest.start)}${insertRequest.text}${text.slice(insertRequest.end)}`;
-      pendingFocus.current = { offset: insertRequest.start + insertRequest.text.length };
+      pendingFocus.current = { offset: insertRequest.selectStart ?? insertRequest.start + insertRequest.text.length, endOffset: insertRequest.selectEnd };
       setText(next);
       onChangeSource(sourceFromText(next, kind, heading));
     } else {
@@ -334,7 +386,7 @@ export function SimpleBlockEditor({
       if (!target) return;
       const nextText = `${target.text.slice(0, insertRequest.start)}${insertRequest.text}${target.text.slice(insertRequest.end)}`;
       const nextLines = lines.map((line, i) => (i === insertRequest.line ? { ...line, text: nextText } : line));
-      pendingFocus.current = { line: insertRequest.line, offset: insertRequest.start + insertRequest.text.length };
+      pendingFocus.current = { line: insertRequest.line, offset: insertRequest.selectStart ?? insertRequest.start + insertRequest.text.length, endOffset: insertRequest.selectEnd };
       setLines(nextLines);
       onChangeSource(serializeListLines(nextLines));
     }
@@ -531,6 +583,23 @@ export function SimpleBlockEditor({
     const el = event.currentTarget;
     const current = lines[index]?.text ?? "";
     const cursor = caretOffset(el);
+    if (event.key === "Tab" && !event.metaKey && !event.ctrlKey && !event.altKey) {
+      event.preventDefault();
+      onSlashClose();
+      onCompletionClose();
+      const level = indentLevel(lines[index].prefix);
+      const prevLevel = index > 0 ? indentLevel(lines[index - 1].prefix) : -1;
+      const nextLevel = event.shiftKey
+        ? Math.max(0, level - 1)
+        : Math.min(level + 1, prevLevel + 1, 5);
+      if (nextLevel === level) return;
+      const nextLines = lines.map((line, i) =>
+        i === index ? { ...line, prefix: setPrefixLevel(line.prefix, nextLevel) } : line,
+      );
+      emitLines(nextLines);
+      focusLine(index, cursor);
+      return;
+    }
     if (event.key === "Escape") {
       event.preventDefault();
       onSlashClose();
@@ -674,7 +743,7 @@ export function SimpleBlockEditor({
   const wrapperProps = {
     onBlur: (event: React.FocusEvent<HTMLDivElement>) => {
       const next = event.relatedTarget as Element | null;
-      if (next?.closest?.(".slash-pop, .completion-menu")) return;
+      if (next?.closest?.(".slash-pop, .completion-menu, .sel-toolbar")) return;
       if (next && event.currentTarget.contains(next)) return;
       onDone();
     },
@@ -688,8 +757,10 @@ export function SimpleBlockEditor({
           className={cn(
             "simple-editable",
             `simple-${kind}`,
-            kind === "heading" && `simple-heading-${Math.min(6, headingPrefix(block).trim().length)}`,
+            kind === "heading" && `simple-heading-${Math.min(6, Math.max(1, headingPrefix(block).trim().length))}`,
+            text === "" && "ed-empty",
           )}
+          data-ph={placeholderFor(kind, heading, lang)}
           contentEditable
           suppressContentEditableWarning
           spellCheck={prefs.spellcheck}
@@ -707,12 +778,20 @@ export function SimpleBlockEditor({
     <div className={cn("simple-editor", "simple-list-editor", kind === "todo" && "todo")} {...wrapperProps}>
       {lines.map((line, index) => {
         const todo = kind === "todo" && isTodoPrefix(line.prefix);
+        const level = indentLevel(line.prefix);
         return (
-          <div key={index} className={cn("simple-list-line", todo && todoChecked(line.prefix) && "done")}>
+          <div
+            key={index}
+            className={cn("simple-list-line", todo && todoChecked(line.prefix) && "done")}
+            data-level={level}
+            style={{ marginLeft: level * 24 }}
+          >
             {todo ? (
               <button
                 type="button"
-                className="simple-todo-box"
+                className={cn("simple-todo-box", todoChecked(line.prefix) && "done")}
+                role="checkbox"
+                aria-checked={todoChecked(line.prefix)}
                 aria-label={tr(lang, "切换待办状态", "Toggle task")}
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={() => {
@@ -733,7 +812,9 @@ export function SimpleBlockEditor({
               ref={(el) => {
                 lineRefs.current[index] = el;
               }}
-              className="simple-editable simple-list-text"
+              className={cn("simple-editable", "simple-list-text", `simple-${kind}`, line.text === "" && "ed-empty")}
+              data-ph={placeholderFor(kind, heading, lang)}
+              data-line={index}
               contentEditable
               suppressContentEditableWarning
               spellCheck={prefs.spellcheck}
