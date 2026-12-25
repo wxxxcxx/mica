@@ -106,7 +106,13 @@ fn attachments_upload_delete_and_cleanup_commands() {
         "--json",
     ]));
     assert_eq!(deleted["deleted"], true);
-    let cleanup = parse_json(&run(&["attachments", "cleanup-orphans", root, "--json"]));
+    let cleanup = parse_json(&run(&[
+        "attachments",
+        "cleanup-orphans",
+        "--confirm",
+        root,
+        "--json",
+    ]));
     assert_eq!(cleanup["removed_count"], 1);
     assert_eq!(cleanup["removed"], json!(["assets/two.pdf"]));
     assert!(!dir.path().join("assets/two.pdf").exists());

@@ -63,3 +63,27 @@ fn attachments_orphans_returns_only_unreferenced_files() {
     let none = run(&["attachments", "orphans", dir_str(&dir)]);
     assert!(stdout(&none).contains("no orphan attachments"));
 }
+
+#[test]
+fn cleanup_orphans_requires_confirm_before_deleting() {
+    let dir = TempDir::new().unwrap();
+    seed_vault(dir.path());
+
+    let rejected = common::mica(&["attachments", "cleanup-orphans", dir_str(&dir), "--json"]);
+    assert_eq!(rejected.status.code(), Some(1));
+    let text = common::stderr(&rejected);
+    assert!(text.contains("--confirm"), "stderr: {text}");
+    assert!(dir.path().join("assets/orphan.png").is_file());
+
+    let confirmed = run(&[
+        "attachments",
+        "cleanup-orphans",
+        "--confirm",
+        dir_str(&dir),
+        "--json",
+    ]);
+    let report: serde_json::Value = serde_json::from_str(&stdout(&confirmed)).unwrap();
+    assert_eq!(report["removed_count"], 1);
+    assert!(!dir.path().join("assets/orphan.png").exists());
+    assert!(dir.path().join("assets/photo.png").is_file());
+}

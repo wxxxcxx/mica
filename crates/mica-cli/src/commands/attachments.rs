@@ -213,6 +213,11 @@ fn run_delete(args: AttachmentsDeleteArgs) -> Result<(), CommandError> {
 }
 
 fn run_cleanup(args: AttachmentsCleanupArgs) -> Result<(), CommandError> {
+    if !args.confirm {
+        return Err(CommandError::failure(
+            "cleanup-orphans requires --confirm (this permanently deletes all orphan attachments)",
+        ));
+    }
     let dir = dir_or_current(args.dir);
     let (config, store, mut index) = open_vault_with_config_for_write(&dir)?;
     fail_core(index.sync(&store))?;
