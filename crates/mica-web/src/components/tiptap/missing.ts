@@ -117,74 +117,11 @@ export function makeFoldExtension() {
   });
 }
 
-// ----------------------------------------------------- multi-block select
-export type MultiRange = { anchor: number; focus: number } | null;
-export const multiPluginKey = new PluginKey<MultiRange>("micaMultiBlock");
-
+// ------------------------------------------------------------- block list
 export function topLevelBlocks(doc: PMNode): { pos: number; node: PMNode }[] {
   const blocks: { pos: number; node: PMNode }[] = [];
   doc.forEach((node, offset) => blocks.push({ pos: offset, node }));
   return blocks;
-}
-
-/** Inclusive top-level block span covered by a multi range. */
-export function multiSpan(
-  doc: PMNode,
-  range: MultiRange,
-): { from: number; to: number; blocks: { pos: number; node: PMNode }[] } | null {
-  if (!range) return null;
-  const blocks = topLevelBlocks(doc);
-  const lo = Math.min(range.anchor, range.focus);
-  const hi = Math.max(range.anchor, range.focus);
-  const covered = blocks.filter((b) => b.pos >= lo && b.pos <= hi);
-  if (!covered.length) return null;
-  return {
-    from: covered[0].pos,
-    to: covered[covered.length - 1].pos + covered[covered.length - 1].node.nodeSize,
-    blocks: covered,
-  };
-}
-
-export function makeMultiExtension() {
-  return Extension.create({
-    name: "micaMultiBlock",
-    addProseMirrorPlugins() {
-      return [
-        new Plugin<MultiRange>({
-          key: multiPluginKey,
-          state: {
-            init: () => null,
-            apply(tr, value) {
-              if (tr.getMeta(multiPluginKey) !== undefined) {
-                return tr.getMeta(multiPluginKey) as MultiRange;
-              }
-              if (tr.docChanged && value) {
-                return {
-                  anchor: tr.mapping.map(value.anchor),
-                  focus: tr.mapping.map(value.focus),
-                };
-              }
-              return value;
-            },
-          },
-          props: {
-            decorations(state) {
-              const span = multiSpan(state.doc, multiPluginKey.getState(state) ?? null);
-              if (!span || span.blocks.length < 2) return DecorationSet.empty;
-              return DecorationSet.create(
-                state.doc,
-                span.blocks.map((b) =>
-                  Decoration.node(b.pos, b.pos + b.node.nodeSize, {
-                    class: "mica-multi-selected",
-                  }),
-                ),
-              );
-            },
-          },
-        }),
-      ];
-    },
-  });
 }
 
 // ------------------------------------------------------------- misc pure

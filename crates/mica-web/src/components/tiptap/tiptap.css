@@ -263,7 +263,19 @@
    list tools, code caption. All tools are overlays (size stability);
    only fold intentionally hides content (view state). */
 .mica-fold-hidden { display: none !important; }
-.mica-multi-selected { background: color-mix(in srgb, var(--primary, #888) 14%, transparent); border-radius: 6px; }
+/* Block-range selection (official @tiptap/extension-node-range): the
+   selected blocks get a blue tint like Notion multi-select, and the
+   native text-selection highlight is suppressed inside it. */
+.ProseMirror-selectednoderange {
+  position: relative;
+  background: color-mix(in srgb, #2383e2 18%, transparent);
+  border-radius: 4px;
+}
+.ProseMirror-noderangeselection ::selection { background: transparent; }
+.tiptap-doc .ProseMirror-selectednoderange::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  border-radius: 4px;
+}
 .mica-fold-overlay, .mica-list-item-tools { position: absolute; inset: 0; pointer-events: none; z-index: 14; }
 .mica-fold-btn {
   position: absolute; pointer-events: auto; display: flex; align-items: center; justify-content: center;

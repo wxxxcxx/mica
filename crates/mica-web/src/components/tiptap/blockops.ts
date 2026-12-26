@@ -2,7 +2,8 @@
 // are ProseMirror transactions on the document; Markdown is only produced
 // by the serializer on save, so nothing here can invent file syntax.
 import type { Editor } from "@tiptap/core";
-import { NodeSelection, TextSelection } from "@tiptap/pm/state";
+import { TextSelection } from "@tiptap/pm/state";
+import { NodeRangeSelection } from "@tiptap/extension-node-range";
 import type { Node as PMNode } from "@tiptap/pm/model";
 
 export type BlockRef = { pos: number; node: PMNode };
@@ -53,7 +54,14 @@ export function revalidateBlock(editor: Editor, block: BlockRef): BlockRef | nul
 export function selectBlock(editor: Editor, pos: number): boolean {
   const block = blockAt(editor, pos);
   if (!block) return false;
-  const selection = NodeSelection.create(editor.state.doc, block.pos);
+  // Block-range selection (official NodeRangeSelection) so single and
+  // multi block selection share one selection type.
+  const selection = NodeRangeSelection.create(
+    editor.state.doc,
+    block.pos,
+    block.pos + block.node.nodeSize,
+    0,
+  );
   editor.view.dispatch(editor.state.tr.setSelection(selection));
   editor.view.focus();
   return true;

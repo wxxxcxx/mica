@@ -30,7 +30,8 @@ import {
 } from "./extensions";
 import { makeCodeBlock } from "./codeview";
 import { makeSlash } from "./menus";
-import { makeFoldExtension, makeMultiExtension } from "./missing";
+import { makeFoldExtension } from "./missing";
+import { makeBlockRangeExtension } from "./selection";
 import { BlockKeys } from "./keymap";
 import { lowlight } from "./languages";
 
@@ -77,7 +78,10 @@ export function buildExtensions(props: TiptapEditorProps, ctxRef: CtxRef) {
     makeToc(ctxRef),
     makeCallout(ctxRef),
     makeFoldExtension(),
-    makeMultiExtension(),
+    // Block-range selection decorations built on the official
+    // NodeRangeSelection (see ./selection); BlockKeys below owns the
+    // keyboard shortcuts for it.
+    makeBlockRangeExtension(),
     makeTagDecoration(ctxRef),
     makeCompletion(ctxRef),
     makeSlash(ctxRef),

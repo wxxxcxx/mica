@@ -74,6 +74,12 @@ import {
   type TurnIntoId,
 } from "./blockops";
 import { completionAllowed, type EditorCtx } from "./extensions";
+import {
+  deleteSelectedBlocks,
+  duplicateSelectedBlocks,
+  moveSelectedBlocks,
+  selectedBlocks,
+} from "./selection";
 import { Button } from "../ui/button";
 import { CommandEmpty, CommandGroup, CommandItem, CommandList, CommandShortcut } from "../ui/command";
 import { Input } from "../ui/input";
@@ -140,11 +146,51 @@ export function BlockMenuItems({
   const SubTrigger = variant === "dropdown" ? DropdownMenuSubTrigger : ContextMenuSubTrigger;
   const SubContent = variant === "dropdown" ? DropdownMenuSubContent : ContextMenuSubContent;
   const { selection } = editor.state;
+  const rangeBlocks = selectedBlocks(editor);
+  const inBlockRange = rangeBlocks.some((entry) => entry.pos === block.pos);
+  const multiSelected = inBlockRange && rangeBlocks.length > 1;
   const hasSelection = !selection.empty && selection.from >= block.pos && selection.to <= block.pos + block.node.nodeSize;
-  const selectedText = hasSelection
-    ? editor.state.doc.textBetween(selection.from, selection.to, "\n")
-    : null;
+  const selectedText = multiSelected
+    ? rangeBlocks.map((entry) => blockMarkdown(editor, entry)).join("\n\n")
+    : hasSelection
+      ? editor.state.doc.textBetween(selection.from, selection.to, "\n")
+      : null;
   const isList = ["bulletList", "orderedList", "taskList"].includes(block.node.type.name);
+
+  if (multiSelected) {
+    return (
+      <>
+        <Item
+          onSelect={() => {
+            // Cut must not delete before the copy is known to have
+            // succeeded — a blocked clipboard would lose the content.
+            void (async () => {
+              if (!(await copyText(selectedText ?? "", ctx))) return;
+              deleteSelectedBlocks(editor);
+            })();
+          }}
+        >
+          {tr(ctx.lang, `剪切 ${rangeBlocks.length} 个块`, `Cut ${rangeBlocks.length} blocks`)}
+        </Item>
+        <Item onSelect={() => void copyText(selectedText ?? "", ctx)}>
+          {tr(ctx.lang, `复制 ${rangeBlocks.length} 个块`, `Copy ${rangeBlocks.length} blocks`)}
+        </Item>
+        <Item onSelect={() => duplicateSelectedBlocks(editor)}>
+          {tr(ctx.lang, "复制块", "Duplicate")}
+        </Item>
+        <Item onSelect={() => moveSelectedBlocks(editor, -1)}>
+          {tr(ctx.lang, "上移块", "Move up")}
+        </Item>
+        <Item onSelect={() => moveSelectedBlocks(editor, 1)}>
+          {tr(ctx.lang, "下移块", "Move down")}
+        </Item>
+        <Sep />
+        <Item className="text-destructive" onSelect={() => deleteSelectedBlocks(editor)}>
+          {tr(ctx.lang, "删除选中块", "Delete selected blocks")}
+        </Item>
+      </>
+    );
+  }
 
   return (
     <>

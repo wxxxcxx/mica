@@ -20,6 +20,7 @@
     "@tiptap/extension-image": "3.35.3",
     "@tiptap/extension-link": "3.35.3",
     "@tiptap/extension-mathematics": "3.35.3",
+    "@tiptap/extension-node-range": "3.35.3",
     "@tiptap/extension-placeholder": "3.35.3",
     "@tiptap/extension-table": "3.35.3",
     "@tiptap/extension-task-item": "3.35.3",

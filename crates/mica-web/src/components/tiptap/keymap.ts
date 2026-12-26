@@ -1,17 +1,32 @@
-// Block-selection keyboard layer (replication doc §3): Escape / Shift+Arrow
-// multi-block selection, block-scoped Mod-a, Mod-d duplicate, Mod-Shift+Arrow
-// moves, Mod-k link editor, Delete/Backspace on selected blocks.
+// Block-selection keyboard layer (replication doc §3): Escape / Arrow
+// block-range selection, block-scoped Mod-a cycle, Mod-d duplicate,
+// Mod-Shift+Arrow moves, Mod-k link editor, Delete/Backspace on selected
+// blocks. Block ranges are the official @tiptap/extension-node-range
+// NodeRangeSelection (see ./selection), the same selection Tiptap's
+// DragHandle extension drags.
 import { Extension, type Editor } from "@tiptap/core";
 import { NodeSelection, TextSelection } from "@tiptap/pm/state";
+import { isNodeRangeSelection } from "@tiptap/extension-node-range";
+import { currentBlock, duplicateBlock, moveBlock } from "./blockops";
+import { topLevelBlocks } from "./missing";
 import {
-  blockAt,
-  currentBlock,
-  deleteBlock,
-  duplicateBlock,
-  moveBlock,
-  selectBlock,
-} from "./blockops";
-import { multiPluginKey, multiSpan, topLevelBlocks } from "./missing";
+  deleteSelectedBlocks,
+  duplicateSelectedBlocks,
+  moveSelectedBlocks,
+  selectBlockRange,
+  setBlockRangeSelection,
+} from "./selection";
+
+/** Collapse a block-range selection back to a caret at the range start. */
+function collapseToText(editor: Editor): boolean {
+  const { selection, doc } = editor.state;
+  if (!isNodeRangeSelection(selection)) return false;
+  const pos = Math.min(selection.from + 1, doc.content.size);
+  const next = TextSelection.near(doc.resolve(pos));
+  editor.view.dispatch(editor.state.tr.setSelection(next));
+  editor.view.focus();
+  return true;
+}
 
 /** Block-selection keyboard layer (replication doc §3). */
 export const BlockKeys = Extension.create({
@@ -20,34 +35,50 @@ export const BlockKeys = Extension.create({
     const editor = this.editor as Editor;
     return {
       Escape: () => {
-        if (multiPluginKey.getState(editor.state)) {
-          editor.view.dispatch(editor.state.tr.setMeta(multiPluginKey, null));
-          return true;
+        const { selection } = editor.state;
+        if (isNodeRangeSelection(selection)) {
+          // Range -> single block -> caret (gradual exit).
+          if (selection.ranges.length > 1) {
+            const block = currentBlock(editor);
+            if (block) return selectBlockRange(editor, block);
+          }
+          return collapseToText(editor);
         }
         const block = currentBlock(editor);
         if (!block) return false;
-        return selectBlock(editor, block.pos);
+        return selectBlockRange(editor, block);
       },
-      "Shift-ArrowDown": () => expandMulti(editor, 1),
-      "Shift-ArrowUp": () => expandMulti(editor, -1),
+      "Shift-ArrowDown": () => expandBlockRange(editor, 1),
+      "Shift-ArrowUp": () => expandBlockRange(editor, -1),
       "Mod-k": () => {
         window.dispatchEvent(new CustomEvent("mica:link-editor"));
         return true;
       },
       ArrowDown: () => {
+        if (isNodeRangeSelection(editor.state.selection)) {
+          return stepSingleBlock(editor, 1);
+        }
         const { selection } = editor.state;
         if (!(selection instanceof NodeSelection)) return false;
-        const next = blockAt(editor, selection.to + 1);
-        return next ? selectBlock(editor, next.pos) : false;
+        const blocks = topLevelBlocks(editor.state.doc);
+        const index = blocks.findIndex((block) => block.pos === selection.from);
+        const next = blocks[index + 1];
+        return next ? selectBlockRange(editor, next) : false;
       },
       ArrowUp: () => {
+        if (isNodeRangeSelection(editor.state.selection)) {
+          return stepSingleBlock(editor, -1);
+        }
         const { selection } = editor.state;
         if (!(selection instanceof NodeSelection)) return false;
-        const prev = blockAt(editor, Math.max(0, selection.from - 1));
-        return prev && prev.pos !== selection.from ? selectBlock(editor, prev.pos) : false;
+        const blocks = topLevelBlocks(editor.state.doc);
+        const index = blocks.findIndex((block) => block.pos === selection.from);
+        const prev = index > 0 ? blocks[index - 1] : null;
+        return prev ? selectBlockRange(editor, prev) : false;
       },
       Enter: () => {
         const { selection } = editor.state;
+        if (isNodeRangeSelection(selection)) return collapseToText(editor);
         if (!(selection instanceof NodeSelection)) return false;
         const inside = Math.min(selection.from + 1, selection.to - 1);
         editor.view.dispatch(
@@ -56,10 +87,7 @@ export const BlockKeys = Extension.create({
         return true;
       },
       "Mod-d": () => {
-        const span = multiSpan(editor.state.doc, multiPluginKey.getState(editor.state) ?? null);
-        if (span && span.blocks.length > 1) {
-          const slice = editor.state.doc.slice(span.from, span.to);
-          editor.view.dispatch(editor.state.tr.insert(span.to, slice.content));
+        if (isNodeRangeSelection(editor.state.selection) && duplicateSelectedBlocks(editor)) {
           return true;
         }
         const block = currentBlock(editor);
@@ -68,10 +96,12 @@ export const BlockKeys = Extension.create({
         return true;
       },
       "Mod-Shift-ArrowUp": () => {
+        if (isNodeRangeSelection(editor.state.selection)) return moveSelectedBlocks(editor, -1);
         const block = currentBlock(editor);
         return block ? moveBlock(editor, block, -1) : false;
       },
       "Mod-Shift-ArrowDown": () => {
+        if (isNodeRangeSelection(editor.state.selection)) return moveSelectedBlocks(editor, 1);
         const block = currentBlock(editor);
         return block ? moveBlock(editor, block, 1) : false;
       },
@@ -84,8 +114,13 @@ export const BlockKeys = Extension.create({
       },
       "Mod-a": () => {
         const { selection, doc } = editor.state;
+        if (isNodeRangeSelection(selection)) {
+          const coversAll = selection.from === 0 && selection.to === doc.content.size;
+          if (coversAll) return editor.commands.selectAll();
+          return setBlockRangeSelection(editor, 0, doc.content.size);
+        }
         if (selection instanceof NodeSelection) {
-          return editor.commands.selectAll();
+          return setBlockRangeSelection(editor, 0, doc.content.size);
         }
         const block = currentBlock(editor);
         if (!block) return false;
@@ -101,57 +136,44 @@ export const BlockKeys = Extension.create({
           );
           return true;
         }
-        return selectBlock(editor, block.pos);
+        return selectBlockRange(editor, block);
       },
-      Delete: () => deleteSelected(editor),
-      Backspace: () => deleteSelected(editor),
+      Delete: () =>
+        isNodeRangeSelection(editor.state.selection) ? deleteSelectedBlocks(editor) : false,
+      Backspace: () =>
+        isNodeRangeSelection(editor.state.selection) ? deleteSelectedBlocks(editor) : false,
     };
   },
 });
 
-function expandMulti(editor: Editor, direction: -1 | 1): boolean {
-  // Only from block-selection mode; plain Shift+Arrow text selection
-  // must keep working while editing text.
-  const active = multiPluginKey.getState(editor.state);
-  if (!active && !(editor.state.selection instanceof NodeSelection)) return false;
-  const blocks = topLevelBlocks(editor.state.doc);
-  if (!blocks.length) return false;
-  const current = multiPluginKey.getState(editor.state) ?? null;
-  const anchorBlock = currentBlock(editor);
-  if (!anchorBlock) return false;
-  const anchor = current?.anchor ?? anchorBlock.pos;
-  const focus = current?.focus ?? anchorBlock.pos;
-  const index = blocks.findIndex((b) => b.pos === focus);
-  const next = blocks[index + direction];
-  if (!next) return true; // clamp at document edge, still consume
-  const range = { anchor, focus: next.pos };
-  const tr = editor.state.tr.setMeta(multiPluginKey, range);
-  const span = multiSpan(editor.state.doc, range);
-  if (span) {
-    try {
-      tr.setSelection(
-        TextSelection.create(tr.doc, span.from + 1, Math.max(span.from + 1, span.to - 1)),
-      );
-    } catch {
-      // Atom blocks at the edges: decoration alone shows the range.
-    }
+/** Shift+Arrow while a block range is active extends/shrinks it. */
+function expandBlockRange(editor: Editor, direction: -1 | 1): boolean {
+  const { selection, doc } = editor.state;
+  if (!isNodeRangeSelection(selection)) return false;
+  const blocks = topLevelBlocks(doc);
+  if (!blocks.length) return true;
+  const firstPos = selection.ranges[0].$from.pos;
+  const lastRange = selection.ranges[selection.ranges.length - 1];
+  const firstIndex = blocks.findIndex((block) => block.pos === firstPos);
+  const lastIndex = blocks.findIndex((block) => block.pos === lastRange.$from.pos);
+  if (firstIndex < 0 || lastIndex < 0) return true;
+  if (direction === 1) {
+    const next = blocks[lastIndex + 1];
+    if (!next) return true;
+    return setBlockRangeSelection(editor, selection.anchor, next.pos + next.node.nodeSize);
   }
-  editor.view.dispatch(tr);
-  return true;
+  const prev = blocks[firstIndex - 1];
+  if (!prev) return true;
+  return setBlockRangeSelection(editor, selection.anchor, prev.pos);
 }
 
-function deleteSelected(editor: Editor): boolean {
-  const span = multiSpan(editor.state.doc, multiPluginKey.getState(editor.state) ?? null);
-  if (span && span.blocks.length > 1) {
-    const tr = editor.state.tr.delete(span.from, span.to);
-    tr.setMeta(multiPluginKey, null);
-    if (tr.doc.childCount === 0) tr.insert(0, editor.schema.nodes.paragraph.create());
-    editor.view.dispatch(tr);
-    editor.view.focus();
-    return true;
-  }
-  const { selection } = editor.state;
-  if (!(selection instanceof NodeSelection)) return false;
-  deleteBlock(editor, { pos: selection.from, node: selection.node });
-  return true;
+/** Arrow (no shift) moves a single-block range to the previous/next block. */
+function stepSingleBlock(editor: Editor, direction: -1 | 1): boolean {
+  const { selection, doc } = editor.state;
+  if (!isNodeRangeSelection(selection) || selection.ranges.length !== 1) return false;
+  const blocks = topLevelBlocks(doc);
+  const index = blocks.findIndex((block) => block.pos === selection.from);
+  const next = blocks[index + direction];
+  if (!next) return false;
+  return selectBlockRange(editor, next);
 }
