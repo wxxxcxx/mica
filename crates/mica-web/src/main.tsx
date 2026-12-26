@@ -1,7 +1,11 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { createRouter, RouterProvider } from "@tanstack/react-router";
-import "./index.css";
+// tw-animate-css ships Tailwind v4 `@utility` syntax that Dart Sass cannot
+// parse, so it is imported as a plain stylesheet from JS instead of via
+// Sass @import.
+import "tw-animate-css";
+import "./index.scss";
 import { routeTree } from "./routeTree.gen";
 
 const router = createRouter({

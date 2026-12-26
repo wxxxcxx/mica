@@ -20,7 +20,7 @@ import { BubbleMenu, FloatingMenu } from "@tiptap/react/menus";
 import { DragHandle } from "@tiptap/extension-drag-handle-react";
 import { GripVertical, Plus } from "lucide-react";
 import "katex/dist/katex.min.css";
-import "./tiptap.css";
+import "./tiptap.scss";
 import { tr } from "@/lib/i18n";
 import { apiClient } from "@/lib/api";
 import { stripFrontmatter } from "@/lib/markdown";
