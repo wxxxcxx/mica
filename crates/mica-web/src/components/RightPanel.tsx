@@ -6,6 +6,7 @@ import type { Lang } from "@/lib/i18n";
 import { tr } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { Tabs, TabsList, TabsTrigger } from "./ui/tabs";
+import { useSlidingThumb } from "./ui";
 
 type Tab = "outline" | "links" | "attachments";
 
@@ -31,6 +32,7 @@ export function RightPanel({
   onClose: () => void;
 }) {
   const [tab, setTab] = useState<Tab>("outline");
+  const { ref: tabsRef, thumb: tabsThumb, hasThumb } = useSlidingThumb(tab);
   const [graph, setGraph] = useState<VaultGraph | null>(null);
   const [graphError, setGraphError] = useState<string | null>(null);
   const [mentions, setMentions] = useState<UnlinkedMention[]>([]);
@@ -128,7 +130,8 @@ export function RightPanel({
     <aside className="right-panel" aria-label={tr(lang, "右侧面板", "Right panel")}>
       <div className="rp-grab" aria-hidden="true" />
       <Tabs value={tab} onValueChange={(next) => setTab(next as Tab)} className="contents">
-        <TabsList className="rp-tabs" aria-label={tr(lang, "右侧面板", "Right panel")}>
+        <TabsList ref={tabsRef as React.Ref<HTMLDivElement>} className={cn("rp-tabs", hasThumb && "has-seg-thumb")} aria-label={tr(lang, "右侧面板", "Right panel")}>
+          {tabsThumb}
           <TabsTrigger value="outline" className={cn(tab === "outline" && "active")}>
             {tr(lang, "大纲", "Outline")}
           </TabsTrigger>

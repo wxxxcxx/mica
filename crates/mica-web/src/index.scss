@@ -211,6 +211,12 @@ kbd {
 .mini-btn:hover { background: var(--sidebar-active); color: var(--foreground); }
 .note-icon { font-size: 13px; width: 16px; text-align: center; }
 .tree-empty { padding: 10px 12px; color: var(--muted-foreground); font-size: 12.5px; }
+.tree-inline-row { gap: 6px; color: var(--muted-foreground); }
+.tree-inline-input {
+  flex: 1; min-width: 0; height: 26px; border: 1px solid var(--link); border-radius: 6px;
+  background: var(--card); color: var(--foreground); padding: 0 7px; font-size: 13px; outline: none;
+  box-shadow: 0 0 0 3px var(--ring);
+}
 .sb-tags { border-top: 1px solid var(--border); padding-top: 4px; }
 .sb-tag-cloud, .tag-cloud { display: flex; flex-wrap: wrap; gap: 4px; padding: 2px 6px 6px; }
 .tag-badge, .tag-chip {
@@ -223,6 +229,8 @@ kbd {
 .tag-badge.tier-lg { font-size: 12px; }
 .tag-badge.tier-md { font-size: 11.5px; }
 .tag-badge.tier-sm { font-size: 10.5px; }
+.tag-badge.active { background: var(--primary); color: var(--primary-foreground); }
+.tag-cloud-more { border-style: dashed; border-color: var(--border-strong); color: var(--muted-foreground); }
 .index-card {
   display: flex; flex-direction: column; gap: 6px; width: 100%; text-align: left;
   border: 1px solid var(--border); background: var(--card); border-radius: 9px; padding: 9px 10px; margin: 6px 2px;
@@ -236,6 +244,13 @@ kbd {
 @keyframes pulse { 50% { opacity: 0.35; } }
 .progress { height: 4px; border-radius: 99px; background: var(--secondary); overflow: hidden; }
 .progress [data-slot="progress-indicator"] { background: linear-gradient(90deg, var(--brand1), var(--brand2)); }
+/* Rebuilding has no measurable fraction: slide a segment instead of
+   faking a percentage. */
+.progress.indeterminate [data-slot="progress-indicator"] { width: 40%; animation: progress-indeterminate 1.15s var(--ease-out) infinite; }
+@keyframes progress-indeterminate {
+  0% { transform: translateX(-110%); }
+  100% { transform: translateX(280%); }
+}
 .index-card-foot { display: flex; align-items: center; justify-content: space-between; gap: 6px; color: var(--muted-foreground); font-size: 10.5px; }
 .sync-btn { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; color: var(--foreground); border: 1px solid var(--border-strong); border-radius: 5px; padding: 2px 6px; background: var(--card); }
 .sync-btn:hover:not(:disabled) { background: var(--accent); }
@@ -249,6 +264,13 @@ kbd {
 .sb-auth-hint { display: flex; align-items: center; gap: 4px; padding: 3px 8px 0; font-size: 10px; color: var(--muted-foreground); }
 .sb-diag { display: flex; align-items: center; gap: 5px; font-size: 10.5px; color: #b45309; padding: 4px 8px 0; }
 .mobile-only { display: none !important; }
+.tablet-only { display: none !important; }
+@media (min-width: 768px) and (max-width: 1024px) {
+  .tablet-only { display: inline-flex !important; }
+}
+@media (max-width: 767px) {
+  .topbar-search { display: none !important; }
+}
 .sidebar-open-btn { display: inline-flex; }
 .sidebar-collapsed .sidebar { display: none; }
 
@@ -410,6 +432,8 @@ html[data-theme="dark"] .badge.amber { color: #fbbf24; }
 .magic-card { display: flex; flex-direction: column; align-items: flex-start; text-align: left; width: 100%; height: 100%; padding: 13px; min-height: 112px; }
 .mc-icon { font-size: 18px; margin-bottom: 5px; }
 .mc-title { font-weight: 650; font-size: 14px; }
+.mc-excerpt { font-size: 12.5px; color: var(--muted-foreground); line-height: 1.55; margin-top: 3px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.mc-alias { font-size: 11px; color: var(--muted-foreground); margin-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .mc-path { font-size: 10.5px; color: var(--muted-foreground); margin-top: 2px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mc-meta { display: flex; align-items: center; gap: 5px; margin-top: auto; padding-top: 10px; width: 100%; }
 .mc-time { margin-left: auto; font-size: 10.5px; color: var(--muted-foreground); }
@@ -642,6 +666,7 @@ html[data-theme="dark"] .badge.violet { color: #b3a1ff; }
 .inbox-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
 .inbox-time { font-size: 10.5px; color: var(--muted-foreground); white-space: nowrap; }
 .inbox-path { font-size: 10px; color: var(--muted-foreground); word-break: break-all; }
+.inbox-excerpt { margin: 0; font-size: 12.5px; color: var(--muted-foreground); line-height: 1.55; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .inbox-tags { display: flex; flex-wrap: wrap; gap: 4px; }
 .inbox-actions { display: flex; gap: 5px; margin-top: 2px; }
 .trash-list, .attachment-list { display: flex; flex-direction: column; gap: 6px; }
@@ -681,16 +706,10 @@ html[data-theme="dark"] .badge.violet { color: #b3a1ff; }
 
 /* Mobile */
 .sidebar-scrim { display: none; }
+/* Drawer rules live in ONE place: the max-width:1024px block below
+   (768-1024 tablet double drawer; <=767 phone hides the sidebar).
+   This 900px block only tightens content layout. */
 @media (max-width: 900px) {
-  .mobile-only { display: inline-flex !important; }
-  .desktop-only { display: none !important; }
-  .sidebar-open-btn { display: inline-flex !important; }
-  .sidebar {
-    position: fixed; left: 0; top: 0; bottom: 0; width: min(310px, 86vw); transform: translateX(-105%);
-    transition: transform 0.22s ease; box-shadow: var(--shadow-lg); z-index: 80;
-  }
-  .sidebar.mobile-open { transform: none; }
-  .sidebar-scrim { display: block; position: fixed; inset: 0; z-index: 70; background: rgba(15, 15, 15, 0.35); }
   .home { padding: 24px 18px 56px; }
   .greet { font-size: 26px; }
   .stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -871,6 +890,8 @@ html[data-theme="dark"] .badge.violet { color: #b3a1ff; }
 .mobile-tabbar { display: none; }
 .settings-back { display: none; }
 
+/* Tablet (768-1024): sidebar and right panel are both drawers.
+   Phone (<=767) overrides below: no sidebar drawer at all. */
 @media (max-width: 1024px) {
   .sidebar {
     position: fixed; left: 0; top: 0; bottom: 0; width: min(320px, 86vw); transform: translateX(-105%);
@@ -879,6 +900,7 @@ html[data-theme="dark"] .badge.violet { color: #b3a1ff; }
   .sidebar.mobile-open { transform: none; }
   .sidebar-scrim { display: block; position: fixed; inset: 0; z-index: 70; background: rgba(15, 15, 15, 0.35); }
   .sidebar-collapsed .sidebar { display: flex; }
+  .sb-search kbd { display: none; }
   .mobile-only, .sidebar-open-btn { display: inline-flex !important; }
   .desktop-only { display: none !important; }
   .icon-btn { width: 40px; height: 40px; }
@@ -1227,6 +1249,16 @@ html[data-theme="dark"] .callout-danger { background: rgba(224, 62, 62, 0.12); }
   transition: color .16s, transform .14s var(--ease-out);
 }
 .seg-control > button:active, .rp-tabs > button:active { transform: scale(.95); }
+/* Sliding indicator (Animated Tabs): thumb springs under the active
+   item; the active button itself goes transparent so it shows. */
+.seg-thumb {
+  position: absolute; left: 0; top: 0; z-index: 0; border-radius: 7px;
+  background: var(--card); box-shadow: var(--shadow-sm); pointer-events: none;
+  transition: transform .32s var(--ease-spring-soft), width .32s var(--ease-spring-soft), height .2s var(--ease-out);
+}
+.has-seg-thumb > button.active,
+.has-seg-thumb > button[data-state="active"],
+.has-seg-thumb > button[data-state="on"] { background: transparent; box-shadow: none; }
 .rp-tabs > button.rp-close { flex: none; margin-left: auto; }
 
 /* Reduced motion, complete: zero durations AND iteration counts so
@@ -1318,7 +1350,7 @@ kbd {
    layers, leaving one weak masked 6px blur washed out by a bg tint. */
 .progressive-blur { visibility: hidden; }
 .progressive-blur.on { visibility: visible; }
-body[data-view="search"] .progressive-blur { display: none; }
+.app[data-view="search"] .progressive-blur { display: none; }
 
 /* File tree: grid-rows height animation + rotating twist arrow */
 .tree-children {

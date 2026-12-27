@@ -13,6 +13,8 @@ import {
 import { createPortal } from "react-dom";
 import { useReducedMotion } from "motion/react";
 import { cn } from "@/lib/utils";
+import type { Lang } from "@/lib/i18n";
+import { tr } from "@/lib/i18n";
 import { Lens as MagicLens } from "@/components/ui/lens";
 import { Switch as ShadcnSwitch } from "@/components/ui/switch";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
@@ -115,6 +117,54 @@ export function Switch({
   );
 }
 
+/**
+ * Sliding indicator for the official ToggleGroup / Tabs: measures the
+ * active item and springs a thumb under it (Animated Tabs language).
+ * The official component still owns selection and keyboard behaviour;
+ * this only paints the moving surface. Buttons must stay transparent
+ * (see .has-seg-thumb in index.scss) so the thumb shows through.
+ */
+export function useSlidingThumb(activeKey: unknown) {
+  const ref = useRef<HTMLElement | null>(null);
+  const [box, setBox] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
+  const measure = useCallback(() => {
+    const root = ref.current;
+    if (!root) return;
+    const active = root.querySelector<HTMLElement>(
+      ':scope > [data-state="active"], :scope > [data-state="on"], :scope > .active',
+    );
+    if (!active) {
+      setBox(null);
+      return;
+    }
+    const next = { x: active.offsetLeft, y: active.offsetTop, w: active.offsetWidth, h: active.offsetHeight };
+    setBox((prev) =>
+      prev && prev.x === next.x && prev.y === next.y && prev.w === next.w && prev.h === next.h ? prev : next,
+    );
+  }, []);
+  useLayoutEffect(() => {
+    measure();
+    const root = ref.current;
+    if (!root) return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(root);
+    root.querySelectorAll(":scope > button").forEach((el) => observer.observe(el));
+    window.addEventListener("resize", measure);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+  }, [measure, activeKey]);
+  const thumb = box ? (
+    <span
+      aria-hidden="true"
+      className="seg-thumb"
+      style={{ transform: `translate(${box.x}px, ${box.y}px)`, width: box.w, height: box.h }}
+    />
+  ) : null;
+  return { ref, thumb, hasThumb: box !== null };
+}
+
 /** Segmented control: shadcn ToggleGroup (single-select). */
 export function Segmented<T extends string>({
   value,
@@ -131,8 +181,10 @@ export function Segmented<T extends string>({
   disabled?: boolean;
   className?: string;
 }) {
+  const { ref, thumb, hasThumb } = useSlidingThumb(value);
   return (
     <ToggleGroup
+      ref={ref as React.Ref<HTMLDivElement>}
       type="single"
       value={value}
       onValueChange={(next) => {
@@ -140,8 +192,9 @@ export function Segmented<T extends string>({
       }}
       aria-label={label}
       disabled={disabled}
-      className={cn("seg-control", className)}
+      className={cn("seg-control", hasThumb && "has-seg-thumb", className)}
     >
+      {thumb}
       {options.map((option) => (
         <ToggleGroupItem
           key={option.value}
@@ -209,6 +262,7 @@ export function Modal({
 
 /** Confirm dialog: shadcn AlertDialog (no overlay-click dismissal). */
 export function ConfirmModal({
+  lang = "en",
   open,
   title,
   message,
@@ -217,6 +271,7 @@ export function ConfirmModal({
   onConfirm,
   onClose,
 }: {
+  lang?: Lang;
   open: boolean;
   title: string;
   message: string;
@@ -245,7 +300,7 @@ export function ConfirmModal({
         </div>
         <div className="modal-foot">
           <AlertDialogCancel variant="outline" className="btn btn-outline">
-            Cancel
+            {tr(lang, "取消", "Cancel")}
           </AlertDialogCancel>
           <AlertDialogAction
             variant={danger ? "destructive" : "default"}

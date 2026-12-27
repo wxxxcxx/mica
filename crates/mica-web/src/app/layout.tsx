@@ -930,7 +930,7 @@ export function AppLayout() {
   return (
     <AppContext.Provider value={appContextValue}>
     <TooltipProvider delayDuration={420}>
-    <div className={cn("app", prefs.compact && "compact", !sidebarOpen && "sidebar-collapsed")}>
+    <div data-view={view} className={cn("app", prefs.compact && "compact", !sidebarOpen && "sidebar-collapsed")}>
       <Sidebar
         lang={lang}
         prefs={prefs}
@@ -945,6 +945,13 @@ export function AppLayout() {
         healthCount={healthCount}
         inboxCount={inboxCount}
         templateCount={templates.length}
+        attachmentCount={attachments.length}
+        trashCount={trashCount}
+        activeTag={
+          (paletteOpen ? paletteQuery : searchQuery).trim().startsWith("#")
+            ? (paletteOpen ? paletteQuery : searchQuery).trim().slice(1).trim() || null
+            : null
+        }
         reindexing={reindexing}
         mobileOpen={mobileSidebar}
         onCloseMobile={() => setMobileSidebar(false)}

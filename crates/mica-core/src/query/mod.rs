@@ -15,8 +15,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::error::{Diagnostic, MicaError};
 use crate::index::VaultIndex;
+use crate::index::plaintext::{excerpt_from_plain_text, extract_plain_text};
 use crate::model::{AssetRef, FrontmatterFormat, Heading, NoteId, TaskItem};
-use crate::parse::parse_note;
+use crate::parse::{extract_frontmatter, parse_note};
 use crate::store::VaultStore;
 
 pub use filter::{FrontmatterPredicate, NoteFilter, NoteSort};
@@ -49,6 +50,9 @@ pub struct NoteSummary {
     pub icon: Option<String>,
     #[serde(default)]
     pub favorite: bool,
+    /// Plain-text body excerpt for cards; empty for an empty note.
+    #[serde(default)]
+    pub excerpt: String,
     pub extra: BTreeMap<String, serde_json::Value>,
 }
 
@@ -123,6 +127,10 @@ pub fn note_detail_from_disk(store: &VaultStore, id: &NoteId) -> Result<NoteDeta
     let content_hash = VaultStore::hash_content(&content);
     let parsed = parse_note(id.clone(), &content, Some(stat.timestamps));
     let tags = parsed.all_tags().into_iter().collect();
+    let excerpt = excerpt_from_plain_text(
+        &extract_plain_text(extract_frontmatter(&content).body),
+        &parsed.title,
+    );
     let summary = NoteSummary {
         id: parsed.id.clone(),
         title: parsed.title,
@@ -134,6 +142,7 @@ pub fn note_detail_from_disk(store: &VaultStore, id: &NoteId) -> Result<NoteDeta
         cover: parsed.frontmatter.cover.clone(),
         icon: parsed.frontmatter.icon.clone(),
         favorite: parsed.frontmatter.favorite,
+        excerpt,
         extra: parsed.frontmatter.extra.clone(),
     };
     Ok(NoteDetail {

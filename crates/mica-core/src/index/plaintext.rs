@@ -30,9 +30,38 @@ pub fn extract_plain_text(markdown_body: &str) -> String {
         .join(" ")
 }
 
+/// Short plain-text excerpt for note cards: the start of the body with a
+/// leading copy of the title (the H1) removed so cards do not repeat it.
+pub fn excerpt_from_plain_text(plain_body: &str, title: &str) -> String {
+    let body = plain_body.trim();
+    let body = body
+        .strip_prefix(title.trim())
+        .map(str::trim_start)
+        .filter(|rest| !rest.is_empty())
+        .unwrap_or(body);
+    const MAX_CHARS: usize = 160;
+    if body.chars().count() <= MAX_CHARS {
+        return body.to_owned();
+    }
+    let cut: String = body.chars().take(MAX_CHARS).collect();
+    format!("{}…", cut.trim_end())
+}
+
 #[cfg(test)]
 mod tests {
-    use super::extract_plain_text;
+    use super::{excerpt_from_plain_text, extract_plain_text};
+
+    #[test]
+    fn excerpt_drops_leading_title_and_truncates() {
+        assert_eq!(
+            excerpt_from_plain_text("Title First paragraph here", "Title"),
+            "First paragraph here"
+        );
+        assert_eq!(excerpt_from_plain_text("Only title", "Only title"), "Only title");
+        let long = "word ".repeat(60);
+        let excerpt = excerpt_from_plain_text(&long, "Other");
+        assert!(excerpt.chars().count() <= 161 && excerpt.ends_with('…'));
+    }
 
     #[test]
     fn strips_markdown_and_separates_blocks() {

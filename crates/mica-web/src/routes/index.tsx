@@ -18,6 +18,7 @@ function HomePage() {
       onOpenNote={app.openNote}
       onOpenTag={app.openTagSearch}
       onNavigate={app.navigate}
+      onOpenSearch={() => app.openSearch("")}
       onCaptured={(item: InboxItem) => {
         void app.refreshData();
         if (app.prefs.captureOpen) app.openNote(item.path);

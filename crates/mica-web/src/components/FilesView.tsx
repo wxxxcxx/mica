@@ -406,28 +406,6 @@ export function FilesView({
               className="menu-item"
               onClick={() => {
                 setMenuPath(null);
-                startNew("note", path);
-                onCurrentDirChange(path);
-              }}
-            >
-              <FilePlus2 className="size-3.5" /> {tr(lang, "新建笔记", "New note")}
-            </button>
-            <button
-              type="button"
-              className="menu-item"
-              onClick={() => {
-                setMenuPath(null);
-                startNew("dir", path);
-                onCurrentDirChange(path);
-              }}
-            >
-              <FolderPlus className="size-3.5" /> {tr(lang, "新建文件夹", "New folder")}
-            </button>
-            <button
-              type="button"
-              className="menu-item"
-              onClick={() => {
-                setMenuPath(null);
                 setDialog({ kind: "folder-icon", path, value: folderIcons[path] ?? "" });
               }}
             >

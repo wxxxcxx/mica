@@ -1,23 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import {
-  Clock,
-  FileText,
-  Hash,
-  Home,
-  Inbox,
-  Network,
-  LayoutTemplate,
-  HeartPulse,
-  Paperclip,
-  Trash2,
-  Settings,
-  RefreshCw,
-  Plus,
-  Search,
-  Moon,
-  Sun,
-  X,
-} from "lucide-react";
+import { Clock, FileText, Hash, Paperclip, Plus, X } from "lucide-react";
 import { apiClient, encodePath } from "@/lib/api";
 import type { NoteSummary, SearchHit, TagMetadata } from "@/lib/types";
 import type { Lang } from "@/lib/i18n";
@@ -38,6 +20,7 @@ import {
   CommandList,
 } from "./ui/command";
 import type { ViewName } from "./Sidebar";
+import { buildCommands, matchCommands } from "./commands";
 
 type PaletteItem = {
   key: string;
@@ -173,39 +156,25 @@ export function CommandPalette({
     item.run();
   }
 
-  const commands: PaletteItem[] = useMemo(
-    () => [
-      { key: "cmd-new", group: "commands", label: tr(lang, "新建笔记", "New note"), hint: tr(lang, "先选模板（空白默认）", "Pick a template (blank by default)"), icon: <Plus className="size-4" />, run: onNewNote },
-      { key: "cmd-search", group: "commands", label: tr(lang, "全文搜索结果", "Full-text search results"), hint: tr(lang, "按标题、正文、标签查找", "Search title, body and tags"), icon: <Search className="size-4" />, run: () => onOpenFullSearch(query.trim()) },
-      { key: "cmd-inbox", group: "commands", label: tr(lang, "打开收件箱", "Open inbox"), icon: <Inbox className="size-4" />, run: () => onNavigate("inbox") },
-      { key: "cmd-graph", group: "commands", label: tr(lang, "打开图谱", "Open graph"), icon: <Network className="size-4" />, run: () => onNavigate("graph") },
-      { key: "cmd-templates", group: "commands", label: tr(lang, "打开模板管理", "Open templates"), icon: <LayoutTemplate className="size-4" />, run: () => onNavigate("templates") },
-      { key: "cmd-health", group: "commands", label: tr(lang, "打开库健康", "Open vault health"), icon: <HeartPulse className="size-4" />, run: () => onNavigate("health") },
-      { key: "cmd-attachments", group: "commands", label: tr(lang, "打开附件管理", "Open attachments"), icon: <Paperclip className="size-4" />, run: () => onNavigate("attachments") },
-      { key: "cmd-trash", group: "commands", label: tr(lang, "打开回收站", "Open trash"), icon: <Trash2 className="size-4" />, run: () => onNavigate("trash") },
-      { key: "cmd-tags", group: "commands", label: tr(lang, "打开标签管理", "Open tag manager"), icon: <Hash className="size-4" />, run: () => onNavigate("tags") },
-      { key: "cmd-settings", group: "commands", label: tr(lang, "打开设置", "Open settings"), icon: <Settings className="size-4" />, run: () => onNavigate("settings") },
-      { key: "cmd-source", group: "commands", label: tr(lang, "Markdown 源码", "Markdown source"), icon: <FileText className="size-4" />, run: onToggleSource },
-      { key: "cmd-home", group: "commands", label: tr(lang, "回到主页", "Go home"), icon: <Home className="size-4" />, run: () => onNavigate("home") },
-      { key: "cmd-reindex", group: "commands", label: tr(lang, "重建索引", "Rebuild index"), icon: <RefreshCw className="size-4" />, run: onReindex },
-      {
-        key: "cmd-theme",
-        group: "commands",
-        label: tr(lang, "切换明暗主题", "Toggle light / dark"),
-        icon: prefs.themeMode === "dark" ? <Sun className="size-4" /> : <Moon className="size-4" />,
-        run: onToggleTheme,
-      },
-    ],
+  const appCommands = useMemo(
+    () =>
+      buildCommands(lang, prefs.themeMode, query, {
+        onNavigate,
+        onNewNote,
+        onReindex,
+        onToggleTheme,
+        onToggleSource,
+        onOpenFullSearch,
+      }),
     [lang, prefs.themeMode, query, onNavigate, onNewNote, onOpenFullSearch, onReindex, onToggleTheme, onToggleSource],
   );
-
-  const commandQuery = query.trim().toLowerCase().replace(/^#/, "");
-  const matchedCommands = commands.filter(
-    (item) =>
-      !commandQuery ||
-      item.label.toLowerCase().includes(commandQuery) ||
-      (item.hint ?? "").toLowerCase().includes(commandQuery),
-  );
+  const toPaletteItem = (command: (typeof appCommands)[number]): PaletteItem => ({
+    ...command,
+    key: `cmd-${command.key}`,
+    group: "commands",
+  });
+  const commands: PaletteItem[] = appCommands.map(toPaletteItem);
+  const matchedCommands = matchCommands(appCommands, query).map(toPaletteItem);
 
   const matchingTags = tagMode
     ? tags

@@ -58,6 +58,9 @@ export function Sidebar({
   healthCount,
   inboxCount,
   templateCount,
+  attachmentCount,
+  trashCount,
+  activeTag,
   reindexing,
   mobileOpen,
   onCloseMobile,
@@ -85,6 +88,9 @@ export function Sidebar({
   healthCount: number;
   inboxCount: number;
   templateCount: number;
+  attachmentCount: number;
+  trashCount: number;
+  activeTag?: string | null;
   reindexing: boolean;
   mobileOpen: boolean;
   onCloseMobile: () => void;
@@ -127,7 +133,19 @@ export function Sidebar({
   }, [updateSbBlur, notes, tags, folders]);
   const [showAllTags, setShowAllTags] = useState(false);
   const displayName = auth.nickname || auth.username || "Mica";
-  const visibleTags = showAllTags ? tags : tags.slice(0, 12);
+  // Tag cloud: most-used first, top 6 by default, the rest behind a
+  // "More +N" chip; the active search tag is never folded away.
+  const sortedTags = [...tags].sort(
+    (a, b) => b.count - a.count || a.tag.localeCompare(b.tag),
+  );
+  const visibleTags = showAllTags
+    ? sortedTags
+    : sortedTags.slice(0, 6).concat(
+        sortedTags.filter(
+          (tag) => tag.tag === activeTag && !sortedTags.slice(0, 6).includes(tag),
+        ),
+      );
+  const hiddenTagCount = sortedTags.length - visibleTags.length;
   const maxCount = Math.max(1, ...tags.map((tag) => tag.count));
   const favorites = notes.filter((note) => note.favorite).slice(0, 6);
 
@@ -229,11 +247,6 @@ export function Sidebar({
         <div className="sb-tags">
           <div className="sb-section-label">
             {tr(lang, "标签", "Tags")}
-            {tags.length > 12 && (
-              <button type="button" className="link-btn" onClick={() => setShowAllTags((v) => !v)}>
-                {showAllTags ? tr(lang, "收起", "Less") : tr(lang, "全部", "All")}
-              </button>
-            )}
             <button
               type="button"
               className="mini-btn ml-auto"
@@ -249,20 +262,42 @@ export function Sidebar({
           </div>
           <div className="sb-tag-cloud">
             {visibleTags.map((tag) => {
-              const tier = tag.count >= maxCount * 0.75 ? "xl" : tag.count >= maxCount * 0.5 ? "lg" : tag.count >= maxCount * 0.25 ? "md" : "sm";
+              const ratio = tag.count / maxCount;
+              const tier = ratio >= 0.66 ? "xl" : ratio >= 0.4 ? "lg" : ratio >= 0.22 ? "md" : "sm";
+              const meta =
+                tr(lang, `${tag.count} 篇`, `${tag.count} notes`) +
+                (tag.family_total > tag.count
+                  ? tr(lang, `（含子标签共 ${tag.family_total} 篇次）`, ` (${tag.family_total} incl. nested)`)
+                  : "");
               return (
                 <button
                   key={tag.tag}
                   type="button"
-                  className={cn("tag-badge", `tier-${tier}`)}
-                  title={`${tag.tag} · ${tag.count}${tag.last_used ? ` · ${formatDateTime(tag.last_used, prefs)}` : ""}`}
+                  className={cn("tag-badge", `tier-${tier}`, tag.tag === activeTag && "active")}
+                  aria-pressed={tag.tag === activeTag}
+                  title={`${tr(lang, "搜索", "Search")} #${tag.tag} · ${meta}${tag.last_used ? ` · ${formatDateTime(tag.last_used, prefs)}` : ""}`}
+                  aria-label={`${tr(lang, "搜索标签", "Search tag")} #${tag.tag}，${meta}`}
                   onClick={() => onOpenTag(tag.tag)}
                 >
                   #{tag.tag}
-                  <span>{tag.count}</span>
                 </button>
               );
             })}
+            {sortedTags.length > 6 && (
+              <button
+                type="button"
+                className="tag-badge tier-md tag-cloud-more"
+                aria-expanded={showAllTags}
+                title={
+                  showAllTags
+                    ? tr(lang, "收起标签云，只显示常用标签", "Show only frequent tags")
+                    : tr(lang, `展开全部 ${sortedTags.length} 个标签`, `Show all ${sortedTags.length} tags`)
+                }
+                onClick={() => setShowAllTags((v) => !v)}
+              >
+                {showAllTags ? tr(lang, "收起", "Less") : tr(lang, `更多 +${hiddenTagCount}`, `More +${hiddenTagCount}`)}
+              </button>
+            )}
             {tags.length === 0 && (
               <span className="muted-text">{tr(lang, "还没有标签", "No tags yet")}</span>
             )}
@@ -284,12 +319,14 @@ export function Sidebar({
             </span>
             <span className="mono index-count">{indexStatus?.note_count ?? notes.length}</span>
           </div>
-          <Progress
-            className="progress"
-            data-loading={reindexing || indexStatus?.rebuilding ? "true" : undefined}
-            value={reindexing || indexStatus?.rebuilding ? 65 : indexStatus?.needs_rebuild ? 35 : 100}
-            aria-label={tr(lang, "索引进度", "Index progress")}
-          />
+          {(reindexing || indexStatus?.rebuilding) && (
+            <Progress
+              className="progress indeterminate"
+              data-loading="true"
+              value={null}
+              aria-label={tr(lang, "正在重建索引", "Rebuilding index")}
+            />
+          )}
           {(reindexing || indexStatus?.rebuilding) && (
             <BorderBeam size={90} duration={1.9} borderWidth={1.2} colorFrom="var(--brand1)" colorTo="var(--brand2)" />
           )}
@@ -337,18 +374,20 @@ export function Sidebar({
             {healthCount > 0 && <span className="health-badge">{healthCount}</span>}
           </button>
           <Dropdown open={userMenu} onClose={() => setUserMenu(false)} className="user-menu">
-            <button type="button" className="menu-item" onClick={() => { setUserMenu(false); onNavigate("health"); onCloseMobile(); }}>
+            <button type="button" className={cn("menu-item", view === "health" && "active")} aria-current={view === "health" ? "page" : undefined} onClick={() => { setUserMenu(false); onNavigate("health"); onCloseMobile(); }}>
               <HeartPulse className="size-3.5" />
               {tr(lang, "库健康", "Vault health")}
               {healthCount > 0 && <span className="menu-count">{healthCount}</span>}
             </button>
-            <button type="button" className="menu-item" onClick={() => { setUserMenu(false); onNavigate("attachments"); onCloseMobile(); }}>
+            <button type="button" className={cn("menu-item", view === "attachments" && "active")} aria-current={view === "attachments" ? "page" : undefined} onClick={() => { setUserMenu(false); onNavigate("attachments"); onCloseMobile(); }}>
               <Paperclip className="size-3.5" /> {tr(lang, "附件", "Attachments")}
+              {attachmentCount > 0 && <span className="menu-count">{attachmentCount}</span>}
             </button>
-            <button type="button" className="menu-item" onClick={() => { setUserMenu(false); onNavigate("trash"); onCloseMobile(); }}>
+            <button type="button" className={cn("menu-item", view === "trash" && "active")} aria-current={view === "trash" ? "page" : undefined} onClick={() => { setUserMenu(false); onNavigate("trash"); onCloseMobile(); }}>
               <Trash2 className="size-3.5" /> {tr(lang, "回收站", "Trash")}
+              {trashCount > 0 && <span className="menu-count">{trashCount}</span>}
             </button>
-            <button type="button" className="menu-item" onClick={() => { setUserMenu(false); onNavigate("settings"); onCloseMobile(); }}>
+            <button type="button" className={cn("menu-item", view === "settings" && "active")} aria-current={view === "settings" ? "page" : undefined} onClick={() => { setUserMenu(false); onNavigate("settings"); onCloseMobile(); }}>
               <Settings className="size-3.5" /> {tr(lang, "设置", "Settings")}
             </button>
             {auth.auth_enabled && (

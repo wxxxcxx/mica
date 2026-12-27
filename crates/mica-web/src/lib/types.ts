@@ -19,6 +19,7 @@ export type NoteSummary = {
   cover?: string | null;
   icon?: string | null;
   favorite?: boolean;
+  excerpt?: string;
   extra?: Record<string, unknown>;
 };
 
@@ -59,6 +60,7 @@ export type InboxItem = {
   title: string;
   created: string;
   tags: string[];
+  excerpt?: string;
 };
 
 export type InboxGroup = { date: string; items: InboxItem[] };

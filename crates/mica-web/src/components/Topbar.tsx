@@ -167,7 +167,14 @@ export function Topbar({
         </span>
       )}
 
-      <IconButton title={tr(lang, "搜索", "Search")} onClick={onOpenSearch} className="desktop-only">
+      {/* One desktop search entry: the sidebar box. The topbar icon
+          only appears when that box is unreachable (sidebar collapsed
+          on desktop, or the tablet drawer is closed). */}
+      <IconButton
+        title={tr(lang, "搜索", "Search")}
+        onClick={onOpenSearch}
+        className={sidebarHidden ? "topbar-search" : "topbar-search tablet-only"}
+      >
         <Search className="size-4" />
       </IconButton>
       <IconButton

@@ -53,6 +53,9 @@ pub struct InboxItem {
     pub title: String,
     pub created: String,
     pub tags: Vec<String>,
+    /// Plain-text body excerpt for inbox cards.
+    #[serde(default)]
+    pub excerpt: String,
 }
 
 /// Inbox items sharing one calendar date, newest first.
@@ -134,6 +137,7 @@ pub fn capture_inbox_note_at(
                     title: summary.title,
                     created: summary.created.unwrap_or(created),
                     tags: summary.tags,
+                    excerpt: summary.excerpt,
                 });
             }
             Err(MicaError::NoteAlreadyExists(_)) => {
@@ -231,6 +235,7 @@ fn list_inbox_groups_in(index: &VaultIndex, folder: &str, timezone: &str) -> Vec
             title: summary.title.clone(),
             created,
             tags: summary.tags.clone(),
+            excerpt: summary.excerpt.clone(),
         };
         groups.entry(date).or_default().push(item);
     }

@@ -1,23 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import {
-  Clock,
-  FileText,
-  Hash,
-  HeartPulse,
-  Home,
-  Inbox,
-  LayoutTemplate,
-  Network,
-  Paperclip,
-  Plus,
-  RefreshCw,
-  Search,
-  Settings,
-  Trash2,
-  X,
-  Moon,
-  Sun,
-} from "lucide-react";
+import { Clock, FileText, Hash, Paperclip, Search, X } from "lucide-react";
 import { apiClient, encodePath } from "@/lib/api";
 import type { NoteSummary, SearchHit, TagMetadata } from "@/lib/types";
 import type { Lang } from "@/lib/i18n";
@@ -28,18 +10,12 @@ import { cn } from "@/lib/utils";
 import { useDebounced } from "./ui";
 import { loadRecentSearches, recordRecentSearch, saveRecentSearches } from "@/lib/recentSearches";
 import type { ViewName } from "./Sidebar";
+import { buildCommands, matchCommands, type AppCommand } from "./commands";
 
 export type SearchScope = "all" | "title" | "body" | "tags" | "tagmode";
 type Scope = SearchScope;
 
-type CommandItem = {
-  key: string;
-  label: string;
-  hint: string;
-  icon: React.ReactNode;
-  keywords: string;
-  run: () => void;
-};
+type CommandItem = AppCommand;
 
 function highlightText(text: string, query: string): React.ReactNode {
   const q = query.trim();
@@ -201,121 +177,15 @@ export function SearchPage({
   }
 
   const commands: CommandItem[] = useMemo(
-    () => [
-      {
-        key: "new",
-        label: tr(lang, "新建笔记", "New note"),
-        hint: tr(lang, "选择模板并创建", "Pick a template and create"),
-        icon: <Plus className="size-4" />,
-        keywords: "new note create 新建 笔记",
-        run: onNewNote,
-      },
-      {
-        key: "inbox",
-        label: tr(lang, "打开收件箱", "Open inbox"),
-        hint: tr(lang, "随手记下的想法", "Quick captures"),
-        icon: <Inbox className="size-4" />,
-        keywords: "inbox capture 收件箱",
-        run: () => onNavigate("inbox"),
-      },
-      {
-        key: "files",
-        label: tr(lang, "打开文件", "Open files"),
-        hint: tr(lang, "浏览收藏、最近与文件夹", "Browse favorites, recent and folders"),
-        icon: <FileText className="size-4" />,
-        keywords: "files folder 文件 文件夹",
-        run: () => onNavigate("files"),
-      },
-      {
-        key: "graph",
-        label: tr(lang, "打开图谱", "Open graph"),
-        hint: tr(lang, "查看笔记之间的链接", "Explore note links"),
-        icon: <Network className="size-4" />,
-        keywords: "graph links 图谱",
-        run: () => onNavigate("graph"),
-      },
-      {
-        key: "templates",
-        label: tr(lang, "打开模板管理", "Open templates"),
-        hint: tr(lang, "维护新建笔记模板", "Manage note templates"),
-        icon: <LayoutTemplate className="size-4" />,
-        keywords: "template 模板",
-        run: () => onNavigate("templates"),
-      },
-      {
-        key: "tags",
-        label: tr(lang, "打开标签管理", "Open tag manager"),
-        hint: tr(lang, "重命名、合并与清理标签", "Rename, merge and clean tags"),
-        icon: <Hash className="size-4" />,
-        keywords: "tags 标签",
-        run: () => onNavigate("tags"),
-      },
-      {
-        key: "health",
-        label: tr(lang, "打开库健康", "Open vault health"),
-        hint: tr(lang, "死链 / 孤儿 / 缺失附件 / 解析错误", "Broken links, orphans, missing assets"),
-        icon: <HeartPulse className="size-4" />,
-        keywords: "health audit 库健康",
-        run: () => onNavigate("health"),
-      },
-      {
-        key: "attachments",
-        label: tr(lang, "打开附件管理", "Open attachments"),
-        hint: tr(lang, "附件与孤儿清理", "Attachments and orphan cleanup"),
-        icon: <Paperclip className="size-4" />,
-        keywords: "attachments 附件",
-        run: () => onNavigate("attachments"),
-      },
-      {
-        key: "trash",
-        label: tr(lang, "打开回收站", "Open trash"),
-        hint: tr(lang, "恢复或彻底删除已删笔记", "Restore or delete trashed notes"),
-        icon: <Trash2 className="size-4" />,
-        keywords: "trash 回收站",
-        run: () => onNavigate("trash"),
-      },
-      {
-        key: "settings",
-        label: tr(lang, "打开设置", "Open settings"),
-        hint: tr(lang, "通用、外观、编辑器与存储", "General, appearance, editor and storage"),
-        icon: <Settings className="size-4" />,
-        keywords: "settings 设置",
-        run: () => onNavigate("settings"),
-      },
-      {
-        key: "source",
-        label: tr(lang, "Markdown 源码", "Markdown source"),
-        hint: tr(lang, "切换当前笔记的原文模式", "Toggle source mode for the current note"),
-        icon: <FileText className="size-4" />,
-        keywords: "source markdown 源码",
-        run: onToggleSource,
-      },
-      {
-        key: "home",
-        label: tr(lang, "回到主页", "Go home"),
-        hint: tr(lang, "最近编辑与库概览", "Recent edits and vault overview"),
-        icon: <Home className="size-4" />,
-        keywords: "home 主页",
-        run: () => onNavigate("home"),
-      },
-      {
-        key: "reindex",
-        label: tr(lang, "重建索引", "Rebuild index"),
-        hint: tr(lang, "重新整理搜索索引", "Rebuild the search index"),
-        icon: <RefreshCw className="size-4" />,
-        keywords: "reindex rebuild 重建 索引",
-        run: onReindex,
-      },
-      {
-        key: "theme",
-        label: tr(lang, "切换明暗主题", "Toggle light / dark"),
-        hint: tr(lang, "切换浅色与深色外观", "Switch light and dark appearance"),
-        icon: prefs.themeMode === "dark" ? <Sun className="size-4" /> : <Moon className="size-4" />,
-        keywords: "theme dark light 主题",
-        run: onToggleTheme,
-      },
-    ],
-    [lang, prefs.themeMode, onNavigate, onNewNote, onReindex, onToggleTheme, onToggleSource],
+    () =>
+      buildCommands(lang, prefs.themeMode, query, {
+        onNavigate,
+        onNewNote,
+        onReindex,
+        onToggleTheme,
+        onToggleSource,
+      }),
+    [lang, prefs.themeMode, query, onNavigate, onNewNote, onReindex, onToggleTheme, onToggleSource],
   );
 
   const topTags = useMemo(
@@ -357,13 +227,7 @@ export function SearchPage({
       else if (inTags) tagHits.push(hit);
       else body.push(hit);
     }
-    const commandHits =
-      effectiveScope === "all"
-        ? commands.filter((command) => {
-            const hay = `${command.label} ${command.hint} ${command.keywords}`.toLowerCase();
-            return hay.includes(q);
-          })
-        : [];
+    const commandHits = effectiveScope === "all" ? matchCommands(commands, q) : [];
     return {
       title: effectiveScope === "all" || effectiveScope === "title" ? title : [],
       body: effectiveScope === "all" || effectiveScope === "body" ? body : [],
