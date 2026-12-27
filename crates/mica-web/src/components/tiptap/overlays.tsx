@@ -148,9 +148,15 @@ export function FoldOverlay({
         const textRect = range.getClientRects()[0];
         if (textRect) centre = textRect.top + textRect.height / 2;
       }
+      const laneLeft = rect.left - wrapRect.left - 22;
       return {
         item,
-        left: Math.max(0, rect.left - wrapRect.left - 22),
+        left: Math.max(0, laneLeft),
+        // Headings at the column edge have no 22px lane inside the
+        // mobile page padding; the clamped class shifts the button
+        // into the gutter on small screens so it never covers the
+        // title's first character (tiptap.scss).
+        clamped: laneLeft < 0,
         top: centre - wrapRect.top - 11,
       };
     })
@@ -158,13 +164,13 @@ export function FoldOverlay({
 
   return (
     <div className="mica-fold-overlay">
-      {items.map(({ item, left, top }) => {
+      {items.map(({ item, left, top, clamped }) => {
         const isFolded = folded.has(item.key);
         return (
           <button
             key={item.key}
             type="button"
-            className="mica-fold-btn"
+            className={clamped ? "mica-fold-btn mica-fold-btn--clamped" : "mica-fold-btn"}
             style={{ left, top }}
             aria-expanded={!isFolded}
             title={

@@ -48,11 +48,13 @@ import {
   insertBlocksCopy,
   insertParagraphAfter,
   insertSlashBlock,
+  moveBlockToBoundary,
   revalidateBlock,
   revalidateNode,
   type BlockRef,
 } from "./blockops";
 import type { Node as PMNode } from "@tiptap/pm/model";
+import { isNodeRangeSelection } from "@tiptap/extension-node-range";
 import {
   ContextMenu,
   ContextMenuContent,
@@ -152,6 +154,23 @@ export function TiptapEditor(props: TiptapEditorProps) {
   // lifting the finger must not also activate the wikilink/checkbox
   // under it.
   const suppressClickRef = useRef(false);
+  // True only during the synthetic contextmenu dispatch from the
+  // long-press timer, so the selection guard below can tell it apart
+  // from a native contextmenu (double-tap / long-press word select).
+  const syntheticContextRef = useRef(false);
+  // Touch drag on the grip (HTML5 drag never fires for touch):
+  // pointer capture + insertion-boundary tracking, drop indicator
+  // rendered as an overlay in the wrap.
+  const touchDragRef = useRef<{
+    pointerId: number;
+    block: BlockRef;
+    startY: number;
+    lastY: number;
+    active: boolean;
+    boundary: number | null;
+    scrollTimer: number | null;
+  } | null>(null);
+  const [dropTop, setDropTop] = useState<number | null>(null);
   const handleMenuOpenRef = useRef(false);
   handleMenuOpenRef.current = handleMenuOpen;
   const contextTriggerRef = useRef<HTMLDivElement>(null);
@@ -159,6 +178,10 @@ export function TiptapEditor(props: TiptapEditorProps) {
     () => () => {
       if (longPressRef.current) window.clearTimeout(longPressRef.current.timer);
       longPressRef.current = null;
+      if (touchDragRef.current?.scrollTimer) {
+        window.clearInterval(touchDragRef.current.scrollTimer);
+      }
+      touchDragRef.current = null;
     },
     [],
   );
@@ -575,10 +598,115 @@ export function TiptapEditor(props: TiptapEditorProps) {
     },
   };
 
+  // Live text selection, PM state or DOM: after a double-tap the DOM
+  // selection exists before ProseMirror syncs it into state, and the
+  // contextmenu guard must not miss that window. Block-range
+  // selection is not a text selection (its menu is the block menu).
+  const hasTextSelection = (): boolean => {
+    const { selection } = editor.state;
+    if (!selection.empty && !isNodeRangeSelection(selection)) return true;
+    const domSelection = window.getSelection();
+    return Boolean(
+      domSelection &&
+        !domSelection.isCollapsed &&
+        domSelection.anchorNode &&
+        editor.view.dom.contains(domSelection.anchorNode),
+    );
+  };
+  // Point-aware variant: a press/contextmenu outside the selection
+  // is a block-menu request for that block, not a selection gesture,
+  // so a stale selection elsewhere must not block it.
+  const textSelectionContainsPoint = (x: number, y: number): boolean => {
+    if (!hasTextSelection()) return false;
+    const domSelection = window.getSelection();
+    if (!domSelection || domSelection.isCollapsed || domSelection.rangeCount === 0) {
+      return false;
+    }
+    return [...domSelection.getRangeAt(0).getClientRects()].some(
+      (rect) => x >= rect.left - 4 && x <= rect.right + 4 && y >= rect.top - 4 && y <= rect.bottom + 4,
+    );
+  };
+
   const blockFromCoords = (x: number, y: number): BlockRef | null => {
     const found = editor.view.posAtCoords({ left: x, top: y });
     if (!found) return currentBlock(editor);
     return blockAt(editor, found.pos) ?? currentBlock(editor);
+  };
+
+  // Insertion boundary for a touch-drag Y: the top-level boundary
+  // above the first block whose midpoint is below the finger, plus
+  // the indicator offset inside the wrap. Fold-hidden blocks have a
+  // zero rect and are skipped as drop targets.
+  const boundaryFromY = (clientY: number): { boundary: number; top: number } | null => {
+    const wrap = wrapRef.current;
+    if (!wrap) return null;
+    const wrapTop = wrap.getBoundingClientRect().top;
+    let result: { boundary: number; top: number } | null = null;
+    let settled = false;
+    editor.state.doc.forEach((node, offset) => {
+      if (settled) return;
+      const dom = editor.view.nodeDOM(offset);
+      if (!(dom instanceof HTMLElement)) return;
+      const rect = dom.getBoundingClientRect();
+      if (rect.height === 0) return;
+      if (clientY < rect.top + rect.height / 2) {
+        result = { boundary: offset, top: rect.top - wrapTop };
+        settled = true;
+      } else {
+        // Candidate only: a later block may still claim the finger.
+        result = { boundary: offset + node.nodeSize, top: rect.bottom - wrapTop };
+      }
+    });
+    return result;
+  };
+
+  const endTouchDrag = (commit: boolean) => {
+    const drag = touchDragRef.current;
+    touchDragRef.current = null;
+    if (drag?.scrollTimer) window.clearInterval(drag.scrollTimer);
+    setDropTop(null);
+    if (commit && drag?.active && drag.boundary !== null) {
+      moveBlockToBoundary(editor, drag.block, drag.boundary);
+    }
+  };
+
+  const updateTouchDrag = (clientY: number) => {
+    const drag = touchDragRef.current;
+    if (!drag) return;
+    drag.lastY = clientY;
+    if (!drag.active) {
+      if (Math.abs(clientY - drag.startY) <= 8) return;
+      drag.active = true;
+      // Edge auto-scroll while the finger is held near the visual
+      // viewport's top/bottom (keyboard shrinks it from below).
+      drag.scrollTimer = window.setInterval(() => {
+        const current = touchDragRef.current;
+        if (!current?.active) return;
+        const vv = window.visualViewport;
+        const top = vv?.offsetTop ?? 0;
+        const bottom = top + (vv?.height ?? window.innerHeight);
+        let delta = 0;
+        if (current.lastY < top + 64) delta = -14;
+        else if (current.lastY > bottom - 64) delta = 14;
+        if (!delta) return;
+        let scroller: HTMLElement | null = editor.view.dom.parentElement;
+        while (scroller && scroller.scrollHeight <= scroller.clientHeight) {
+          scroller = scroller.parentElement;
+        }
+        if (scroller) scroller.scrollTop += delta;
+        else window.scrollBy(0, delta);
+        const target = boundaryFromY(current.lastY);
+        if (target) {
+          current.boundary = target.boundary;
+          setDropTop(target.top);
+        }
+      }, 50);
+    }
+    const target = boundaryFromY(clientY);
+    if (target) {
+      drag.boundary = target.boundary;
+      setDropTop(target.top);
+    }
   };
 
   return (
@@ -591,6 +719,20 @@ export function TiptapEditor(props: TiptapEditorProps) {
         // must not hijack it. Capture + stopPropagation keeps the
         // event from reaching the Radix trigger below.
         if ((event.target as HTMLElement).closest("input, textarea, select")) {
+          event.stopPropagation();
+          return;
+        }
+        // Mobile with a live text selection: a native contextmenu
+        // (double-tap select, long-press word select) belongs to the
+        // selection, not the block menu — stop it reaching Radix
+        // without preventDefault, so the native menu still shows.
+        // The long-press timer's synthetic dispatch is exempt, and a
+        // block-range selection keeps its block menu.
+        if (
+          !syntheticContextRef.current &&
+          window.matchMedia("(max-width: 767px)").matches &&
+          textSelectionContainsPoint(event.clientX, event.clientY)
+        ) {
           event.stopPropagation();
         }
       }}
@@ -616,6 +758,12 @@ export function TiptapEditor(props: TiptapEditorProps) {
       onPointerDown={(event) => {
         if (event.pointerType !== "touch") return;
         if ((event.target as HTMLElement).closest("input, textarea, select")) return;
+        // A press inside a selection that already existed at press
+        // time is adjusting/extending it; do not arm the block menu
+        // over it. A selection the browser creates during this press
+        // does not cancel the long-press menu (checked only here, at
+        // down), and a press outside the selection still arms it.
+        if (textSelectionContainsPoint(event.clientX, event.clientY)) return;
         const { clientX: x, clientY: y } = event;
         if (longPressRef.current) window.clearTimeout(longPressRef.current.timer);
         longPressRef.current = {
@@ -633,14 +781,19 @@ export function TiptapEditor(props: TiptapEditorProps) {
               // Dispatch on the ContextMenu trigger itself: Radix
               // listens there, and an event on the wrapper only
               // bubbles away from the trigger, never reaching it.
-              contextTriggerRef.current?.dispatchEvent(
-                new MouseEvent("contextmenu", {
-                  bubbles: true,
-                  cancelable: true,
-                  clientX: x,
-                  clientY: y,
-                }),
-              );
+              syntheticContextRef.current = true;
+              try {
+                contextTriggerRef.current?.dispatchEvent(
+                  new MouseEvent("contextmenu", {
+                    bubbles: true,
+                    cancelable: true,
+                    clientX: x,
+                    clientY: y,
+                  }),
+                );
+              } finally {
+                syntheticContextRef.current = false;
+              }
             }
           }, 550),
         };
@@ -694,8 +847,12 @@ export function TiptapEditor(props: TiptapEditorProps) {
           // No `nested`: the handle, its drag, and the block menu all
           // operate on the same top-level block. Normalise defensively
           // so a nested pos can never leak into blockops; the baseline
-          // offset is measured on that same top-level block.
-          const block = node ? blockAt(editor, pos) : null;
+          // offset is measured on that same top-level block. The
+          // plugin reports the block's start pos, which the default
+          // "before" bias would attribute to the previous block —
+          // the grip then dragged/menued the block above the one it
+          // was drawn on.
+          const block = node ? blockAt(editor, pos, "after") : null;
           setHoverBlock(block);
           if (block) {
             const offset = firstLineBaselineOffset(editor, block.pos);
@@ -754,6 +911,42 @@ export function TiptapEditor(props: TiptapEditorProps) {
                   onPointerDown={(event) => {
                     event.stopPropagation();
                     gripPressRef.current = { x: event.clientX, y: event.clientY, wasOpen: handleMenuOpen };
+                    if (event.pointerType === "touch") {
+                      const block = hoverBlock ?? currentBlock(editor);
+                      if (block) {
+                        touchDragRef.current = {
+                          pointerId: event.pointerId,
+                          block,
+                          startY: event.clientY,
+                          lastY: event.clientY,
+                          active: false,
+                          boundary: null,
+                          scrollTimer: null,
+                        };
+                        try {
+                          event.currentTarget.setPointerCapture(event.pointerId);
+                        } catch {
+                          // Capture is best-effort; move/up still fire
+                          // on the grip while the finger stays over it.
+                        }
+                      }
+                    }
+                  }}
+                  onPointerMove={(event) => {
+                    const drag = touchDragRef.current;
+                    if (!drag || drag.pointerId !== event.pointerId) return;
+                    updateTouchDrag(event.clientY);
+                    if (drag.active) event.preventDefault();
+                  }}
+                  onPointerUp={(event) => {
+                    const drag = touchDragRef.current;
+                    if (!drag || drag.pointerId !== event.pointerId) return;
+                    endTouchDrag(true);
+                  }}
+                  onPointerCancel={(event) => {
+                    const drag = touchDragRef.current;
+                    if (!drag || drag.pointerId !== event.pointerId) return;
+                    endTouchDrag(false);
                   }}
                   onKeyDown={(event) => event.stopPropagation()}
                   onClick={(event) => {
@@ -789,7 +982,7 @@ export function TiptapEditor(props: TiptapEditorProps) {
             </Tooltip>
               </span>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" side="bottom">
+            <DropdownMenuContent align="start" side="bottom" className="mica-block-sheet">
               {(hoverBlock ?? currentBlock(editor)) && (
                 <BlockMenuItems
                   editor={editor}
@@ -839,7 +1032,7 @@ export function TiptapEditor(props: TiptapEditorProps) {
             <EditorContent editor={editor} />
           </div>
         </ContextMenuTrigger>
-        <ContextMenuContent>
+        <ContextMenuContent className="mica-block-sheet">
           {(contextBlock ?? currentBlock(editor)) && (
             <BlockMenuItems
               editor={editor}
@@ -853,6 +1046,9 @@ export function TiptapEditor(props: TiptapEditorProps) {
         </ContextMenuContent>
       </ContextMenu>
 
+      {dropTop !== null && (
+        <div className="mica-drop-indicator" style={{ top: dropTop }} aria-hidden="true" />
+      )}
       <TableOverlay editor={editor} ctx={ctx} wrapRef={wrapRef} />
       <FoldOverlay key={props.notePath} editor={editor} ctx={ctx} wrapRef={wrapRef} />
       <ListItemOverlay editor={editor} ctx={ctx} wrapRef={wrapRef} />

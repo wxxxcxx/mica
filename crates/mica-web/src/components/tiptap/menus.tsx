@@ -1230,8 +1230,46 @@ export function MobileToolbar({ editor, ctx }: { editor: Editor; ctx: EditorCtx 
       if (!vv) return;
       setBottom(Math.max(0, window.innerHeight - vv.height - vv.offsetTop));
     };
+    // Keyboard opening shrinks the visual viewport; the caret can end
+    // up under the keyboard/toolbar because the browser only scrolls
+    // for its own focus handling, not for our fixed toolbar. On
+    // resize (not scroll — that would fight the user's own scrolling
+    // with the keyboard open), rAF-throttled, nudge the scroll
+    // container just enough to put the caret above the toolbar.
+    let raf = 0;
+    const scrollCaretIntoView = () => {
+      if (raf) return;
+      raf = window.requestAnimationFrame(() => {
+        raf = 0;
+        if (!vv || editor.isDestroyed || !editor.isFocused) return;
+        if (!window.matchMedia("(max-width: 767px)").matches) return;
+        let coords: { top: number; bottom: number };
+        try {
+          coords = editor.view.coordsAtPos(editor.state.selection.from);
+        } catch {
+          return;
+        }
+        const toolbarHeight = 60;
+        const visibleTop = vv.offsetTop + 8;
+        const visibleBottom = vv.offsetTop + vv.height - toolbarHeight - 8;
+        let delta = 0;
+        if (coords.bottom > visibleBottom) delta = coords.bottom - visibleBottom;
+        else if (coords.top < visibleTop) delta = coords.top - visibleTop;
+        if (Math.abs(delta) < 4) return;
+        let scroller: HTMLElement | null = editor.view.dom.parentElement;
+        while (scroller && scroller.scrollHeight <= scroller.clientHeight) {
+          scroller = scroller.parentElement;
+        }
+        if (scroller) scroller.scrollTop += delta;
+        else window.scrollBy(0, delta);
+      });
+    };
+    const onResize = () => {
+      update();
+      scrollCaretIntoView();
+    };
     update();
-    vv?.addEventListener("resize", update);
+    vv?.addEventListener("resize", onResize);
     vv?.addEventListener("scroll", update);
     const onFocus = () => setFocused(editor.isFocused);
     const onBlur = () => setFocused(false);
@@ -1240,7 +1278,8 @@ export function MobileToolbar({ editor, ctx }: { editor: Editor; ctx: EditorCtx 
     editor.on("blur", onBlur);
     editor.on("transaction", onTransaction);
     return () => {
-      vv?.removeEventListener("resize", update);
+      if (raf) window.cancelAnimationFrame(raf);
+      vv?.removeEventListener("resize", onResize);
       vv?.removeEventListener("scroll", update);
       editor.off("focus", onFocus);
       editor.off("blur", onBlur);

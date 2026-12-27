@@ -216,6 +216,27 @@ function CodeBlockView({ node, updateAttributes, editor, getPos, ctxRef }: React
   // blur would otherwise save the cancelled text.
   const captionCancelledRef = useRef(false);
   const [langSelected, setLangSelected] = useState("");
+  // Header actions show while the caret/selection is inside this
+  // block: DOM focus sits on the editor root, so :focus-within on
+  // the NodeView never fires and hover does not exist on touch.
+  const [active, setActive] = useState(false);
+  useEffect(() => {
+    const update = () => {
+      const pos = typeof getPos === "function" ? getPos() : undefined;
+      if (pos === undefined) return;
+      const { from, to } = editor.state.selection;
+      setActive(editor.isFocused && from >= pos && to <= pos + node.nodeSize);
+    };
+    update();
+    editor.on("selectionUpdate", update);
+    editor.on("focus", update);
+    editor.on("blur", update);
+    return () => {
+      editor.off("selectionUpdate", update);
+      editor.off("focus", update);
+      editor.off("blur", update);
+    };
+  }, [editor, getPos, node.nodeSize]);
   const code = node.textContent;
   // Caption = italic paragraph directly below the code block (doc §9,
   // approved: semantics are an ordinary paragraph, no fence suffix).
@@ -274,7 +295,7 @@ function CodeBlockView({ node, updateAttributes, editor, getPos, ctxRef }: React
   const stableHeight = Math.max(sourceHeight, previewHeight);
 
   return (
-    <NodeViewWrapper className="mica-code-block">
+    <NodeViewWrapper className="mica-code-block" data-active={active || undefined}>
       <div className="mica-code-head" contentEditable={false}>
         <Popover
           open={langOpen}
