@@ -275,10 +275,14 @@
     padding-right: max(8px, env(safe-area-inset-right, 0px));
     padding-left: max(8px, env(safe-area-inset-left, 0px));
     padding-bottom: calc(6px + env(safe-area-inset-bottom, 0px));
-    background: color-mix(in srgb, var(--background) 88%, transparent);
+    /* Near-opaque: at 88% the text scrolling underneath stayed
+       readable through the bar. The blur is kept for the edge. */
+    background: color-mix(in srgb, var(--background) 97%, transparent);
     backdrop-filter: blur(14px) saturate(1.4);
     -webkit-backdrop-filter: blur(14px) saturate(1.4);
     border-top: 1px solid var(--border);
+    scrollbar-width: none;
+    &::-webkit-scrollbar { display: none; }
   }
   .mica-mobile-toolbar-row {
     display: flex; gap: 2px; overflow-x: auto;
@@ -419,6 +423,129 @@
 }
 .mica-callout-menu { max-height: min(70dvh, 560px); overflow-y: auto; }
 .mica-callout-emoji { border-top: 1px solid var(--border); margin-top: 4px; padding-top: 4px; }
+/* Mobile touch targets (2026-12-27 review, editor P1/P2). Geometry
+   changes are overlay-only: visual sizes and block heights in edit
+   and read mode are unchanged, except the code head row, whose extra
+   room is reserved in both modes. Desktop hover behaviour is
+   untouched; visibility rules key off (hover: none) so touch laptops
+   and tablets get them too, geometry off the 767px layout break. */
+
+/* Task checkbox: 16px visual, 40px hit area via an invisible
+   pseudo-element (clicks on it land on the button). */
+@media (max-width: 767px), (hover: none) and (pointer: coarse) {
+  .mica-task-check [data-slot="checkbox"] { position: relative; }
+  .mica-task-check [data-slot="checkbox"]::after {
+    content: ""; position: absolute; inset: -12px;
+  }
+}
+
+/* Fold triangles and code actions must not be hover-only. */
+@media (hover: none) {
+  .mica-fold-btn { opacity: 1; }
+  .mica-code-actions { opacity: 1; }
+}
+/* Selection inside the code block (focus lives on the editor root,
+   so :focus-within never fires for the NodeView). */
+.mica-code-block[data-active] .mica-code-actions { opacity: 1; }
+
+@media (max-width: 767px) {
+  /* Drag handle: the plugin anchors the handle element's right edge
+     to the block's left edge (20px page padding), so a 40px grip
+     would sit at x=-20. The individual `translate` property composes
+     with the inline translateY baseline offset and pulls the grip
+     fully on screen (x=0..40) as a visible pill over the first
+     characters of the active block only; -8px re-centres the 40px
+     grip on the first line (offset was measured for 24px). */
+  .mica-handle-tools { padding-right: 0; translate: 20px -8px; }
+  .mica-grip {
+    width: 40px; height: 40px; touch-action: none;
+    background: var(--background);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    box-shadow: 0 1px 6px rgb(0 0 0 / 0.14);
+    /* Dots sit right of centre so a heading's fold chevron (gutter,
+       x=0..20, layered above) and the grip stay visually separate
+       when both show on the active heading. */
+    justify-content: flex-end; padding-right: 3px;
+  }
+  .mica-fold-overlay { z-index: 22; }
+  /* Touch-drag insertion line (pointer-events none, overlay). */
+  .mica-drop-indicator {
+    position: absolute; left: 0; right: 0; height: 2px; z-index: 21;
+    background: var(--primary, #2383e2); border-radius: 1px;
+    pointer-events: none;
+  }
+  /* Fold button: always visible, 40px tall. The clamped variant is
+     the heading case, where the 22px lane does not exist inside the
+     20px page padding: it shifts into the gutter (x=0..20) so its
+     hit area never covers the title's first character. */
+  .mica-fold-btn { width: 22px; height: 40px; opacity: 1; translate: 0 -9px; }
+  .mica-fold-btn--clamped { width: 20px; translate: -20px -9px; }
+  /* Code head: 40px buttons, room reserved above the code in both
+     edit and read mode (padding-top replaces the desktop 34px). */
+  .mica-code-actions { gap: 4px; }
+  .mica-code-actions button { width: 40px; height: 40px; }
+  .mica-code-lang-btn { height: 40px; min-width: 40px; padding-inline: 10px; }
+  .tiptap-doc .mica-code-block pre { padding-top: 54px; }
+  /* Long-press / grip block menu as a bottom sheet: capped height,
+     scrollable, safe-area aware. Overrides Radix Popper's inline
+     position/transform; desktop right-click is outside this query. */
+  /* Radix Popper wraps the content in a transformed fixed div,
+     which becomes the containing block for a fixed child — the
+     wrapper itself must be pinned to the viewport bottom first. */
+  div[data-radix-popper-content-wrapper]:has(> .mica-block-sheet) {
+    position: fixed !important;
+    left: 0 !important; right: 0;
+    top: auto !important; bottom: 0 !important;
+    transform: none !important;
+    min-width: 0 !important;
+    z-index: 90 !important;
+  }
+  .mica-block-sheet {
+    animation: none !important;
+    width: auto; min-width: 0;
+    max-height: min(62dvh, 560px);
+    overflow-y: auto;
+    border-radius: 16px;
+    padding: 8px;
+    margin: 8px;
+    margin-bottom: calc(8px + env(safe-area-inset-bottom, 0px));
+  }
+  .mica-block-sheet [data-slot="context-menu-item"],
+  .mica-block-sheet [data-slot="context-menu-sub-trigger"],
+  .mica-block-sheet [data-slot="dropdown-menu-item"],
+  .mica-block-sheet [data-slot="dropdown-menu-sub-trigger"] {
+    min-height: 44px; padding: 10px 12px; font-size: 15px;
+  }
+  /* Submenus (Turn into, table/code options) would open to the
+     right of the sheet, off-screen: pin them as their own sheet
+     above the parent menu instead. */
+  div[data-radix-popper-content-wrapper]:has(> [data-slot="context-menu-sub-content"]),
+  div[data-radix-popper-content-wrapper]:has(> [data-slot="dropdown-menu-sub-content"]) {
+    position: fixed !important;
+    left: 0 !important; right: 0;
+    top: auto !important; bottom: 0 !important;
+    transform: none !important;
+    min-width: 0 !important;
+    z-index: 95 !important;
+  }
+  [data-slot="context-menu-sub-content"],
+  [data-slot="dropdown-menu-sub-content"] {
+    animation: none !important;
+    width: auto; min-width: 0;
+    max-height: min(62dvh, 560px);
+    overflow-y: auto;
+    border-radius: 16px;
+    padding: 8px;
+    margin: 8px;
+    margin-bottom: calc(8px + env(safe-area-inset-bottom, 0px));
+  }
+  [data-slot="context-menu-sub-content"] [data-slot="context-menu-item"],
+  [data-slot="dropdown-menu-sub-content"] [data-slot="dropdown-menu-item"] {
+    min-height: 44px; padding: 10px 12px; font-size: 15px;
+  }
+}
+
 /* Reduced motion: entrances/transitions collapse (MotionIn also
    checks useReducedMotion; the global guard in index.css zeroes
    durations, this removes the transform offsets themselves). */

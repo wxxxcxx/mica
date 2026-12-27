@@ -323,6 +323,32 @@ export function moveBlock(editor: Editor, captured: BlockRef, direction: -1 | 1)
   return true;
 }
 
+/**
+ * Move a top-level block to an arbitrary top-level boundary (touch
+ * drag on the grip). A boundary inside the block itself (including
+ * its own start/end) is a no-op, so dropping back where the drag
+ * started never churns the document or the undo stack.
+ */
+export function moveBlockToBoundary(
+  editor: Editor,
+  captured: BlockRef,
+  boundary: number,
+): boolean {
+  const block = revalidateBlock(editor, captured);
+  if (!block) return false;
+  const size = block.node.nodeSize;
+  const target = Math.max(0, Math.min(boundary, editor.state.doc.content.size));
+  if (target >= block.pos && target <= block.pos + size) return false;
+  const insertAt = target > block.pos ? target - size : target;
+  const tr = editor.state.tr;
+  tr.delete(block.pos, block.pos + size);
+  tr.insert(insertAt, block.node);
+  editor.view.dispatch(closeHistory(tr));
+  editor.view.dispatch(closeHistory(editor.state.tr));
+  selectBlock(editor, insertAt);
+  return true;
+}
+
 export type TurnIntoId =
   | "p" | "h1" | "h2" | "h3" | "ul" | "ol" | "todo" | "quote" | "callout" | "code";
 
