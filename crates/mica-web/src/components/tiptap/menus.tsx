@@ -48,6 +48,7 @@ import {
   type SlashItemDef,
 } from "@/lib/slash";
 import { splitFrontmatter } from "@/lib/markdown";
+import { normalizeLinkHref } from "@/lib/linkSafety";
 import { scanGuard } from "./guard";
 import { insertPaste } from "./paste";
 import {
@@ -430,16 +431,16 @@ export function BlockMenuItems({
             </Item>
             <Item onSelect={() => {
               const a = document.createElement("a");
-              a.href = assetUrl(src); a.download = ""; a.click();
+              a.href = assetUrl(src, ctx); a.download = ""; a.click();
             }}>
               {tr(ctx.lang, "图片：下载", "Image: download")}
             </Item>
-            <Item onSelect={() => window.open(assetUrl(src), "_blank", "noopener,noreferrer")}>
+            <Item onSelect={() => window.open(assetUrl(src, ctx), "_blank", "noopener,noreferrer")}>
               {tr(ctx.lang, "图片：全屏", "Image: full screen")}
             </Item>
             <Item onSelect={() =>
               editor.view.dispatch(
-                editor.state.tr.setNodeMarkup(image.pos, undefined, { ...image.node.attrs, width: null }),
+                editor.state.tr.setNodeMarkup(image.pos, undefined, { ...image.node.attrs, width: null, height: null }),
               )
             }>
               {tr(ctx.lang, "图片：恢复原始宽度", "Image: reset width")}
@@ -529,6 +530,14 @@ export function selectionContainsAtom(editor: Editor): boolean {
 
 /** Replication doc §5.1: only where inline marks can land. */
 export function selectionMenuShouldShow(editor: Editor): boolean {
+  // On phones the bottom MobileToolbar already carries these actions;
+  // showing the bubble too duplicated the toolbar over the text.
+  if (
+    typeof window !== "undefined" &&
+    window.matchMedia?.("(max-width: 767px)").matches
+  ) {
+    return false;
+  }
   const { selection, doc } = editor.state;
   // Focus inside the toolbar's own link input still counts: the editor
   // blurs when the input takes focus, but the menu must stay open.
@@ -569,6 +578,7 @@ export function SelectionToolbar({ editor, ctx }: { editor: Editor; ctx: EditorC
       link: ed.isActive("link"),
       linkHref: String(ed.getAttributes("link").href ?? ""),
       hasAtom: selectionContainsAtom(ed),
+      tableCell: (() => { const t = tableAt(ed); return t ? `${t.row}:${t.col}` : ""; })(),
     }),
   });
   const selectionKey = state ? `${state.from}:${state.to}` : "";
@@ -590,6 +600,13 @@ export function SelectionToolbar({ editor, ctx }: { editor: Editor; ctx: EditorC
     }
   }, [linkMode, selectionKey, state]);
   const inCode = state?.code ?? false;
+  // Nudge away from the table handles: in the first row the bubble
+  // would cover the column handle, in the first column the row one.
+  const [tableRow, tableCol] = (state?.tableCell ?? "").split(":").map(Number);
+  const toolbarShift =
+    state?.tableCell
+      ? `translate(${tableCol === 0 ? 16 : 0}px, ${tableRow === 0 ? -16 : 0}px)`
+      : undefined;
   const hasAtom = state?.hasAtom ?? false;
   const toggle = (
     value: string,
@@ -646,7 +663,7 @@ export function SelectionToolbar({ editor, ctx }: { editor: Editor; ctx: EditorC
       });
     return (
       <MotionIn>
-        <div className="mica-sel-toolbar" role="toolbar">
+        <div className="mica-sel-toolbar" role="toolbar" style={{ transform: toolbarShift }}>
           <Input
             autoFocus
             value={linkUrl}
@@ -656,9 +673,20 @@ export function SelectionToolbar({ editor, ctx }: { editor: Editor; ctx: EditorC
             onChange={(event) => setLinkUrl(event.target.value)}
             onKeyDown={(event) => {
               if (event.key === "Enter") {
-                const url = linkUrl.trim();
-                if (url) editor.chain().focus().extendMarkRange("link").setLink({ href: url }).run();
-                setLinkMode(false);
+                const href = normalizeLinkHref(linkUrl);
+                if (href) {
+                  editor.chain().focus().extendMarkRange("link").setLink({ href }).run();
+                  setLinkMode(false);
+                } else if (linkUrl.trim()) {
+                  // Dangerous/unsupported scheme (javascript:, data:,
+                  // ...): keep the input open, write nothing.
+                  ctx.onToast(
+                    tr(ctx.lang, "不支持的链接协议", "Unsupported link scheme"),
+                    "error",
+                  );
+                } else {
+                  setLinkMode(false);
+                }
               } else if (event.key === "Escape") {
                 setLinkMode(false);
               }
@@ -714,7 +742,7 @@ export function SelectionToolbar({ editor, ctx }: { editor: Editor; ctx: EditorC
   }
   return (
     <MotionIn>
-      <div className="mica-sel-toolbar" role="toolbar" aria-label={tr(ctx.lang, "行内格式", "Inline format")}>
+      <div className="mica-sel-toolbar" role="toolbar" style={{ transform: toolbarShift }} aria-label={tr(ctx.lang, "行内格式", "Inline format")}>
         <ToggleGroup
           type="multiple"
           value={active}
@@ -781,7 +809,7 @@ type SlashEntry =
   | { item: SlashItemDef }
   | { action: "duplicate" | "delete"; zh: string; en: string }
   | { turn: TurnIntoId; zh: string; en: string }
-  | { insert: "toc" | "toggle" | "linkCard" | "file"; zh: string; en: string }
+  | { insert: "toc" | "toggle" | "linkCard" | "file" | "upload"; zh: string; en: string }
   | { template: string; zh: string; en: string };
 
 /** Innermost structural context at a position, for slash filtering. */
@@ -804,6 +832,75 @@ function slashEntryId(entry: SlashEntry): string {
   if ("template" in entry) return "template";
   if ("action" in entry) return "action";
   return entry.insert;
+}
+
+/**
+ * Slash-menu upload entry: pick files, upload them, and embed the
+ * stored paths at the slash range. The range is mapped through
+ * every transaction while the upload is in flight (typing meanwhile
+ * must not move the landing spot into another block), and a note
+ * switch aborts the insert instead of embedding into the new note.
+ * Cancelling the picker leaves the slash text untouched.
+ */
+function runSlashUpload(
+  editor: Editor,
+  range: { from: number; to: number },
+  ctxRef: { current: EditorCtx },
+) {
+  const input = document.createElement("input");
+  input.type = "file";
+  input.multiple = true;
+  input.setAttribute(
+    "aria-label",
+    tr(ctxRef.current.lang, "上传附件", "Upload attachment"),
+  );
+  input.onchange = () => {
+    const files = [...(input.files ?? [])];
+    if (files.length === 0) return;
+    const notePath = ctxRef.current.notePath;
+    let anchor = { ...range };
+    const mapAnchor = ({ transaction }: { transaction: import("@tiptap/pm/state").Transaction }) => {
+      anchor = {
+        from: transaction.mapping.map(anchor.from),
+        to: transaction.mapping.map(anchor.to),
+      };
+    };
+    editor.on("transaction", mapAnchor);
+    void ctxRef.current
+      .uploadFiles(files)
+      .then((paths) => {
+        if (paths.length === 0) return;
+        if (editor.isDestroyed || ctxRef.current.notePath !== notePath) {
+          ctxRef.current.onToast(
+            tr(
+              ctxRef.current.lang,
+              "已切换笔记，上传的文件未插入（可在附件中查看）",
+              "Note changed; uploaded file was not inserted (see Attachments)",
+            ),
+            "error",
+          );
+          return;
+        }
+        const content = paths.map((path) => ({
+          type: "wikiEmbed",
+          attrs: { target: path, heading: null, alias: null, caption: "", width: null, height: null },
+        }));
+        editor
+          .chain()
+          .focus()
+          .deleteRange(anchor)
+          .insertContent(content)
+          .run();
+      })
+      .catch((err: unknown) =>
+        ctxRef.current.onToast(
+          err instanceof Error ? err.message : "Upload failed",
+          "error",
+        ),
+      )
+      .finally(() => editor.off("transaction", mapAnchor));
+  };
+  input.click();
 }
 
 function runSlash(
@@ -835,8 +932,10 @@ function runSlash(
       // A Toggle heading folds the blocks below it (view state only;
       // the file keeps a plain heading + blocks). Guarantee at least
       // one child block so the fold triangle exists immediately, then
-      // put the cursor back on the title for editing.
-      chain.setHeading({ level: 2 }).insertContent(tr(ctx.lang, "Toggle 标题", "Toggle heading")).run();
+      // put the cursor back on the title for editing. The heading
+      // starts empty: a prefilled "Toggle 标题" landed in the file
+      // whenever the user clicked away without typing.
+      chain.setHeading({ level: 2 }).run();
       const heading = currentBlock(editor);
       if (heading) {
         const after = heading.pos + heading.node.nodeSize;
@@ -848,18 +947,18 @@ function runSlash(
             editor.state.tr.insert(after, editor.schema.nodes.paragraph.create()),
           );
         }
-        editor
-          .chain()
-          .focus()
-          .setTextSelection({
-            from: heading.pos + 1,
-            to: heading.pos + heading.node.nodeSize - 1,
-          })
-          .run();
+        editor.chain().focus().setTextSelection(heading.pos + 1).run();
       }
     }
-    else if (entry.insert === "linkCard")
-      chain.insertContent({ type: "linkCard", attrs: { url: "https://example.com", title: "", bare: true } }).run();
+    else if (entry.insert === "linkCard") {
+      // Empty URL: the card opens in edit mode and serialises to
+      // nothing until a real URL is entered, instead of writing a
+      // placeholder example.com link into the note.
+      chain.insertContent({ type: "linkCard", attrs: { url: "", title: "", bare: true } }).run();
+    }
+    else if (entry.insert === "upload") {
+      runSlashUpload(editor, range, ctxRef);
+    }
     else chain.insertContent("![[").run();
     return;
   }
@@ -981,10 +1080,14 @@ const SlashList = forwardRef<
           : "insert" in entry
             ? `ins-${entry.insert}`
             : `action-${entry.action}`;
+  // Render in the ranked order, repeating a heading when the group
+  // changes: bucketing by group moved lower-ranked basic items above
+  // the selected best match ("/tab" highlighted Table but showed
+  // Quote first).
   const groups: { id: string; heading: string; entries: { entry: SlashEntry; index: number }[] }[] = [];
   items.forEach((entry, index) => {
     const group = "item" in entry ? entry.item.group : "turn" in entry ? "turn" : "template" in entry ? "template" : "action";
-    let bucket = groups.find((g) => g.id === group);
+    let bucket = groups[groups.length - 1]?.id === group ? groups[groups.length - 1] : undefined;
     if (!bucket) {
       bucket = {
         id: group,
@@ -1015,7 +1118,7 @@ const SlashList = forwardRef<
       <CommandList className="max-h-[340px]">
         <CommandEmpty>{tr(lang, "没有匹配的块", "No matching blocks")}</CommandEmpty>
         {groups.map((group) => (
-          <CommandGroup key={group.id} heading={group.heading}>
+          <CommandGroup key={`${group.id}-${group.entries[0]?.index ?? 0}`} heading={group.heading}>
             {group.entries.map(({ entry, index }) => {
               const label = "item" in entry ? slashItemTitle(entry.item, lang) : tr(lang, entry.zh, entry.en);
               const desc = "item" in entry ? slashItemDesc(entry.item, lang) : "";
@@ -1080,6 +1183,7 @@ export function makeSlash(ctxRef: { current: EditorCtx }) {
             if (allowed("toggle") && match("toggle", "折叠")) items.push({ insert: "toggle", zh: "Toggle 折叠标题", en: "Toggle heading" });
             if (allowed("linkCard") && match("link", "链接卡片", "bookmark", "书签")) items.push({ insert: "linkCard", zh: "链接卡片", en: "Link card" });
             if (allowed("file") && match("file", "文件")) items.push({ insert: "file", zh: "文件块", en: "File block" });
+            if (allowed("upload") && match("upload", "上传", "attachment", "附件", "image", "图片")) items.push({ insert: "upload", zh: "上传附件", en: "Upload attachment" });
             if (allowed("turn") && q && match("turn", "转换为", "convert")) {
               for (const entry of TURN_INTO) {
                 items.push({ turn: entry.id, zh: `转换为${entry.zh}`, en: `Turn into ${entry.en}` });

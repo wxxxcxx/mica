@@ -25,6 +25,7 @@ import "./tiptap.scss";
 import { tr } from "@/lib/i18n";
 import { apiClient } from "@/lib/api";
 import { stripFrontmatter } from "@/lib/markdown";
+import { createDebounced } from "@/lib/debounce";
 import type { EditorCtx } from "./extensions";
 import { buildExtensions, type TiptapEditorProps } from "./build";
 import {
@@ -213,6 +214,32 @@ export function TiptapEditor(props: TiptapEditorProps) {
   };
   const ctx = ctxRef.current;
   const emittedRef = useRef<string | null>(null);
+  // Whole-document serialisation per keystroke is the long-note
+  // bottleneck: coalesce typing bursts (250ms trailing, 1s max wait)
+  // and flush on blur / hide / unmount / note switch below.
+  const serializeRef = useRef<ReturnType<typeof createDebounced> | null>(null);
+  // The editor that produced the pending edit, captured at schedule
+  // time: by flush time (note switch / unmount) editorRef may point
+  // at the next note's editor or a destroyed one, and serialising
+  // that would drop the pending edit or emit the wrong note. A
+  // destroyed editor's state/doc still serialise fine.
+  const pendingEditorRef = useRef<Editor | null>(null);
+  if (serializeRef.current === null) {
+    serializeRef.current = createDebounced(
+      () => {
+        const ed = pendingEditorRef.current ?? editorRef.current;
+        pendingEditorRef.current = null;
+        if (!ed) return;
+        const markdown = ed.getMarkdown();
+        const normalized =
+          markdown.endsWith("\n") || markdown === "" ? markdown : `${markdown}\n`;
+        emittedRef.current = normalized;
+        propsRef.current.onChange(normalized);
+      },
+      250,
+      1000,
+    );
+  }
 
   const editor: Editor | null = useEditor(
     {
@@ -273,11 +300,10 @@ export function TiptapEditor(props: TiptapEditorProps) {
       },
       onUpdate: ({ editor: ed, transaction }) => {
         if (!transaction.docChanged) return;
-        const markdown = ed.getMarkdown();
-        const normalized = markdown.endsWith("\n") || markdown === "" ? markdown : `${markdown}\n`;
-        emittedRef.current = normalized;
-        propsRef.current.onChange(normalized);
+        pendingEditorRef.current = ed;
+        serializeRef.current?.schedule();
       },
+      onBlur: () => serializeRef.current?.flush(),
     },
     // mdShortcuts is read once when input-rule plugins are built, so
     // toggling it recreates the editor (selection restored below;
@@ -308,6 +334,59 @@ export function TiptapEditor(props: TiptapEditorProps) {
     };
   }, [editor]);
 
+  // Flush pending serialisation before the editor is recreated for
+  // another note (child effects clean up before EditorView swaps the
+  // body snapshot) and when the page hides.
+  useEffect(() => {
+    const onHide = () => serializeRef.current?.flush();
+    const onVisibility = () => {
+      if (document.visibilityState === "hidden") onHide();
+    };
+    window.addEventListener("pagehide", onHide);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      window.removeEventListener("pagehide", onHide);
+      document.removeEventListener("visibilitychange", onVisibility);
+      serializeRef.current?.flush();
+    };
+  }, [props.notePath]);
+
+  // Keep the hover snapshot fresh: typing above the hovered block
+  // shifts its position and can change its content/neighbours, so a
+  // snapshot taken at hover time pointed the block menu at a stale
+  // block. Map the position through each doc-changing transaction
+  // and re-read the block there.
+  useEffect(() => {
+    if (!editor) return;
+    const onTransaction = ({
+      transaction,
+    }: {
+      transaction: import("@tiptap/pm/state").Transaction;
+    }) => {
+      if (!transaction.docChanged) return;
+      setHoverBlock((prev) => {
+        if (!prev) return prev;
+        const mapped = transaction.mapping.map(prev.pos);
+        const fresh = blockAt(editor, mapped, "after");
+        if (fresh && fresh.pos === mapped) {
+          const sameNode = (a?: PMNode | null, b?: PMNode | null) =>
+            a === b || (a != null && b != null && a.eq(b));
+          return fresh.pos === prev.pos &&
+            sameNode(fresh.node, prev.node) &&
+            sameNode(fresh.prev, prev.prev) &&
+            sameNode(fresh.next, prev.next)
+            ? prev
+            : fresh;
+        }
+        return revalidateBlock(editor, prev);
+      });
+    };
+    editor.on("transaction", onTransaction);
+    return () => {
+      editor.off("transaction", onTransaction);
+    };
+  }, [editor]);
+
   // Live preferences: spellcheck and language apply without a note
   // switch. (mdShortcuts recreates the editor, above.)
   useEffect(() => {
@@ -333,6 +412,9 @@ export function TiptapEditor(props: TiptapEditorProps) {
   useEffect(() => {
     if (!editor || editor.isDestroyed) return;
     if (emittedRef.current === props.value) return;
+    // A pending serialisation of the pre-reload doc must not land
+    // after the external content replaces it.
+    serializeRef.current?.cancel();
     if (editor.getMarkdown() === props.value.replace(/\n$/, "")) return;
     emittedRef.current = props.value;
     // External reload (conflict resolution, another window's edit):
@@ -631,7 +713,7 @@ export function TiptapEditor(props: TiptapEditorProps) {
                 type="button"
                 variant="ghost"
                 size="icon-xs"
-                className="mica-handle-btn h-6 w-[22px] text-muted-foreground transition-[background-color,color,transform] motion-safe:active:scale-90"
+                className="mica-handle-btn mica-handle-plus h-6 w-[22px] text-muted-foreground transition-[background-color,color,transform] motion-safe:active:scale-90"
                 aria-label={tr(props.lang, "插入块", "Insert block")}
                 onPointerDown={() => { gripPressRef.current = null; }}
                 onMouseDown={(event) => event.preventDefault()}

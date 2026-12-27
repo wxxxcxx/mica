@@ -1299,6 +1299,7 @@ export function EditorView({
               value={body}
               onChange={(e) => {
                 sourceUndoRef.current.redo = [];
+                bodyRef.current = e.target.value;
                 setBody(e.target.value);
               }}
               onMouseUp={(e) => detectCompletion(e)}
@@ -1315,7 +1316,12 @@ export function EditorView({
               value={body}
               allNotes={allNotes}
               attachments={attachments}
-              onChange={setBody}
+              onChange={(next) => {
+                // Synchronous ref update: a flush during unmount or
+                // note switch must see this body before React rerenders.
+                bodyRef.current = next;
+                setBody(next);
+              }}
               onWiki={onWiki}
               onOpenTag={onOpenTag}
               isWikiResolved={isWikiResolved}

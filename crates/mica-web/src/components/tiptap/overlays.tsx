@@ -16,19 +16,49 @@ import {
 import { addListItemAfter, currentListItem, deleteListItem } from "./blockops";
 import type { EditorCtx } from "./extensions";
 
-function useEditorTick(editor: Editor) {
+/**
+ * Re-render triggers for overlays, kept as narrow as each overlay
+ * allows: fold triangles only move when the document, viewport, or
+ * scroll position changes (selection moves used to re-measure every
+ * foldable on every keystroke/click in long notes); list-item tools
+ * only exist while the selection is in a list item.
+ */
+function useEditorTick(editor: Editor, mode: "fold" | "list") {
   const [, setTick] = useState(0);
   useEffect(() => {
+    let raf = 0;
+    let wasActive = false;
     const update = () => setTick((value) => value + 1);
-    editor.on("selectionUpdate", update);
-    editor.on("transaction", update);
-    window.addEventListener("resize", update);
-    return () => {
-      editor.off("selectionUpdate", update);
-      editor.off("transaction", update);
-      window.removeEventListener("resize", update);
+    const throttled = () => {
+      if (raf) return;
+      raf = window.requestAnimationFrame(() => {
+        raf = 0;
+        update();
+      });
     };
-  }, [editor]);
+    const onTransaction = ({
+      transaction,
+    }: {
+      transaction: import("@tiptap/pm/state").Transaction;
+    }) => {
+      if (mode === "fold") {
+        if (transaction.docChanged) update();
+        return;
+      }
+      const active = currentListItem(editor) !== null;
+      if (active || wasActive) update();
+      wasActive = active;
+    };
+    editor.on("transaction", onTransaction);
+    window.addEventListener("resize", throttled);
+    if (mode === "fold") window.addEventListener("scroll", throttled, true);
+    return () => {
+      editor.off("transaction", onTransaction);
+      window.removeEventListener("resize", throttled);
+      window.removeEventListener("scroll", throttled, true);
+      if (raf) window.cancelAnimationFrame(raf);
+    };
+  }, [editor, mode]);
 }
 
 export function FoldOverlay({
@@ -40,10 +70,14 @@ export function FoldOverlay({
   ctx: EditorCtx;
   wrapRef: React.RefObject<HTMLDivElement | null>;
 }) {
-  useEditorTick(editor);
+  useEditorTick(editor, "fold");
   const [folded, setFolded] = useState<Set<string>>(() => loadFolded(ctx.notePath));
   const foldedRef = useRef(folded);
   foldedRef.current = folded;
+  const foldablesCacheRef = useRef<{
+    doc: Editor["state"]["doc"];
+    items: ReturnType<typeof foldablesIn>;
+  } | null>(null);
 
   // Push view state into the decoration plugin (meta-only transaction:
   // no doc change, so opening a note never rewrites it).
@@ -79,7 +113,15 @@ export function FoldOverlay({
   if (!wrap) return null;
   const wrapRect = wrap.getBoundingClientRect();
   const hidden = foldedRanges(editor.state.doc, folded);
-  const items = foldablesIn(editor.state.doc)
+  // foldablesIn walks the whole document; cache it per doc identity
+  // so scroll/resize re-renders only re-measure, never rescan.
+  if (foldablesCacheRef.current?.doc !== editor.state.doc) {
+    foldablesCacheRef.current = {
+      doc: editor.state.doc,
+      items: foldablesIn(editor.state.doc),
+    };
+  }
+  const items = foldablesCacheRef.current.items
     // A foldable inside another fold's hidden range has no visible row
     // to anchor its triangle to.
     .filter(
@@ -90,6 +132,9 @@ export function FoldOverlay({
       const dom = editor.view.nodeDOM(item.pos) as HTMLElement | null;
       if (!dom) return null;
       const rect = dom.getBoundingClientRect();
+      // Only measure/render near the viewport; off-screen triangles
+      // in a long note are pure layout cost.
+      if (rect.bottom < -400 || rect.top > window.innerHeight + 400) return null;
       // Centre the 18x22 button on the first line's glyphs (same
       // measurement as the drag handle) and keep it in the 22px lane
       // between handle tools and text so the two never overlap.
@@ -105,7 +150,7 @@ export function FoldOverlay({
       }
       return {
         item,
-        left: rect.left - wrapRect.left - 22,
+        left: Math.max(0, rect.left - wrapRect.left - 22),
         top: centre - wrapRect.top - 11,
       };
     })
@@ -178,7 +223,7 @@ export function ListItemOverlay({
   ctx: EditorCtx;
   wrapRef: React.RefObject<HTMLDivElement | null>;
 }) {
-  useEditorTick(editor);
+  useEditorTick(editor, "list");
   const wrap = wrapRef.current;
   if (!wrap) return null;
   const item = currentListItem(editor);
@@ -192,7 +237,7 @@ export function ListItemOverlay({
     <div
       className="mica-list-item-tools"
       style={{
-        left: rect.right - wrapRect.left + 4,
+        left: Math.min(rect.right - wrapRect.left + 4, wrapRect.width - 52),
         top: firstLine.top - wrapRect.top,
       }}
     >

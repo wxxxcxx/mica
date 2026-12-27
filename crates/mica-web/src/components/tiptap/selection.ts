@@ -32,7 +32,7 @@ export function makeBlockRangeExtension() {
         if (isNodeRangeSelection(selection)) {
           blocks = selectedBlocks(editor);
         } else if (selection instanceof NodeSelection && selection.node.isBlock) {
-          const block = blockAt(editor, selection.from);
+          const block = blockAt(editor, selection.from, "after");
           if (block && block.pos === selection.from) blocks = [block];
         }
         if (!blocks.length || !event.clipboardData) return false;

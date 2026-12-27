@@ -1383,7 +1383,12 @@ html[data-magicui-theme-vt="active"]::view-transition-new(root) { clip-path: var
   .editor-page.has-cover .page-icon { margin-top: -31px; }
   .page-icon-input { font-size: 36px; border-radius: 14px; }
   .title-input { font-size: 29px; margin-top: 14px; }
-  .page-actions { right: 8px; }
+  /* In-flow row above the scroll area: the absolute bar spanned
+     most of a phone's width and covered Add cover / cover actions. */
+  .page-actions {
+    position: static; align-self: flex-end; margin: 8px 8px 0;
+    max-width: calc(100vw - 16px); overflow-x: auto; opacity: 1;
+  }
   .page-actions .btn { padding: 0 7px; }
 }
 

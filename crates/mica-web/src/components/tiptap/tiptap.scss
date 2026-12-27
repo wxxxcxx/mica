@@ -84,6 +84,7 @@
 .mica-embed-image { display: inline-block; max-width: 100%; vertical-align: top; }
 .mica-embed-frame { position: relative; display: inline-block; max-width: 100%; }
 .mica-embed-frame img { display: block; width: 100%; }
+.mica-embed-frame.has-height img { height: 100%; }
 .mica-embed-caption {
   display: block; text-align: center; font-size: 0.875em;
   color: var(--muted-foreground); padding: 4px 2px 0;
@@ -273,7 +274,12 @@
     -webkit-backdrop-filter: blur(14px) saturate(1.4);
     border-top: 1px solid var(--border);
   }
-  .mica-handle-tools { margin-left: -46px; }
+  /* Page padding is 20px here: keep the grip inside it instead of
+     half off-screen, drop the plus (MobileToolbar has insert), and
+     hide the floating plus for the same reason. */
+  .mica-handle-tools { margin-left: -20px; }
+  .mica-handle-plus { display: none; }
+  .mica-floating-plus { display: none; }
 }
 
 /* Missing-features batch: fold, multi-select, cards, TOC, corner drag,

@@ -212,6 +212,9 @@ function CodeBlockView({ node, updateAttributes, editor, getPos, ctxRef }: React
   const [langQuery, setLangQuery] = useState("");
   const [langOpen, setLangOpen] = useState(false);
   const [captionOpen, setCaptionOpen] = useState(false);
+  // Escape must really cancel: closing unmounts the input, whose
+  // blur would otherwise save the cancelled text.
+  const captionCancelledRef = useRef(false);
   const [langSelected, setLangSelected] = useState("");
   const code = node.textContent;
   // Caption = italic paragraph directly below the code block (doc §9,
@@ -374,7 +377,7 @@ function CodeBlockView({ node, updateAttributes, editor, getPos, ctxRef }: React
             aria-pressed={Boolean(captionNode)}
             className={`size-[26px] text-muted-foreground transition-transform motion-safe:active:scale-90 ${captionNode ? "bg-accent text-accent-foreground" : ""}`}
             onMouseDown={(event) => event.preventDefault()}
-            onClick={() => setCaptionOpen((value) => !value)}
+            onClick={() => { captionCancelledRef.current = false; setCaptionOpen((value) => !value); }}
           >
             <Type className="size-3.5" />
           </TipButton>
@@ -432,10 +435,10 @@ function CodeBlockView({ node, updateAttributes, editor, getPos, ctxRef }: React
             defaultValue={captionNode?.node.textContent ?? ""}
             placeholder={tr(ctx.lang, "说明文字（块下斜体行）", "Caption (italic line below)")}
             aria-label={tr(ctx.lang, "说明文字", "Caption")}
-            onBlur={(event) => saveCaption(event.target.value)}
+            onBlur={(event) => { if (!captionCancelledRef.current) saveCaption(event.target.value); }}
             onKeyDown={(event) => {
               if (event.key === "Enter") (event.target as HTMLInputElement).blur();
-              if (event.key === "Escape") setCaptionOpen(false);
+              if (event.key === "Escape") { captionCancelledRef.current = true; setCaptionOpen(false); }
               event.stopPropagation();
             }}
             onMouseDown={(event) => event.stopPropagation()}
