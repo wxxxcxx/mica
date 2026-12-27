@@ -31,6 +31,15 @@ const TiptapEditor = lazy(() =>
   import("./tiptap/TiptapEditor").then((mod) => ({ default: mod.TiptapEditor })),
 );
 import { noteBodyAndGuard } from "./tiptap/guard";
+import { sourceCompletionAt } from "./tiptap/completion";
+import {
+  applicableSourceRedo,
+  applicableSourceUndo,
+  applySourceRedo,
+  applySourceUndo,
+  pushSourceUndo,
+  type SourceUndoStacks,
+} from "@/lib/sourceUndo";
 import { stripFrontmatter } from "@/lib/markdown";
 import {
   buildSavePayload,
@@ -171,8 +180,7 @@ export function EditorView({
   // Source-mode-only undo stack for discrete inserts (symbol bar,
   // completion). Tiptap owns undo/redo in block mode via StarterKit
   // history; this stack must never intercept it (see the key handler).
-  const undoStackRef = useRef<string[]>([]);
-  const redoStackRef = useRef<string[]>([]);
+  const sourceUndoRef = useRef<SourceUndoStacks>({ undo: [], redo: [] });
   const [propsOpen, setPropsOpen] = useState(() =>
     typeof window === "undefined" ? true : !window.matchMedia("(max-width: 767px)").matches,
   );
@@ -203,8 +211,7 @@ export function EditorView({
   }
 
   function clearSourceUndo() {
-    undoStackRef.current = [];
-    redoStackRef.current = [];
+    sourceUndoRef.current = { undo: [], redo: [] };
   }
 
   // Leaving source mode drops the source undo stack so a later source
@@ -335,45 +342,57 @@ export function EditorView({
     onSaveStateChange(saveState);
   }, [saveState, onSaveStateChange]);
 
-  function pushUndo(previous: string) {
-    if (previous === bodyRef.current) return;
-    const stack = undoStackRef.current;
-    if (stack[stack.length - 1] === previous) return;
-    stack.push(previous);
-    if (stack.length > 100) stack.shift();
-    redoStackRef.current = [];
-  }
-
-  function applyDiscreteBody(next: string) {
+  /**
+   * Discrete source-mode inserts (symbol bar, completion) record an
+   * undo entry: the textarea's native stack cannot see programmatic
+   * value changes, so without this Ctrl+Z after a symbol insert did
+   * nothing (or undid older typing).
+   */
+  function applyDiscreteBody(next: string, caretAfter: number, caretBefore: number) {
     const previous = bodyRef.current;
     if (previous === next) return;
-    pushUndo(previous);
+    pushSourceUndo(sourceUndoRef.current, {
+      before: previous,
+      after: next,
+      caretBefore,
+      caretAfter,
+    });
     bodyRef.current = next;
     setBody(next);
+  }
+
+  function restoreSourceCaret(caret: number) {
+    requestAnimationFrame(() => {
+      const textarea = sourceRef.current;
+      if (!textarea) return;
+      textarea.focus();
+      const clamped = Math.max(0, Math.min(caret, textarea.value.length));
+      textarea.setSelectionRange(clamped, clamped);
+    });
   }
 
   function undoEdit() {
-    const previous = undoStackRef.current.pop();
-    if (!previous) {
+    const applied = applySourceUndo(sourceUndoRef.current, bodyRef.current);
+    if (!applied) {
       onToast(tr(lang, "没有可撤销的操作", "Nothing to undo"), "info");
       return;
     }
-    redoStackRef.current.push(bodyRef.current);
-    bodyRef.current = previous;
-    setBody(previous);
+    bodyRef.current = applied.value;
+    setBody(applied.value);
     setCompletion(null);
+    restoreSourceCaret(applied.caret);
   }
 
   function redoEdit() {
-    const next = redoStackRef.current.pop();
-    if (!next) {
+    const applied = applySourceRedo(sourceUndoRef.current, bodyRef.current);
+    if (!applied) {
       onToast(tr(lang, "没有可重做的操作", "Nothing to redo"), "info");
       return;
     }
-    undoStackRef.current.push(bodyRef.current);
-    bodyRef.current = next;
-    setBody(next);
+    bodyRef.current = applied.value;
+    setBody(applied.value);
     setCompletion(null);
+    restoreSourceCaret(applied.caret);
   }
 
   useEffect(() => {
@@ -728,7 +747,18 @@ export function EditorView({
       // outside effectiveSource).
       if (!effectiveSource) return;
       if (target?.closest?.(".tiptap-doc, .modal-overlay, .cmd-overlay")) return;
-      if (target?.tagName === "TEXTAREA" || target?.tagName === "INPUT") return;
+      const inSourceEditor = Boolean(target?.closest?.(".source-editor"));
+      if ((target?.tagName === "TEXTAREA" || target?.tagName === "INPUT") && !inSourceEditor) {
+        return;
+      }
+      // Inside the source textarea, only intercept when a discrete
+      // insert is exactly undoable; otherwise the native stack owns
+      // Ctrl+Z for ordinary typing.
+      const applicable = isUndo
+        ? applicableSourceUndo(sourceUndoRef.current, bodyRef.current)
+        : applicableSourceRedo(sourceUndoRef.current, bodyRef.current);
+      if (inSourceEditor && !applicable) return;
+      if (!applicable) return;
       event.preventDefault();
       if (isUndo) undoEdit();
       else redoEdit();
@@ -747,36 +777,14 @@ export function EditorView({
     const rect = textarea.getBoundingClientRect();
     const x = "clientX" in event ? event.clientX : rect.left + 24;
     const y = "clientY" in event ? event.clientY : rect.top + 24;
-    const cursor = textarea.selectionStart;
-    const before = textarea.value.slice(0, cursor);
-    const wiki = before.match(/(!?)\[\[([^\]\n]*)$/);
-    if (wiki) {
-      setCompletion({
-        start: cursor - wiki[0].length,
-        end: cursor,
-        query: wiki[2],
-        embed: wiki[1] === "!",
-        tagMode: false,
-        x,
-        y: y + 18,
-      });
+    // Shared trigger logic: Chinese-glued triggers fire, code/math
+    // contexts and heading `#` do not (see tiptap/completion).
+    const match = sourceCompletionAt(textarea.value, textarea.selectionStart);
+    if (!match) {
+      setCompletion(null);
       return;
     }
-    const tag = before.match(/(?:^|\s)#([^\s#]*)$/);
-    if (tag) {
-      const query = tag[1];
-      setCompletion({
-        start: cursor - query.length - 1,
-        end: cursor,
-        query,
-        embed: false,
-        tagMode: true,
-        x,
-        y: y + 18,
-      });
-      return;
-    }
-    setCompletion(null);
+    setCompletion({ ...match, x, y: y + 18 });
   }
 
   function insertCompletion(value: string) {
@@ -785,8 +793,8 @@ export function EditorView({
     if (!textarea) return;
     const current = textarea.value;
     const next = `${current.slice(0, completion.start)}${value}${current.slice(completion.end)}`;
-    applyDiscreteBody(next);
     const cursor = completion.start + value.length;
+    applyDiscreteBody(next, cursor, completion.end);
     setCompletion(null);
     requestAnimationFrame(() => {
       textarea.focus();
@@ -844,8 +852,8 @@ export function EditorView({
     const start = textarea.selectionStart;
     const end = textarea.selectionEnd;
     const next = `${textarea.value.slice(0, start)}${text}${textarea.value.slice(end)}`;
-    applyDiscreteBody(next);
     const caret = start + text.length;
+    applyDiscreteBody(next, caret, start);
     requestAnimationFrame(() => {
       textarea.focus();
       textarea.setSelectionRange(caret, caret);
@@ -1289,7 +1297,10 @@ export function EditorView({
               ref={sourceRef}
               className="source-editor"
               value={body}
-              onChange={(e) => setBody(e.target.value)}
+              onChange={(e) => {
+                sourceUndoRef.current.redo = [];
+                setBody(e.target.value);
+              }}
               onMouseUp={(e) => detectCompletion(e)}
               onKeyUp={(e) => detectCompletion(e)}
               spellCheck={prefs.spellcheck}

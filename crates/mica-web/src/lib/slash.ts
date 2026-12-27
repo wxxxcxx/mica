@@ -279,3 +279,60 @@ export function filterSlashItems(query: string, lang: Lang): SlashItemDef[] {
     })
     .map((entry) => entry.item);
 }
+
+/**
+ * Where the slash menu was opened. Block insertion that is legal at the
+ * top level corrupts structure inside a table cell (Markdown cells hold
+ * inline content only), a list item (first child must stay a paragraph),
+ * or a callout/quote (tables, nested callouts and block atoms lift out
+ * or nest illegally when inserted at the caret). Entries are filtered
+ * by context, and runSlash re-checks before executing.
+ */
+export type SlashContext = "top" | "cell" | "list" | "callout" | "quote";
+
+const SLASH_INLINE_IDS = ["wikilink", "attachment", "tag", "file"];
+const SLASH_ALLOWED: Record<SlashContext, ReadonlySet<string> | null> = {
+  top: null, // everything
+  cell: new Set(SLASH_INLINE_IDS),
+  list: new Set(["p", "ul", "ol", "todo", ...SLASH_INLINE_IDS]),
+  callout: new Set([
+    "p",
+    "h1",
+    "h2",
+    "h3",
+    "quote",
+    "ul",
+    "ol",
+    "todo",
+    "code",
+    "mermaid",
+    "divider",
+    ...SLASH_INLINE_IDS,
+  ]),
+  quote: new Set([
+    "p",
+    "h1",
+    "h2",
+    "h3",
+    "quote",
+    "ul",
+    "ol",
+    "todo",
+    "code",
+    "mermaid",
+    "divider",
+    ...SLASH_INLINE_IDS,
+  ]),
+};
+
+/**
+ * `id` is a slash item id, or a synthetic entry kind: `turn`,
+ * `template`, `action`, `toc`, `toggle`, `linkCard`, `file`.
+ * Turn/template/action entries act on the top-level block, so they are
+ * top-level only.
+ */
+export function slashAllowedInContext(id: string, context: SlashContext): boolean {
+  const allowed = SLASH_ALLOWED[context];
+  if (allowed === null) return true;
+  return allowed.has(id);
+}

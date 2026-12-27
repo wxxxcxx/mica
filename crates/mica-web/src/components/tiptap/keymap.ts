@@ -5,6 +5,7 @@
 // NodeRangeSelection (see ./selection), the same selection Tiptap's
 // DragHandle extension drags.
 import { Extension, type Editor } from "@tiptap/core";
+import { Plugin, PluginKey } from "@tiptap/pm/state";
 import { NodeSelection, TextSelection } from "@tiptap/pm/state";
 import { closeHistory } from "@tiptap/pm/history";
 import { isNodeRangeSelection } from "@tiptap/extension-node-range";
@@ -70,9 +71,51 @@ function collapseToText(editor: Editor): boolean {
   return true;
 }
 
+/**
+ * Mark shortcuts over a selection containing an inline atom (wiki
+ * link/embed, image, inline math) serialise to wrappers the atom drops
+ * (`**[[Note]]**`). The bubble menu disables those actions; the
+ * keyboard equivalents are swallowed here for the same reason.
+ */
+function atomMarkGuard(editor: Editor) {
+  return new Plugin({
+    key: new PluginKey("micaAtomMarkGuard"),
+    props: {
+      handleKeyDown(_view, event) {
+        if (!(event.metaKey || event.ctrlKey) || event.altKey) return false;
+        const key = event.key.toLowerCase();
+        const isMarkShortcut =
+          (!event.shiftKey && (key === "b" || key === "i" || key === "e" || key === "k")) ||
+          (event.shiftKey && (key === "s" || key === "h"));
+        if (!isMarkShortcut) return false;
+        const { from, to } = editor.state.selection;
+        const { doc } = editor.state;
+        if (from === to) return false;
+        let hasAtom = false;
+        doc.nodesBetween(from, to, (node) => {
+          if (hasAtom) return false;
+          if (["wikiLink", "wikiEmbed", "image", "inlineMath"].includes(node.type.name)) {
+            hasAtom = true;
+            return false;
+          }
+          return true;
+        });
+        return hasAtom;
+      },
+    },
+  });
+}
+
 /** Block-selection keyboard layer (replication doc §3). */
 export const BlockKeys = Extension.create({
   name: "micaBlockKeys",
+  // Ahead of the mark extensions so the atom guard sees Mod-b/i/…
+  // before they apply; every shortcut below returns false when it does
+  // not apply, so nothing else is shadowed.
+  priority: 1000,
+  addProseMirrorPlugins() {
+    return [atomMarkGuard(this.editor as Editor)];
+  },
   addKeyboardShortcuts() {
     const editor = this.editor as Editor;
     return {

@@ -38,7 +38,18 @@ import {
 import { assetUrl } from "./extensions";
 import { loadCodeWrap, saveCodeWrap } from "@/lib/blockTools";
 import { tr, type Lang } from "@/lib/i18n";
-import { filterSlashItems, slashGroupLabel, slashItemDesc, slashItemTitle, type SlashItemDef } from "@/lib/slash";
+import {
+  filterSlashItems,
+  slashAllowedInContext,
+  slashGroupLabel,
+  slashItemDesc,
+  slashItemTitle,
+  type SlashContext,
+  type SlashItemDef,
+} from "@/lib/slash";
+import { splitFrontmatter } from "@/lib/markdown";
+import { scanGuard } from "./guard";
+import { insertPaste } from "./paste";
 import {
   ContextMenuItem,
   ContextMenuSeparator,
@@ -259,12 +270,26 @@ export function BlockMenuItems({
             );
             return;
           }
+          // Capture the drop point: the clipboard read is async, and
+          // pasting into a moved selection or a different note would
+          // land the text in the wrong place. Insertion itself honours
+          // the context (code/math = plain text, cell = inline only)
+          // via the same path as Cmd/Ctrl+V.
+          const { from, to } = editor.state.selection;
+          const notePath = ctx.notePath;
           void navigator.clipboard
             .readText()
             .then((text) => {
-              if (text) {
-                editor.chain().focus().insertContent(text, { contentType: "markdown" }).run();
+              if (!text || editor.isDestroyed) return;
+              const now = editor.state.selection;
+              if (ctx.notePath !== notePath || now.from !== from || now.to !== to) {
+                ctx.onToast(
+                  tr(ctx.lang, "光标已移动，粘贴已取消", "Cursor moved; paste cancelled"),
+                  "error",
+                );
+                return;
               }
+              insertPaste(editor, text, undefined, { fromMenu: true });
             })
             .catch(() =>
               ctx.onToast(
@@ -480,6 +505,28 @@ export function BlockMenuItems({
 }
 
 // ---------------------------------------------------------- selection menu
+/**
+ * True when the selection contains an inline atom that cannot carry
+ * marks (wiki link/embed, image, inline math). Applying bold/link/etc.
+ * across one serialises to a wrapper the atom drops (`**[[Note]]**`),
+ * so those actions are disabled while such a selection is active.
+ */
+export function selectionContainsAtom(editor: Editor): boolean {
+  const { from, to } = editor.state.selection;
+  const { doc } = editor.state;
+  if (from === to) return false;
+  let found = false;
+  doc.nodesBetween(from, to, (node) => {
+    if (found) return false;
+    if (["wikiLink", "wikiEmbed", "image", "inlineMath"].includes(node.type.name)) {
+      found = true;
+      return false;
+    }
+    return true;
+  });
+  return found;
+}
+
 /** Replication doc §5.1: only where inline marks can land. */
 export function selectionMenuShouldShow(editor: Editor): boolean {
   const { selection, doc } = editor.state;
@@ -521,6 +568,7 @@ export function SelectionToolbar({ editor, ctx }: { editor: Editor; ctx: EditorC
       highlight: ed.isActive("highlight"),
       link: ed.isActive("link"),
       linkHref: String(ed.getAttributes("link").href ?? ""),
+      hasAtom: selectionContainsAtom(ed),
     }),
   });
   const selectionKey = state ? `${state.from}:${state.to}` : "";
@@ -542,6 +590,7 @@ export function SelectionToolbar({ editor, ctx }: { editor: Editor; ctx: EditorC
     }
   }, [linkMode, selectionKey, state]);
   const inCode = state?.code ?? false;
+  const hasAtom = state?.hasAtom ?? false;
   const toggle = (
     value: string,
     label: string,
@@ -552,6 +601,7 @@ export function SelectionToolbar({ editor, ctx }: { editor: Editor; ctx: EditorC
       <TooltipTrigger asChild>
         <ToggleGroupItem
           value={value}
+          disabled={hasAtom}
           aria-label={label}
           className="size-8 min-w-8 px-0 transition-transform motion-safe:active:scale-90"
           onMouseDown={(event) => event.preventDefault()}
@@ -560,7 +610,11 @@ export function SelectionToolbar({ editor, ctx }: { editor: Editor; ctx: EditorC
           {icon}
         </ToggleGroupItem>
       </TooltipTrigger>
-      <TooltipContent side="top" sideOffset={6}>{label}</TooltipContent>
+      <TooltipContent side="top" sideOffset={6}>
+        {hasAtom
+          ? tr(ctx.lang, "选区含双链/图片等，格式无法保留", "Selection contains a link/image; formatting would be lost")
+          : label}
+      </TooltipContent>
     </Tooltip>
   );
   const active = [
@@ -693,6 +747,7 @@ export function SelectionToolbar({ editor, ctx }: { editor: Editor; ctx: EditorC
               </TipButton>
             )}
             <TipButton
+              disabled={hasAtom}
               label={tr(ctx.lang, "行内公式", "Inline math")}
               className="size-8 transition-transform motion-safe:active:scale-90"
               onMouseDown={(event) => event.preventDefault()}
@@ -706,6 +761,7 @@ export function SelectionToolbar({ editor, ctx }: { editor: Editor; ctx: EditorC
               <Sigma className="size-4" />
             </TipButton>
             <TipButton
+              disabled={hasAtom}
               label={tr(ctx.lang, "清除格式", "Clear format")}
               className="size-8 transition-transform motion-safe:active:scale-90"
               onMouseDown={(event) => event.preventDefault()}
@@ -728,7 +784,44 @@ type SlashEntry =
   | { insert: "toc" | "toggle" | "linkCard" | "file"; zh: string; en: string }
   | { template: string; zh: string; en: string };
 
-function runSlash(editor: Editor, range: { from: number; to: number }, entry: SlashEntry, ctx: EditorCtx) {
+/** Innermost structural context at a position, for slash filtering. */
+export function slashContextAt(editor: Editor, pos: number): SlashContext {
+  const $pos = editor.state.doc.resolve(pos);
+  let context: SlashContext = "top";
+  for (let depth = 1; depth <= $pos.depth; depth += 1) {
+    const name = $pos.node(depth).type.name;
+    if (name === "tableCell" || name === "tableHeader") return "cell";
+    if (name === "listItem" || name === "taskItem") context = "list";
+    else if (name === "callout" && context === "top") context = "callout";
+    else if (name === "blockquote" && context === "top") context = "quote";
+  }
+  return context;
+}
+
+function slashEntryId(entry: SlashEntry): string {
+  if ("item" in entry) return entry.item.id;
+  if ("turn" in entry) return "turn";
+  if ("template" in entry) return "template";
+  if ("action" in entry) return "action";
+  return entry.insert;
+}
+
+function runSlash(
+  editor: Editor,
+  range: { from: number; to: number },
+  entry: SlashEntry,
+  ctxRef: { current: EditorCtx },
+) {
+  const ctx = ctxRef.current;
+  // Defence in depth: items are filtered by context, but a stale menu
+  // must never insert a block the drop context cannot hold.
+  if (!slashAllowedInContext(slashEntryId(entry), slashContextAt(editor, range.from))) {
+    ctx.onToast(
+      tr(ctx.lang, "此处不能插入该块", "That block cannot be inserted here"),
+      "error",
+    );
+    return;
+  }
   const chain = editor.chain().focus().deleteRange(range);
   if ("turn" in entry) {
     chain.run();
@@ -767,18 +860,63 @@ function runSlash(editor: Editor, range: { from: number; to: number }, entry: Sl
     }
     else if (entry.insert === "linkCard")
       chain.insertContent({ type: "linkCard", attrs: { url: "https://example.com", title: "", bare: true } }).run();
-    else chain.insertContent("![[ ").run();
+    else chain.insertContent("![[").run();
     return;
   }
   if ("template" in entry) {
-    chain.run();
+    // The load is async: keep the slash text in place until it lands,
+    // then re-verify the note, the caret, and the slash range itself
+    // before inserting. Frontmatter (YAML/TOML/JSON) is stripped with
+    // the shared splitter, and guard constructs block the insert
+    // instead of being mangled by the block editor.
+    const notePath = ctx.notePath;
+    const expectedText = editor.state.doc.textBetween(range.from, range.to);
     void ctx.loadTemplateContent(entry.template).then((content) => {
+      const nowCtx = ctxRef.current;
       if (content === null) {
-        ctx.onToast(tr(ctx.lang, "模板读取失败", "Template failed to load"), "error");
+        nowCtx.onToast(tr(nowCtx.lang, "模板读取失败", "Template failed to load"), "error");
         return;
       }
-      const body = content.replace(/^---\n[\s\S]*?\n---\n?/, "").trim();
-      if (body) editor.chain().focus().insertContent(body, { contentType: "markdown" }).run();
+      const selection = editor.state.selection;
+      const rangeIntact =
+        !editor.isDestroyed &&
+        range.to <= editor.state.doc.content.size &&
+        editor.state.doc.textBetween(range.from, range.to) === expectedText &&
+        selection.from >= range.from &&
+        selection.to <= range.to;
+      if (nowCtx.notePath !== notePath || !rangeIntact) {
+        nowCtx.onToast(
+          tr(nowCtx.lang, "光标已移动，模板未插入", "Cursor moved; template not inserted"),
+          "error",
+        );
+        return;
+      }
+      const split = splitFrontmatter(content);
+      const body = split.body.trim();
+      const guardHits = split.malformed
+        ? [{ zh: "无法解析的 Frontmatter", en: "unparseable frontmatter" }]
+        : scanGuard(body);
+      if (guardHits.length > 0) {
+        nowCtx.onToast(
+          tr(
+            nowCtx.lang,
+            `模板含块编辑会损坏的构造（${guardHits.map((hit) => hit.zh).join("、")}），未插入`,
+            `Template contains constructs block editing would corrupt (${guardHits.map((hit) => hit.en).join(", ")}); not inserted`,
+          ),
+          "error",
+        );
+        return;
+      }
+      if (!body) {
+        nowCtx.onToast(tr(nowCtx.lang, "模板为空，未插入", "Template is empty; not inserted"), "info");
+        return;
+      }
+      editor
+        .chain()
+        .focus()
+        .deleteRange(range)
+        .insertContent(body, { contentType: "markdown" })
+        .run();
     });
     return;
   }
@@ -810,8 +948,8 @@ function runSlash(editor: Editor, range: { from: number; to: number }, entry: Sl
       if (block) turnInto(editor, block, "callout");
       break;
     }
-    case "wikilink": chain.insertContent("[[ ").run(); break;
-    case "attachment": chain.insertContent("![[ ").run(); break;
+    case "wikilink": chain.insertContent("[[").run(); break;
+    case "attachment": chain.insertContent("![[").run(); break;
     case "tag": chain.insertContent("#").run(); break;
     default: chain.run();
   }
@@ -926,31 +1064,35 @@ export function makeSlash(ctxRef: { current: EditorCtx }) {
           pluginKey: new PluginKey("micaSlash"),
           startOfLine: true,
           allowSpaces: false,
-          shouldShow: ({ editor: ed, range }) => completionAllowed(ed, range.from),
-          items: ({ query }) => {
+          shouldShow: ({ editor: ed, range }) => completionAllowed(ed, range.from, "slash"),
+          items: ({ query, editor: ed }) => {
             const ctx = ctxRef.current;
-            const items: SlashEntry[] = filterSlashItems(query, ctx.lang).map((item) => ({ item }));
+            const context = slashContextAt(ed, ed.state.selection.from);
+            const allowed = (id: string) => slashAllowedInContext(id, context);
+            const items: SlashEntry[] = filterSlashItems(query, ctx.lang)
+              .filter((item) => allowed(item.id))
+              .map((item) => ({ item }));
             const q = query.toLowerCase();
             const match = (...words: string[]) => !q || words.some((w) => w.toLowerCase().includes(q) || q.includes(w.toLowerCase()));
-            if (match("duplicate", "复制")) items.push({ action: "duplicate", zh: "复制当前块", en: "Duplicate block" });
-            if (match("delete", "删除")) items.push({ action: "delete", zh: "删除当前块", en: "Delete block" });
-            if (match("toc", "目录", "table of contents")) items.push({ insert: "toc", zh: "目录 (TOC)", en: "Table of contents" });
-            if (match("toggle", "折叠")) items.push({ insert: "toggle", zh: "Toggle 折叠标题", en: "Toggle heading" });
-            if (match("link", "链接卡片", "bookmark", "书签")) items.push({ insert: "linkCard", zh: "链接卡片", en: "Link card" });
-            if (match("file", "文件")) items.push({ insert: "file", zh: "文件块", en: "File block" });
-            if (q && match("turn", "转换为", "convert")) {
+            if (allowed("action") && match("duplicate", "复制")) items.push({ action: "duplicate", zh: "复制当前块", en: "Duplicate block" });
+            if (allowed("action") && match("delete", "删除")) items.push({ action: "delete", zh: "删除当前块", en: "Delete block" });
+            if (allowed("toc") && match("toc", "目录", "table of contents")) items.push({ insert: "toc", zh: "目录 (TOC)", en: "Table of contents" });
+            if (allowed("toggle") && match("toggle", "折叠")) items.push({ insert: "toggle", zh: "Toggle 折叠标题", en: "Toggle heading" });
+            if (allowed("linkCard") && match("link", "链接卡片", "bookmark", "书签")) items.push({ insert: "linkCard", zh: "链接卡片", en: "Link card" });
+            if (allowed("file") && match("file", "文件")) items.push({ insert: "file", zh: "文件块", en: "File block" });
+            if (allowed("turn") && q && match("turn", "转换为", "convert")) {
               for (const entry of TURN_INTO) {
                 items.push({ turn: entry.id, zh: `转换为${entry.zh}`, en: `Turn into ${entry.en}` });
               }
             }
             for (const tpl of ctx.templates) {
-              if (q && match("template", "模板", tpl.name)) {
+              if (allowed("template") && q && match("template", "模板", tpl.name)) {
                 items.push({ template: tpl.name, zh: `插入模板：${tpl.name}`, en: `Insert template: ${tpl.name}` });
               }
             }
             return items;
           },
-          command: ({ editor: ed, range, props }) => runSlash(ed, range, props, ctxRef.current),
+          command: ({ editor: ed, range, props }) => runSlash(ed, range, props, ctxRef),
           render: () => ({
             onStart(props: SuggestionProps<SlashEntry, SlashEntry>) {
               renderer = new ReactRenderer(SlashList, {
@@ -1008,10 +1150,18 @@ export function MobileToolbar({ editor, ctx }: { editor: Editor; ctx: EditorCtx 
     };
   }, [editor]);
   if (!focused) return null;
-  const btn = (label: string, onClick: () => void, icon: React.ReactNode, active = false) => (
+  const hasAtom = selectionContainsAtom(editor);
+  const btn = (
+    label: string,
+    onClick: () => void,
+    icon: React.ReactNode,
+    active = false,
+    disabled = false,
+  ) => (
     <TipButton
       label={label}
       side="top"
+      disabled={disabled}
       aria-pressed={active || undefined}
       className={`size-[38px] shrink-0 transition-transform motion-safe:active:scale-90 ${active ? "bg-accent text-accent-foreground" : ""}`}
       onMouseDown={(event) => event.preventDefault()}
@@ -1024,14 +1174,13 @@ export function MobileToolbar({ editor, ctx }: { editor: Editor; ctx: EditorCtx 
   return (
     <div className="mica-mobile-toolbar" style={{ bottom }} role="toolbar" aria-label={tr(ctx.lang, "编辑工具栏", "Editor toolbar")}>
       {btn(tr(ctx.lang, "插入块", "Insert block"), () => insertSlashBlock(editor), <Plus className="size-4" />)}
-      {btn(tr(ctx.lang, "加粗", "Bold"), () => editor.chain().focus().toggleBold().run(), <Bold className="size-4" />, editor.isActive("bold"))}
-      {btn(tr(ctx.lang, "斜体", "Italic"), () => editor.chain().focus().toggleItalic().run(), <Italic className="size-4" />, editor.isActive("italic"))}
-      {btn(tr(ctx.lang, "行内代码", "Code"), () => editor.chain().focus().toggleCode().run(), <Code className="size-4" />, editor.isActive("code"))}
-      {btn(tr(ctx.lang, "删除线", "Strikethrough"), () => editor.chain().focus().toggleStrike().run(), <Strikethrough className="size-4" />, editor.isActive("strike"))}
-      {btn(tr(ctx.lang, "高亮", "Highlight"), () => editor.chain().focus().toggleHighlight().run(), <Highlighter className="size-4" />, editor.isActive("highlight"))}
-      {btn(tr(ctx.lang, "链接", "Link"), () => window.dispatchEvent(new CustomEvent("mica:link-editor")), <LinkIcon className="size-4" />, editor.isActive("link"))}
-      {editor.isActive("link") && btn(tr(ctx.lang, "移除链接", "Remove link"), () => editor.chain().focus().extendMarkRange("link").unsetLink().run(), <Unlink className="size-4" />)}
-      {btn(tr(ctx.lang, "清除格式", "Clear format"), () => editor.chain().focus().unsetAllMarks().run(), <Eraser className="size-4" />)}
+      {btn(tr(ctx.lang, "加粗", "Bold"), () => editor.chain().focus().toggleBold().run(), <Bold className="size-4" />, editor.isActive("bold"), hasAtom)}
+      {btn(tr(ctx.lang, "斜体", "Italic"), () => editor.chain().focus().toggleItalic().run(), <Italic className="size-4" />, editor.isActive("italic"), hasAtom)}
+      {btn(tr(ctx.lang, "行内代码", "Code"), () => editor.chain().focus().toggleCode().run(), <Code className="size-4" />, editor.isActive("code"), hasAtom)}
+      {btn(tr(ctx.lang, "删除线", "Strikethrough"), () => editor.chain().focus().toggleStrike().run(), <Strikethrough className="size-4" />, editor.isActive("strike"), hasAtom)}
+      {btn(tr(ctx.lang, "高亮", "Highlight"), () => editor.chain().focus().toggleHighlight().run(), <Highlighter className="size-4" />, editor.isActive("highlight"), hasAtom)}
+      {btn(tr(ctx.lang, "链接", "Link"), () => window.dispatchEvent(new CustomEvent("mica:link-editor")), <LinkIcon className="size-4" />, editor.isActive("link"), hasAtom)}      {editor.isActive("link") && btn(tr(ctx.lang, "移除链接", "Remove link"), () => editor.chain().focus().extendMarkRange("link").unsetLink().run(), <Unlink className="size-4" />)}
+      {btn(tr(ctx.lang, "清除格式", "Clear format"), () => editor.chain().focus().unsetAllMarks().run(), <Eraser className="size-4" />, false, hasAtom)}
       <Separator orientation="vertical" className="mx-0.5 h-6 shrink-0 self-center" />
       {btn(tr(ctx.lang, "标题", "Heading"), () => editor.chain().focus().toggleHeading({ level: 2 }).run(), <Type className="size-4" />, editor.isActive("heading", { level: 2 }))}
       {btn(tr(ctx.lang, "引用", "Quote"), () => editor.chain().focus().toggleBlockquote().run(), <Quote className="size-4" />, editor.isActive("blockquote"))}
@@ -1048,7 +1197,7 @@ export function MobileToolbar({ editor, ctx }: { editor: Editor; ctx: EditorCtx 
       }, <IndentDecrease className="size-4" />)}
       {btn(tr(ctx.lang, "撤销", "Undo"), () => editor.chain().focus().undo().run(), <Undo2 className="size-4" />)}
       {btn(tr(ctx.lang, "重做", "Redo"), () => editor.chain().focus().redo().run(), <Redo2 className="size-4" />)}
-      {btn(tr(ctx.lang, "双链", "Wiki link"), () => insert("[[ "), <LinkIcon className="size-4" />)}
+      {btn(tr(ctx.lang, "双链", "Wiki link"), () => insert("[["), <LinkIcon className="size-4" />)}
       {btn(tr(ctx.lang, "标签", "Tag"), () => insert("#"), <Type className="size-4" />)}
       <Separator orientation="vertical" className="mx-0.5 h-6 shrink-0 self-center" />
       {["|", "`", "$", ">", "-", "[[", "]]"].map((symbol) => (

@@ -31,9 +31,11 @@ import {
   BlockMenuItems,
   MobileToolbar,
   SelectionToolbar,
+  selectionContainsAtom,
   selectionMenuShouldShow,
   type BlockMenuActions,
 } from "./menus";
+import { insertPaste } from "./paste";
 import { TableOverlay } from "./tableui";
 import { FoldOverlay, ListItemOverlay } from "./overlays";
 import {
@@ -212,7 +214,7 @@ export function TiptapEditor(props: TiptapEditorProps) {
   const ctx = ctxRef.current;
   const emittedRef = useRef<string | null>(null);
 
-  const editor = useEditor(
+  const editor: Editor | null = useEditor(
     {
       extensions: buildExtensions(props, ctxRef),
       content: props.value,
@@ -223,51 +225,21 @@ export function TiptapEditor(props: TiptapEditorProps) {
           class: "tiptap-doc",
           spellcheck: String(props.prefs.spellcheck),
         },
-        handlePaste: (view, event) => {
+        handlePaste: (_view, event) => {
+          // Shared with the block menu's Paste item (see ./paste):
+          // code/math pastes literal, table cells take inline content
+          // only, TSV becomes a table, rich text keeps its formatting,
+          // and Markdown parses only on strong signals. Returning
+          // false leaves ordinary plain text to ProseMirror's default.
           const editor = editorRef.current;
-          // Files on the clipboard belong to the FileHandler plugin
-          // (upload + embed). Returning false here lets it run;
-          // handling the text side as well inserted image+text twice
-          // (or text only, losing the image).
+          if (!editor || editor.isDestroyed) return false;
+          // Image files belong to FileHandler's upload path, not to
+          // the HTML flavour that accompanies them.
           if (event.clipboardData?.files.length) return false;
           const text = event.clipboardData?.getData("text/plain") ?? "";
-          if (!text || !editor || editor.isDestroyed) return false;
-          // Never hijack paste inside a code block: TSV/Markdown there
-          // is literal code text.
-          const { $from } = view.state.selection;
-          for (let depth = $from.depth; depth > 0; depth -= 1) {
-            if ($from.node(depth).type.name === "codeBlock") return false;
-          }
-          if (text.includes("\t") && text.trim().includes("\n")) {
-            const rows = text.trim().split(/\r?\n/).map((line) => line.split("\t"));
-            const width = rows[0].length;
-            // Only a rectangular TSV grid is a table; ragged tabbed
-            // text (code, logs) pastes as-is.
-            if (width < 2 || rows.some((row) => row.length !== width)) return false;
-            const cell = (value: string) => value.replace(/\|/g, "\\|").trim() || " ";
-            const head = `| ${Array.from({ length: width }, (_, i) => cell(rows[0][i] ?? "")).join(" | ")} |`;
-            const sep = `| ${Array.from({ length: width }, () => "---").join(" | ")} |`;
-            const rest = rows
-              .slice(1)
-              .map((row) => `| ${Array.from({ length: width }, (_, i) => cell(row[i] ?? "")).join(" | ")} |`);
-            editor
-              .chain()
-              .focus()
-              .insertContent([head, sep, ...rest].join("\n"), { contentType: "markdown" })
-              .run();
-            return true;
-          }
-          const hasHtml = Boolean(event.clipboardData?.getData("text/html"));
-          const looksMarkdown =
-            /(^|\n)(#{1,6} |[-*+] |\d+\. |> |```|\|.*\|)/.test(text) ||
-            text.includes("[[") ||
-            (text.includes("\n\n") && /[*_`~\[]/.test(text));
-          if (!hasHtml && looksMarkdown) {
-            editor.chain().focus().insertContent(text, { contentType: "markdown" }).run();
-            return true;
-          }
-          return false;
-        },
+          const html = event.clipboardData?.getData("text/html") ?? "";
+          if (!text && !html) return false;
+          return insertPaste(editor, text, html);        },
         handleDrop: (view, event, slice, moved): boolean => {
           // Alt+drag from the grip copies the dragged blocks: insert
           // the copy ourselves in ONE transaction and stop
@@ -390,7 +362,7 @@ export function TiptapEditor(props: TiptapEditorProps) {
   useEffect(() => {
     if (!editor) return;
     const open = () => {
-      if (editor.isActive("codeBlock")) return;
+      if (editor.isActive("codeBlock") || selectionContainsAtom(editor)) return;
       if (editor.state.selection.empty && editor.isActive("link")) {
         editor.chain().focus().extendMarkRange("link").run();
       }

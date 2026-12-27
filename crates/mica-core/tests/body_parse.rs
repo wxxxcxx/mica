@@ -293,6 +293,16 @@ fn spans_stay_exact_with_entities_and_backslash_escapes() {
 }
 
 #[test]
+fn tag_glued_to_cjk_text_is_a_tag_but_ascii_words_are_not() {
+    let content = "中文#标签 后文。#标点 C# example.com#frag\n";
+    let note = parse_note(note_id("notes/cjk_tag.md"), content, None);
+    assert_eq!(
+        note.tags.iter().map(|t| t.tag.as_str()).collect::<Vec<_>>(),
+        vec!["标签", "标点"]
+    );
+}
+
+#[test]
 fn inline_scan_can_disable_tags_while_keeping_links() {
     let out = mica_core::parse::inline::scan_inline("#tag [[Link]]", 10, false);
     assert!(out.tags.is_empty());

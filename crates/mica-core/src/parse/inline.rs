@@ -122,15 +122,28 @@ fn push_wiki_link(out: &mut InlineElements, inner: &str, start: usize, end: usiz
 }
 
 /// A `#` may start a tag at the beginning of text or after whitespace/punctuation
-/// that is neither alphanumeric nor `/`, `:` or another `#`.
+/// that is neither alphanumeric nor `/`, `:` or another `#`. CJK text is
+/// written without spaces, so a tag glued to a Han/Kana/Hangul character
+/// (`中文#标签`) is also a tag — matching the web editor's completion and
+/// decoration rules; ASCII words (`C#`, `example.com#frag`) are not.
 fn tag_boundary_ok(text: &str, hash_idx: usize) -> bool {
     match text[..hash_idx].chars().next_back() {
         None => true,
         Some(prev) => {
             prev.is_whitespace()
+                || is_cjk(prev)
                 || (!prev.is_alphanumeric() && prev != '/' && prev != ':' && prev != '#')
         }
     }
+}
+
+fn is_cjk(ch: char) -> bool {
+    matches!(ch,
+        '\u{3400}'..='\u{4dbf}'
+        | '\u{4e00}'..='\u{9fff}'
+        | '\u{f900}'..='\u{faff}'
+        | '\u{3040}'..='\u{30ff}'
+        | '\u{ac00}'..='\u{d7af}')
 }
 
 fn is_tag_char(ch: char) -> bool {

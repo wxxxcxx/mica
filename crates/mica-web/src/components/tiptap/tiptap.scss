@@ -105,6 +105,14 @@
 }
 .mica-callout-title::placeholder { color: inherit; opacity: 0.75; }
 .mica-callout-body > p { padding: 0; }
+.mica-callout-title-wrap { position: relative; }
+.mica-callout-title-menu {
+  position: absolute; left: 0; bottom: calc(100% + 6px); z-index: 40;
+  display: flex; gap: 2px; padding: 4px;
+  background: var(--popover, var(--background)); color: var(--popover-foreground, inherit);
+  border: 1px solid var(--border); border-radius: 10px;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.14);
+}
 .mica-inline-math { cursor: pointer; border-radius: 4px; padding: 0 2px; }
 .mica-inline-math:hover { background: var(--muted); }
 .mica-block-math { text-align: center; padding: 10px 2px; cursor: pointer; border-radius: 8px; }

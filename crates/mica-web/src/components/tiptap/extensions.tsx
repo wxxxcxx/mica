@@ -25,7 +25,21 @@ import { encodePath } from "@/lib/api";
 import { tr, type Lang } from "@/lib/i18n";
 import { CALLOUT_STYLES, CALLOUT_TYPES, isRemoteUrl } from "@/lib/blockTools";
 import { EmojiPicker } from "../EmojiPicker";
-import { ExternalLink, File as FileIcon } from "lucide-react";
+import {
+  Bold,
+  Code,
+  ExternalLink,
+  File as FileIcon,
+  Highlighter,
+  Italic,
+  Strikethrough,
+} from "lucide-react";
+import {
+  completionTrailingSpace,
+  findTags,
+  matchCompletion,
+  type CompletionTrigger,
+} from "./completion";
 import { fileKindLabel, formatBytes, joinCalloutEmoji, splitCalloutEmoji } from "./missing";
 import {
   DropdownMenu,
@@ -605,6 +619,64 @@ function CalloutView({ node, updateAttributes, ctxRef, editor }: ReactNodeViewPr
     [],
   );
   const style = CALLOUT_STYLES[kind] ?? { icon: "💡", tone: "note", zh: kind, en: kind };
+  // The title is a plain attribute edited through an <input>, outside
+  // the ProseMirror selection, so the bubble menu can never see a title
+  // selection. It gets its own floating format menu; marks are written
+  // as Markdown delimiters into the title, which is exactly how the
+  // callout header serialises (`> [!NOTE] **Title**`).
+  const titleInputRef = useRef<HTMLInputElement>(null);
+  const [titleSelection, setTitleSelection] = useState<{ start: number; end: number } | null>(null);
+  const wrapTitleSelection = (marker: string) => {
+    const selection = titleSelection;
+    if (!selection || selection.start === selection.end) return;
+    const { start, end } = selection;
+    const selected = title.slice(start, end);
+    let next: string;
+    let nextStart: number;
+    let nextEnd: number;
+    if (selected.length > marker.length * 2 && selected.startsWith(marker) && selected.endsWith(marker)) {
+      next = title.slice(0, start) + selected.slice(marker.length, -marker.length) + title.slice(end);
+      nextStart = start;
+      nextEnd = end - marker.length * 2;
+    } else if (
+      title.slice(start - marker.length, start) === marker &&
+      title.slice(end, end + marker.length) === marker
+    ) {
+      next = title.slice(0, start - marker.length) + selected + title.slice(end + marker.length);
+      nextStart = start - marker.length;
+      nextEnd = end - marker.length;
+    } else {
+      next = `${title.slice(0, start)}${marker}${selected}${marker}${title.slice(end)}`;
+      nextStart = start + marker.length;
+      nextEnd = end + marker.length;
+    }
+    setTitle(next);
+    titleRef.current = next;
+    updateAttributes({ title: next, inlineBody: false });
+    setTitleSelection({ start: nextStart, end: nextEnd });
+    requestAnimationFrame(() => {
+      titleInputRef.current?.focus();
+      titleInputRef.current?.setSelectionRange(nextStart, nextEnd);
+    });
+  };
+  const titleFormatButton = (label: string, marker: string, icon: React.ReactNode) => (
+    <Tooltip key={marker}>
+      <TooltipTrigger asChild>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-xs"
+          className="size-8 transition-transform motion-safe:active:scale-90"
+          aria-label={label}
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => wrapTitleSelection(marker)}
+        >
+          {icon}
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent side="top" sideOffset={6}>{label}</TooltipContent>
+    </Tooltip>
+  );
   return (
     <NodeViewWrapper className={`callout callout-${style.tone} mica-callout`}>
       <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
@@ -650,52 +722,65 @@ function CalloutView({ node, updateAttributes, ctxRef, editor }: ReactNodeViewPr
         </DropdownMenuContent>
       </DropdownMenu>
       <div className="callout-content">
-        <Input
-          className="mica-callout-title h-auto border-0 px-0 shadow-none focus-visible:ring-0 dark:bg-transparent"
-          contentEditable={false}
-          value={title}
-          placeholder={tr(ctx.lang, style.zh, style.en)}
-          aria-label={tr(ctx.lang, "Callout 标题", "Callout title")}
-          onChange={(event) => {
-            setTitle(event.target.value);
-            if (composingRef.current) return;
-            if (commitTimerRef.current !== null) {
-              window.clearTimeout(commitTimerRef.current);
-            }
-            commitTimerRef.current = window.setTimeout(() => {
-              commitTimerRef.current = null;
-              commitRef.current();
-            }, 500);
-          }}
-          onCompositionStart={() => {
-            composingRef.current = true;
-            if (commitTimerRef.current !== null) {
-              window.clearTimeout(commitTimerRef.current);
-              commitTimerRef.current = null;
-            }
-          }}
-          onCompositionEnd={(event) => {
-            composingRef.current = false;
-            setTitle(event.currentTarget.value);
-            titleRef.current = event.currentTarget.value;
-            commitTimerRef.current = window.setTimeout(() => {
-              commitTimerRef.current = null;
-              commitRef.current();
-            }, 500);
-          }}
-          onFocus={() => {
-            focusedRef.current = true;
-          }}
-          onBlur={() => {
-            focusedRef.current = false;
-            commitTitle();
-          }}
-          onMouseDown={(event) => event.stopPropagation()}
-          onPointerDown={(event) => event.stopPropagation()}
-          onClick={(event) => event.stopPropagation()}
-          onKeyDown={(event) => event.stopPropagation()}
-          onKeyUp={(event) => event.stopPropagation()}
-        />
+        <div className="mica-callout-title-wrap">
+          {titleSelection && titleSelection.start !== titleSelection.end && (
+            <div className="mica-callout-title-menu" role="toolbar" aria-label={tr(ctx.lang, "标题格式", "Title format")}>
+              {titleFormatButton(tr(ctx.lang, "加粗", "Bold"), "**", <Bold className="size-4" />)}
+              {titleFormatButton(tr(ctx.lang, "斜体", "Italic"), "*", <Italic className="size-4" />)}
+              {titleFormatButton(tr(ctx.lang, "删除线", "Strikethrough"), "~~", <Strikethrough className="size-4" />)}
+              {titleFormatButton(tr(ctx.lang, "高亮", "Highlight"), "==", <Highlighter className="size-4" />)}
+              {titleFormatButton(tr(ctx.lang, "行内代码", "Inline code"), "`", <Code className="size-4" />)}
+            </div>
+          )}
+          <Input
+            ref={titleInputRef}
+            className="mica-callout-title h-auto border-0 px-0 shadow-none focus-visible:ring-0 dark:bg-transparent"
+            contentEditable={false}
+            value={title}
+            placeholder={tr(ctx.lang, style.zh, style.en)}
+            aria-label={tr(ctx.lang, "Callout 标题", "Callout title")}
+            onChange={(event) => {
+              setTitle(event.target.value);
+              if (composingRef.current) return;
+              if (commitTimerRef.current !== null) window.clearTimeout(commitTimerRef.current);
+              commitTimerRef.current = window.setTimeout(() => {
+                commitTimerRef.current = null;
+                commitRef.current();
+              }, 500);
+            }}
+            onCompositionStart={() => {
+              composingRef.current = true;
+              if (commitTimerRef.current !== null) {
+                window.clearTimeout(commitTimerRef.current);
+                commitTimerRef.current = null;
+              }
+            }}
+            onCompositionEnd={(event) => {
+              composingRef.current = false;
+              setTitle(event.currentTarget.value);
+              titleRef.current = event.currentTarget.value;
+              commitTimerRef.current = window.setTimeout(() => {
+                commitTimerRef.current = null;
+                commitRef.current();
+              }, 500);
+            }}
+            onSelect={(event) => {
+              const input = event.currentTarget;
+              setTitleSelection({ start: input.selectionStart ?? 0, end: input.selectionEnd ?? 0 });
+            }}
+            onFocus={() => { focusedRef.current = true; }}
+            onBlur={() => {
+              focusedRef.current = false;
+              setTitleSelection(null);
+              commitTitle();
+            }}
+            onMouseDown={(event) => event.stopPropagation()}
+            onPointerDown={(event) => event.stopPropagation()}
+            onClick={(event) => event.stopPropagation()}
+            onKeyDown={(event) => event.stopPropagation()}
+            onKeyUp={(event) => event.stopPropagation()}
+          />
+        </div>
         <NodeViewContent className="mica-callout-body" />
       </div>
     </NodeViewWrapper>
@@ -1520,7 +1605,8 @@ export function makeToc(ctxRef: CtxRef) {
 }
 
 // ------------------------------------------------------------ #tag styling
-const TAG_PATTERN = /(^|[\s(])#([\p{L}\p{N}_][\p{L}\p{N}_/-]*)/gu;
+// Boundary rules live in ./completion (findTags): a tag glued to Chinese
+// text (`中文#标签`) decorates exactly like one after a space.
 
 export function makeTagDecoration(ctxRef: CtxRef) {
   return Extension.create({
@@ -1536,12 +1622,11 @@ export function makeTagDecoration(ctxRef: CtxRef) {
                 if (!node.isText || !node.text) return;
                 if (parent?.type.name === "codeBlock" || parent?.type.name === "heading") return;
                 if (node.marks.some((mark) => mark.type.name === "code" || mark.type.name === "link")) return;
-                for (const match of node.text.matchAll(TAG_PATTERN)) {
-                  const start = pos + (match.index ?? 0) + match[1].length;
+                for (const range of findTags(node.text)) {
                   decorations.push(
-                    Decoration.inline(start, start + match[2].length + 1, {
+                    Decoration.inline(pos + range.start, pos + range.end, {
                       class: "inline-tag mica-tag",
-                      "data-tag": match[2],
+                      "data-tag": range.tag,
                     }),
                   );
                 }
@@ -1571,19 +1656,49 @@ export type CompletionItem = {
 };
 
 /**
- * Completion must not fire inside code blocks, inline code, or headings
- * (a `#` there is a heading marker / literal text, `[[` is literal).
+ * Completion must not fire inside code blocks, math, or inline code.
+ * Headings only ban the triggers that are literal there: `#` is a
+ * heading marker and `/` would convert the heading, but `[[wiki]]` in
+ * a heading is a real link and completes normally.
  */
-export function completionAllowed(editor: Editor, pos: number): boolean {
+export function completionAllowed(
+  editor: Editor,
+  pos: number,
+  kind: "wiki" | "tag" | "slash" = "wiki",
+): boolean {
   const $pos = editor.state.doc.resolve(pos);
   for (let depth = $pos.depth; depth > 0; depth -= 1) {
     const name = $pos.node(depth).type.name;
-    if (name === "codeBlock" || name === "heading") return false;
+    if (name === "codeBlock" || name === "blockMath" || name === "inlineMath") return false;
+    if (name === "heading" && kind !== "wiki") return false;
   }
   if ($pos.marks().some((mark) => mark.type.name === "code")) return false;
   const before = $pos.nodeBefore;
   if (before?.marks.some((mark) => mark.type.name === "code")) return false;
   return true;
+}
+
+/**
+ * Suggestion matcher with Chinese-aware prefixes (see ./completion).
+ * The stock matcher only allows a space before the trigger, so
+ * `见[[笔记` and `中文#标签` never fired.
+ */
+export function completionMatcher(trigger: CompletionTrigger) {
+  return ({
+    $position,
+  }: {
+    $position: { pos: number; nodeBefore: { isText: boolean; text?: string } | null };
+  }) => {
+    const nodeBefore = $position.nodeBefore;
+    if (!nodeBefore?.isText || !nodeBefore.text) return null;
+    const match = matchCompletion(nodeBefore.text, trigger);
+    if (!match) return null;
+    return {
+      range: { from: $position.pos - (nodeBefore.text.length - match.start), to: $position.pos },
+      query: match.query,
+      text: match.text,
+    };
+  };
 }
 
 type SuggestionListHandle = { onKeyDown: (event: KeyboardEvent) => boolean };
@@ -1686,6 +1801,8 @@ function wikiItems(ctx: EditorCtx, query: string, embed: boolean): CompletionIte
     stemCounts.set(stem, (stemCounts.get(stem) ?? 0) + 1);
   }
   const notes = ctx.allNotes
+    // Never suggest the note being edited (self-link / self-embed).
+    .filter((note) => note.path !== ctx.notePath)
     .map((note) => ({ note, stem: noteStem(note.path) }))
     .filter(
       ({ note, stem }) =>
@@ -1717,6 +1834,23 @@ function wikiItems(ctx: EditorCtx, query: string, embed: boolean): CompletionIte
   return [...files, ...notes].slice(0, 10);
 }
 
+/** Trailing-space decision for a completion range (see ./completion). */
+function trailingSpaceFor(
+  editor: Editor,
+  range: { from: number; to: number },
+  kind: "wiki" | "embed" | "tag",
+): boolean {
+  const { doc } = editor.state;
+  const $from = doc.resolve(range.from);
+  const $to = doc.resolve(range.to);
+  const beforeText = doc.textBetween($from.start(), range.from, "", "\uFFFC");
+  const afterChar =
+    range.to < $to.end()
+      ? doc.textBetween(range.to, range.to + 1, "", "\uFFFC").charAt(0) || null
+      : null;
+  return completionTrailingSpace({ kind, beforeText, afterChar });
+}
+
 export function makeCompletion(ctxRef: CtxRef) {
   return Extension.create({
     name: "micaCompletion",
@@ -1729,16 +1863,19 @@ export function makeCompletion(ctxRef: CtxRef) {
           char: "[[",
           pluginKey: new PluginKey("micaWikiCompletion"),
           allowSpaces: true,
-          shouldShow: ({ editor: ed, range }) => enabled() && completionAllowed(ed, range.from),
+          allowedPrefixes: null,
+          findSuggestionMatch: completionMatcher("[["),
+          shouldShow: ({ editor: ed, range }) => enabled() && completionAllowed(ed, range.from, "wiki"),
           items: ({ query }) => wikiItems(ctxRef.current, query, false),
           command: ({ editor: ed, range, props }) => {
             const target = props.target ?? props.label;
+            const space = trailingSpaceFor(ed, range, "wiki");
             ed.chain()
               .focus()
               .deleteRange(range)
               .insertContent([
                 { type: "wikiLink", attrs: { target, heading: null, alias: null } },
-                { type: "text", text: " " },
+                ...(space ? [{ type: "text", text: " " }] : []),
               ])
               .run();
           },
@@ -1749,10 +1886,13 @@ export function makeCompletion(ctxRef: CtxRef) {
           char: "![[",
           pluginKey: new PluginKey("micaEmbedCompletion"),
           allowSpaces: true,
-          shouldShow: ({ editor: ed, range }) => enabled() && completionAllowed(ed, range.from),
+          allowedPrefixes: null,
+          findSuggestionMatch: completionMatcher("![["),
+          shouldShow: ({ editor: ed, range }) => enabled() && completionAllowed(ed, range.from, "wiki"),
           items: ({ query }) => wikiItems(ctxRef.current, query, true),
           command: ({ editor: ed, range, props }) => {
             const target = props.target ?? props.label;
+            const space = trailingSpaceFor(ed, range, "embed");
             ed.chain()
               .focus()
               .deleteRange(range)
@@ -1761,7 +1901,7 @@ export function makeCompletion(ctxRef: CtxRef) {
                   type: "wikiEmbed",
                   attrs: { target, heading: null, alias: null, caption: "", width: null },
                 },
-                { type: "text", text: " " },
+                ...(space ? [{ type: "text", text: " " }] : []),
               ])
               .run();
           },
@@ -1772,7 +1912,9 @@ export function makeCompletion(ctxRef: CtxRef) {
           char: "#",
           pluginKey: new PluginKey("micaTagCompletion"),
           allowSpaces: false,
-          shouldShow: ({ editor: ed, range }) => enabled() && completionAllowed(ed, range.from),
+          allowedPrefixes: null,
+          findSuggestionMatch: completionMatcher("#"),
+          shouldShow: ({ editor: ed, range }) => enabled() && completionAllowed(ed, range.from, "tag"),
           items: ({ query }) => {
             const q = query.trim().toLowerCase();
             const tags = new Set<string>();
@@ -1783,7 +1925,12 @@ export function makeCompletion(ctxRef: CtxRef) {
               .map((tag) => ({ id: `tag:${tag}`, label: `#${tag}` }));
           },
           command: ({ editor: ed, range, props }) => {
-            ed.chain().focus().deleteRange(range).insertContent(`${props.label} `).run();
+            const space = trailingSpaceFor(ed, range, "tag");
+            ed.chain()
+              .focus()
+              .deleteRange(range)
+              .insertContent(space ? `${props.label} ` : props.label)
+              .run();
           },
           render: () => suggestionRender(ctxRef),
         }),
