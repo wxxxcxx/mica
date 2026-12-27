@@ -11,6 +11,15 @@
 .tiptap-doc h2 { font-size: 1.5em; font-weight: 650; margin-top: 0.7em; }
 .tiptap-doc h3 { font-size: 1.25em; font-weight: 650; margin-top: 0.6em; }
 .tiptap-doc ul, .tiptap-doc ol { padding: 3px 2px 3px 1.6em; }
+/* Tailwind preflight resets ol/ul to list-style:none; restore markers in
+   the editor only (Notion-style nesting). Task lists keep no marker: the
+   ul[data-type="taskList"] rule below outranks these. */
+.tiptap-doc ul { list-style-type: disc; }
+.tiptap-doc ul ul { list-style-type: circle; }
+.tiptap-doc ul ul ul { list-style-type: square; }
+.tiptap-doc ol { list-style-type: decimal; }
+.tiptap-doc ol ol { list-style-type: lower-alpha; }
+.tiptap-doc ol ol ol { list-style-type: lower-roman; }
 .tiptap-doc li { padding: 1px 0; }
 .tiptap-doc li > p { padding: 0; }
 .tiptap-doc blockquote {

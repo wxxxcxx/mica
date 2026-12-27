@@ -1,10 +1,10 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { createRouter, RouterProvider } from "@tanstack/react-router";
-// tw-animate-css ships Tailwind v4 `@utility` syntax that Dart Sass cannot
-// parse, so it is imported as a plain stylesheet from JS instead of via
-// Sass @import.
-import "tw-animate-css";
+// Tailwind entry first (plain .css so @tailwindcss/vite processes it;
+// tw-animate-css is @imported from there), then the custom SCSS so its
+// unlayered rules keep overriding Tailwind layers as before.
+import "./index.css";
 import "./index.scss";
 import { routeTree } from "./routeTree.gen";
 
