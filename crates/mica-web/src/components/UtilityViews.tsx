@@ -1866,6 +1866,7 @@ export function GraphView({
   // second finger cleanly takes over from a one-finger pan.
   const pointersRef = useRef(new Map<number, { x: number; y: number }>());
   const pinchRef = useRef<{ dist: number; cx: number; cy: number } | null>(null);
+  const fitTransformRef = useRef({ x: 0, y: 0, k: 1 });
   const transformRef = useRef(transform);
   transformRef.current = transform;
   const sizeRef = useRef(size);
@@ -1923,9 +1924,14 @@ export function GraphView({
     }
     const { width, height } = sizeRef.current;
     const next: Record<string, { x: number; y: number; vx: number; vy: number }> = {};
+    // Narrow canvases start tighter: the desktop ring plus label
+    // half-widths pushed edge labels off a phone screen.
+    const narrow = width < 520;
     graph.nodes.forEach((node, index) => {
       const angle = (Math.PI * 2 * index) / Math.max(1, graph.nodes.length);
-      const ring = Math.min(width, height) * (0.16 + (index % 4) * 0.09);
+      const ring =
+        Math.min(width, height) *
+        (narrow ? 0.13 + (index % 4) * 0.07 : 0.16 + (index % 4) * 0.09);
       next[node.id] = {
         x: width / 2 + Math.cos(angle) * ring,
         y: height / 2 + Math.sin(angle) * ring * 0.85,
@@ -1935,8 +1941,12 @@ export function GraphView({
     });
     posRef.current = next;
     alphaRef.current = 1;
-    if (reducedMotion) {
+    if (reducedMotion || (narrow && graph.nodes.length <= 300)) {
       // No animation: settle the layout synchronously, show the result.
+      // Narrow canvases also settle up front: repulsion otherwise
+      // expands the seeded ring well past the phone width after the
+      // initial fit, pushing edge labels off-screen. Dragging a node
+      // re-heats the simulation as before.
       for (let i = 0; i < 160; i += 1) stepSimulation(graph, posRef.current, sizeRef.current, 1);
       alphaRef.current = 0;
     }
@@ -1945,7 +1955,30 @@ export function GraphView({
       snapshot[id] = { x: pos.x, y: pos.y };
     });
     setPositions(snapshot);
-    setTransform({ x: 0, y: 0, k: 1 });
+    // Initial fit-to-view over the laid-out positions, allowing room for
+    // node radius + truncated label on each side. Never zoom in past
+    // 1:1; the % button returns here instead of to an overflowing 1:1.
+    const pts = Object.values(snapshot);
+    let fit = { x: 0, y: 0, k: 1 };
+    if (pts.length > 0) {
+      const padX = narrow ? 84 : 70;
+      const padY = narrow ? 44 : 34;
+      const minX = Math.min(...pts.map((pt) => pt.x)) - padX;
+      const maxX = Math.max(...pts.map((pt) => pt.x)) + padX;
+      const minY = Math.min(...pts.map((pt) => pt.y)) - padY;
+      const maxY = Math.max(...pts.map((pt) => pt.y)) + padY;
+      const k = Math.max(
+        0.25,
+        Math.min(1, width / Math.max(1, maxX - minX), height / Math.max(1, maxY - minY)),
+      );
+      fit = {
+        k,
+        x: width / 2 - ((minX + maxX) / 2) * k,
+        y: height / 2 - ((minY + maxY) / 2) * k,
+      };
+    }
+    fitTransformRef.current = fit;
+    setTransform(fit);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [graph, layoutTick]);
 
@@ -2141,7 +2174,7 @@ export function GraphView({
         <div className="graph-zoom">
           <button type="button" className="btn btn-ghost btn-xs" aria-label={tr(lang, "放大", "Zoom in")} onClick={() => zoomCenter(1.25)}>+</button>
           <button type="button" className="btn btn-ghost btn-xs" aria-label={tr(lang, "缩小", "Zoom out")} onClick={() => zoomCenter(0.8)}>−</button>
-          <button type="button" className="btn btn-ghost btn-xs" onClick={() => setTransform({ x: 0, y: 0, k: 1 })}>
+          <button type="button" className="btn btn-ghost btn-xs" onClick={() => setTransform(fitTransformRef.current)}>
             {Math.round(transform.k * 100)}%
           </button>
         </div>
@@ -2227,13 +2260,14 @@ export function GraphView({
                       strokeDasharray={node.resolved || isTag ? undefined : "3 2"}
                       strokeWidth={1.5}
                     />
+                    <title>{node.title}</title>
                     <text
                       y={radius + 15}
                       textAnchor="middle"
                       opacity={labelOpacity(node.id)}
                       style={reducedMotion ? undefined : { transition: "opacity 0.18s ease" }}
                     >
-                      {node.title}
+                      {truncateGraphLabel(node.title, size.width < 520 ? 14 : 20)}
                     </text>
                   </g>
                 );
@@ -2268,6 +2302,12 @@ export function GraphView({
       />
     </div>
   );
+}
+
+/** Graph node labels are centred on the node; long titles overlap
+ * neighbours and clip at the canvas edge, so cap their length. */
+function truncateGraphLabel(title: string, max: number): string {
+  return title.length > max ? `${title.slice(0, max - 1)}…` : title;
 }
 
 /** One force-simulation tick (repulsion + springs + centering). */

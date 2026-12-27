@@ -45,9 +45,13 @@
    need: column handles reach 11px above the table, and the add-row bar
    plus the corner button take 10px below it — so the bottom margin keeps
    them clear of the next block. */
-.tiptap-doc .tableWrapper { margin: 16px 0 26px; }
+.tiptap-doc .tableWrapper {
+  margin: 16px 0 26px; max-width: 100%;
+  overflow-x: auto; overflow-y: hidden;
+  overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch;
+}
 .tiptap-doc .tableWrapper:first-child { margin-top: 10px; }
-.tiptap-doc th, .tiptap-doc td { border: 1px solid var(--border); padding: 8px 14px; vertical-align: top; min-width: 60px; }
+.tiptap-doc th, .tiptap-doc td { border: 1px solid var(--border); padding: 8px 14px; vertical-align: top; min-width: 76px; }
 .tiptap-doc th { text-align: left; font-weight: 550; color: var(--muted-foreground); font-size: 12.5px; }
 .tiptap-doc td > p, .tiptap-doc th > p { padding: 0; }
 .tiptap-doc ul[data-type="taskList"] { list-style: none; padding-left: 2px; }
@@ -71,8 +75,8 @@
   color: var(--muted-foreground); pointer-events: none;
 }
 .tiptap-doc .ProseMirror-selectednode { outline: 2px solid var(--primary, var(--border-strong)); outline-offset: 2px; }
-/* Guard banner is the official Alert; local skin only. */
-.guard-banner { background: var(--muted); font-size: 13.5px; }
+/* Guard banner skin lives in index.scss: it renders in source mode,
+   where this lazy chunk's CSS may not be loaded yet. */
 
 /* Batch 2: custom extension NodeViews + completion (all overlays). */
 .mica-wikilink-wrap, .mica-embed-wrap { display: inline; }
@@ -268,6 +272,8 @@
   .mica-mobile-toolbar {
     position: fixed; left: 0; right: 0; z-index: 70;
     display: flex; flex-direction: column; gap: 2px; padding: 6px 8px;
+    padding-right: max(8px, env(safe-area-inset-right, 0px));
+    padding-left: max(8px, env(safe-area-inset-left, 0px));
     padding-bottom: calc(6px + env(safe-area-inset-bottom, 0px));
     background: color-mix(in srgb, var(--background) 88%, transparent);
     backdrop-filter: blur(14px) saturate(1.4);
@@ -411,7 +417,7 @@
   width: 100%; box-sizing: border-box; border: 1px solid var(--border); border-radius: 6px;
   padding: 5px 9px; background: var(--background); color: inherit; font: inherit; font-size: 13px;
 }
-.mica-callout-menu { max-height: min(70vh, 560px); overflow-y: auto; }
+.mica-callout-menu { max-height: min(70dvh, 560px); overflow-y: auto; }
 .mica-callout-emoji { border-top: 1px solid var(--border); margin-top: 4px; padding-top: 4px; }
 /* Reduced motion: entrances/transitions collapse (MotionIn also
    checks useReducedMotion; the global guard in index.css zeroes

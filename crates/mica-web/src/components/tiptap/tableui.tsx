@@ -202,10 +202,16 @@ export function TableOverlay({
     editor.on("selectionUpdate", update);
     editor.on("transaction", update);
     window.addEventListener("resize", onResize);
+    // A wide table scrolls inside its wrapper; the overlay geometry is
+    // measured from cell rects, so re-measure on scroll (capture catches
+    // the wrapper and any ancestor scroller) or handles drift off-cell.
+    const wrap = wrapRef.current;
+    wrap?.addEventListener("scroll", onResize, true);
     return () => {
       editor.off("selectionUpdate", update);
       editor.off("transaction", update);
       window.removeEventListener("resize", onResize);
+      wrap?.removeEventListener("scroll", onResize, true);
     };
   }, [editor]);
   useEffect(() => {

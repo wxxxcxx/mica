@@ -1274,7 +1274,7 @@ export function EditorView({
           )}
           <div className="props-sep" aria-hidden="true" />
           {guarded && (
-            <Alert className="guard-banner my-3.5 mb-1 [display:flex] flex-wrap items-center gap-x-3 gap-y-2">
+            <Alert className="guard-banner my-3.5 mb-1">
               <TriangleAlert aria-hidden="true" />
               <AlertDescription className="min-w-0 flex-1">
                 {tr(
