@@ -1923,3 +1923,72 @@ fieldset.props:disabled { opacity: 0.55; }
 .guard-banner > svg { flex: none; }
 .guard-banner > [data-slot="alert-description"] { flex: 1 1 220px; min-width: 0; }
 .guard-banner > button { flex: none; white-space: nowrap; }
+/* Mobile touch targets (<=767px): main tappable controls get a >=40px
+   hit area. Visual size grows only where the layout has room; the
+   switch and tag checkbox keep their visual size and expand the hit
+   area with a pseudo-element. Desktop/tablet rules above are
+   untouched. Wikilinks in body text are intentionally excluded. */
+@media (max-width: 767px) {
+  /* Dialog close (was the 16px icon box): 40px box, icon centred on
+     the same point (top/right 16px + 16px icon -> 4px + 40px box). */
+  [data-slot="dialog-content"] > [data-slot="dialog-close"] {
+    top: 4px; right: 4px; width: 40px; height: 40px;
+    display: grid; place-items: center;
+  }
+  /* Settings switch: visual track stays 34x20, hit area 44x40. */
+  [data-slot="switch"] { position: relative; }
+  [data-slot="switch"]::after {
+    content: ""; position: absolute; inset: -10px -5px;
+  }
+  /* Tag-row selection checkbox: visual stays 22px, hit area 40px. */
+  .tag-check { position: relative; }
+  .tag-check::after {
+    content: ""; position: absolute; inset: -10px;
+  }
+  /* Top bar + avatar (P2-1: 34px / 36px). */
+  .topbar .icon-btn { width: 40px; height: 40px; }
+  .avatar-btn { width: 40px; height: 40px; }
+  /* Small buttons (P2-1: btn-xs 36px, inbox actions 38px). The
+     min-width also covers icon-only buttons such as inbox delete
+     (was 30x38) and graph zoom +/- (was 23x36). */
+  .btn-xs { min-height: 40px; }
+  .inbox-actions .btn, .health-actions .btn { min-height: 40px; min-width: 40px; }
+  .graph-zoom .btn { min-width: 40px; min-height: 40px; }
+  /* Segmented single-select (settings, tag sort, graph) + font scale. */
+  .seg-control > button, .rp-tabs > button {
+    min-height: 40px; display: inline-flex; align-items: center; justify-content: center;
+  }
+  .font-scale button { min-width: 40px; min-height: 40px; }
+  /* Tag page: links, filter chips, search input (were 19/27/19px). */
+  .tag-link, .tag-name-link {
+    display: inline-flex; align-items: center; justify-content: center;
+    min-width: 40px; min-height: 40px;
+  }
+  .tag-filter {
+    display: inline-flex; align-items: center; gap: 4px;
+    min-height: 40px; padding: 0 12px;
+  }
+  .sc-search { min-height: 44px; }
+  .sc-search input { min-height: 40px; }
+  /* Inbox title link (was 19px) and filter chips. */
+  .inbox-card-head .link-btn { min-height: 40px; }
+  .chip-btn {
+    display: inline-flex; align-items: center; gap: 5px;
+    min-height: 40px; padding: 0 14px;
+  }
+  /* Home tag cloud (button badges only; display-only spans keep
+     their size so card meta rows do not grow). */
+  button.tag-badge, button.tag-chip { min-height: 40px; padding: 0 12px; }
+  /* Search page: clear (30px), scope (36px), tag chips (34px),
+     group action (28px), recent-delete width (36px). */
+  .search-clear { width: 40px; height: 40px; }
+  .search-scope button { min-height: 40px; }
+  .search-tag-chips button { min-height: 40px; }
+  .search-group-action { min-height: 40px; }
+  .search-recent-delete { width: 40px; }
+  /* Quick capture input (was 30px tall inside its container). */
+  .quick input { height: 40px; }
+  /* Files page actions + breadcrumbs (P2-1: 38px). */
+  .files-acts .btn { height: 40px; min-height: 40px; }
+  .files-crumbs .fc { min-height: 40px; }
+}
