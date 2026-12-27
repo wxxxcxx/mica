@@ -8,8 +8,8 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
 import type { Editor } from "@tiptap/core";
 import { Extension } from "@tiptap/core";
-import { PluginKey } from "@tiptap/pm/state";
-import { Suggestion, type SuggestionProps } from "@tiptap/suggestion";
+import { NodeSelection, PluginKey, type EditorState } from "@tiptap/pm/state";
+import { Suggestion, exitSuggestion, type SuggestionProps } from "@tiptap/suggestion";
 import { ReactRenderer, useEditorState } from "@tiptap/react";
 import {
   Bold,
@@ -104,7 +104,7 @@ import { Input } from "../ui/input";
 import { Separator } from "../ui/separator";
 import { ToggleGroup, ToggleGroupItem } from "../ui/toggle-group";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip";
-import { MotionIn, SuggestionShell, TipButton } from "./official";
+import { MotionIn, SuggestionShell, TipButton, usePointerSelect } from "./official";
 
 export type BlockMenuActions = {
   onSourceEdit: (block: BlockRef) => void;
@@ -528,33 +528,71 @@ export function selectionContainsAtom(editor: Editor): boolean {
   return found;
 }
 
-/** Replication doc §5.1: only where inline marks can land. */
+/**
+ * Replication doc §5.1: only where inline marks can land. Shared by
+ * the desktop bubble menu and the mobile keyboard toolbar (which
+ * carries the same actions on phones, §13), so both apply the same
+ * range rules: no code block / math, no cross-block, no node
+ * (atom) selection.
+ */
+export function selectionAllowsInlineFormat(state: EditorState): boolean {
+  const { selection, doc } = state;
+  if (selection.empty) return false;
+  if (selection instanceof NodeSelection) return false;
+  const $from = doc.resolve(selection.from);
+  const $to = doc.resolve(selection.to);
+  for (const $pos of [$from, $to]) {
+    for (let depth = $pos.depth; depth > 0; depth -= 1) {
+      const name = $pos.node(depth).type.name;
+      if (name === "codeBlock" || name === "inlineMath" || name === "blockMath") {
+        return false;
+      }
+    }
+  }
+  // Cross-block selections get no inline menu (block selection handles them).
+  if ($from.parent !== $to.parent) return false;
+  if (!$from.parent.isTextblock) return false;
+  return true;
+}
+
 export function selectionMenuShouldShow(editor: Editor): boolean {
-  // On phones the bottom MobileToolbar already carries these actions;
-  // showing the bubble too duplicated the toolbar over the text.
+  // On phones the selection actions live in the bottom MobileToolbar
+  // (replication doc §13); showing the bubble too would duplicate
+  // the toolbar over the text.
   if (
     typeof window !== "undefined" &&
     window.matchMedia?.("(max-width: 767px)").matches
   ) {
     return false;
   }
-  const { selection, doc } = editor.state;
   // Focus inside the toolbar's own link input still counts: the editor
   // blurs when the input takes focus, but the menu must stay open.
   const inToolbar =
     typeof document !== "undefined" &&
     Boolean(document.activeElement?.closest?.(".mica-sel-toolbar"));
   if (!editor.isFocused && !inToolbar) return false;
-  if (selection.empty) return false;
-  if (editor.isActive("codeBlock") || editor.isActive("inlineMath") || editor.isActive("blockMath")) {
-    return false;
+  return selectionAllowsInlineFormat(editor.state);
+}
+
+/** Wiki-link matches for a link-editor query (shared desktop/mobile). */
+export function wikiLinkMatches(ctx: EditorCtx, query: string) {
+  const stemCounts = new Map<string, number>();
+  for (const note of ctx.allNotes) {
+    const stem = (note.path.split("/").pop() ?? "").replace(/\.md$/i, "").toLowerCase();
+    stemCounts.set(stem, (stemCounts.get(stem) ?? 0) + 1);
   }
-  const $from = doc.resolve(selection.from);
-  const $to = doc.resolve(selection.to);
-  // Cross-block selections get no inline menu (block selection handles them).
-  if ($from.parent !== $to.parent) return false;
-  if (!$from.parent.isTextblock) return false;
-  return true;
+  return ctx.allNotes
+    .filter((note) => {
+      const stem = (note.path.split("/").pop() ?? "").replace(/\.md$/i, "");
+      return !query || stem.toLowerCase().includes(query.toLowerCase()) || note.title.toLowerCase().includes(query.toLowerCase());
+    })
+    .slice(0, 5)
+    .map((note) => {
+      const stem = (note.path.split("/").pop() ?? "").replace(/\.md$/i, "");
+      const ambiguous = (stemCounts.get(stem.toLowerCase()) ?? 0) > 1;
+      // Same-stem notes need the full path as target, not the stem.
+      return { note, stem, target: ambiguous ? note.path.replace(/\.md$/i, "") : stem };
+    });
 }
 
 export function SelectionToolbar({ editor, ctx }: { editor: Editor; ctx: EditorCtx }) {
@@ -644,23 +682,7 @@ export function SelectionToolbar({ editor, ctx }: { editor: Editor; ctx: EditorC
   ].filter(Boolean) as string[];
 
   if (linkMode) {
-    const stemCounts = new Map<string, number>();
-    for (const note of ctx.allNotes) {
-      const stem = (note.path.split("/").pop() ?? "").replace(/\.md$/i, "").toLowerCase();
-      stemCounts.set(stem, (stemCounts.get(stem) ?? 0) + 1);
-    }
-    const wikiMatches = ctx.allNotes
-      .filter((note) => {
-        const stem = (note.path.split("/").pop() ?? "").replace(/\.md$/i, "");
-        return !linkUrl || stem.toLowerCase().includes(linkUrl.toLowerCase()) || note.title.toLowerCase().includes(linkUrl.toLowerCase());
-      })
-      .slice(0, 5)
-      .map((note) => {
-        const stem = (note.path.split("/").pop() ?? "").replace(/\.md$/i, "");
-        const ambiguous = (stemCounts.get(stem.toLowerCase()) ?? 0) > 1;
-        // Same-stem notes need the full path as target, not the stem.
-        return { note, stem, target: ambiguous ? note.path.replace(/\.md$/i, "") : stem };
-      });
+    const wikiMatches = wikiLinkMatches(ctx, linkUrl);
     return (
       <MotionIn>
         <div className="mica-sel-toolbar" role="toolbar" style={{ transform: toolbarShift }}>
@@ -690,6 +712,10 @@ export function SelectionToolbar({ editor, ctx }: { editor: Editor; ctx: EditorC
               } else if (event.key === "Escape") {
                 setLinkMode(false);
               }
+              // preventDefault matters: applying refocuses the editor
+              // synchronously, so an unprevented Enter would then
+              // split the paragraph and delete the linked selection.
+              event.preventDefault();
               event.stopPropagation();
             }}
           />
@@ -1056,8 +1082,13 @@ function runSlash(
 
 const SlashList = forwardRef<
   { onKeyDown: (event: KeyboardEvent) => boolean },
-  { items: SlashEntry[]; command: (entry: SlashEntry) => void; lang: Lang }
->(function SlashList({ items, command, lang }, ref) {
+  {
+    items: SlashEntry[];
+    command: (entry: SlashEntry) => void;
+    dismiss: () => void;
+    lang: Lang;
+  }
+>(function SlashList({ items, command, dismiss, lang }, ref) {
   const [selected, setSelected] = useState(0);
   useEffect(() => setSelected(0), [items]);
   useImperativeHandle(ref, () => ({
@@ -1079,6 +1110,7 @@ const SlashList = forwardRef<
           : "insert" in entry
             ? `ins-${entry.insert}`
             : `action-${entry.action}`;
+  const { select, pointerHandlers } = usePointerSelect(command, keyOf);
   // Render in the ranked order, repeating a heading when the group
   // changes: bucketing by group moved lower-ranked basic items above
   // the selected best match ("/tab" highlighted Table but showed
@@ -1102,6 +1134,7 @@ const SlashList = forwardRef<
   return (
     <SuggestionShell
       label={tr(lang, "插入块", "Insert block")}
+      onDismiss={dismiss}
       value={items[selected] ? keyOf(items[selected]) : ""}
       onValueChange={(value) => {
         const index = items.findIndex((entry) => keyOf(entry) === value);
@@ -1129,7 +1162,12 @@ const SlashList = forwardRef<
                   key={keyOf(entry)}
                   value={keyOf(entry)}
                   onMouseEnter={() => setSelected(index)}
-                  onSelect={() => command(entry)}
+                  onSelect={() => select(entry)}
+                  {...pointerHandlers(entry)}
+                  onPointerDown={(event) => {
+                    setSelected(index);
+                    pointerHandlers(entry).onPointerDown(event);
+                  }}
                   className="transition-colors"
                 >
                   <span className="mica-slash-main">
@@ -1154,11 +1192,17 @@ export function makeSlash(ctxRef: { current: EditorCtx }) {
       const editor = this.editor as Editor;
       let renderer: ReactRenderer<{ onKeyDown: (event: KeyboardEvent) => boolean }> | null = null;
       let unmount: (() => void) | null = null;
+      const slashKey = new PluginKey("micaSlash");
       return [
         Suggestion<SlashEntry, SlashEntry>({
           editor,
           char: "/",
-          pluginKey: new PluginKey("micaSlash"),
+          pluginKey: slashKey,
+          // The menu is a Radix portal outside the mounted anchor
+          // element, so the plugin's outside check would dismiss on
+          // a tap on the menu itself; SuggestionShell dismisses
+          // against the real popover element instead.
+          dismissOnOutsideClick: false,
           startOfLine: true,
           allowSpaces: false,
           shouldShow: ({ editor: ed, range }) => completionAllowed(ed, range.from, "slash"),
@@ -1194,13 +1238,23 @@ export function makeSlash(ctxRef: { current: EditorCtx }) {
           render: () => ({
             onStart(props: SuggestionProps<SlashEntry, SlashEntry>) {
               renderer = new ReactRenderer(SlashList, {
-                props: { items: props.items, command: props.command, lang: ctxRef.current.lang },
+                props: {
+                  items: props.items,
+                  command: props.command,
+                  dismiss: () => exitSuggestion(props.editor.view, slashKey),
+                  lang: ctxRef.current.lang,
+                },
                 editor: props.editor,
               });
               unmount = props.mount?.(renderer.element as HTMLElement) ?? null;
             },
             onUpdate(props: SuggestionProps<SlashEntry, SlashEntry>) {
-              renderer?.updateProps({ items: props.items, command: props.command, lang: ctxRef.current.lang });
+              renderer?.updateProps({
+                items: props.items,
+                command: props.command,
+                dismiss: () => exitSuggestion(props.editor.view, slashKey),
+                lang: ctxRef.current.lang,
+              });
             },
             onKeyDown({ event }) {
               if (event.key === "Escape") return true;
@@ -1220,10 +1274,25 @@ export function makeSlash(ctxRef: { current: EditorCtx }) {
 }
 
 // ------------------------------------------------------------- mobile bar
+/** Symbols offered next to the inline-format actions (§13); mirrors
+ *  the source-mode symbol bar, trimmed to inline-relevant marks. */
+const MOBILE_SYMBOLS = ["|", "`", "$", "-", "[[", "]]", "/", "*", "#", ">"];
+
+/**
+ * Mobile keyboard toolbar. Without a selection it carries block
+ * actions; with a selection that can carry inline marks (§5.1) the
+ * selection menu merges into this bar (§13): bold/italic/strike/
+ * highlight/code/link plus symbols. Code-block / math / cross-block
+ * selections keep the block actions — no inline format there.
+ * Fixed overlay: block layout (edit/read size) never changes.
+ */
 export function MobileToolbar({ editor, ctx }: { editor: Editor; ctx: EditorCtx }) {
   const [bottom, setBottom] = useState(0);
   const [focused, setFocused] = useState(false);
   const [, setTick] = useState(0);
+  const [linkMode, setLinkMode] = useState(false);
+  const [linkUrl, setLinkUrl] = useState("");
+  const linkSelectionRef = useRef<string | null>(null);
   useEffect(() => {
     const vv = window.visualViewport;
     const update = () => {
@@ -1247,7 +1316,30 @@ export function MobileToolbar({ editor, ctx }: { editor: Editor; ctx: EditorCtx 
       editor.off("transaction", onTransaction);
     };
   }, [editor]);
-  if (!focused) return null;
+  const { from, to } = editor.state.selection;
+  const selectionKey = `${from}:${to}`;
+  const showInline = selectionAllowsInlineFormat(editor.state);
+  useEffect(() => {
+    // Link mode belongs to the selection it was opened for (same
+    // rule as the desktop bubble): another selection, an empty
+    // selection, or focus leaving both editor and toolbar closes it.
+    if (!linkMode) return;
+    const inToolbar = Boolean(
+      document.activeElement?.closest?.(".mica-mobile-toolbar"),
+    );
+    if (
+      !showInline ||
+      (!focused && !inToolbar) ||
+      linkSelectionRef.current !== selectionKey
+    ) {
+      setLinkMode(false);
+      setLinkUrl("");
+      linkSelectionRef.current = null;
+    }
+  }, [linkMode, selectionKey, showInline, focused]);
+  // The link input takes focus from the editor; keep the bar (and
+  // the input) mounted while link mode is open.
+  if (!focused && !linkMode) return null;
   const btn = (
     label: string,
     onClick: () => void,
@@ -1267,38 +1359,211 @@ export function MobileToolbar({ editor, ctx }: { editor: Editor; ctx: EditorCtx 
       {icon}
     </TipButton>
   );
+  const closeLink = (refocus: boolean) => {
+    setLinkMode(false);
+    setLinkUrl("");
+    linkSelectionRef.current = null;
+    if (refocus) editor.chain().focus().run();
+  };
+  const applyLink = () => {
+    const href = normalizeLinkHref(linkUrl);
+    if (href) {
+      editor.chain().focus().extendMarkRange("link").setLink({ href }).run();
+      closeLink(false);
+    } else if (linkUrl.trim()) {
+      ctx.onToast(tr(ctx.lang, "不支持的链接协议", "Unsupported link scheme"), "error");
+    } else {
+      closeLink(true);
+    }
+  };
+  const hasAtom = showInline && selectionContainsAtom(editor);
+  const inCode = editor.isActive("code");
+  const wikiMatches = linkMode ? wikiLinkMatches(ctx, linkUrl) : [];
   return (
-    <div className="mica-mobile-toolbar" style={{ bottom }} role="toolbar" aria-label={tr(ctx.lang, "编辑工具栏", "Editor toolbar")}>
-      {btn(tr(ctx.lang, "插入块", "Insert block"), () => insertSlashBlock(editor), <Plus className="size-4" />)}
-      <Separator orientation="vertical" className="mx-0.5 h-6 shrink-0 self-center" />
-      {btn(tr(ctx.lang, "标题", "Heading"), () => editor.chain().focus().toggleHeading({ level: 2 }).run(), <Type className="size-4" />, editor.isActive("heading", { level: 2 }))}
-      {btn(tr(ctx.lang, "引用", "Quote"), () => editor.chain().focus().toggleBlockquote().run(), <Quote className="size-4" />, editor.isActive("blockquote"))}
-      {btn(tr(ctx.lang, "无序列表", "Bulleted list"), () => editor.chain().focus().toggleBulletList().run(), <List className="size-4" />, editor.isActive("bulletList"))}
-      {btn(tr(ctx.lang, "有序列表", "Numbered list"), () => editor.chain().focus().toggleOrderedList().run(), <ListOrdered className="size-4" />, editor.isActive("orderedList"))}
-      {btn(tr(ctx.lang, "待办", "To-do"), () => editor.chain().focus().toggleTaskList().run(), <ListTodo className="size-4" />, editor.isActive("taskList"))}
-      {btn(tr(ctx.lang, "缩进", "Indent"), () => {
-        const item = editor.isActive("taskItem") ? "taskItem" : "listItem";
-        editor.chain().focus().sinkListItem(item).run();
-      }, <IndentIncrease className="size-4" />)}
-      {btn(tr(ctx.lang, "取消缩进", "Outdent"), () => {
-        const item = editor.isActive("taskItem") ? "taskItem" : "listItem";
-        editor.chain().focus().liftListItem(item).run();
-      }, <IndentDecrease className="size-4" />)}
-      {btn(tr(ctx.lang, "撤销", "Undo"), () => editor.chain().focus().undo().run(), <Undo2 className="size-4" />)}
-      {btn(tr(ctx.lang, "重做", "Redo"), () => editor.chain().focus().redo().run(), <Redo2 className="size-4" />)}
-      <Separator orientation="vertical" className="mx-0.5 h-6 shrink-0 self-center" />
-      {btn(tr(ctx.lang, "复制块", "Duplicate block"), () => {
-        const block = currentBlock(editor);
-        if (block) duplicateBlock(editor, block);
-      }, <Copy className="size-4" />)}
-      {btn(tr(ctx.lang, "删除块", "Delete block"), () => {
-        const block = currentBlock(editor);
-        if (block) deleteBlock(editor, block);
-      }, <Trash2 className="size-4" />)}
-      {btn(tr(ctx.lang, "源码", "Source"), () => {
-        window.dispatchEvent(new CustomEvent("mica:toggle-source"));
-      }, <FileCode2 className="size-4" />)}
+    <div
+      className="mica-mobile-toolbar"
+      style={{ bottom }}
+      role="toolbar"
+      aria-label={tr(ctx.lang, "编辑工具栏", "Editor toolbar")}
+    >
+      {linkMode && (
+        <div className="mica-mobile-link-row">
+          <Input
+            autoFocus
+            value={linkUrl}
+            className="h-11 min-w-0 flex-1 text-base"
+            placeholder={tr(ctx.lang, "链接 URL 或笔记名", "URL or note name")}
+            aria-label={tr(ctx.lang, "链接", "Link")}
+            onChange={(event) => setLinkUrl(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") applyLink();
+              else if (event.key === "Escape") closeLink(true);
+              else return;
+              // See desktop bubble: Enter must not reach the editor
+              // after applyLink refocuses it.
+              event.preventDefault();
+              event.stopPropagation();
+            }}
+          />
+          <Button
+            type="button"
+            variant="ghost"
+            className="h-11 shrink-0"
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={applyLink}
+          >
+            {tr(ctx.lang, "确定", "Apply")}
+          </Button>
+          {editor.isActive("link") && (
+            <Button
+              type="button"
+              variant="ghost"
+              className="h-11 shrink-0"
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => {
+                editor.chain().focus().extendMarkRange("link").unsetLink().run();
+                closeLink(false);
+              }}
+            >
+              {tr(ctx.lang, "移除链接", "Remove link")}
+            </Button>
+          )}
+          <Button
+            type="button"
+            variant="ghost"
+            className="h-11 shrink-0"
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => closeLink(true)}
+          >
+            {tr(ctx.lang, "取消", "Cancel")}
+          </Button>
+        </div>
+      )}
+      {linkMode && wikiMatches.length > 0 && (
+        <div className="mica-mobile-link-row overflow-x-auto">
+          {wikiMatches.map(({ note, stem, target }) => (
+            <Button
+              key={note.path}
+              type="button"
+              variant="ghost"
+              className="h-11 shrink-0 text-primary"
+              title={note.path}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => {
+                const sel = editor.state.selection;
+                const label = editor.state.doc.textBetween(sel.from, sel.to);
+                editor
+                  .chain()
+                  .focus()
+                  .deleteRange({ from: sel.from, to: sel.to })
+                  .insertContent({
+                    type: "wikiLink",
+                    attrs: { target, heading: null, alias: label && label !== stem ? label : null },
+                  })
+                  .run();
+                closeLink(false);
+              }}
+            >
+              [[{target}]]
+            </Button>
+          ))}
+        </div>
+      )}
+      <div className="mica-mobile-toolbar-row">
+        {showInline ? (
+          <>
+            {!inCode &&
+              btn(tr(ctx.lang, "加粗", "Bold"), () => editor.chain().focus().toggleBold().run(), <Bold className="size-4" />, editor.isActive("bold"), hasAtom)}
+            {!inCode &&
+              btn(tr(ctx.lang, "斜体", "Italic"), () => editor.chain().focus().toggleItalic().run(), <Italic className="size-4" />, editor.isActive("italic"), hasAtom)}
+            {!inCode &&
+              btn(tr(ctx.lang, "删除线", "Strikethrough"), () => editor.chain().focus().toggleStrike().run(), <Strikethrough className="size-4" />, editor.isActive("strike"), hasAtom)}
+            {!inCode &&
+              btn(tr(ctx.lang, "高亮", "Highlight"), () => editor.chain().focus().toggleHighlight().run(), <Highlighter className="size-4" />, editor.isActive("highlight"), hasAtom)}
+            {btn(tr(ctx.lang, "行内代码", "Inline code"), () => editor.chain().focus().toggleCode().run(), <Code className="size-4" />, inCode, hasAtom)}
+            {!inCode &&
+              btn(
+                tr(ctx.lang, "链接", "Link"),
+                () => {
+                  linkSelectionRef.current = selectionKey;
+                  setLinkUrl(String(editor.getAttributes("link").href ?? ""));
+                  setLinkMode(true);
+                },
+                <LinkIcon className="size-4" />,
+                editor.isActive("link") || linkMode,
+                hasAtom,
+              )}
+            <Separator orientation="vertical" className="mx-0.5 h-6 shrink-0 self-center" />
+            {MOBILE_SYMBOLS.map((symbol) =>
+              btn(
+                tr(ctx.lang, `插入 ${symbol}`, `Insert ${symbol}`),
+                () => editor.chain().focus().insertContent(symbol).run(),
+                <span className="mono text-sm">{symbol}</span>,
+              ),
+            )}
+            {!inCode && (
+              <>
+                <Separator orientation="vertical" className="mx-0.5 h-6 shrink-0 self-center" />
+                {btn(
+                  tr(ctx.lang, "行内公式", "Inline math"),
+                  () => {
+                    const sel = editor.state.selection;
+                    const latex = editor.state.doc.textBetween(sel.from, sel.to) || "x^2";
+                    editor
+                      .chain()
+                      .focus()
+                      .deleteRange({ from: sel.from, to: sel.to })
+                      .insertContent({ type: "inlineMath", attrs: { latex } })
+                      .run();
+                  },
+                  <Sigma className="size-4" />,
+                  false,
+                  hasAtom,
+                )}
+                {btn(
+                  tr(ctx.lang, "清除格式", "Clear format"),
+                  () => editor.chain().focus().unsetAllMarks().run(),
+                  <Eraser className="size-4" />,
+                  false,
+                  hasAtom,
+                )}
+              </>
+            )}
+          </>
+        ) : (
+          <>
+            {btn(tr(ctx.lang, "插入块", "Insert block"), () => insertSlashBlock(editor), <Plus className="size-4" />)}
+            <Separator orientation="vertical" className="mx-0.5 h-6 shrink-0 self-center" />
+            {btn(tr(ctx.lang, "标题", "Heading"), () => editor.chain().focus().toggleHeading({ level: 2 }).run(), <Type className="size-4" />, editor.isActive("heading", { level: 2 }))}
+            {btn(tr(ctx.lang, "引用", "Quote"), () => editor.chain().focus().toggleBlockquote().run(), <Quote className="size-4" />, editor.isActive("blockquote"))}
+            {btn(tr(ctx.lang, "无序列表", "Bulleted list"), () => editor.chain().focus().toggleBulletList().run(), <List className="size-4" />, editor.isActive("bulletList"))}
+            {btn(tr(ctx.lang, "有序列表", "Numbered list"), () => editor.chain().focus().toggleOrderedList().run(), <ListOrdered className="size-4" />, editor.isActive("orderedList"))}
+            {btn(tr(ctx.lang, "待办", "To-do"), () => editor.chain().focus().toggleTaskList().run(), <ListTodo className="size-4" />, editor.isActive("taskList"))}
+            {btn(tr(ctx.lang, "缩进", "Indent"), () => {
+              const item = editor.isActive("taskItem") ? "taskItem" : "listItem";
+              editor.chain().focus().sinkListItem(item).run();
+            }, <IndentIncrease className="size-4" />)}
+            {btn(tr(ctx.lang, "取消缩进", "Outdent"), () => {
+              const item = editor.isActive("taskItem") ? "taskItem" : "listItem";
+              editor.chain().focus().liftListItem(item).run();
+            }, <IndentDecrease className="size-4" />)}
+            {btn(tr(ctx.lang, "撤销", "Undo"), () => editor.chain().focus().undo().run(), <Undo2 className="size-4" />)}
+            {btn(tr(ctx.lang, "重做", "Redo"), () => editor.chain().focus().redo().run(), <Redo2 className="size-4" />)}
+            <Separator orientation="vertical" className="mx-0.5 h-6 shrink-0 self-center" />
+            {btn(tr(ctx.lang, "复制块", "Duplicate block"), () => {
+              const block = currentBlock(editor);
+              if (block) duplicateBlock(editor, block);
+            }, <Copy className="size-4" />)}
+            {btn(tr(ctx.lang, "删除块", "Delete block"), () => {
+              const block = currentBlock(editor);
+              if (block) deleteBlock(editor, block);
+            }, <Trash2 className="size-4" />)}
+            {btn(tr(ctx.lang, "源码", "Source"), () => {
+              window.dispatchEvent(new CustomEvent("mica:toggle-source"));
+            }, <FileCode2 className="size-4" />)}
+          </>
+        )}
+      </div>
     </div>
   );
 }
-

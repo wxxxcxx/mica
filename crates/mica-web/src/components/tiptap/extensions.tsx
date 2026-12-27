@@ -16,7 +16,7 @@ import { HardBreak } from "@tiptap/extension-hard-break";
 import { InlineMath, BlockMath } from "@tiptap/extension-mathematics";
 import { Link } from "@tiptap/extension-link";
 import { Image } from "@tiptap/extension-image";
-import { Suggestion, type SuggestionProps } from "@tiptap/suggestion";
+import { Suggestion, exitSuggestion, type SuggestionProps } from "@tiptap/suggestion";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import katex from "katex";
@@ -64,7 +64,7 @@ import { Input } from "../ui/input";
 import { Popover, PopoverAnchor, PopoverContent } from "../ui/popover";
 import { Textarea } from "../ui/textarea";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip";
-import { MotionIn, SuggestionShell } from "./official";
+import { MotionIn, SuggestionShell, usePointerSelect } from "./official";
 
 export type EditorCtx = {
   lang: Lang;
@@ -2050,8 +2050,13 @@ type SuggestionListHandle = { onKeyDown: (event: KeyboardEvent) => boolean };
 
 const SuggestionList = forwardRef<
   SuggestionListHandle,
-  { items: CompletionItem[]; command: (item: CompletionItem) => void; lang: Lang }
->(function SuggestionList({ items, command, lang }, ref) {
+  {
+    items: CompletionItem[];
+    command: (item: CompletionItem) => void;
+    dismiss: () => void;
+    lang: Lang;
+  }
+>(function SuggestionList({ items, command, dismiss, lang }, ref) {
   const [selected, setSelected] = useState(0);
   useEffect(() => setSelected(0), [items]);
   useImperativeHandle(ref, () => ({
@@ -2074,9 +2079,11 @@ const SuggestionList = forwardRef<
       return false;
     },
   }));
+  const { select, pointerHandlers } = usePointerSelect(command, (item) => item.id);
   return (
     <SuggestionShell
       label={tr(lang, "补全", "Completion")}
+      onDismiss={dismiss}
       value={items[selected]?.id ?? ""}
       onValueChange={(value) => {
         const index = items.findIndex((item) => item.id === value);
@@ -2092,7 +2099,12 @@ const SuggestionList = forwardRef<
               key={item.id}
               value={item.id}
               onMouseEnter={() => setSelected(index)}
-              onSelect={() => command(item)}
+              onSelect={() => select(item)}
+              {...pointerHandlers(item)}
+              onPointerDown={(event) => {
+                setSelected(index);
+                pointerHandlers(item).onPointerDown(event);
+              }}
               className="transition-colors"
             >
               <span className="min-w-0 truncate">{item.label}</span>
@@ -2105,19 +2117,29 @@ const SuggestionList = forwardRef<
   );
 });
 
-function suggestionRender(ctxRef: CtxRef) {
+function suggestionRender(ctxRef: CtxRef, pluginKey: PluginKey) {
   let renderer: ReactRenderer<SuggestionListHandle> | null = null;
   let unmount: (() => void) | null = null;
   return {
     onStart(props: SuggestionProps<CompletionItem, CompletionItem>) {
       renderer = new ReactRenderer(SuggestionList, {
-        props: { items: props.items, command: props.command, lang: ctxRef.current.lang },
+        props: {
+          items: props.items,
+          command: props.command,
+          dismiss: () => exitSuggestion(props.editor.view, pluginKey),
+          lang: ctxRef.current.lang,
+        },
         editor: props.editor,
       });
       unmount = props.mount?.(renderer.element as HTMLElement) ?? null;
     },
     onUpdate(props: SuggestionProps<CompletionItem, CompletionItem>) {
-      renderer?.updateProps({ items: props.items, command: props.command, lang: ctxRef.current.lang });
+      renderer?.updateProps({
+        items: props.items,
+        command: props.command,
+        dismiss: () => exitSuggestion(props.editor.view, pluginKey),
+        lang: ctxRef.current.lang,
+      });
     },
     onKeyDown({ event }: { event: KeyboardEvent }) {
       if (event.key === "Escape") return true;
@@ -2202,11 +2224,16 @@ export function makeCompletion(ctxRef: CtxRef) {
     addProseMirrorPlugins() {
       const editor = this.editor as Editor;
       const enabled = () => ctxRef.current.wikiComplete;
+      const wikiKey = new PluginKey("micaWikiCompletion");
+      const embedKey = new PluginKey("micaEmbedCompletion");
+      const tagKey = new PluginKey("micaTagCompletion");
       return [
         Suggestion<CompletionItem, CompletionItem>({
           editor,
           char: "[[",
-          pluginKey: new PluginKey("micaWikiCompletion"),
+          pluginKey: wikiKey,
+          // Portal menu: see SuggestionShell (outside tap = menu tap).
+          dismissOnOutsideClick: false,
           allowSpaces: true,
           allowedPrefixes: null,
           findSuggestionMatch: completionMatcher("[["),
@@ -2224,12 +2251,14 @@ export function makeCompletion(ctxRef: CtxRef) {
               ])
               .run();
           },
-          render: () => suggestionRender(ctxRef),
+          render: () => suggestionRender(ctxRef, wikiKey),
         }),
         Suggestion<CompletionItem, CompletionItem>({
           editor,
           char: "![[",
-          pluginKey: new PluginKey("micaEmbedCompletion"),
+          pluginKey: embedKey,
+          // Portal menu: see SuggestionShell (outside tap = menu tap).
+          dismissOnOutsideClick: false,
           allowSpaces: true,
           allowedPrefixes: null,
           findSuggestionMatch: completionMatcher("![["),
@@ -2250,12 +2279,14 @@ export function makeCompletion(ctxRef: CtxRef) {
               ])
               .run();
           },
-          render: () => suggestionRender(ctxRef),
+          render: () => suggestionRender(ctxRef, embedKey),
         }),
         Suggestion<CompletionItem, CompletionItem>({
           editor,
           char: "#",
-          pluginKey: new PluginKey("micaTagCompletion"),
+          pluginKey: tagKey,
+          // Portal menu: see SuggestionShell (outside tap = menu tap).
+          dismissOnOutsideClick: false,
           allowSpaces: false,
           allowedPrefixes: null,
           findSuggestionMatch: completionMatcher("#"),
@@ -2277,7 +2308,7 @@ export function makeCompletion(ctxRef: CtxRef) {
               .insertContent(space ? `${props.label} ` : props.label)
               .run();
           },
-          render: () => suggestionRender(ctxRef),
+          render: () => suggestionRender(ctxRef, tagKey),
         }),
       ];
     },
