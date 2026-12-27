@@ -13,7 +13,9 @@ export type ShortcutDef = {
   id: string;
   zh: string;
   en: string;
-  group: "nav" | "note" | "view";
+  descZh: string;
+  descEn: string;
+  group: "nav" | "edit";
   def: ShortcutBinding | null;
 };
 
@@ -46,17 +48,42 @@ const B = (key: string, mod = true, shift = false, alt = false): ShortcutBinding
   key,
 });
 
+// Shortcut table follows docs/design/ui-design.html (13 items, same
+// defaults). Two implemented extras the design table omits are kept:
+// full-text search and save. ⌘E / ⌘L are browser-reserved on
+// Windows/Linux (address bar), so those defaults differ off Mac,
+// exactly as the design specifies.
+const IS_APPLE =
+  typeof navigator !== "undefined" &&
+  (/Mac|iPhone|iPad|iPod/.test(navigator.platform || "") ||
+    /Mac OS X|iPhone|iPad/.test(navigator.userAgent || ""));
+
 export const SHORTCUT_DEFS: ShortcutDef[] = [
-  { id: "commandPalette", zh: "打开搜索 / 命令面板", en: "Open search / command palette", group: "nav", def: B("k") },
-  { id: "search", zh: "全文搜索", en: "Search notes", group: "nav", def: B("f", true, true) },
-  { id: "settings", zh: "打开设置", en: "Open settings", group: "nav", def: B(",") },
-  { id: "goHome", zh: "回到主页", en: "Go home", group: "nav", def: B("h", true, true) },
-  { id: "newNote", zh: "新建笔记", en: "New note", group: "note", def: B("n") },
-  { id: "save", zh: "保存当前笔记", en: "Save current note", group: "note", def: B("s") },
-  { id: "markdownSource", zh: "切换 Markdown 源码模式", en: "Toggle Markdown source mode", group: "note", def: B("m", true, true) },
-  { id: "toggleSidebar", zh: "收起 / 展开侧栏", en: "Toggle sidebar", group: "view", def: B("\\") },
-  { id: "toggleRight", zh: "收起 / 展开右侧面板", en: "Toggle right panel", group: "view", def: B(".") },
+  { id: "commandPalette", zh: "命令面板", en: "Command palette", descZh: "搜索笔记、标签与命令；再按一次关闭。", descEn: "Search notes, tags and commands; press again to close.", group: "nav", def: B("k") },
+  { id: "search", zh: "全文搜索", en: "Full-text search", descZh: "打开全文搜索结果页，按标题、正文与标签查找。", descEn: "Open the full-text results page (title, body and tags).", group: "nav", def: B("f", true, true) },
+  { id: "settings", zh: "设置", en: "Settings", descZh: "打开设置。", descEn: "Open settings.", group: "nav", def: B(",") },
+  { id: "newNote", zh: "新建笔记", en: "New note", descZh: "先选模板（空白默认）创建并打开。默认未绑定，需要时自己设。", descEn: "Pick a template (blank by default), create and open. Unbound by default.", group: "nav", def: null },
+  { id: "goHome", zh: "回到主页", en: "Go home", descZh: "回到主页看最近编辑。默认未绑定，需要时自己设。", descEn: "Back to the home page. Unbound by default.", group: "nav", def: null },
+  { id: "toggleSidebar", zh: "切换侧边栏", en: "Toggle sidebar", descZh: "收起或展开左侧导航。", descEn: "Collapse or expand the left navigation.", group: "nav", def: B("\\") },
+  { id: "toggleRightPanel", zh: "切换右侧面板", en: "Toggle right panel", descZh: "收起或展开大纲、反链等右侧面板。", descEn: "Collapse or expand the outline / backlinks panel.", group: "nav", def: B(".") },
+  { id: "navBack", zh: "后退", en: "Back", descZh: "回到上一个看过的页面。", descEn: "Go to the previous page.", group: "nav", def: B("arrowleft", false, false, true) },
+  { id: "navForward", zh: "前进", en: "Forward", descZh: "前进到下一个页面。", descEn: "Go to the next page.", group: "nav", def: B("arrowright", false, false, true) },
+  { id: "save", zh: "保存当前笔记", en: "Save current note", descZh: "立即保存正在编辑的笔记。", descEn: "Save the note being edited right away.", group: "edit", def: B("s") },
+  { id: "markdownSource", zh: "Markdown 源码", en: "Markdown source", descZh: "查看当前笔记的原始 Markdown。", descEn: "View the current note's raw Markdown.", group: "edit", def: IS_APPLE ? B("e") : B("e", true, true) },
+  { id: "copyLink", zh: "复制双链", en: "Copy link", descZh: "复制当前笔记的 [[双链]]，粘到别的笔记里引用它。", descEn: "Copy the current note's [[wikilink]] to paste elsewhere.", group: "edit", def: IS_APPLE ? B("l") : B("l", false, false, true) },
+  { id: "toggleTheme", zh: "切换主题", en: "Toggle theme", descZh: "在浅色与深色之间切换。", descEn: "Switch between light and dark.", group: "edit", def: B("l", true, true) },
+  { id: "focusMode", zh: "专注模式", en: "Focus mode", descZh: "隐藏侧栏与右栏，只留正文；Esc 退出。默认未绑定，需要时自己设。", descEn: "Hide both side panels, keep only the text; Esc exits. Unbound by default.", group: "edit", def: null },
+  { id: "rebuildIndex", zh: "重建索引", en: "Rebuild index", descZh: "重新整理全部笔记的搜索索引。默认未绑定，需要时自己设。", descEn: "Reorganize the search index. Unbound by default.", group: "edit", def: null },
 ];
+
+// Pre-design defaults: a stored binding still equal to one of these was
+// never customized, so it migrates to the design default instead of
+// pinning the old opposite binding forever.
+const LEGACY_DEFAULTS: Record<string, ShortcutBinding> = {
+  goHome: B("h", true, true),
+  newNote: B("n"),
+  markdownSource: B("m", true, true),
+};
 
 export const DEFAULT_PREFS: Prefs = {
   themeMode: "system",
@@ -87,12 +114,21 @@ export function loadPrefs(): Prefs {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return structuredClone(DEFAULT_PREFS);
     const parsed = JSON.parse(raw) as Partial<Prefs>;
+    const stored: Record<string, ShortcutBinding | null> = { ...(parsed.shortcuts ?? {}) };
+    // toggleRight was renamed to the design's toggleRightPanel.
+    if (stored.toggleRightPanel === undefined && stored.toggleRight !== undefined) {
+      stored.toggleRightPanel = stored.toggleRight;
+    }
+    delete stored.toggleRight;
+    for (const [id, legacy] of Object.entries(LEGACY_DEFAULTS)) {
+      if (sameBinding(stored[id], legacy)) delete stored[id];
+    }
     return {
       ...structuredClone(DEFAULT_PREFS),
       ...parsed,
       shortcuts: {
         ...DEFAULT_PREFS.shortcuts,
-        ...(parsed.shortcuts ?? {}),
+        ...stored,
       },
     };
   } catch {
@@ -108,15 +144,31 @@ export function savePrefs(prefs: Prefs) {
   }
 }
 
+const KEY_LABELS: Record<string, string> = {
+  arrowleft: "←",
+  arrowright: "→",
+  arrowup: "↑",
+  arrowdown: "↓",
+  space: "Space",
+  enter: "Enter",
+  escape: "Esc",
+  tab: "Tab",
+  backspace: "⌫",
+  delete: "Del",
+  home: "Home",
+  end: "End",
+  pageup: "PgUp",
+  pagedown: "PgDn",
+};
+
 export function bindingText(binding: ShortcutBinding | null | undefined, isMac: boolean): string {
   if (!binding) return "—";
   const parts: string[] = [];
   if (binding.mod) parts.push(isMac ? "⌘" : "Ctrl");
   if (binding.alt) parts.push(isMac ? "⌥" : "Alt");
   if (binding.shift) parts.push(isMac ? "⇧" : "Shift");
-  const keyLabel = binding.key.length === 1 ? binding.key.toUpperCase() : binding.key;
-  parts.push(keyLabel);
-  return parts.join("+");
+  parts.push(KEY_LABELS[binding.key.toLowerCase()] ?? binding.key.toUpperCase());
+  return parts.join(isMac ? "" : "+");
 }
 
 export function sameBinding(a: ShortcutBinding | null | undefined, b: ShortcutBinding | null | undefined): boolean {
@@ -124,11 +176,40 @@ export function sameBinding(a: ShortcutBinding | null | undefined, b: ShortcutBi
   return a.mod === b.mod && a.alt === b.alt && a.shift === b.shift && a.key.toLowerCase() === b.key.toLowerCase();
 }
 
+// Physical-key normalization (design): letters/digits/punctuation come
+// from e.code so Shift+1 still records "1" and bindings don't drift
+// across keyboard layouts. Modifier-only presses return null.
+const CODE_KEYS: Record<string, string> = {
+  Comma: ",",
+  Period: ".",
+  Slash: "/",
+  Backslash: "\\",
+  Semicolon: ";",
+  Quote: "'",
+  BracketLeft: "[",
+  BracketRight: "]",
+  Minus: "-",
+  Equal: "=",
+  Backquote: "`",
+  Space: "space",
+};
+
 export function bindingFromEvent(event: KeyboardEvent): ShortcutBinding | null {
-  const modifierOnly = ["Control", "Meta", "Alt", "Shift"];
-  if (modifierOnly.includes(event.key)) return null;
-  const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
-  if (key === "Escape") return null;
+  if (event.isComposing || event.keyCode === 229) return null;
+  const code = event.code || "";
+  let key: string | null = null;
+  if (/^Key[A-Z]$/.test(code)) key = code.slice(3).toLowerCase();
+  else if (/^Digit[0-9]$/.test(code)) key = code.slice(5);
+  else if (/^F([1-9]|1[0-2])$/.test(code)) key = code.toLowerCase();
+  else if (CODE_KEYS[code]) key = CODE_KEYS[code];
+  else if (
+    ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Enter", "Escape", "Tab", "Backspace", "Delete", "Home", "End", "PageUp", "PageDown"].includes(event.key)
+  ) {
+    key = event.key.toLowerCase();
+  } else if (event.key && event.key.length === 1 && !["Meta", "Control", "Alt", "Shift"].includes(event.key)) {
+    key = event.key.toLowerCase();
+  }
+  if (!key) return null;
   return {
     mod: event.metaKey || event.ctrlKey,
     alt: event.altKey,
@@ -139,11 +220,5 @@ export function bindingFromEvent(event: KeyboardEvent): ShortcutBinding | null {
 
 export function matchesShortcut(event: KeyboardEvent, binding: ShortcutBinding | null | undefined): boolean {
   if (!binding) return false;
-  const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
-  return (
-    (event.metaKey || event.ctrlKey) === binding.mod &&
-    event.altKey === binding.alt &&
-    event.shiftKey === binding.shift &&
-    key.toLowerCase() === binding.key.toLowerCase()
-  );
+  return sameBinding(bindingFromEvent(event), binding);
 }

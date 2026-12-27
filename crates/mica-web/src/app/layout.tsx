@@ -179,6 +179,8 @@ export function AppLayout() {
   const [historyPath, setHistoryPath] = useState<string | null>(null);
   const [mobileSidebar, setMobileSidebar] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [focusMode, setFocusMode] = useState(false);
+  const preFocusPanelsRef = useRef<{ sidebar: boolean; right: boolean } | null>(null);
   const [saveState, setSaveState] = useState<SaveState>("saved");
   const [newNoteOpen, setNewNoteOpen] = useState(false);
   const [newNoteFolder, setNewNoteFolder] = useState("");
@@ -734,12 +736,69 @@ export function AppLayout() {
     void navigateToRoute({ to: "/", replace: true });
   }, [flushEditor, navigateToRoute]);
 
+  const toggleFocusMode = useCallback(() => {
+    setFocusMode((current) => {
+      if (current) {
+        const previous = preFocusPanelsRef.current;
+        if (previous) {
+          setSidebarOpen(previous.sidebar);
+          setRightOpen(previous.right);
+        }
+        preFocusPanelsRef.current = null;
+        return false;
+      }
+      preFocusPanelsRef.current = { sidebar: sidebarOpen, right: rightOpen };
+      setSidebarOpen(false);
+      setRightOpen(false);
+      return true;
+    });
+  }, [rightOpen, sidebarOpen]);
+
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (matchesShortcut(event, prefs.shortcuts.commandPalette)) {
         event.preventDefault();
         if (paletteOpen) setPaletteOpen(false);
         else openSearch("");
+        return;
+      }
+      if (paletteOpen) return;
+      if (event.key === "Escape" && focusMode) {
+        event.preventDefault();
+        toggleFocusMode();
+        return;
+      }
+      // Full-text search, theme, copy-link and rebuild are safe while
+      // editing (none of them is a text operation).
+      if (matchesShortcut(event, prefs.shortcuts.search)) {
+        event.preventDefault();
+        setSearchAutoFocus(true);
+        navigate("search", { query: searchQuery });
+        return;
+      }
+      if (matchesShortcut(event, prefs.shortcuts.toggleTheme)) {
+        event.preventDefault();
+        toggleTheme(resolvedTheme === "dark" ? "light" : "dark");
+        return;
+      }
+      if (matchesShortcut(event, prefs.shortcuts.copyLink)) {
+        if (note) {
+          event.preventDefault();
+          void navigator.clipboard
+            .writeText(`[[${note.title}]]`)
+            .then(() => toast(tr(lang, "双链已复制", "Link copied"), "success"))
+            .catch(() => toast(tr(lang, "复制失败", "Copy failed"), "error"));
+        }
+        return;
+      }
+      if (matchesShortcut(event, prefs.shortcuts.rebuildIndex)) {
+        event.preventDefault();
+        void reindex();
+        return;
+      }
+      if (matchesShortcut(event, prefs.shortcuts.focusMode)) {
+        event.preventDefault();
+        toggleFocusMode();
         return;
       }
       const target = event.target as HTMLElement | null;
@@ -759,7 +818,13 @@ export function AppLayout() {
       } else if (matchesShortcut(event, prefs.shortcuts.goHome)) {
         event.preventDefault();
         navigate("home");
-      } else if (view === "editor" && matchesShortcut(event, prefs.shortcuts.toggleRight)) {
+      } else if (matchesShortcut(event, prefs.shortcuts.navBack)) {
+        event.preventDefault();
+        goBack();
+      } else if (matchesShortcut(event, prefs.shortcuts.navForward)) {
+        event.preventDefault();
+        goForward();
+      } else if (view === "editor" && matchesShortcut(event, prefs.shortcuts.toggleRightPanel)) {
         event.preventDefault();
         setRightOpen((v) => !v);
       } else if (matchesShortcut(event, prefs.shortcuts.toggleSidebar)) {
@@ -1016,6 +1081,19 @@ export function AppLayout() {
         onOpenTag={openTagSearch}
         onNavigate={navigate}
         onNewNote={openNewNote}
+        onCreateNote={(title) => {
+          void apiClient
+            .createNote({ title })
+            .then((created) => {
+              void refreshData();
+              openNote(created.path);
+            })
+            .catch((err) => toast(err instanceof Error ? err.message : "Create failed", "error"));
+        }}
+        onOpenFullSearch={(q) => {
+          setSearchAutoFocus(false);
+          navigate("search", { query: q });
+        }}
         onReindex={() => void reindex()}
         onToggleTheme={() => toggleTheme(resolvedTheme === "dark" ? "light" : "dark")}
         onToggleSource={() => window.dispatchEvent(new Event("mica:toggle-source"))}
