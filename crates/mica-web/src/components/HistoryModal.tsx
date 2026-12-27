@@ -279,6 +279,7 @@ export function HistoryModal({
         )}
       </Modal>
       <ConfirmModal
+        lang={lang}
         open={!!restoreRev}
         title={tr(lang, "恢复到旧版本", "Restore older version")}
         message={tr(

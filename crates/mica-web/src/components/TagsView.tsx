@@ -810,6 +810,7 @@ export function TagsView({
       </Modal>
 
       <ConfirmModal
+        lang={lang}
         open={!!batchDelete}
         title={tr(lang, "批量删除标签", "Delete tags")}
         message={tr(lang, `将删除 ${batchDelete?.length ?? 0} 个标签，只从笔记中摘掉标签，不会删除任何笔记。`, `Remove ${batchDelete?.length ?? 0} tag(s) from notes. No notes are deleted.`)}

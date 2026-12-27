@@ -29,6 +29,7 @@ export function HomeView({
   onOpenNote,
   onOpenTag,
   onNavigate,
+  onOpenSearch,
   onCaptured,
   onToast,
   onNewNote,
@@ -43,7 +44,8 @@ export function HomeView({
   activity: ActivityEvent[];
   onOpenNote: (path: string) => void;
   onOpenTag: (tag: string) => void;
-  onNavigate: (view: "inbox" | "health" | "settings") => void;
+  onNavigate: (view: "inbox" | "health" | "settings" | "files") => void;
+  onOpenSearch: () => void;
   onCaptured: (item: InboxItem) => void;
   onToast: (text: string, tone?: "info" | "error" | "success") => void;
   onNewNote: () => void;
@@ -51,6 +53,7 @@ export function HomeView({
   const reducedMotion = useReducedMotion();
   const [quick, setQuick] = useState("");
   const [capturing, setCapturing] = useState(false);
+  const [showAllTags, setShowAllTags] = useState(false);
   const hour = new Date().getHours();
   const greeting =
     hour < 6
@@ -66,6 +69,7 @@ export function HomeView({
   const linkCount = notes.reduce((sum, note) => sum + (note.links?.length ?? 0), 0);
   const tagCount = tags.length;
   const frequentTagCount = tags.filter((tag) => tag.count >= 3).length;
+  const sortedTags = [...tags].sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag));
   const healthTotal = healthIssueCount(audit);
 
   async function capture() {
@@ -158,6 +162,18 @@ export function HomeView({
           <h2 className="sec-h">
             <Clock className="size-4" /> {tr(lang, "最近编辑", "Recently edited")}
             <span className="sp" />
+            <button
+              type="button"
+              className="btn btn-ghost btn-xs"
+              onClick={() => {
+                // Phone: all notes is the files page. Wider: the
+                // sidebar tree is resident, so jump via search.
+                if (window.matchMedia("(max-width: 767px)").matches) onNavigate("files");
+                else onOpenSearch();
+              }}
+            >
+              {tr(lang, "全部笔记", "All notes")} <ArrowRight className="size-3.5" />
+            </button>
           </h2>
           <div className="card-grid">
             {recent.map((note) => (
@@ -178,7 +194,14 @@ export function HomeView({
                 ))}
                 <div className="mc-icon">{note.icon || "📄"}</div>
                 <div className="mc-title">{note.title || note.path}</div>
-                <div className="mc-path mono">{note.path}</div>
+                {note.excerpt && <div className="mc-excerpt">{note.excerpt}</div>}
+                {!!note.aliases?.length && (
+                  <div className="mc-alias">
+                    {tr(lang, "别名：", "Aliases: ")}
+                    {note.aliases.slice(0, 3).join(tr(lang, "、", ", "))}
+                    {note.aliases.length > 3 ? "…" : ""}
+                  </div>
+                )}
                 <div className="mc-meta">
                   {note.tags.slice(0, 2).map((tag) => (
                     <span key={tag} className="tag-badge tier-sm">
@@ -196,57 +219,36 @@ export function HomeView({
             <Hash className="size-4" /> {tr(lang, "热门标签", "Popular tags")}
           </h2>
           <div className="tag-cloud">
-            {tags.slice(0, 16).map((tag) => (
-              <button key={tag.tag} type="button" className="tag-badge tier-md" onClick={() => onOpenTag(tag.tag)}>
-                #{tag.tag} <span>{tag.count}</span>
+            {(showAllTags ? sortedTags : sortedTags.slice(0, 6)).map((tag) => (
+              <button
+                key={tag.tag}
+                type="button"
+                className="tag-badge tier-md"
+                title={`#${tag.tag} · ${tr(lang, `${tag.count} 篇`, `${tag.count} notes`)}`}
+                aria-label={`${tr(lang, "搜索标签", "Search tag")} #${tag.tag}，${tr(lang, `${tag.count} 篇`, `${tag.count} notes`)}`}
+                onClick={() => onOpenTag(tag.tag)}
+              >
+                #{tag.tag}
               </button>
             ))}
+            {sortedTags.length > 6 && (
+              <button
+                type="button"
+                className="tag-badge tier-md tag-cloud-more"
+                aria-expanded={showAllTags}
+                onClick={() => setShowAllTags((v) => !v)}
+              >
+                {showAllTags
+                  ? tr(lang, "收起", "Less")
+                  : tr(lang, `更多 +${sortedTags.length - 6}`, `More +${sortedTags.length - 6}`)}
+              </button>
+            )}
             {tags.length === 0 && <span className="muted-text">{tr(lang, "还没有标签", "No tags yet")}</span>}
           </div>
         </div>
 
         <div>
           <h2 className="sec-h">
-            <HeartPulse className="size-4" /> {tr(lang, "库健康", "Vault health")}
-          </h2>
-          <button type="button" className="index-card health-card" onClick={() => onNavigate("health")}>
-            <span className="row">
-              <span className="font-semibold">{tr(lang, "检查结果", "Checkup")}</span>
-              <Badge variant="secondary" className={cn("badge", healthTotal ? "amber" : "green")}>
-                {healthTotal ? tr(lang, `${healthTotal} 项待处理`, `${healthTotal} item(s)`) : tr(lang, "无问题", "All clear")}
-              </Badge>
-            </span>
-            <span className="health-card-sub">
-              {tr(lang, "死链 · 孤儿 · 缺失附件 · 解析错误", "Broken links · orphans · missing assets · parse errors")}
-            </span>
-            {audit && (
-              <span className="health-card-grid">
-                <span>{tr(lang, "死链", "Broken")} {audit.summary.broken_link_count}</span>
-                <span>{tr(lang, "孤儿", "Orphans")} {audit.summary.orphan_count}</span>
-                <span>{tr(lang, "缺失附件", "Missing")} {audit.summary.missing_asset_count}</span>
-                <span>{tr(lang, "解析错误", "Parse errors")} {audit.summary.diagnostic_count}</span>
-              </span>
-            )}
-          </button>
-          <div className="index-card mt-3">
-            <div className="row">
-              <span className="dot-live" />
-              <span className="font-semibold">{tr(lang, "文件变化自动更新中", "Watching file changes")}</span>
-            </div>
-            <div className="health-card-sub">
-              {tr(lang, "变化自动纳入 · 需要时手动重建", "Changes update automatically · rebuild when needed")}
-            </div>
-          </div>
-          <button type="button" className="index-card mt-3 quick-link" onClick={() => onNavigate("inbox")}>
-            <span className="row">
-              <span className="font-semibold">{tr(lang, "收件箱", "Inbox")}</span>
-              <ArrowRight className="size-4 ml-auto" />
-            </span>
-            <span className="health-card-sub">
-              {inboxCount ? tr(lang, `${inboxCount} 篇待整理`, `${inboxCount} item(s) to organize`) : tr(lang, "没有待整理内容", "Nothing to organize")}
-            </span>
-          </button>
-          <h2 className="sec-h mt-6">
             <Activity className="size-4" /> {tr(lang, "库动态", "Activity")}
           </h2>
           <div className="activity-list">
@@ -266,13 +268,44 @@ export function HomeView({
                     {event.kind === "created" ? tr(lang, "新建", "Created") : tr(lang, "更新", "Updated")} · {event.title || event.note_id}
                   </span>
                   <span className="block truncate text-[10.5px] text-[var(--muted-foreground)]">
-                    {event.note_id} · {formatDisplay(event.timestamp, prefs)}
+                    {formatDisplay(event.timestamp, prefs)}
                   </span>
                 </span>
               </button>
               </AnimatedListItem>
             ))}
           </div>
+          <div className="index-card mt-4">
+            <div className="row">
+              <span className="dot-live" />
+              <span className="font-semibold">{tr(lang, "文件变化自动更新中", "Watching file changes")}</span>
+            </div>
+            <div className="health-card-sub">
+              {tr(lang, "变化自动纳入 · 需要时手动重建", "Changes update automatically · rebuild when needed")}
+            </div>
+          </div>
+          <h2 className="sec-h mt-6">
+            <HeartPulse className="size-4" /> {tr(lang, "库健康", "Vault health")}
+          </h2>
+          <button type="button" className="index-card health-card mt-3" onClick={() => onNavigate("health")}>
+            <span className="row">
+              <span className="font-semibold">{tr(lang, "检查结果", "Checkup")}</span>
+              <Badge variant="secondary" className={cn("badge", healthTotal ? "amber" : "green")}>
+                {healthTotal ? tr(lang, `${healthTotal} 项待处理`, `${healthTotal} item(s)`) : tr(lang, "无问题", "All clear")}
+              </Badge>
+            </span>
+            <span className="health-card-sub">
+              {tr(lang, "死链 · 孤儿 · 缺失附件 · 解析错误", "Broken links · orphans · missing assets · parse errors")}
+            </span>
+            {audit && (
+              <span className="health-card-grid">
+                <span>{tr(lang, "死链", "Broken")} {audit.summary.broken_link_count}</span>
+                <span>{tr(lang, "孤儿", "Orphans")} {audit.summary.orphan_count}</span>
+                <span>{tr(lang, "缺失附件", "Missing")} {audit.summary.missing_asset_count}</span>
+                <span>{tr(lang, "解析错误", "Parse errors")} {audit.summary.diagnostic_count}</span>
+              </span>
+            )}
+          </button>
         </div>
       </div>
     </div>

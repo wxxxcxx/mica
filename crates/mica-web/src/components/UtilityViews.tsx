@@ -170,6 +170,7 @@ export function InboxView({
             if (e.key === "Enter") void capture();
           }}
           placeholder={tr(lang, "写一句话，回车放进收件箱…", "Jot a line and press Enter…")}
+          aria-label={tr(lang, "快速捕获", "Quick capture")}
         />
         <RippleButton type="button" className="btn btn-primary ripple-btn" onClick={() => void capture()} disabled={!text.trim()}>
           {tr(lang, "捕获", "Capture")}
@@ -198,7 +199,9 @@ export function InboxView({
                   </button>
                   <span className="inbox-time">{formatDisplay(item.created, prefs)}</span>
                 </div>
-                <div className="mono inbox-path">{item.path}</div>
+                {item.excerpt && item.excerpt !== item.title && (
+                  <p className="inbox-excerpt">{item.excerpt}</p>
+                )}
                 <div className="inbox-tags">
                   {item.tags.map((tag) => (
                     <span key={tag} className="tag-badge tier-sm">#{tag}</span>
@@ -257,7 +260,13 @@ export function InboxView({
                       <Archive className="size-3.5" /> {tr(lang, "归档", "Archive")}
                     </button>
                   )}
-                  <button type="button" className="btn btn-ghost btn-xs" onClick={() => setDeleteItem(item.path)}>
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-xs"
+                    aria-label={tr(lang, `删除「${item.title}」`, `Delete “${item.title}”`)}
+                    title={tr(lang, "删除", "Delete")}
+                    onClick={() => setDeleteItem(item.path)}
+                  >
                     <Trash2 className="size-3.5" />
                   </button>
                 </div>
@@ -303,14 +312,15 @@ export function InboxView({
       >
         <label className="field-label">{tr(lang, "标题", "Title")}</label>
         <Input className="setting-input" value={promoteTitle} onChange={(e) => setPromoteTitle(e.target.value)} />
-        <label className="field-label mt-3">{tr(lang, "目标目录（留空为库根目录）", "Destination folder (blank for vault root)")}</label>
-        <Input className="setting-input" value={folder} onChange={(e) => setFolder(e.target.value)} placeholder="notes" />
+        <label className="field-label mt-3">{tr(lang, "放在哪个文件夹（留空放在最外层）", "Folder (leave blank for the top level)")}</label>
+        <Input className="setting-input" value={folder} onChange={(e) => setFolder(e.target.value)} placeholder={tr(lang, "例如：随笔", "e.g. Essays")} />
         <p className="muted-text mt-2">
-          {tr(lang, "转为笔记时会保留时间戳文件名，并登记一个时间戳别名，原有双链不会断。", "Promoting keeps the timestamp file name and registers it as an alias so existing links stay intact.")}
+          {tr(lang, "转为笔记后会出现在文件列表里，之前指向它的链接不会断。", "After promoting, it appears in your files and existing links to it keep working.")}
         </p>
       </Modal>
 
       <ConfirmModal
+        lang={lang}
         open={!!deleteItem}
         title={tr(lang, "移到回收站", "Move to trash")}
         message={tr(lang, "这条收件箱内容会移到回收站，可随时恢复。", "This inbox item will move to the trash and can be restored anytime.")}
@@ -410,6 +420,7 @@ export function TrashView({
         ))}
       </div>
       <ConfirmModal
+        lang={lang}
         open={!!purgeId}
         title={tr(lang, "彻底删除", "Delete permanently")}
         message={tr(lang, "彻底删除后无法恢复。", "This cannot be undone.")}
@@ -429,6 +440,7 @@ export function TrashView({
         }}
       />
       <ConfirmModal
+        lang={lang}
         open={emptyConfirm}
         title={tr(lang, "清空回收站", "Empty trash")}
         message={tr(lang, "清空后无法恢复。确定要彻底删除回收站里的全部内容吗？", "This cannot be undone. Permanently delete everything in the trash?")}
@@ -660,6 +672,7 @@ export function HealthView({
         </>
       )}
       <ConfirmModal
+        lang={lang}
         open={!!repairPrompt}
         title={repairPrompt?.title ?? ""}
         message={repairPrompt?.message ?? ""}
@@ -878,6 +891,7 @@ export function AttachmentsView({
         ))}
       </div>
       <ConfirmModal
+        lang={lang}
         open={!!deleteItem}
         title={tr(lang, "删除附件", "Delete attachment")}
         message={
@@ -918,6 +932,7 @@ export function AttachmentsView({
         )}
       </Modal>
       <ConfirmModal
+        lang={lang}
         open={cleanupConfirm}
         title={tr(lang, "清理孤儿附件", "Clean orphan attachments")}
         message={tr(lang, `将删除 ${orphanCount} 个未被引用的附件，删除后无法恢复。`, `${orphanCount} unreferenced attachment(s) will be permanently deleted.`)}
@@ -1797,6 +1812,7 @@ export function TemplatesView({
       </Modal>
 
       <ConfirmModal
+        lang={lang}
         open={!!deleteName}
         title={tr(lang, "删除模板", "Delete template")}
         message={tr(lang, "模板会移到回收站，可随时恢复。已创建的笔记不受影响。", "The template moves to the trash and can be restored. Notes already created are unaffected.")}

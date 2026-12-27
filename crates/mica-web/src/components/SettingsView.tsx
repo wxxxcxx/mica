@@ -824,6 +824,7 @@ export function SettingsView({
                 )}
               </div>
               <ConfirmModal
+                lang={lang}
                 open={resetAllConfirm}
                 title={tr(lang, "恢复全部默认快捷键？", "Reset all shortcuts?")}
                 message={tr(
@@ -1287,6 +1288,7 @@ export function SettingsView({
       </div>
 
       <ConfirmModal
+        lang={lang}
         open={emptyTrashConfirm}
         title={tr(lang, "清空回收站", "Empty trash")}
         message={tr(lang, "清空后无法恢复。确定要彻底删除回收站里的全部内容吗？", "This cannot be undone. Permanently delete everything in the trash?")}

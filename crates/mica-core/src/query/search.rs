@@ -177,6 +177,7 @@ pub fn search_notes_with_options(
                 cover: None,
                 icon: None,
                 favorite: false,
+                excerpt: String::new(),
                 extra: BTreeMap::new(),
             };
             hits.push(SearchHit {

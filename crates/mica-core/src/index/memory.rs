@@ -16,7 +16,7 @@ use crate::store::VaultStore;
 
 #[path = "memory_sync.rs"]
 mod memory_sync;
-use super::plaintext::extract_plain_text;
+use super::plaintext::{excerpt_from_plain_text, extract_plain_text};
 use super::search::SearchIndex;
 
 /// Everything the index keeps for a single note.
@@ -310,8 +310,9 @@ fn parse_parts(
     let parsed = parse_note(id, content, Some(timestamps));
     let plain_body = extract_plain_text(extract_frontmatter(content).body);
     let search_title = search_title_for(&parsed);
+    let excerpt = excerpt_from_plain_text(&plain_body, &parsed.title);
     ParsedFile {
-        note: indexed_note_from_parsed(parsed, hash, mtime_ns, size),
+        note: indexed_note_from_parsed(parsed, excerpt, hash, mtime_ns, size),
         plain_body,
         search_title,
     }
@@ -337,6 +338,7 @@ fn search_title_for(parsed: &ParsedNote) -> String {
 
 fn indexed_note_from_parsed(
     parsed: ParsedNote,
+    excerpt: String,
     content_hash: String,
     mtime_ns: i64,
     size: u64,
@@ -353,6 +355,7 @@ fn indexed_note_from_parsed(
         cover: parsed.frontmatter.cover.clone(),
         icon: parsed.frontmatter.icon.clone(),
         favorite: parsed.frontmatter.favorite,
+        excerpt,
         extra: parsed.frontmatter.extra.clone(),
     };
     IndexedNote {

@@ -70,13 +70,18 @@ function buildTree(notes: NoteSummary[], folders: string[]): DirNode {
 
 type DialogState =
   | { kind: "new-note"; folder: string }
-  | { kind: "new-folder"; parent: string }
   | { kind: "rename-folder"; path: string; value: string }
   | { kind: "move"; path: string; isFolder: boolean }
   | { kind: "rename-note"; path: string; value: string }
   | { kind: "save-template"; path: string; value: string }
   | { kind: "folder-icon"; path: string; value: string }
   | { kind: "delete"; path: string; isFolder: boolean };
+
+// Inline creation in the tree (design: 新建后内联命名): the row appears
+// in the target folder, Enter/blur confirms, Escape cancels.
+type InlineState =
+  | { kind: "new-folder"; parent: string; value: string }
+  | { kind: "new-note"; parent: string; template: string; value: string };
 
 type DragState = {
   path: string;
@@ -141,7 +146,9 @@ export function FileTree({
   const [menuPath, setMenuPath] = useState<string | null>(null);
   const [dialog, setDialog] = useState<DialogState | null>(null);
   const [templates, setTemplates] = useState<TemplateInfo[]>([]);
-  const [newTitle, setNewTitle] = useState("");
+  const [inline, setInline] = useState<InlineState | null>(null);
+  const inlineDoneRef = useRef(false);
+  const inlineInputRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [dragTarget, setDragTarget] = useState<string | null>(null);
   const [dragPreview, setDragPreview] = useState<DragPreview | null>(null);
@@ -208,6 +215,15 @@ export function FileTree({
       cancelled = true;
     };
   }, [dialog?.kind === "new-note"]);
+
+  useEffect(() => {
+    if (!inline) return;
+    requestAnimationFrame(() => {
+      inlineInputRef.current?.focus();
+      inlineInputRef.current?.select();
+      inlineInputRef.current?.scrollIntoView({ block: "nearest" });
+    });
+  }, [inline?.kind, inline?.parent]);
 
   useEffect(() => {
     if (!dragActive) return;
@@ -418,8 +434,89 @@ export function FileTree({
   }
 
   function openNewNote(folder: string) {
-    setNewTitle("");
-        setDialog({ kind: "new-note", folder });
+    setDialog({ kind: "new-note", folder });
+  }
+
+  function expandAncestors(folder: string) {
+    if (!folder) return;
+    setExpanded((current) => {
+      const next = new Set(current);
+      const parts = folder.split("/");
+      for (let i = 1; i <= parts.length; i += 1) next.add(parts.slice(0, i).join("/"));
+      return next;
+    });
+  }
+
+  function startInlineFolder(parent: string) {
+    inlineDoneRef.current = false;
+    expandAncestors(parent);
+    setInline({ kind: "new-folder", parent, value: tr(lang, "新建目录", "New folder") });
+  }
+
+  function commitInline() {
+    if (!inline || inlineDoneRef.current) return;
+    inlineDoneRef.current = true;
+    const state = inline;
+    setInline(null);
+    const name = state.value.trim().replace(/^\/+|\/+$/g, "");
+    if (state.kind === "new-folder") {
+      if (!name) return;
+      const path = state.parent ? `${state.parent}/${name}` : name;
+      void run(async () => {
+        await apiClient.createFolder(path);
+        expandAncestors(path);
+      }, tr(lang, "已创建目录", "Folder created"));
+      return;
+    }
+    void run(async () => {
+      const created = await apiClient.createNote({
+        title: name || undefined,
+        folder: state.parent || undefined,
+        template: state.template || undefined,
+      });
+      onOpen(created.path);
+    }, tr(lang, "已创建笔记", "Note created"));
+  }
+
+  function renderInlineRow(depth: number) {
+    if (!inline) return null;
+    return (
+      <div className="tree-row tree-inline-row" style={{ paddingLeft: depth * 12 + 20 }}>
+        {inline.kind === "new-folder" ? <FolderPlus className="size-4" /> : <FilePlus2 className="size-4" />}
+        <input
+          ref={inlineInputRef}
+          className="tree-inline-input"
+          value={inline.value}
+          aria-label={
+            inline.kind === "new-folder"
+              ? tr(lang, "目录名称", "Folder name")
+              : tr(lang, "笔记标题", "Note title")
+          }
+          placeholder={
+            inline.kind === "new-folder"
+              ? tr(lang, "目录名称", "Folder name")
+              : tr(lang, "笔记标题（留空按模板生成）", "Note title (blank uses the template title)")
+          }
+          autoComplete="off"
+          spellCheck={false}
+          onChange={(event) => setInline({ ...inline, value: event.target.value })}
+          onClick={(event) => event.stopPropagation()}
+          onPointerDown={(event) => event.stopPropagation()}
+          onKeyDown={(event) => {
+            event.stopPropagation();
+            if (event.key === "Enter") {
+              event.preventDefault();
+              commitInline();
+            } else if (event.key === "Escape") {
+              event.preventDefault();
+              inlineDoneRef.current = true;
+              setInline(null);
+            }
+          }}
+          onBlur={commitInline}
+        />
+      </div>
+    );
   }
 
   const activeDialog = dialog;
@@ -461,7 +558,7 @@ export function FileTree({
           </IconButton>
           <IconButton
             title={tr(lang, "在根目录新建目录", "New folder in root")}
-            onClick={() => setDialog({ kind: "new-folder", parent: "" })}
+            onClick={() => startInlineFolder("")}
           >
             <FolderPlus className="size-3.5" />
           </IconButton>
@@ -500,7 +597,7 @@ export function FileTree({
             onToggle={toggle}
             onOpen={onOpen}
             onNewNote={openNewNote}
-            onNewFolder={(parent) => setDialog({ kind: "new-folder", parent })}
+            onNewFolder={startInlineFolder}
             onRenameFolder={(path) => setDialog({ kind: "rename-folder", path, value: path.split("/").pop() ?? path })}
             onMove={(path, isFolder) => setDialog({ kind: "move", path, isFolder })}
             onDelete={(path, isFolder) => setDialog({ kind: "delete", path, isFolder })}
@@ -510,8 +607,11 @@ export function FileTree({
             onOpenHistory={onOpenHistory}
             onToggleFavorite={(path, favorite) => void toggleFavorite(path, favorite)}
             onDuplicate={(path) => void duplicateNote(path)}
+            inlineParent={inline?.parent ?? null}
+            renderInlineRow={renderInlineRow}
           />
         ))}
+        {inline?.parent === "" && renderInlineRow(0)}
         {tree.notes.map((note) => (
           <NoteRow
             key={note.path}
@@ -559,54 +659,12 @@ export function FileTree({
         onCreate={(template, title) => {
           if (dialog?.kind !== "new-note") return;
           const folder = dialog.folder;
-          void run(async () => {
-            const created = await apiClient.createNote({
-              title,
-              folder: folder || undefined,
-              template: template || undefined,
-            });
-            onOpen(created.path);
-          }, tr(lang, "已创建笔记", "Note created"));
+          setDialog(null);
+          inlineDoneRef.current = false;
+          expandAncestors(folder);
+          setInline({ kind: "new-note", parent: folder, template, value: title ?? "" });
         }}
       />
-
-      <Modal
-        open={dialog?.kind === "new-folder"}
-        title={tr(lang, "新建目录", "New folder")}
-        onClose={() => setDialog(null)}
-        footer={
-          <>
-            <button type="button" className="btn btn-outline" onClick={() => setDialog(null)}>
-              {tr(lang, "取消", "Cancel")}
-            </button>
-            <button
-              type="button"
-              className="btn btn-primary"
-              disabled={busy || !newTitle.trim()}
-              onClick={() => {
-                if (dialog?.kind !== "new-folder") return;
-                const name = newTitle.trim().replace(/^\/+|\/+$/g, "");
-                const path = dialog.parent ? `${dialog.parent}/${name}` : name;
-                void run(async () => {
-                  await apiClient.createFolder(path);
-                  setNewTitle("");
-                }, tr(lang, "已创建目录", "Folder created"));
-              }}
-            >
-              {tr(lang, "创建", "Create")}
-            </button>
-          </>
-        }
-      >
-        <label className="field-label">{tr(lang, "目录名称", "Folder name")}</label>
-        <Input
-          className="setting-input"
-          value={newTitle}
-          onChange={(e) => setNewTitle(e.target.value)}
-          autoFocus
-          placeholder={tr(lang, "例如：projects/2026", "e.g. projects/2026")}
-        />
-      </Modal>
 
       <Modal
         open={
@@ -811,6 +869,8 @@ function TreeDir({
   onOpenHistory,
   onToggleFavorite,
   onDuplicate,
+  inlineParent,
+  renderInlineRow,
 }: {
   node: DirNode;
   depth: number;
@@ -835,8 +895,10 @@ function TreeDir({
   onOpenHistory: (path: string) => void;
   onToggleFavorite: (path: string, favorite: boolean) => void;
   onDuplicate: (path: string) => void;
+  inlineParent: string | null;
+  renderInlineRow: (depth: number) => React.ReactNode;
 }) {
-  const isOpen = expanded.has(node.path);
+  const isOpen = expanded.has(node.path) || inlineParent === node.path;
   // Keep children mounted while the height animates closed, then unmount.
   const [childrenMounted, setChildrenMounted] = useState(isOpen);
   const [animOpen, setAnimOpen] = useState(isOpen);
@@ -908,6 +970,7 @@ function TreeDir({
       {childrenMounted && (
         <div className={cn("tree-children", animOpen && "open")} aria-hidden={!isOpen}>
           <div className="tree-children-inner">
+          {inlineParent === node.path && renderInlineRow(depth + 1)}
           {node.dirs.map((child) => (
             <TreeDir
               key={child.path}
@@ -934,6 +997,8 @@ function TreeDir({
               onOpenHistory={onOpenHistory}
               onToggleFavorite={onToggleFavorite}
               onDuplicate={onDuplicate}
+              inlineParent={inlineParent}
+              renderInlineRow={renderInlineRow}
             />
           ))}
           {node.notes.map((note) => (
