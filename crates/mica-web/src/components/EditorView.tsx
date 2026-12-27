@@ -30,7 +30,7 @@ import { COVER_PRESETS, coverPresetOf, randomCoverPreset } from "@/lib/presets";
 const TiptapEditor = lazy(() =>
   import("./tiptap/TiptapEditor").then((mod) => ({ default: mod.TiptapEditor })),
 );
-import { scanGuard } from "./tiptap/guard";
+import { noteBodyAndGuard } from "./tiptap/guard";
 import { stripFrontmatter } from "@/lib/markdown";
 import type { SaveState } from "./Topbar";
 
@@ -61,7 +61,7 @@ function snapshotFromNote(note: NoteDetail): SavedSnapshot {
     cover: note.cover ?? "",
     tags: [...note.tags],
     aliases: [...(note.aliases ?? [])],
-    body: stripFrontmatter(note.content),
+    body: stripFrontmatter(note.content, note.frontmatter_format),
     hash: note.content_hash ?? "",
   };
 }
@@ -101,7 +101,8 @@ export function EditorView({
   rightOpen?: boolean;
   onToggleRight?: () => void;
 }) {
-  const initialBody = stripFrontmatter(note.content);
+  const initial = noteBodyAndGuard(note.content, note.frontmatter_format);
+  const initialBody = initial.body;
   const [title, setTitle] = useState(note.title);
   const [icon, setIcon] = useState(note.icon ?? "");
   const [cover, setCover] = useState(note.cover ?? "");
@@ -123,7 +124,7 @@ export function EditorView({
   // mid-edit when the user types (or removes) a guarded construct.
   const [guardSnapshot, setGuardSnapshot] = useState(() => ({
     path: note.path,
-    hits: scanGuard(initialBody),
+    hits: initial.hits,
   }));
   const [symbolBarBottom, setSymbolBarBottom] = useState(0);
   const [saveState, setSaveState] = useState<SaveState>("saved");
@@ -235,7 +236,10 @@ export function EditorView({
     clearSourceUndo();
     setConflict(false);
     setGuardOverride(false);
-    setGuardSnapshot({ path: note.path, hits: scanGuard(snapshot.body) });
+    setGuardSnapshot({
+      path: note.path,
+      hits: noteBodyAndGuard(note.content, note.frontmatter_format).hits,
+    });
     setSaveState("saved");
     retryDelayRef.current = 1000;
     // eslint-disable-next-line react-hooks/exhaustive-deps

@@ -108,7 +108,7 @@ export function MoveBlockDialog({
                             detail.content.length - appended.length,
                           );
                           await apiClient.patchNote(note.path, {
-                            body: stripFrontmatter(restored),
+                            body: stripFrontmatter(restored, detail.frontmatter_format),
                             expected_hash: detail.content_hash,
                           });
                           rolledBack = true;

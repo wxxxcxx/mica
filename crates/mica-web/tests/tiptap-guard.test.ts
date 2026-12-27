@@ -19,7 +19,9 @@ describe("frontmatter split/join", () => {
     const content = '{"title":"Hi","nested":{"a":1}}\n\nBody\n';
     const split = splitFrontmatter(content);
     expect(split.format).toBe("json");
-    expect(split.body).toBe("Body\n");
+    // Core body_offset is right after the object + one newline, so
+    // the blank line belongs to the body (join stays verbatim).
+    expect(split.body).toBe("\nBody\n");
     expect(joinFrontmatter(split.prefix, split.body)).toBe(content);
   });
   test("no frontmatter passes through", () => {

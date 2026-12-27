@@ -361,6 +361,21 @@ export function makeCodeBlock(ctxRef: CtxRef, lowlight: unknown) {
     addNodeView() {
       return ReactNodeViewRenderer((props) => <CodeBlockView {...props} ctxRef={ctxRef} />);
     },
+    // The stock renderer always uses a three-backtick fence, which
+    // truncates code containing a ``` line of its own (the usual
+    // four-backtick stock-note shape) on the next open. Pick a fence
+    // longer than any backtick run that starts a content line.
+    renderMarkdown(node, helpers) {
+      const language = String(node.attrs?.language ?? "").replace(/`/g, "");
+      const code = node.content?.length ? helpers.renderChildren(node.content) : "";
+      let longest = 0;
+      for (const line of code.split("\n")) {
+        const run = /^[ \t]*(`+)/.exec(line);
+        if (run) longest = Math.max(longest, run[1].length);
+      }
+      const fence = "`".repeat(Math.max(3, longest + 1));
+      return code ? `${fence}${language}\n${code}\n${fence}` : `${fence}${language}\n\n${fence}`;
+    },
   }).configure({ lowlight: lowlight as never });
 }
 

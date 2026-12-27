@@ -5,7 +5,6 @@ import type { Editor } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
 import { Markdown } from "@tiptap/markdown";
 import { TableKit } from "@tiptap/extension-table";
-import { TaskList } from "@tiptap/extension-task-list";
 import { Highlight } from "@tiptap/extension-highlight";
 import { Placeholder } from "@tiptap/extension-placeholder";
 import { FileHandler } from "@tiptap/extension-file-handler";
@@ -16,14 +15,17 @@ import {
   MicaHardBreak,
   MicaLink,
   makeBlockMath,
+  makeBulletList,
   makeCallout,
   makeCompletion,
   makeInlineMath,
   makeLinkCard,
+  makeListItem,
   makeMicaImage,
   makeToc,
   makeTaskItem,
   makeTagDecoration,
+  makeTaskList,
   makeWikiEmbed,
   makeWikiLink,
   type CtxRef,
@@ -58,12 +60,18 @@ export function buildExtensions(props: TiptapEditorProps, ctxRef: CtxRef) {
       link: false,
       codeBlock: false,
       hardBreak: false,
+      // Mica wrappers below fix empty-task / block-atom / rule
+      // round-trips in the stock list markdown handlers.
+      bulletList: false,
+      listItem: false,
     }),
     Markdown.configure({ indentation: { style: "space", size: 2 } }),
     MicaHardBreak,
     MicaLink.configure({ openOnClick: false, autolink: true }),
     TableKit.configure({ table: { resizable: false } }),
-    TaskList,
+    makeBulletList(),
+    makeListItem(),
+    makeTaskList(),
     makeTaskItem(ctxRef).configure({ nested: true }),
     Highlight,
     makeMicaImage(ctxRef),

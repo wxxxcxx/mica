@@ -175,7 +175,7 @@ export function TiptapEditor(props: TiptapEditorProps) {
       if (!note || note.path === propsRef.current.notePath) return null;
       try {
         const detail = await apiClient.note(note.path);
-        const body = stripFrontmatter(detail.content).trim();
+        const body = stripFrontmatter(detail.content, detail.frontmatter_format).trim();
         return body.length > 600 ? `${body.slice(0, 600)}…` : body;
       } catch {
         return null;
