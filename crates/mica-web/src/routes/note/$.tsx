@@ -1,12 +1,10 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { useAppContext } from "@/app/context";
 import { EditorEmpty, EditorView } from "@/components/EditorView";
-import { apiClient } from "@/lib/api";
-import { tr } from "@/lib/i18n";
 
 function NotePage() {
   const app = useAppContext();
-  const { note, selected } = app;
+  const { note } = app;
   if (!note) {
     return <EditorEmpty lang={app.lang} />;
   }
@@ -26,17 +24,6 @@ function NotePage() {
       onOpenTag={app.openTagSearch}
       onToast={app.toast}
       onOpenHistory={() => app.setHistoryPath(note.path)}
-      onReload={() => {
-        if (selected) {
-          void apiClient
-            .note(selected)
-            .then((detail) => {
-              app.setNote(detail);
-              app.toast(tr(app.lang, "已载入最新内容", "Loaded latest version"), "success");
-            })
-            .catch((err) => app.toast(err instanceof Error ? err.message : "Reload failed", "error"));
-        }
-      }}
       onSaveStateChange={app.setSaveState}
       onRegisterFlush={app.registerEditorFlush}
       rightOpen={app.rightOpen}

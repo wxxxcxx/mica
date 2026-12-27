@@ -6,6 +6,7 @@
 // DragHandle extension drags.
 import { Extension, type Editor } from "@tiptap/core";
 import { NodeSelection, TextSelection } from "@tiptap/pm/state";
+import { closeHistory } from "@tiptap/pm/history";
 import { isNodeRangeSelection } from "@tiptap/extension-node-range";
 import { currentBlock, duplicateBlock, moveBlock } from "./blockops";
 import { topLevelBlocks } from "./missing";
@@ -16,6 +17,46 @@ import {
   selectBlockRange,
   setBlockRangeSelection,
 } from "./selection";
+
+/**
+ * Delete an empty top-level paragraph as its own undo event.
+ *
+ * The transaction does enter history, but prosemirror-history groups
+ * changes within 500ms: Enter (creates the empty block) followed
+ * quickly by Backspace (deletes it) formed one group, so Ctrl+Z
+ * reverted both and looked like the deletion could not be undone.
+ * closeHistory forces a fresh group for the deletion, and a second
+ * empty closeHistory transaction stops following typing from joining
+ * the deletion's group. Returns false for anything else so the
+ * default join/lift behaviour keeps handling it.
+ */
+function deleteEmptyParagraph(editor: Editor, direction: -1 | 1): boolean {
+  const { state } = editor;
+  const { selection, doc } = state;
+  if (!(selection instanceof TextSelection) || !selection.empty) return false;
+  const { $from } = selection;
+  if ($from.depth !== 1) return false;
+  const block = $from.parent;
+  if (block.type.name !== "paragraph" || block.content.size !== 0) return false;
+  if (doc.childCount <= 1) return false;
+  const pos = $from.before(1);
+  const index = $from.index(0);
+  // Backspace needs a previous block to land in, Delete a next one;
+  // at the document edge the default keymap already does the right
+  // thing (nothing / join).
+  if (direction === -1 && index === 0) return false;
+  if (direction === 1 && index >= doc.childCount - 1) return false;
+  const tr = state.tr.delete(pos, pos + block.nodeSize);
+  const caret =
+    direction === -1
+      ? Math.max(0, pos - 1)
+      : Math.min(pos + 1, tr.doc.content.size);
+  tr.setSelection(TextSelection.near(tr.doc.resolve(caret), direction));
+  closeHistory(tr);
+  editor.view.dispatch(tr);
+  editor.view.dispatch(closeHistory(editor.state.tr));
+  return true;
+}
 
 /** Collapse a block-range selection back to a caret at the range start. */
 function collapseToText(editor: Editor): boolean {
@@ -139,9 +180,13 @@ export const BlockKeys = Extension.create({
         return selectBlockRange(editor, block);
       },
       Delete: () =>
-        isNodeRangeSelection(editor.state.selection) ? deleteSelectedBlocks(editor) : false,
+        isNodeRangeSelection(editor.state.selection)
+          ? deleteSelectedBlocks(editor)
+          : deleteEmptyParagraph(editor, 1),
       Backspace: () =>
-        isNodeRangeSelection(editor.state.selection) ? deleteSelectedBlocks(editor) : false,
+        isNodeRangeSelection(editor.state.selection)
+          ? deleteSelectedBlocks(editor)
+          : deleteEmptyParagraph(editor, -1),
     };
   },
 });
