@@ -7,7 +7,8 @@ use std::path::{Path, PathBuf};
 use mica_core::{
     GraphOptions, LinkResolution, MicaError, NoteId, TrashEntry, TrashItemKind, VaultConfig,
     VaultIndex, VaultStore, empty_trash, export_graph, list_trash, list_trash_with_diagnostics,
-    outgoing_links, purge_trash_entry, restore_trash_entry, trash_note, validate_trash_id,
+    outgoing_links, purge_trash_entry, restore_trash_entry, trash_folder, trash_note,
+    validate_trash_id,
 };
 use tempfile::TempDir;
 
@@ -152,6 +153,33 @@ fn list_trash_sorts_newest_first_by_deleted_at_then_id() {
 }
 
 #[test]
+fn list_trash_derives_summary_from_trashed_content() {
+    let dir = TempDir::new().unwrap();
+    let root = dir.path();
+    write_file(
+        root,
+        "note.md",
+        "---\ntitle: My Note\ntags: [alpha]\n---\n\n# My Note\n\nFirst **paragraph** here.\n",
+    );
+    write_file(root, "folder/one.md", "# One\n");
+    write_file(root, "folder/two.md", "# Two\n");
+    let (store, mut index) = open_vault(root);
+    trash_note(&store, &mut index, &note_id("note.md")).unwrap();
+    trash_folder(&store, &mut index, "folder").unwrap();
+
+    let entries = list_trash(&store).unwrap();
+    let note = entries.iter().find(|e| e.original_path == "note.md").unwrap();
+    // Frontmatter, Markdown markers, and the repeated title are gone.
+    assert_eq!(note.summary.as_deref(), Some("First paragraph here."));
+    let folder = entries.iter().find(|e| e.original_path == "folder").unwrap();
+    assert_eq!(folder.summary.as_deref(), Some("one · two"));
+
+    // Summary is derived at list time, never persisted in meta.json.
+    let meta = read_file(root, &format!(".mica/trash/{}/meta.json", note.id));
+    assert!(!meta.contains("summary"));
+}
+
+#[test]
 fn restore_returns_note_to_original_path_and_resolves_backlinks() {
     let dir = TempDir::new().unwrap();
     let root = dir.path();
@@ -216,6 +244,7 @@ fn restore_folder_moves_tree_back_and_reindexes_notes() {
         kind: TrashItemKind::Folder,
         deleted_at: "2026-01-01T00:00:00Z".to_owned(),
         title: None,
+        summary: None,
     };
     fs::write(
         entry_dir.join("meta.json"),

@@ -1,5 +1,7 @@
 # Batch D：补齐剩余功能（分三批，逐批提交、逐批验收）
 
+> **现行口径（2026-12-27 更新）**：本文为历史批次计划，D1–D3 主体已落地。过期表述以现行口径为准：收件箱归档在 `Inbox/archive/`（默认目录大写、可配置，ADR 0012），不是 `inbox/archive/`；图谱页默认全局、全部深度、无深度控件，局部图谱只在右面板固定深度 1；「即将推出」标注已全部移除。
+
 仓库 /home/woz/Projects/mica。设计依据 docs/design/ui-design.html 与 mica-core-cli-gap-plan.md。
 通用约束：core 先行，CLI/API 一一对应同参数同 JSON；写路径走现有事务/CAS/跨进程锁；不 push；每批一个 commit，commit 前 cargo test 全绿 + 前端构建通过（涉及 web 时）；未知字段 deny_unknown_fields 保持；凭据不落盘；用户可见文案中英双语、不暴露内部机制。
 

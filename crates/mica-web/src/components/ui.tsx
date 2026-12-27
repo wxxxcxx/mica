@@ -70,6 +70,8 @@ export function IconButton({
   active,
   className,
   disabled,
+  ariaPressed,
+  ariaExpanded,
 }: {
   title: string;
   onClick?: (event: React.MouseEvent<HTMLButtonElement>) => void;
@@ -77,6 +79,8 @@ export function IconButton({
   active?: boolean;
   className?: string;
   disabled?: boolean;
+  ariaPressed?: boolean;
+  ariaExpanded?: boolean;
 }) {
   return (
     <Tip label={title}>
@@ -84,6 +88,8 @@ export function IconButton({
         type="button"
         className={cn("icon-btn", active && "on", className)}
         aria-label={title}
+        aria-pressed={ariaPressed}
+        aria-expanded={ariaExpanded}
         onClick={onClick}
         disabled={disabled}
       >

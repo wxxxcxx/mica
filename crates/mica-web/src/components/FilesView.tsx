@@ -780,7 +780,6 @@ export function FilesView({
           </div>
         )}
       </div>
-      <p className="files-foot">{tr(lang, "长按或点 ··· 可重命名、移动、删除", "Long-press or tap ··· to rename, move or delete")}</p>
 
       <NewNoteModal
         open={dialog?.kind === "new-note-template"}

@@ -42,10 +42,10 @@ function SearchPage() {
 }
 
 export const Route = createFileRoute("/search")({
-  // The search query defaults to an empty string. A numeric or boolean
-  // value (for example ?q=123, which the search parser reads as a
-  // number) is converted to its string form instead of being dropped;
-  // arrays and objects fall back to empty.
+  // The search query defaults to an empty string. The custom search
+  // serializer (lib/searchParams) keeps ?q=123 literal, so q arrives
+  // as a string; the number/boolean coercion only guards hand-edited
+  // or legacy URLs, and arrays/objects fall back to empty.
   validateSearch: (search: Record<string, unknown>): { q: string } => ({
     q:
       typeof search.q === "string"

@@ -84,6 +84,7 @@ export type TrashEntry = {
   kind: string;
   deleted_at: string;
   title?: string;
+  summary?: string;
 };
 
 export type AttachmentInfo = {

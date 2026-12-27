@@ -77,24 +77,30 @@ export function InboxView({
   const emptyRef = useRef<HTMLDivElement>(null);
   const confettiRef = useRef<ConfettiRef>(null);
   const prevTotalRef = useRef<number | null>(null);
+  // Armed only by archive/delete: promoting the last capture to a note
+  // must not celebrate (design: 转成笔记不撒，避免打断阅读).
+  const confettiArmedRef = useRef(false);
 
-  // Confetti once when the last active capture leaves the inbox
-  // (archive / delete / promote), never on an initially empty load.
+  // Confetti once when archiving/deleting empties the inbox, never on
+  // an initially empty load and never after a promote.
   useEffect(() => {
     if (loading) return;
     if (archivedView) {
       prevTotalRef.current = null;
+      confettiArmedRef.current = false;
       return;
     }
     const total = groups.reduce((sum, group) => sum + group.items.length, 0);
-    if (prevTotalRef.current !== null && prevTotalRef.current > 0 && total === 0) {
+    if (confettiArmedRef.current && prevTotalRef.current !== null && prevTotalRef.current > 0 && total === 0) {
       const rect = emptyRef.current?.getBoundingClientRect();
       void confettiRef.current?.fire({
         particleCount: 90,
         spread: 75,
         startVelocity: 38,
-        ticks: 220,
-        colors: ["#7c5cff", "#0ea5b7", "#f59e0b", "#2383e2", "#0f9d7a"],
+        // ~1.5s at 60fps, per design.
+        ticks: 90,
+        // Brand four: violet / teal / amber / green.
+        colors: ["#7c5cff", "#0ea5b7", "#f59e0b", "#0f9d7a"],
         disableForReducedMotion: true,
         origin: rect
           ? {
@@ -104,6 +110,9 @@ export function InboxView({
           : { x: 0.5, y: 0.33 },
       });
     }
+    // One shot: disarm after every settled load so a later promote
+    // of the last item cannot inherit an earlier archive's arm.
+    confettiArmedRef.current = false;
     prevTotalRef.current = total;
   }, [groups, loading, archivedView]);
 
@@ -235,6 +244,7 @@ export function InboxView({
                         void apiClient
                           .archiveInbox(item.id)
                           .then(() => {
+                            confettiArmedRef.current = true;
                             load(false);
                             onRefresh();
                             onToast(tr(lang, "已归档", "Archived"), "success");
@@ -310,6 +320,7 @@ export function InboxView({
           void apiClient
             .deleteNote(deleteItem)
             .then(() => {
+              confettiArmedRef.current = true;
               load();
               onRefresh();
               onToast(tr(lang, "已移到回收站", "Moved to trash"), "success");
@@ -370,6 +381,7 @@ export function TrashView({
             <div className="trash-icon">{entry.kind === "folder" ? "📁" : "📄"}</div>
             <div className="min-w-0 flex-1">
               <div className="font-semibold truncate">{entry.title || entry.original_path}</div>
+              {entry.summary && <div className="trash-summary">{entry.summary}</div>}
               <div className="mono text-xs text-[var(--muted-foreground)] truncate">{entry.original_path}</div>
               <div className="text-xs text-[var(--muted-foreground)]">{formatDateTime(entry.deleted_at, prefs)}</div>
             </div>

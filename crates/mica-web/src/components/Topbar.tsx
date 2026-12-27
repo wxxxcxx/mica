@@ -18,6 +18,7 @@ import {
   Settings,
   LogOut,
   RefreshCw,
+  PanelRight,
 } from "lucide-react";
 import type { Lang } from "@/lib/i18n";
 import { tr } from "@/lib/i18n";
@@ -53,6 +54,8 @@ export function Topbar({
   onNavigate,
   onReindex,
   onToggleFavorite,
+  rightOpen,
+  onToggleRight,
   auth,
   healthCount,
   templateCount,
@@ -85,6 +88,8 @@ export function Topbar({
   onNavigate: (view: ViewName) => void;
   onReindex: () => void;
   onToggleFavorite?: () => void;
+  rightOpen?: boolean;
+  onToggleRight?: () => void;
   auth?: AuthMe;
   healthCount: number;
   templateCount: number;
@@ -170,19 +175,20 @@ export function Topbar({
       <IconButton title={tr(lang, "搜索", "Search")} onClick={onOpenSearch} className="desktop-only">
         <Search className="size-4" />
       </IconButton>
-      <IconButton
-        title={
-          favorite
-            ? tr(lang, "取消收藏", "Remove from favorites")
-            : tr(lang, "加入收藏", "Add to favorites")
-        }
-        onClick={onToggleFavorite}
-        active={favorite}
-        className="fav-btn"
-        disabled={!onToggleFavorite}
-      >
-        <Star className="size-4" />
-      </IconButton>
+      {onToggleFavorite && (
+        <IconButton
+          title={
+            favorite
+              ? tr(lang, "取消收藏", "Remove from favorites")
+              : tr(lang, "加入收藏", "Add to favorites")
+          }
+          onClick={onToggleFavorite}
+          active={favorite}
+          className="fav-btn"
+        >
+          <Star className="size-4" />
+        </IconButton>
+      )}
       <Tip label={tr(lang, theme === "dark" ? "切换到浅色" : "切换到深色", theme === "dark" ? "Switch to light" : "Switch to dark")}>
         <AnimatedThemeToggler
           theme={theme}
@@ -192,6 +198,17 @@ export function Topbar({
           className="icon-btn theme-btn [&_svg]:size-4"
         />
       </Tip>
+      {onToggleRight && (
+        <IconButton
+          title={tr(lang, "右侧面板", "Right panel")}
+          onClick={onToggleRight}
+          active={rightOpen}
+          ariaPressed={!!rightOpen}
+          ariaExpanded={!!rightOpen}
+        >
+          <PanelRight className="size-4" />
+        </IconButton>
+      )}
       <div className="avatar-menu-wrap">
         <button
           type="button"

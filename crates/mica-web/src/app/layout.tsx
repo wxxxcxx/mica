@@ -898,8 +898,6 @@ export function AppLayout() {
     logout,
     registerEditorFlush,
     flushEditor,
-    rightOpen,
-    toggleRight: () => setRightOpen((value) => !value),
     setHistoryPath,
     setSaveState,
     handleWiki,
@@ -995,6 +993,8 @@ export function AppLayout() {
           indexStatus={indexStatus}
           reindexing={reindexing}
           onLogout={() => void logout()}
+          rightOpen={rightOpen}
+          onToggleRight={view === "editor" && note ? () => setRightOpen((value) => !value) : undefined}
           onToggleFavorite={
             view === "editor" && note
               ? () => {

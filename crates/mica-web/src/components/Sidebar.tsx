@@ -12,7 +12,6 @@ import {
   HeartPulse,
   LogOut,
   RefreshCw,
-  Check,
   AlertTriangle,
   PanelLeftClose,
   SlidersHorizontal,
@@ -361,11 +360,6 @@ export function Sidebar({
             )}
           </Dropdown>
         </div>
-        {auth.auth_enabled && (
-          <div className="sb-auth-hint">
-            <Check className="size-3" /> {tr(lang, "已登录", "Signed in")}
-          </div>
-        )}
         {indexStatus?.diagnostics && indexStatus.diagnostics.length > 0 && (
           <div className="sb-diag" title={indexStatus.diagnostics.map((d) => `${d.path}: ${d.message}`).join("\n")}>
             <AlertTriangle className="size-3.5" />

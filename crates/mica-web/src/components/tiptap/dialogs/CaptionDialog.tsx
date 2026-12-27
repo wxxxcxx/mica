@@ -44,7 +44,7 @@ export function CaptionDialog({
       <DialogContent>
         <DialogHeader>
           <DialogTitle>{tr(lang, "图片图注", "Image caption")}</DialogTitle>
-          <DialogDescription>{tr(lang, "借 alt / 嵌入别名保存。", "Stored in alt / embed alias.")}</DialogDescription>
+          <DialogDescription>{tr(lang, "图注会显示在图片下方。", "Shown below the image.")}</DialogDescription>
         </DialogHeader>
         <Input
           autoFocus

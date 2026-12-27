@@ -1,4 +1,16 @@
 <!doctype html>
+<!--
+  现行口径（2026-12-27 更新）：本设计稿是历史原型，以下表述已被 ADR 0017-0020 与后续决策取代，
+  实现以现行口径为准，不要按稿内旧标注改代码：
+  - 图谱：图谱页默认全局、全部深度、无深度控件；局部图谱只在编辑页右面板，固定深度 1
+    （稿内「默认局部 / 深度可调」已过期）。
+  - 编辑器：Tiptap 块编辑（ADR 0018/0019），不是混合编辑（结构块点击进原文，ADR 0010 已被取代）。
+  - 目录：.mica/config.toml、.mica/templates/，收件箱 Inbox/、附件 Assets/（ADR 0012）；
+    稿内 .mica.toml、inbox/、assets/、templates/ 均为旧布局，打开库时自动迁移。
+  - 「即将推出」标注已全部移除：收藏、封面、模板、全局图谱、库动态等均已落地。
+  - 移动导航：底栏五项（主页/文件/新建/搜索/收件箱），只在一级页显示（ADR 0017）；
+    Web 为 TanStack Router 文件路由（ADR 0020），无 App.tsx。
+-->
 <html lang="en" data-theme="light">
 <head>
 <meta charset="utf-8" />

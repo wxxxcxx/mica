@@ -1,5 +1,7 @@
 # Mica core / CLI 功能缺口清单与实现方案
 
+> **现行口径（2026-12-27 更新）**：本文为历史缺口清单，主体已落地。目录与配置表述已被 ADR 0012 取代：`.mica.toml` → `.mica/config.toml`，`inbox/` → `Inbox/`、`assets/` → `Assets/`（均可配置，旧布局打开库时自动迁移），模板在 `.mica/templates/`；图谱页默认全局全部深度、局部图谱只在右面板固定深度 1；「即将推出」标注已移除。
+
 > 对照 UI 设计稿（space `mica-bi-ji-ui-she-ji-gao`）与仓库 wxxxcxx/mica 现状（2026-12-25 00:02 核查，HEAD `7618dc3`）。
 > **M5 内存索引已实现**：rusqlite 已移除，Rayon 并行扫描 + tantivy 内存 BM25 + arc-swap 原子切换，LiveVault 常驻增量维护，`POST /api/reindex` 与 `mica reindex` 已有，Web 面板有 Reindex 按钮。
 > 已有能力：解析（frontmatter title/tags/aliases/created/updated、双链、任务、标题、附件引用）、内存 BM25/模糊搜索、标签计数、图谱、反链、审计、建/改/重命名改链、watcher 增量、`.mica.toml` 基础配置、HTTP API、React 面板。

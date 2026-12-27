@@ -1,5 +1,7 @@
 # Web 还原度修复计划（2026-12-25）
 
+> **现行口径（2026-12-27 更新）**：下文审计结论（含「Magic UI 20 项 0 完整、7 半成品、13 无」）是 2026-12-25 的历史快照，已被后续实现取代，不再代表完成度。现行状态：Magic UI 官方组件已 vendored 进 `crates/mica-web/src/components/ui/` 并实际接入——AnimatedList、AnimatedThemeToggler、BlurFade、BorderBeam、Confetti、Lens、MagicCard、NumberTicker、ProgressiveBlur、RippleButton、ScrollProgress、ShimmerButton（B 组动效票据的主体已落地）；编辑器已按 ADR 0018/0019 换成 Tiptap 块编辑，导航已按 ADR 0017/0020 落地。本文保留为历史计划，差距判断以当前代码与最新 review 为准。
+
 流程：w-skills 主流程 to-spec -> to-tickets -> implement（并行）-> code-review。
 审计结论：导航骨架已落地，差距在导航栈语义/旧定位残留/断点；Magic UI 20 项 0 完整、7 半成品、13 无；编辑器骨架/属性区/手柄/占位/选区菜单/嵌套与设计稿差距大。
 

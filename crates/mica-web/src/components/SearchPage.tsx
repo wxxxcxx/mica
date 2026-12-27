@@ -52,7 +52,13 @@ function highlightText(text: string, query: string): React.ReactNode {
   let key = 0;
   while (index !== -1) {
     if (index > start) parts.push(text.slice(start, index));
-    parts.push(<mark key={key++}>{text.slice(index, index + q.length)}</mark>);
+    // Stagger the CSS wipe-in (hl-wipe) across matches in one row.
+    parts.push(
+      <mark key={key} style={{ animationDelay: `${80 + Math.min(key, 8) * 40}ms` }}>
+        {text.slice(index, index + q.length)}
+      </mark>,
+    );
+    key++;
     start = index + q.length;
     index = lower.indexOf(needle, start);
   }
