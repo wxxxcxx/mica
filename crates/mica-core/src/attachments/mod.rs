@@ -4,8 +4,10 @@
 mod cleanup;
 mod paths;
 mod refs;
+mod resolve;
 
 pub use cleanup::cleanup_orphan_attachments;
+pub use resolve::read_asset_bytes_near;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;

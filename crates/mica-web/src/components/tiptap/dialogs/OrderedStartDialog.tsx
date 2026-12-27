@@ -31,6 +31,17 @@ export function OrderedStartDialog({
     if (block) setValue(String(block.node.attrs.start ?? 1));
   }, [block]);
 
+  const submit = () => {
+    // An empty field is not 0: Number("") === 0 would silently
+    // renumber the list from zero. 0 itself is a valid start.
+    if (!block || value.trim() === "" || !Number.isFinite(Number(value))) {
+      onClose();
+      return;
+    }
+    setOrderedStart(editor, block, Number(value));
+    onClose();
+  };
+
   return (
     <Dialog open={block !== null} onOpenChange={(open) => !open && onClose()}>
       <DialogContent>
@@ -47,7 +58,10 @@ export function OrderedStartDialog({
           value={value}
           aria-label={tr(lang, "起始编号", "Start number")}
           onChange={(event) => setValue(event.target.value)}
-          onKeyDown={(event) => event.stopPropagation()}
+          onKeyDown={(event) => {
+            event.stopPropagation();
+            if (event.key === "Enter") submit();
+          }}
         />
         <DialogFooter>
           <Button type="button" variant="ghost" className="transition-transform motion-safe:active:scale-95" onClick={onClose}>
@@ -56,10 +70,7 @@ export function OrderedStartDialog({
           <Button
             type="button"
             className="transition-transform motion-safe:active:scale-95"
-            onClick={() => {
-              if (block) setOrderedStart(editor, block, Number(value));
-              onClose();
-            }}
+            onClick={submit}
           >
             {tr(lang, "确定", "Done")}
           </Button>

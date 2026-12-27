@@ -40,10 +40,23 @@ type Geometry = {
   cols: { left: number; width: number }[];
 };
 
+type GeometryCache = {
+  pos: number;
+  node: TableRef["node"];
+  wrapWidth: number;
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+  rows: Geometry["rows"];
+  cols: Geometry["cols"];
+};
+
 function measure(
   editor: Editor,
   wrap: HTMLElement,
   hoverPos: number | null,
+  cache?: { current: GeometryCache | null },
 ): Geometry | null {
   // Hover wins over cursor position (Notion shows the controls for
   // the table under the pointer); the cursor's table is the fallback
@@ -56,6 +69,25 @@ function measure(
   if (!tableEl) return null;
   const wrapRect = wrap.getBoundingClientRect();
   const rect = tableEl.getBoundingClientRect();
+  const left = rect.left - wrapRect.left;
+  const top = rect.top - wrapRect.top;
+  // Selection moves inside the same table re-render the overlay;
+  // row/column geometry only changes with the table node, its
+  // position/size, or the wrap width, so reuse it then instead of
+  // measuring every row and cell per keystroke.
+  const hit = cache?.current;
+  if (
+    hit &&
+    hit.pos === table.pos &&
+    hit.node.eq(table.node) &&
+    hit.wrapWidth === wrapRect.width &&
+    hit.left === left &&
+    hit.top === top &&
+    hit.width === rect.width &&
+    hit.height === rect.height
+  ) {
+    return { table, left, top, width: rect.width, height: rect.height, rows: hit.rows, cols: hit.cols };
+  }
   const rows = [...tableEl.querySelectorAll("tr")].map((row) => {
     const r = row.getBoundingClientRect();
     return { top: r.top - wrapRect.top, height: r.height };
@@ -67,15 +99,20 @@ function measure(
         return { left: r.left - wrapRect.left, width: r.width };
       })
     : [];
-  return {
-    table,
-    left: rect.left - wrapRect.left,
-    top: rect.top - wrapRect.top,
-    width: rect.width,
-    height: rect.height,
-    rows,
-    cols,
-  };
+  if (cache) {
+    cache.current = {
+      pos: table.pos,
+      node: table.node,
+      wrapWidth: wrapRect.width,
+      left,
+      top,
+      width: rect.width,
+      height: rect.height,
+      rows,
+      cols,
+    };
+  }
+  return { table, left, top, width: rect.width, height: rect.height, rows, cols };
 }
 
 export function TableOverlay({
@@ -91,6 +128,7 @@ export function TableOverlay({
   const dragCleanupRef = useRef<(() => void) | null>(null);
   const [hoverPos, setHoverPos] = useState<number | null>(null);
   const hoverPosRef = useRef<number | null>(null);
+  const geometryCacheRef = useRef<GeometryCache | null>(null);
   const [openHandle, setOpenHandle] = useState<string | null>(null);
   const dragMovedRef = useRef(false);
   const [cornerDrag, setCornerDrag] = useState<{ rows: number; cols: number } | null>(null);
@@ -146,14 +184,28 @@ export function TableOverlay({
   });
   const hoverHandleRef = useRef(hoverHandle);
   useEffect(() => {
-    const update = () => setTick((value) => value + 1);
+    // Only re-render (and thus measure) while a table is hovered,
+    // contains the selection, or is fullscreen; typing elsewhere in
+    // a long note must not pay table geometry per keystroke.
+    let wasActive = false;
+    const update = () => {
+      const active =
+        hoverPosRef.current !== null || tableAt(editor) !== null;
+      if (active || wasActive) setTick((value) => value + 1);
+      wasActive = active;
+    };
+    const onResize = () => {
+      if (hoverPosRef.current !== null || tableAt(editor) !== null) {
+        setTick((value) => value + 1);
+      }
+    };
     editor.on("selectionUpdate", update);
     editor.on("transaction", update);
-    window.addEventListener("resize", update);
+    window.addEventListener("resize", onResize);
     return () => {
       editor.off("selectionUpdate", update);
       editor.off("transaction", update);
-      window.removeEventListener("resize", update);
+      window.removeEventListener("resize", onResize);
     };
   }, [editor]);
   useEffect(() => {
@@ -173,7 +225,7 @@ export function TableOverlay({
       // Pointer over the overlay controls themselves (handles/bars
       // sit outside the table element) keeps the current hover table.
       if (target?.closest?.(".mica-table-overlay")) {
-        const geo = measure(editor, wrap, hoverPosRef.current);
+        const geo = measure(editor, wrap, hoverPosRef.current, geometryCacheRef);
         if (geo) {
           const rect = wrap.getBoundingClientRect();
           const x = event.clientX - rect.left;
@@ -204,7 +256,11 @@ export function TableOverlay({
         hoverPosRef.current = nextHover;
         setHoverPos(nextHover);
       }
-      const geo = measure(editor, wrap, nextHover ?? hoverPosRef.current);
+      if (nextHover === null && hoverPosRef.current === null) {
+        apply({ row: null, col: null });
+        return;
+      }
+      const geo = measure(editor, wrap, nextHover ?? hoverPosRef.current, geometryCacheRef);
       if (!geo) {
         apply({ row: null, col: null });
         return;
@@ -233,7 +289,7 @@ export function TableOverlay({
 
   const wrap = wrapRef.current;
   if (!wrap) return null;
-  const geo = measure(editor, wrap, hoverPos);
+  const geo = measure(editor, wrap, hoverPos, geometryCacheRef);
   if (!geo) return null;
   const { table } = geo;
 

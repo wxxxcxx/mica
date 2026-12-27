@@ -22,6 +22,7 @@ import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import katex from "katex";
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState, type MutableRefObject } from "react";
 import { encodePath } from "@/lib/api";
+import { normalizeAssetTarget, resolveAssetPath } from "@/lib/assetResolve";
 import { tr, type Lang } from "@/lib/i18n";
 import { CALLOUT_STYLES, CALLOUT_TYPES, isRemoteUrl } from "@/lib/blockTools";
 import { EmojiPicker } from "../EmojiPicker";
@@ -53,6 +54,9 @@ import { TaskItem } from "@tiptap/extension-task-item";
 import { TaskList } from "@tiptap/extension-task-list";
 import { BulletList } from "@tiptap/extension-bullet-list";
 import { ListItem } from "@tiptap/extension-list-item";
+import { OrderedList } from "@tiptap/extension-ordered-list";
+import { Table } from "@tiptap/extension-table";
+import { Paragraph } from "@tiptap/extension-paragraph";
 import { Button } from "../ui/button";
 import { Checkbox } from "../ui/checkbox";
 import { CommandEmpty, CommandGroup, CommandItem, CommandList, CommandShortcut } from "../ui/command";
@@ -83,8 +87,26 @@ export type CtxRef = MutableRefObject<EditorCtx>;
 
 const IMAGE_EXT = /\.(png|jpe?g|gif|webp|svg|bmp|ico|avif)$/i;
 
-export function assetUrl(target: string): string {
-  return isRemoteUrl(target) ? target : `/api/asset/${encodePath(target)}`;
+/**
+ * URL to display/download an embed target. With editor context, a
+ * bare filename (`![[pic.png]]`, Obsidian style) or partial path is
+ * resolved against the known attachments first; when that misses
+ * (the file may live outside the attachments directory), the note
+ * path rides along as `?from=` so the backend can rank same-basename
+ * candidates across the whole vault, nearest directory first. The
+ * Markdown target itself is never rewritten.
+ */
+export function assetUrl(target: string, ctx?: EditorCtx): string {
+  if (isRemoteUrl(target)) return target;
+  if (!ctx) return `/api/asset/${encodePath(target)}`;
+  const normalized = normalizeAssetTarget(target, ctx.notePath);
+  const resolved = resolveAssetPath(
+    normalized,
+    ctx.notePath,
+    ctx.attachments.map((attachment) => attachment.path),
+  );
+  if (resolved) return `/api/asset/${encodePath(resolved)}`;
+  return `/api/asset/${encodePath(normalized)}?from=${encodeURIComponent(ctx.notePath)}`;
 }
 
 function splitWikiInner(inner: string) {
@@ -99,8 +121,22 @@ function splitWikiInner(inner: string) {
 }
 
 function joinWiki(target: string, heading: string | null, aliasParts: string[]) {
-  const head = heading ? `${target}#${heading}` : target;
-  return aliasParts.length ? `${head}|${aliasParts.join("|")}` : head;
+  // Canonical form: `[[ 笔记 | 别名 ]]` and attrs built from a text
+  // selection with edge spaces both serialise trimmed, so the next
+  // parse reproduces the file byte-for-byte instead of drifting.
+  // Empty alias parts are kept only when a later part is non-empty
+  // or the caller uses a trailing empty part as the explicit
+  // numeric-caption terminator (see parseWikiEmbedAlias).
+  const cleanTarget = target.trim();
+  const cleanHeading = heading?.trim() ? heading.trim() : null;
+  const parts = aliasParts.map((part) => part.trim());
+  while (parts.length > 1 && parts[parts.length - 1] === "" && parts[parts.length - 2] === "") {
+    parts.pop();
+  }
+  const head = cleanHeading ? `${cleanTarget}#${cleanHeading}` : cleanTarget;
+  return parts.length && !(parts.length === 1 && parts[0] === "")
+    ? `${head}|${parts.join("|")}`
+    : head;
 }
 
 // ---------------------------------------------------------------- WikiLink
@@ -204,7 +240,7 @@ function ImageTools({
     [tr(ctx.lang, "替换", "Replace"), () => fileRef.current?.click()],
     [
       tr(ctx.lang, "全屏", "Full screen"),
-      () => window.open(assetUrl(src), "_blank", "noopener,noreferrer"),
+      () => window.open(assetUrl(src, ctx), "_blank", "noopener,noreferrer"),
     ],
   ];
   return (
@@ -229,7 +265,7 @@ function ImageTools({
       <Tooltip>
         <TooltipTrigger asChild>
           <Button asChild variant="secondary" size="xs" className="h-7 shadow-xs transition-transform motion-safe:active:scale-95">
-            <a href={assetUrl(src)} download onMouseDown={(e) => e.stopPropagation()}>
+            <a href={assetUrl(src, ctx)} download onMouseDown={(e) => e.stopPropagation()}>
               {tr(ctx.lang, "下载", "Download")}
             </a>
           </Button>
@@ -274,16 +310,28 @@ function CaptionInput({
   onSave: (caption: string) => void;
   onCancel: () => void;
 }) {
+  // Escape must truly cancel: cancelling unmounts the input, and the
+  // blur fired by that unmount would otherwise save the edited value
+  // anyway. The settled flag also stops Enter's blur + a later blur
+  // from saving twice.
+  const settledRef = useRef(false);
   return (
     <Input
       autoFocus
       className="mica-caption-input h-8 text-center"
       defaultValue={value}
       aria-label={tr(ctx.lang, "图注", "Caption")}
-      onBlur={(event) => onSave(event.target.value.trim())}
+      onBlur={(event) => {
+        if (settledRef.current) return;
+        settledRef.current = true;
+        onSave(event.target.value.trim());
+      }}
       onKeyDown={(event) => {
         if (event.key === "Enter") (event.target as HTMLInputElement).blur();
-        if (event.key === "Escape") onCancel();
+        if (event.key === "Escape") {
+          settledRef.current = true;
+          onCancel();
+        }
         event.stopPropagation();
       }}
       onMouseDown={(event) => event.stopPropagation()}
@@ -296,13 +344,24 @@ function WikiEmbedView({ node, ctxRef, updateAttributes, selected, editor }: Rea
   const target = String(node.attrs.target ?? "");
   const caption = String(node.attrs.caption ?? "");
   const width = node.attrs.width as number | null;
+  const height = node.attrs.height as number | null;
   const [editingCaption, setEditingCaption] = useState(false);
   if (IMAGE_EXT.test(target)) {
     return (
       <NodeViewWrapper as="span" className="mica-embed-image" data-selected={selected || undefined}>
-        <span className="mica-embed-frame" style={width ? { width: `${width}px` } : undefined}>
-          <img src={assetUrl(target)} alt={caption || target} draggable={false} />
-          <EmbedResizeHandles width={width} onResize={(next) => updateAttributes({ width: next })} />
+        <span
+          className={height ? "mica-embed-frame has-height" : "mica-embed-frame"}
+          style={
+            width
+              ? { width: `${width}px`, ...(height ? { height: `${height}px` } : {}) }
+              : undefined
+          }
+        >
+          <img src={assetUrl(target, ctx)} alt={caption || target} draggable={false} />
+          <EmbedResizeHandles
+            width={width}
+            onResize={(next) => updateAttributes({ width: next, height: null })}
+          />
           <ImageTools
             ctx={ctx}
             editor={editor}
@@ -406,7 +465,7 @@ function WikiEmbedMedia({ node, ctxRef }: { node: ReactNodeViewProps["node"]; ct
   if (/\.pdf$/i.test(target)) {
     return (
       <NodeViewWrapper as="span" className="mica-embed-media">
-        <iframe src={assetUrl(target)} title={label} className="mica-embed-pdf" />
+        <iframe src={assetUrl(target, ctx)} title={label} className="mica-embed-pdf" />
         <span className="mica-embed-caption">{label}</span>
       </NodeViewWrapper>
     );
@@ -414,7 +473,7 @@ function WikiEmbedMedia({ node, ctxRef }: { node: ReactNodeViewProps["node"]; ct
   if (/\.(mp4|webm|mov)$/i.test(target)) {
     return (
       <NodeViewWrapper as="span" className="mica-embed-media">
-        <video src={assetUrl(target)} controls className="mica-embed-video" />
+        <video src={assetUrl(target, ctx)} controls className="mica-embed-video" />
         <span className="mica-embed-caption">{label}</span>
       </NodeViewWrapper>
     );
@@ -422,7 +481,7 @@ function WikiEmbedMedia({ node, ctxRef }: { node: ReactNodeViewProps["node"]; ct
   if (/\.(mp3|wav|ogg|m4a)$/i.test(target)) {
     return (
       <NodeViewWrapper as="span" className="mica-embed-media">
-        <audio src={assetUrl(target)} controls />
+        <audio src={assetUrl(target, ctx)} controls />
         <span className="mica-embed-caption">{label}</span>
       </NodeViewWrapper>
     );
@@ -445,12 +504,17 @@ function WikiEmbedMedia({ node, ctxRef }: { node: ReactNodeViewProps["node"]; ct
   if (/\.[a-z0-9]+$/i.test(target)) {
     // File block card (doc §10): attachment link rendered as a card;
     // Markdown stays the plain ![[file]] embed.
-    const attachment = ctx.attachments.find((entry) => entry.path === target);
+    const resolvedPath = resolveAssetPath(
+      target,
+      ctx.notePath,
+      ctx.attachments.map((entry) => entry.path),
+    );
+    const attachment = ctx.attachments.find((entry) => entry.path === resolvedPath);
     return (
       <NodeViewWrapper as="span" className="mica-file-card-wrap">
         <a
           className="mica-file-card"
-          href={assetUrl(target)}
+          href={assetUrl(target, ctx)}
           download
           contentEditable={false}
           onMouseDown={(event) => event.stopPropagation()}
@@ -482,6 +546,58 @@ function WikiEmbedMedia({ node, ctxRef }: { node: ReactNodeViewProps["node"]; ct
   );
 }
 
+/**
+ * Split an image embed's alias parts into caption + size.
+ *
+ * Approved syntax (Obsidian-compatible): `![[img|400]]` is width,
+ * `![[img|图注|400]]` is caption + width, `![[img|400x300]]` is
+ * width×height. A lone numeric part is therefore always a width,
+ * which left a purely numeric caption ("2024") inexpressible: it was
+ * silently reinterpreted as a 2024px width. The explicit terminator
+ * `![[img|2024|]]` (trailing empty part) now means "caption, no
+ * size", and rendering a numeric caption without a size emits that
+ * form, so the caption survives the round-trip as a caption.
+ */
+export function parseWikiEmbedAlias(aliasParts: string[]): {
+  caption: string;
+  width: number | null;
+  height: number | null;
+} {
+  const parts = aliasParts.map((part) => part.trim());
+  if (parts.length >= 2 && parts[parts.length - 1] === "") {
+    return { caption: parts.slice(0, -1).join("|"), width: null, height: null };
+  }
+  const last = parts[parts.length - 1] ?? "";
+  const size = /^(\d{2,4})(?:x(\d{2,4}))?$/.exec(last);
+  if (size && parts.length >= 1 && last !== "") {
+    return {
+      caption: parts.slice(0, -1).join("|"),
+      width: Number(size[1]),
+      height: size[2] ? Number(size[2]) : null,
+    };
+  }
+  return { caption: parts.join("|"), width: null, height: null };
+}
+
+/** Alias parts for an image embed, inverse of parseWikiEmbedAlias. */
+export function wikiEmbedAliasParts(
+  caption: string,
+  width: number | null,
+  height: number | null,
+): string[] {
+  const cleanCaption = caption.trim();
+  const parts: string[] = [];
+  if (cleanCaption) parts.push(cleanCaption);
+  if (width) {
+    parts.push(height ? `${width}x${height}` : String(width));
+  } else if (/^\d+$/.test(cleanCaption)) {
+    // Numeric caption with no size needs the explicit terminator,
+    // otherwise the next parse reads it back as a width.
+    parts.push("");
+  }
+  return parts;
+}
+
 export function makeWikiEmbed(ctxRef: CtxRef) {
   return Node.create({
     name: "wikiEmbed",
@@ -496,13 +612,14 @@ export function makeWikiEmbed(ctxRef: CtxRef) {
         alias: { default: null },
         caption: { default: "" },
         width: { default: null },
+        height: { default: null },
       };
     },
     parseHTML() {
       return [{ tag: '[data-type="wiki-embed"]' }];
     },
     renderHTML({ node, HTMLAttributes }) {
-      const { target, caption, width } = node.attrs;
+      const { target, caption, width, height } = node.attrs;
       if (IMAGE_EXT.test(String(target))) {
         return [
           "img",
@@ -511,6 +628,7 @@ export function makeWikiEmbed(ctxRef: CtxRef) {
             src: target,
             alt: caption || target,
             ...(width ? { width } : {}),
+            ...(height ? { height } : {}),
           }),
         ];
       }
@@ -535,18 +653,13 @@ export function makeWikiEmbed(ctxRef: CtxRef) {
         let alias: string | null = null;
         let caption = "";
         let width: number | null = null;
+        let height: number | null = null;
         if (IMAGE_EXT.test(target)) {
-          const last = aliasParts[aliasParts.length - 1] ?? "";
-          if (/^\d{2,4}$/.test(last)) {
-            width = Number(last);
-            caption = aliasParts.slice(0, -1).join("|");
-          } else {
-            caption = aliasParts.join("|");
-          }
+          ({ caption, width, height } = parseWikiEmbedAlias(aliasParts));
         } else {
           alias = aliasParts.length ? aliasParts.join("|") : null;
         }
-        return { type: "wikiEmbed", raw: match[0], target, heading, alias, caption, width };
+        return { type: "wikiEmbed", raw: match[0], target, heading, alias, caption, width, height };
       },
     },
     parseMarkdown(token: Record<string, unknown>) {
@@ -558,15 +671,18 @@ export function makeWikiEmbed(ctxRef: CtxRef) {
           alias: token.alias,
           caption: token.caption,
           width: token.width,
+          height: token.height ?? null,
         },
       };
     },
     renderMarkdown(node) {
-      const { target, heading, alias, caption, width } = node.attrs ?? {};
+      const { target, heading, alias, caption, width, height } = node.attrs ?? {};
       if (IMAGE_EXT.test(String(target ?? ""))) {
-        const parts: string[] = [];
-        if (caption) parts.push(String(caption));
-        if (width) parts.push(String(width));
+        const parts = wikiEmbedAliasParts(
+          String(caption ?? ""),
+          width ? Number(width) : null,
+          height ? Number(height) : null,
+        );
         return `![[${joinWiki(String(target), (heading as string) ?? null, parts)}]]`;
       }
       return `![[${joinWiki(String(target ?? ""), (heading as string) ?? null, alias ? [String(alias)] : [])}]]`;
@@ -926,6 +1042,9 @@ export function makeTaskItem(ctxRef: CtxRef) {
         ) ?? []
       );
     },
+    renderMarkdown(node, helpers, ctx) {
+      return stripBlankLineIndent(this.parent?.(node, helpers, ctx) ?? "");
+    },
   });
 }
 
@@ -989,6 +1108,53 @@ function blankLinesAroundRule(output: string): string {
   return result.join("\n");
 }
 
+/**
+ * An empty paragraph inside a list item renders as an indented
+ * spaces-only line (`- a\n\n  \n- b`): trailing whitespace in the
+ * file, and each save re-derives it. Blank lines carry no indent
+ * outside fenced code, where spaces are literal content.
+ */
+function stripBlankLineIndent(output: string): string {
+  let fence: string | null = null;
+  return output
+    .split("\n")
+    .map((line) => {
+      const fenceMatch = /^[ \t]*(`{3,}|~{3,})/.exec(line);
+      if (fenceMatch && (!fence || fenceMatch[1][0] === fence)) {
+        fence = fence ? null : fenceMatch[1][0];
+        return line;
+      }
+      return fence ? line : line.replace(/^[ \t]+$/, "");
+    })
+    .join("\n");
+}
+
+/**
+ * The stock ordered-list renderer computes markers as
+ * `(start || 1) - 1 + index`, so a list starting at 0 serialises
+ * from 1. Renumber the rendered marker back down by one; when the
+ * marker shrinks a digit (10. -> 9.) continuation lines lose the
+ * extra indent column the wider marker imposed.
+ */
+function renumberZeroStartItem(output: string, index: number): string {
+  const rendered = index + 1;
+  const marker = `${rendered}.`;
+  if (!output.startsWith(marker)) return output;
+  const correct = `${index}.`;
+  let result = correct + output.slice(marker.length);
+  if (correct.length < marker.length) {
+    result = result
+      .split("\n")
+      .map((line, lineIndex) =>
+        lineIndex > 0 && line.startsWith(" ".repeat(marker.length + 1))
+          ? line.slice(1)
+          : line,
+      )
+      .join("\n");
+  }
+  return result;
+}
+
 export function makeListItem() {
   return ListItem.extend({
     parseMarkdown(token, helpers) {
@@ -1007,7 +1173,13 @@ export function makeListItem() {
         // form renders `- &nbsp;`, which re-parses as literal text.
         output = output.replace(/^- (?:&nbsp;)?$/, "-");
       }
-      output = blankLinesAroundRule(output);
+      if (
+        ctx?.parentType === "orderedList" &&
+        (ctx.meta?.parentAttrs as { start?: number } | undefined)?.start === 0
+      ) {
+        output = renumberZeroStartItem(output, ctx.index ?? 0);
+      }
+      output = stripBlankLineIndent(blankLinesAroundRule(output));
       return output;
     },
   });
@@ -1102,12 +1274,42 @@ export function makeTaskList() {
     markdownTokenizer: {
       name: "taskList",
       level: "block",
-      start: (src: string) =>
-        /^\s*[-+*]\s+\[[ xX]\](?:[ \t]+|[ \t]*\n|[ \t]*$)/.test(src) ? 0 : -1,
+      // Report where the task line starts, after any blank lines:
+      // returning 0 with a leading-\s* match swallowed the empty
+      // paragraphs before a task list into its raw, and returning
+      // -1 let marked's list tokenizer do the same. Blank lines
+      // belong to the space token.
+      start: (src: string) => {
+        const match = /^(?:\n[ \t]*)*/.exec(src);
+        const rest = src.slice(match?.[0].length ?? 0);
+        return /^[ ]{0,3}[-+*][ \t]+\[[ xX]\](?:[ \t]+|[ \t]*\n|[ \t]*$)/.test(rest)
+          ? (match?.[0].length ?? 0)
+          : -1;
+      },
       tokenize(src, tokens, lexer) {
+        // Block extensions run before marked's space tokenizer, and
+        // the stock task tokenizer's leading \s* would swallow the
+        // blank lines before the list (and their empty paragraphs).
+        // Hand them back as an explicit space token first.
+        const leading = /^(?:\n[ \t]*)+/.exec(src);
+        if (leading) {
+          const rest = src.slice(leading[0].length);
+          if (/^[ ]{0,3}[-+*][ \t]+\[[ xX]\]/.test(rest)) {
+            return { type: "space", raw: leading[0] };
+          }
+        }
         const padded = padEmptyTaskLines(src);
         const result = stockTaskListTokenizer.tokenize(padded, tokens, lexer);
-        if (!result || padded === src) return result;
+        if (!result) return result;
+        // The stock tokenizer swallows the blank lines after the
+        // list (or just the first newline of the gap) into its raw,
+        // so the implicit-empty-paragraph logic undercounts them
+        // and the gap shrinks on every save. Hand every trailing
+        // newline back to the lexer as part of the space token.
+        if (result.raw && padded.slice(result.raw.length).startsWith("\n")) {
+          result.raw = result.raw.replace(/(?:\n[ \t]*)+$/, "");
+        }
+        if (padded === src) return result;
         // result.raw is measured in the padded source; marked advances
         // by raw.length in the original, so map the consumed length
         // back line by line (padded lines are one char longer).
@@ -1123,6 +1325,74 @@ export function makeTaskList() {
         result.raw = src.slice(0, consumed);
         return result;
       },
+    },
+    renderMarkdown(node, helpers, ctx) {
+      // The stock renderer can leave trailing blank lines after the
+      // last item; joined with the next block's separator they made
+      // the gap shrink by one blank line on every save.
+      return (this.parent?.(node, helpers, ctx) ?? "").replace(/\n+$/, "");
+    },
+  });
+}
+
+/**
+ * Ordered lists starting at 0. The stock tokenizer and parser both
+ * compute `start || 1`, so `0. zero` parsed as start 1 and the
+ * dialog's 0 could never be written back. The raw first line still
+ * carries the real marker, so parse recovers it from there; the
+ * list-item renderer renumbers markers when start is 0.
+ */
+const stockOrderedListTokenizer = (
+  OrderedList as unknown as { config: { markdownTokenizer: StockTokenizer } }
+).config.markdownTokenizer;
+
+export function makeOrderedList() {
+  return OrderedList.extend({
+    markdownTokenizer: {
+      name: "orderedList",
+      level: "block",
+      start: () => -1,
+      tokenize(src, tokens, lexer) {
+        const result = stockOrderedListTokenizer.tokenize(src, tokens, lexer);
+        if (!result) return result;
+        // Same blank-line hand-back as the task list: trailing
+        // newlines in the raw undercount the gap before the next
+        // block (notably a following task list).
+        if (result.raw && src.slice(result.raw.length).startsWith("\n")) {
+          result.raw = result.raw.replace(/(?:\n[ \t]*)+$/, "");
+        }
+        return result;
+      },
+    },
+    parseMarkdown(token, helpers) {
+      const parsed = this.parent?.(token, helpers);
+      const node = Array.isArray(parsed) ? parsed[0] : parsed;
+      if (!node || typeof node !== "object") return parsed ?? [];
+      const firstRaw = token.items?.[0]?.raw ?? token.raw ?? "";
+      if (/^\s*0[.)][ \t]/.test(firstRaw) || /^\s*0[.)]$/.test(firstRaw.trim())) {
+        return {
+          ...node,
+          attrs: { ...(node as JSONContent).attrs, start: 0 },
+        } as JSONContent;
+      }
+      return parsed ?? [];
+    },
+    renderMarkdown(node, helpers, ctx) {
+      return (this.parent?.(node, helpers, ctx) ?? "").replace(/\n+$/, "");
+    },
+  });
+}
+
+/**
+ * The stock table renderer wraps its output in newlines; the block
+ * joiner adds its own separator, so a table at the top gained a
+ * leading blank line and two adjacent tables grew one more blank
+ * line on every save. Trim to the table itself.
+ */
+export function makeTable() {
+  return Table.extend({
+    renderMarkdown(node, helpers, ctx) {
+      return (this.parent?.(node, helpers, ctx) ?? "").replace(/^\n+/, "").replace(/\n+$/, "");
     },
   });
 }
@@ -1269,6 +1539,26 @@ function makeMathView(block: boolean, ctxRef: CtxRef) {
   };
 }
 
+/**
+ * Inline-math input rule. The opening `$` may be glued to Chinese
+ * text or CJK punctuation (`中文$x^2$`, `（$x$）`) exactly like the
+ * completion triggers; ASCII word characters still block it so
+ * `a$b$c` and prices stay literal.
+ */
+export const INLINE_MATH_INPUT_RE =
+  /(?:^|[\s\u3400-\u9fff\uf900-\ufaff\u3040-\u30ff\uac00-\ud7af，。、；：？！·…—「」『』《》〈〉“”‘’（）])\$([^\s$](?:[^$\n]*[^\s$])?)\$$/;
+
+/**
+ * A bare amount between dollar signs is a price, not a formula:
+ * `价格$5和$10` must not turn `5和` into math when the second `$`
+ * is typed. Formulas containing CJK need a TeX command (`\text{}`).
+ */
+export function isInlineMathLatex(latex: string): boolean {
+  if (/^\d+(?:[.,]\d+)?$/.test(latex)) return false;
+  if (/[\u3400-\u9fff\uf900-\ufaff]/.test(latex) && !latex.includes("\\")) return false;
+  return true;
+}
+
 export function makeInlineMath(ctxRef: CtxRef) {
   return InlineMath.extend({
     markdownTokenizer: {
@@ -1285,9 +1575,10 @@ export function makeInlineMath(ctxRef: CtxRef) {
     addInputRules() {
       return [
         new InputRule({
-          find: /(?:^|\s)\$([^\s$](?:[^$\n]*[^\s$])?)\$$/,
+          find: INLINE_MATH_INPUT_RE,
           handler: ({ state, range, match }) => {
             const latex = match[1];
+            if (!isInlineMathLatex(latex)) return;
             const from = range.to - latex.length - 2;
             state.tr.replaceWith(from, range.to, this.type.create({ latex }));
           },
@@ -1359,7 +1650,7 @@ function MdImageView({
   return (
     <NodeViewWrapper as="span" className="mica-embed-image" data-selected={selected || undefined}>
       <span className="mica-embed-frame" style={width ? { width: `${width}px` } : undefined}>
-        <img src={assetUrl(src)} alt={alt} draggable={false} />
+        <img src={assetUrl(src, ctx)} alt={alt} draggable={false} />
         <EmbedResizeHandles width={width} onResize={(next) => updateAttributes({ width: next })} />
         <ImageTools
           ctx={ctx}
@@ -1450,24 +1741,24 @@ function LinkCardView({ node, updateAttributes, ctxRef }: ReactNodeViewProps & {
   const ctx = ctxRef.current;
   const url = String(node.attrs.url ?? "");
   const title = String(node.attrs.title ?? "");
-  const [editing, setEditing] = useState(!url);
-  let domain = url;
+  const [editing, setEditing] = useState(!url);  let domain = url;
   try { domain = new URL(url).hostname.replace(/^www\./, ""); } catch { /* keep raw */ }
   return (
     <NodeViewWrapper className="mica-link-card-wrap">
       <span className="link-card" contentEditable={false}>
-        <span className="link-card-avatar" aria-hidden="true">{domain.slice(0, 1).toUpperCase()}</span>
+        <span className="link-card-avatar" aria-hidden="true">{(domain || "?").slice(0, 1).toUpperCase()}</span>
         <span className="link-card-body">
           <span className="link-card-title">{title || domain || tr(ctx.lang, "链接卡片", "Link card")}</span>
-          <span className="link-card-domain">{domain || tr(ctx.lang, "粘贴链接地址", "Paste a link URL")}</span>
-        </span>
+          <span className="link-card-domain">{domain || tr(ctx.lang, "粘贴链接地址", "Paste a link URL")}</span>        </span>
         <span className="mica-link-card-tools">
           <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => setEditing((v) => !v)}>
             {tr(ctx.lang, "编辑", "Edit")}
           </button>
-          <a href={url} target="_blank" rel="noopener noreferrer" aria-label={tr(ctx.lang, "打开链接", "Open link")}>
-            <ExternalLink className="size-4 link-card-open" aria-hidden="true" />
-          </a>
+          {url && (
+            <a href={url} target="_blank" rel="noopener noreferrer" aria-label={tr(ctx.lang, "打开链接", "Open link")}>
+              <ExternalLink className="size-4 link-card-open" aria-hidden="true" />
+            </a>
+          )}
         </span>
       </span>
       {editing && (
@@ -1483,8 +1774,7 @@ function LinkCardView({ node, updateAttributes, ctxRef }: ReactNodeViewProps & {
           <input
             defaultValue={url}
             autoFocus={!url}
-            placeholder={tr(ctx.lang, "粘贴链接地址 https://…", "Paste link URL https://…")}
-            aria-label="URL"
+            placeholder={tr(ctx.lang, "粘贴链接地址 https://…", "Paste link URL https://…")}            aria-label="URL"
             onBlur={(e) => { const v = e.target.value.trim(); if (/^https?:\/\//i.test(v)) { updateAttributes({ url: v }); setEditing(false); } }}
             onKeyDown={(e) => e.stopPropagation()}
             onMouseDown={(e) => e.stopPropagation()}
@@ -1609,30 +1899,84 @@ export function makeToc(ctxRef: CtxRef) {
 // Boundary rules live in ./completion (findTags): a tag glued to Chinese
 // text (`中文#标签`) decorates exactly like one after a space.
 
+type PmDoc = Editor["state"]["doc"];
+
+/** Tag decorations inside [from, to) of the document. */
+export function scanTagDecorations(doc: PmDoc, from: number, to: number): Decoration[] {
+  const decorations: Decoration[] = [];
+  doc.nodesBetween(from, to, (node, pos, parent) => {
+    if (!node.isText || !node.text) return;
+    if (parent?.type.name === "codeBlock" || parent?.type.name === "heading") return;
+    if (node.marks.some((mark) => mark.type.name === "code" || mark.type.name === "link")) return;
+    for (const range of findTags(node.text)) {
+      decorations.push(
+        Decoration.inline(pos + range.start, pos + range.end, {
+          class: "inline-tag mica-tag",
+          "data-tag": range.tag,
+        }),
+      );
+    }
+  });
+  return decorations;
+}
+
+const tagDecorationKey = new PluginKey<DecorationSet>("micaTagDecoration");
+
 export function makeTagDecoration(ctxRef: CtxRef) {
   return Extension.create({
     name: "micaTagDecoration",
     addProseMirrorPlugins() {
       return [
-        new Plugin({
-          key: new PluginKey("micaTagDecoration"),
+        new Plugin<DecorationSet>({
+          key: tagDecorationKey,
+          state: {
+            // Full scan once at load; afterwards the set is mapped
+            // through each transaction and only the changed ranges
+            // (expanded to their text blocks, since a tag's boundary
+            // depends on neighbouring text) are rescanned. Long
+            // notes no longer pay a whole-document scan per keystroke.
+            init: (_config, state) =>
+              DecorationSet.create(
+                state.doc,
+                scanTagDecorations(state.doc, 0, state.doc.content.size),
+              ),
+            apply(tr, set) {
+              if (!tr.docChanged) return set;
+              let next = set.map(tr.mapping, tr.doc);
+              const ranges: { from: number; to: number }[] = [];
+              tr.mapping.maps.forEach((map) => {
+                map.forEach((_oldStart, _oldEnd, newStart, newEnd) => {
+                  ranges.push({ from: newStart, to: newEnd });
+                });
+              });
+              if (ranges.length === 0) return next;
+              const expanded = ranges
+                .map(({ from, to }) => {
+                  const size = tr.doc.content.size;
+                  const $from = tr.doc.resolve(Math.max(0, Math.min(from, size)));
+                  const $to = tr.doc.resolve(Math.max(0, Math.min(to, size)));
+                  return {
+                    from: $from.depth > 0 ? $from.before($from.depth) : 0,
+                    to: $to.depth > 0 ? $to.after($to.depth) : size,
+                  };
+                })
+                .sort((a, b) => a.from - b.from);
+              const merged: { from: number; to: number }[] = [];
+              for (const range of expanded) {
+                const last = merged[merged.length - 1];
+                if (last && range.from <= last.to) last.to = Math.max(last.to, range.to);
+                else merged.push({ ...range });
+              }
+              for (const range of merged) {
+                next = next.remove(next.find(range.from, range.to));
+                next = next.add(tr.doc, scanTagDecorations(tr.doc, range.from, range.to));
+              }
+              return next;
+            },
+          },
           props: {
             decorations(state) {
-              const decorations: Decoration[] = [];
-              state.doc.descendants((node, pos, parent) => {
-                if (!node.isText || !node.text) return;
-                if (parent?.type.name === "codeBlock" || parent?.type.name === "heading") return;
-                if (node.marks.some((mark) => mark.type.name === "code" || mark.type.name === "link")) return;
-                for (const range of findTags(node.text)) {
-                  decorations.push(
-                    Decoration.inline(pos + range.start, pos + range.end, {
-                      class: "inline-tag mica-tag",
-                      "data-tag": range.tag,
-                    }),
-                  );
-                }
-              });
-              return DecorationSet.create(state.doc, decorations);
+              return tagDecorationKey.getState(state);
             },
             handleClick: (_view, _pos, event) => {
               const el = (event.target as HTMLElement).closest?.("[data-tag]");
@@ -1900,7 +2244,7 @@ export function makeCompletion(ctxRef: CtxRef) {
               .insertContent([
                 {
                   type: "wikiEmbed",
-                  attrs: { target, heading: null, alias: null, caption: "", width: null },
+                  attrs: { target, heading: null, alias: null, caption: "", width: null, height: null },
                 },
                 ...(space ? [{ type: "text", text: " " }] : []),
               ])
@@ -1936,6 +2280,23 @@ export function makeCompletion(ctxRef: CtxRef) {
           render: () => suggestionRender(ctxRef),
         }),
       ];
+    },
+  });
+}
+
+/**
+ * Empty paragraphs render as nothing, never `&nbsp;`: the block
+ * joiner already emits a separator per empty paragraph, so blank
+ * lines round-trip as blank lines. The stock `&nbsp;` marker for
+ * consecutive empty paragraphs leaked into the file as visible
+ * junk (and the guard flags entities), while buying nothing here.
+ */
+export function makeParagraph() {
+  return Paragraph.extend({
+    renderMarkdown(node, helpers) {
+      const content = Array.isArray(node.content) ? node.content : [];
+      if (content.length === 0) return "";
+      return helpers.renderChildren(content);
     },
   });
 }

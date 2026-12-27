@@ -7,26 +7,80 @@ import { closeHistory } from "@tiptap/pm/history";
 import { NodeRangeSelection, isNodeRangeSelection } from "@tiptap/extension-node-range";
 import type { Fragment, Node as PMNode } from "@tiptap/pm/model";
 
-export type BlockRef = { pos: number; node: PMNode };
+export type BlockRef = {
+  pos: number;
+  node: PMNode;
+  /**
+   * Neighbouring blocks at capture time, for revalidateBlock to tell
+   * identical duplicate blocks apart after the document shifts.
+   * Absent on hand-built refs; present on everything blockAt returns.
+   */
+  prev?: PMNode | null;
+  next?: PMNode | null;
+};
 
-/** Top-level block containing `pos` (or the block starting at `pos`). */
-export function blockAt(editor: Editor, pos: number): BlockRef | null {
-  const { doc } = editor.state;
-  const clamped = Math.max(0, Math.min(pos, doc.content.size));
-  let found: BlockRef | null = null;
-  doc.forEach((node, offset) => {
-    if (clamped >= offset && clamped <= offset + node.nodeSize) {
-      found = { pos: offset, node };
+function blockRefAt(doc: PMNode, index: number): BlockRef {
+  let pos = 0;
+  let node: PMNode | null = null;
+  let prev: PMNode | null = null;
+  let next: PMNode | null = null;
+  doc.forEach((child, offset, childIndex) => {
+    if (childIndex === index - 1) prev = child;
+    if (childIndex === index) {
+      pos = offset;
+      node = child;
     }
+    if (childIndex === index + 1) next = child;
   });
-  return found;
+  return { pos, node: node as unknown as PMNode, prev, next };
+}
+
+/**
+ * Top-level block containing `pos`.
+ *
+ * A pos exactly on a block boundary belongs to the block that ends
+ * there by default (`bias: "before"`): pointer coordinates on the
+ * seam between two blocks (hover handle, right-click at a block's
+ * bottom edge) used to resolve to the following block, so the menu
+ * acted on the wrong block. Callers that hold a block *start* (a
+ * NodeRange/Node selection, selectBlock) pass `bias: "after"` so the
+ * block starting at `pos` wins. The document edges always resolve
+ * to the first/last block.
+ */
+export function blockAt(
+  editor: Editor,
+  pos: number,
+  bias: "before" | "after" = "before",
+): BlockRef | null {
+  const { doc } = editor.state;
+  if (doc.childCount === 0) return null;
+  const clamped = Math.max(0, Math.min(pos, doc.content.size));
+  if (clamped === 0) return blockRefAt(doc, 0);
+  let index = doc.childCount - 1;
+  let offset = 0;
+  for (let i = 0; i < doc.childCount; i += 1) {
+    const node = doc.child(i);
+    const end = offset + node.nodeSize;
+    const inside =
+      bias === "after"
+        ? clamped >= offset && clamped < end
+        : clamped > offset && clamped <= end;
+    if (inside) {
+      index = i;
+      break;
+    }
+    offset = end;
+  }
+  return blockRefAt(doc, index);
 }
 
 export function currentBlock(editor: Editor): BlockRef | null {
   // Always normalise to the top-level ancestor: block operations (delete,
   // duplicate, move, turn-into, menus) are defined on top-level blocks,
   // while a NodeSelection can sit on a nested node (list item, image).
-  return blockAt(editor, editor.state.selection.from);
+  // A block-range/node selection starts exactly at the block start,
+  // hence the "after" boundary bias.
+  return blockAt(editor, editor.state.selection.from, "after");
 }
 
 /**
@@ -41,19 +95,44 @@ export function currentBlock(editor: Editor): BlockRef | null {
  */
 export function revalidateBlock(editor: Editor, block: BlockRef): BlockRef | null {
   const { doc } = editor.state;
-  if (block.pos >= 0 && block.pos <= doc.content.size) {
-    const atPos = doc.nodeAt(block.pos);
-    if (atPos && atPos.eq(block.node)) return { pos: block.pos, node: atPos };
-  }
   const matches: BlockRef[] = [];
-  doc.forEach((node, offset) => {
-    if (node.eq(block.node)) matches.push({ pos: offset, node });
+  doc.forEach((node, offset, index) => {
+    if (node.eq(block.node)) matches.push(blockRefAt(doc, index));
+    void offset;
   });
-  return matches.length === 1 ? matches[0] : null;
+  if (matches.length === 0) return null;
+  // Identical duplicates: the captured pos alone proves nothing —
+  // after a shift a different copy can sit exactly there, and acting
+  // on it edits/deletes the wrong instance. The neighbour context
+  // captured by blockAt identifies the instance; without context
+  // (hand-built ref) an exact-pos match is the best evidence left,
+  // and a shifted duplicate set is ambiguous. Context is checked
+  // even for a single match: if the captured block was edited and
+  // an identical copy survives elsewhere, that copy is not it.
+  const hasContext = block.prev !== undefined || block.next !== undefined;
+  if (hasContext) {
+    const contextual = matches.filter((match) => {
+      const prevOk =
+        block.prev === undefined ||
+        (block.prev === null ? match.prev === null : Boolean(match.prev?.eq(block.prev)));
+      const nextOk =
+        block.next === undefined ||
+        (block.next === null ? match.next === null : Boolean(match.next?.eq(block.next)));
+      return prevOk && nextOk;
+    });
+    if (contextual.length === 1) return contextual[0];
+    // Context itself duplicated (e.g. three identical blocks in a
+    // row): the captured pos breaks the tie only if it is still one
+    // of the contextual matches.
+    const atCaptured = contextual.find((match) => match.pos === block.pos);
+    return atCaptured ?? null;
+  }
+  if (matches.length === 1) return matches[0];
+  return matches.find((match) => match.pos === block.pos) ?? null;
 }
 
 export function selectBlock(editor: Editor, pos: number): boolean {
-  const block = blockAt(editor, pos);
+  const block = blockAt(editor, pos, "after");
   if (!block) return false;
   // Block-range selection (official NodeRangeSelection) so single and
   // multi block selection share one selection type.
@@ -715,9 +794,15 @@ export function deleteListItem(editor: Editor, item: ListItemRef) {
   editor.view.focus();
 }
 
+/** Ordered-list start clamped to the Markdown-expressible range; 0 is valid. */
+export function clampOrderedStart(start: number): number {
+  if (!Number.isFinite(start)) return 1;
+  return Math.min(9999, Math.max(0, Math.round(start)));
+}
+
 export function setOrderedStart(editor: Editor, block: BlockRef, start: number) {
   if (block.node.type.name !== "orderedList") return false;
-  const clamped = Math.min(9999, Math.max(0, Math.round(start) || 1));
+  const clamped = clampOrderedStart(start);
   editor.view.dispatch(
     editor.state.tr.setNodeMarkup(block.pos, undefined, { ...block.node.attrs, start: clamped }),
   );

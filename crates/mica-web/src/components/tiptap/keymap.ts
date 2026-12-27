@@ -21,6 +21,42 @@ import {
 } from "./selection";
 
 /**
+ * Enter on a node selection. Text blocks take the caret inside;
+ * inline atoms (image, wiki link, inline math) move the caret past
+ * them; block atoms (TOC, link card, rule, block math) open a new
+ * paragraph below, Notion-style. The old code always placed the
+ * caret at from+1, which is not a valid text position inside an
+ * atom and could throw.
+ */
+export function handleNodeSelectionEnter(editor: Editor): boolean {
+  const { selection, doc } = editor.state;
+  if (!(selection instanceof NodeSelection)) return false;
+  try {
+    const node = selection.node;
+    if (node.isTextblock && !node.isAtom) {
+      const inside = Math.min(selection.from + 1, selection.to - 1);
+      editor.view.dispatch(
+        editor.state.tr.setSelection(TextSelection.create(doc, inside)),
+      );
+      return true;
+    }
+    if (node.isInline) {
+      const after = TextSelection.near(doc.resolve(selection.to), 1);
+      editor.view.dispatch(editor.state.tr.setSelection(after));
+      return true;
+    }
+    const paragraph = editor.schema.nodes.paragraph.create();
+    const tr = editor.state.tr.insert(selection.to, paragraph);
+    tr.setSelection(TextSelection.create(tr.doc, selection.to + 1));
+    editor.view.dispatch(tr);
+    return true;
+  } catch {
+    // Never let Enter on an atom bubble a RangeError into the editor.
+    return true;
+  }
+}
+
+/**
  * Delete an empty top-level paragraph as its own undo event.
  *
  * The transaction does enter history, but prosemirror-history groups
@@ -164,12 +200,7 @@ export const BlockKeys = Extension.create({
       Enter: () => {
         const { selection } = editor.state;
         if (isNodeRangeSelection(selection)) return collapseToText(editor);
-        if (!(selection instanceof NodeSelection)) return false;
-        const inside = Math.min(selection.from + 1, selection.to - 1);
-        editor.view.dispatch(
-          editor.state.tr.setSelection(TextSelection.create(editor.state.doc, inside)),
-        );
-        return true;
+        return handleNodeSelectionEnter(editor);
       },
       "Mod-d": () => {
         if (isNodeRangeSelection(editor.state.selection) && duplicateSelectedBlocks(editor)) {

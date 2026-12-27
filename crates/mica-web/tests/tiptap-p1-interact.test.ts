@@ -353,6 +353,9 @@ describe("Turn into converts whole blocks or refuses", () => {
 
   test("blockAt sanity for menu targets", () => {
     const editor = fakeEditor("a\n\nb");
-    expect(blockAt(editor, blocks(editor)[1].pos)?.node.textContent).toBe("b");
+    // A block start resolves to that block with the "after" bias;
+    // the default pointer bias gives the seam to the block above.
+    expect(blockAt(editor, blocks(editor)[1].pos, "after")?.node.textContent).toBe("b");
+    expect(blockAt(editor, blocks(editor)[1].pos)?.node.textContent).toBe("a");
   });
 });

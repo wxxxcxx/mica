@@ -10,7 +10,7 @@ use axum::response::{IntoResponse, Response};
 use mica_core::{
     AttachmentCleanupReport, AttachmentInUseError, AttachmentInfo, AttachmentUploadResponse,
     MicaError, cleanup_orphan_attachments, delete_attachment, list_attachments,
-    list_orphan_attachments, read_asset_bytes, save_attachment,
+    list_orphan_attachments, read_asset_bytes_near, save_attachment,
 };
 use serde::Deserialize;
 
@@ -94,15 +94,23 @@ pub(super) async fn api_list_attachments(
     Ok(Json(items))
 }
 
+#[derive(Debug, Deserialize)]
+pub(super) struct AssetQuery {
+    /// Referencing note path; ranks same-name candidates for
+    /// bare-filename embeds (`![[pic.png]]`).
+    pub from: Option<String>,
+}
+
 /// `GET /api/asset/{*path}`: stream raw vault file bytes with a guessed content type.
 pub(super) async fn api_get_asset(
     State(state): State<Arc<AppState>>,
     AxumPath(raw_path): AxumPath<String>,
+    Query(query): Query<AssetQuery>,
 ) -> Result<Response, ApiError> {
     let path = raw_path.trim_start_matches('/').to_owned();
     let mime = mime_guess::from_path(&path).first_or_octet_stream();
     let bytes = run_read(&state, move |store, _index, config| {
-        read_asset_bytes(store, config, &path)
+        read_asset_bytes_near(store, config, &path, query.from.as_deref())
     })
     .await?;
     let headers = [

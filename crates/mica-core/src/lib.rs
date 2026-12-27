@@ -26,6 +26,7 @@ pub use attachments::{
     AttachmentCleanupReport, AttachmentDeleteReport, AttachmentInUseError, AttachmentInfo,
     AttachmentUploadReport, AttachmentUploadResponse, cleanup_orphan_attachments,
     delete_attachment, list_attachments, list_orphan_attachments, read_asset_bytes,
+    read_asset_bytes_near,
     save_attachment,
 };
 pub use audit::{

@@ -268,9 +268,15 @@ function scoreItem(item: SlashItemDef, query: string, lang: Lang): number {
 }
 
 export function filterSlashItems(query: string, lang: Lang): SlashItemDef[] {
+  const hasQuery = norm(query).length > 0;
   return SLASH_ITEMS.map((item, index) => ({ item, index, score: scoreItem(item, query, lang) }))
     .filter((entry) => entry.score > 0)
     .sort((left, right) => {
+      // With a query, match quality wins over group order: `/tab`
+      // must offer Table first, not the basic-group Quote whose
+      // description merely contains t…a…b as a subsequence. The
+      // empty-query menu keeps the grouped catalogue order.
+      if (hasQuery && right.score !== left.score) return right.score - left.score;
       const groupDiff =
         SLASH_GROUP_ORDER.indexOf(left.item.group) - SLASH_GROUP_ORDER.indexOf(right.item.group);
       if (groupDiff !== 0) return groupDiff;
@@ -290,7 +296,7 @@ export function filterSlashItems(query: string, lang: Lang): SlashItemDef[] {
  */
 export type SlashContext = "top" | "cell" | "list" | "callout" | "quote";
 
-const SLASH_INLINE_IDS = ["wikilink", "attachment", "tag", "file"];
+const SLASH_INLINE_IDS = ["wikilink", "attachment", "tag", "file", "upload"];
 const SLASH_ALLOWED: Record<SlashContext, ReadonlySet<string> | null> = {
   top: null, // everything
   cell: new Set(SLASH_INLINE_IDS),

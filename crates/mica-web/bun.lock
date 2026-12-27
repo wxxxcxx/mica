@@ -18,6 +18,8 @@
         "@tiptap/extension-list-item": "3.35.3",
         "@tiptap/extension-mathematics": "3.35.3",
         "@tiptap/extension-node-range": "3.35.3",
+        "@tiptap/extension-ordered-list": "3.35.3",
+        "@tiptap/extension-paragraph": "3.35.3",
         "@tiptap/extension-placeholder": "3.35.3",
         "@tiptap/extension-table": "3.35.3",
         "@tiptap/extension-task-item": "3.35.3",
