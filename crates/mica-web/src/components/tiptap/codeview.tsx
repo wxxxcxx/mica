@@ -3,6 +3,9 @@
 // The header is an overlay; code text keeps the exact padding of the
 // rendered block so entering/leaving never shifts surrounding blocks.
 import { useEffect, useRef, useState } from "react";
+import { Extension } from "@tiptap/core";
+import { NodeSelection, Plugin, PluginKey, TextSelection } from "@tiptap/pm/state";
+import type { Node as PMNode } from "@tiptap/pm/model";
 import { CodeBlockLowlight } from "@tiptap/extension-code-block-lowlight";
 import { NodeViewContent, NodeViewWrapper, ReactNodeViewRenderer, type ReactNodeViewProps } from "@tiptap/react";
 
@@ -28,21 +31,95 @@ import { MotionIn, TipButton } from "./official";
 
 let mermaidCounter = 0;
 
+// Code blocks currently showing the Mermaid preview. Their source is
+// not mounted as editable content, and the guard plugin below keeps
+// the text cursor out of them entirely (no blind typing into hidden
+// source). Keyed by node identity: unchanged nodes keep identity
+// across transactions, and the NodeView re-registers on change.
+const previewMermaidNodes = new Set<PMNode>();
+
+export function makeMermaidGuard() {
+  return Extension.create({
+    name: "micaMermaidGuard",
+    addProseMirrorPlugins() {
+      return [
+        new Plugin({
+          key: new PluginKey("micaMermaidGuard"),
+          appendTransaction(_transactions, _oldState, newState) {
+            const { selection, doc } = newState;
+            if (!(selection instanceof TextSelection)) return null;
+            const $from = doc.resolve(selection.from);
+            for (let depth = $from.depth; depth > 0; depth -= 1) {
+              const node = $from.node(depth);
+              if (node.type.name === "codeBlock" && previewMermaidNodes.has(node)) {
+                return newState.tr.setSelection(
+                  NodeSelection.create(doc, $from.before(depth)),
+                );
+              }
+            }
+            return null;
+          },
+          props: {
+            handleTextInput(view) {
+              const { selection } = view.state;
+              // Typing over a selected preview block would replace it
+              // with a paragraph; swallow printable input instead
+              // (Backspace/Delete still remove the block, undoably).
+              return (
+                selection instanceof NodeSelection &&
+                previewMermaidNodes.has(selection.node)
+              );
+            },
+          },
+        }),
+      ];
+    },
+  });
+}
+
 function MermaidBlock({
   block,
   code,
   lang,
+  minHeight,
   onDoubleClick,
+  onMeasuredHeight,
 }: {
   block: string;
   code: string;
   lang: Lang;
+  /** Reserved height so preview/source toggling does not jump. */
+  minHeight: number;
   onDoubleClick: () => void;
+  onMeasuredHeight: (height: number) => void;
 }) {
   const [svg, setSvg] = useState<string>("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-  const idRef = useRef(`mica-mermaid-${++mermaidCounter}`);
+  const [theme, setTheme] = useState(
+    () => document.documentElement.dataset.theme ?? "light",
+  );
+  const hostRef = useRef<HTMLDivElement>(null);
+
+  // Re-render when the app theme flips (the SVG bakes in its palette).
+  useEffect(() => {
+    const observer = new MutationObserver(() => {
+      setTheme(document.documentElement.dataset.theme ?? "light");
+    });
+    observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["data-theme", "class"],
+    });
+    return () => observer.disconnect();
+  }, []);
+
+  // Report the rendered height so the source view can reserve the
+  // same space (size stability across the preview/source toggle).
+  useEffect(() => {
+    const host = hostRef.current;
+    if (!host || loading) return;
+    onMeasuredHeight(host.getBoundingClientRect().height);
+  }, [svg, error, loading, onMeasuredHeight]);
 
   useEffect(() => {
     let cancelled = false;
@@ -64,7 +141,10 @@ function MermaidBlock({
           securityLevel: "strict",
           theme: dark ? "dark" : "default",
         });
-        const rendered = await mermaid.render(idRef.current, code);
+        const rendered = await mermaid.render(
+          `mica-mermaid-${++mermaidCounter}`,
+          code,
+        );
         if (!cancelled) {
           setSvg(rendered.svg);
           setLoading(false);
@@ -80,11 +160,16 @@ function MermaidBlock({
     return () => {
       cancelled = true;
     };
-  }, [code, lang]);
+  }, [code, lang, theme]);
 
   if (error) {
     return (
-      <div className="mermaid-block error" onDoubleClick={onDoubleClick}>
+      <div
+        ref={hostRef}
+        className="mermaid-block error"
+        style={{ minHeight }}
+        onDoubleClick={onDoubleClick}
+      >
         <pre className="mermaid-source">{block}</pre>
         <p className="mermaid-error">{error}</p>
       </div>
@@ -92,13 +177,23 @@ function MermaidBlock({
   }
   if (loading || !svg) {
     return (
-      <div className="mermaid-block loading" onDoubleClick={onDoubleClick}>
+      <div
+        ref={hostRef}
+        className="mermaid-block loading"
+        style={{ minHeight }}
+        onDoubleClick={onDoubleClick}
+      >
         <pre className="mermaid-source">{block}</pre>
       </div>
     );
   }
   return (
-    <div className="mermaid-block" onDoubleClick={onDoubleClick}>
+    <div
+      ref={hostRef}
+      className="mermaid-block"
+      style={{ minHeight }}
+      onDoubleClick={onDoubleClick}
+    >
       <div className="mermaid-svg" dangerouslySetInnerHTML={{ __html: svg }} />
     </div>
   );
@@ -111,6 +206,7 @@ function CodeBlockView({ node, updateAttributes, editor, getPos, ctxRef }: React
   const infoRest = restParts.join(" ");
   const isMermaid = language.toLowerCase() === "mermaid";
   const [preview, setPreview] = useState(isMermaid);
+  const [previewHeight, setPreviewHeight] = useState(0);
   const [wrap, setWrap] = useState(loadCodeWrap);
   const [copied, setCopied] = useState(false);
   const [langQuery, setLangQuery] = useState("");
@@ -149,6 +245,13 @@ function CodeBlockView({ node, updateAttributes, editor, getPos, ctxRef }: React
   useEffect(() => {
     if (isMermaid) setPreview(true);
   }, [isMermaid]);
+  useEffect(() => {
+    if (!isMermaid || !preview) return;
+    previewMermaidNodes.add(node);
+    return () => {
+      previewMermaidNodes.delete(node);
+    };
+  }, [isMermaid, preview, node]);
   const copiedTimerRef = useRef<number | null>(null);
   useEffect(
     () => () => {
@@ -160,6 +263,12 @@ function CodeBlockView({ node, updateAttributes, editor, getPos, ctxRef }: React
   const languages = CODE_LANGUAGES.filter((entry) =>
     entry.toLowerCase().includes(langQuery.trim().toLowerCase()),
   );
+  // Height reserved in both Mermaid modes: the taller of the source
+  // estimate (13.5px * 1.72 line-height + 34px head padding + 15px
+  // bottom padding + borders) and the last measured preview, so
+  // toggling preview/source never shifts surrounding blocks.
+  const sourceHeight = Math.ceil(code.split("\n").length * 23.2 + 51);
+  const stableHeight = Math.max(sourceHeight, previewHeight);
 
   return (
     <NodeViewWrapper className="mica-code-block">
@@ -339,16 +448,23 @@ function CodeBlockView({ node, updateAttributes, editor, getPos, ctxRef }: React
             block={`\`\`\`mermaid\n${code}\n\`\`\``}
             code={code}
             lang={ctx.lang}
+            minHeight={stableHeight}
             onDoubleClick={() => setPreview(false)}
+            onMeasuredHeight={setPreviewHeight}
           />
-          {/* Keep the editable content mounted (hidden) so the node stays
-              a real codeBlock for selection/serialization. */}
-          <pre className="mica-code-hidden" aria-hidden="true">
+          {/* The contentDOM stays mounted (ReactNodeView needs it)
+              but hidden, inert and non-editable; the mermaid guard
+              plugin additionally keeps the text cursor out of preview
+              blocks, so the hidden source cannot be blind-typed. */}
+          <pre className="mica-code-hidden" aria-hidden="true" inert>
             <CodeContent as="code" />
           </pre>
         </div>
       ) : (
-        <pre className={wrap ? "wrap" : undefined}>
+        <pre
+          className={wrap ? "wrap" : undefined}
+          style={isMermaid ? { minHeight: stableHeight } : undefined}
+        >
           <CodeContent as="code" />
         </pre>
       )}

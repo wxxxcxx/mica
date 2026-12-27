@@ -20,7 +20,9 @@ import {
   duplicateTableRow,
   moveTableColumn,
   moveTableRow,
+  resizeTable,
   tableAt,
+  tableAtPos,
   type TableRef,
 } from "./blockops";
 import type { EditorCtx } from "./extensions";
@@ -38,8 +40,16 @@ type Geometry = {
   cols: { left: number; width: number }[];
 };
 
-function measure(editor: Editor, wrap: HTMLElement): Geometry | null {
-  const table = tableAt(editor);
+function measure(
+  editor: Editor,
+  wrap: HTMLElement,
+  hoverPos: number | null,
+): Geometry | null {
+  // Hover wins over cursor position (Notion shows the controls for
+  // the table under the pointer); the cursor's table is the fallback
+  // so keyboard-only editing still gets handles.
+  const table =
+    (hoverPos !== null ? tableAtPos(editor, hoverPos) : null) ?? tableAt(editor);
   if (!table) return null;
   const dom = editor.view.nodeDOM(table.pos) as HTMLElement | null;
   const tableEl = dom?.tagName === "TABLE" ? dom : dom?.querySelector("table");
@@ -79,6 +89,22 @@ export function TableOverlay({
 }) {
   const [tick, setTick] = useState(0);
   const dragCleanupRef = useRef<(() => void) | null>(null);
+  const [hoverPos, setHoverPos] = useState<number | null>(null);
+  const hoverPosRef = useRef<number | null>(null);
+  const [openHandle, setOpenHandle] = useState<string | null>(null);
+  const dragMovedRef = useRef(false);
+  const [cornerDrag, setCornerDrag] = useState<{ rows: number; cols: number } | null>(null);
+
+  // A drag in flight when the note switches (editor recreated) or the
+  // overlay unmounts must not leak window listeners that later act on
+  // a destroyed editor.
+  useEffect(
+    () => () => {
+      dragCleanupRef.current?.();
+      dragCleanupRef.current = null;
+    },
+    [editor],
+  );
   const [fullscreen, setFullscreen] = useState(false);
   const fullscreenHostRef = useRef<HTMLDivElement>(null);
 
@@ -141,8 +167,48 @@ export function TableOverlay({
       setHoverHandle(next);
     };
     const onMove = (event: PointerEvent) => {
-      const geo = measure(editor, wrap);
-      if (!geo) return;
+      // Which table is under the pointer (if any)? Resolve through
+      // the DOM so hover works before the cursor ever enters it.
+      const target = event.target as HTMLElement | null;
+      // Pointer over the overlay controls themselves (handles/bars
+      // sit outside the table element) keeps the current hover table.
+      if (target?.closest?.(".mica-table-overlay")) {
+        const geo = measure(editor, wrap, hoverPosRef.current);
+        if (geo) {
+          const rect = wrap.getBoundingClientRect();
+          const x = event.clientX - rect.left;
+          const y = event.clientY - rect.top;
+          const row = geo.rows.findIndex((r) => y >= r.top && y <= r.top + r.height);
+          const col = geo.cols.findIndex((c) => x >= c.left && x <= c.left + c.width);
+          apply({ row: row >= 0 ? row : null, col: col >= 0 ? col : null });
+        }
+        return;
+      }
+      const tableEl = target?.closest?.("table");
+      let nextHover: number | null = null;
+      if (tableEl && editor.view.dom.contains(tableEl)) {
+        try {
+          const inside = editor.view.posAtDOM(tableEl, 0);
+          const $pos = editor.state.doc.resolve(inside);
+          for (let depth = $pos.depth; depth > 0; depth -= 1) {
+            if ($pos.node(depth).type.name === "table") {
+              nextHover = $pos.before(depth);
+              break;
+            }
+          }
+        } catch {
+          nextHover = null;
+        }
+      }
+      if (nextHover !== hoverPosRef.current) {
+        hoverPosRef.current = nextHover;
+        setHoverPos(nextHover);
+      }
+      const geo = measure(editor, wrap, nextHover ?? hoverPosRef.current);
+      if (!geo) {
+        apply({ row: null, col: null });
+        return;
+      }
       const rect = wrap.getBoundingClientRect();
       const x = event.clientX - rect.left;
       const y = event.clientY - rect.top;
@@ -152,7 +218,11 @@ export function TableOverlay({
       const col = inY ? geo.cols.findIndex((c) => x >= c.left && x <= c.left + c.width) : -1;
       apply({ row: row >= 0 ? row : null, col: col >= 0 ? col : null });
     };
-    const onLeave = () => apply({ row: null, col: null });
+    const onLeave = () => {
+      apply({ row: null, col: null });
+      hoverPosRef.current = null;
+      setHoverPos(null);
+    };
     wrap.addEventListener("pointermove", onMove);
     wrap.addEventListener("pointerleave", onLeave);
     return () => {
@@ -163,18 +233,25 @@ export function TableOverlay({
 
   const wrap = wrapRef.current;
   if (!wrap) return null;
-  const geo = measure(editor, wrap);
+  const geo = measure(editor, wrap, hoverPos);
   if (!geo) return null;
   const { table } = geo;
 
   const dragReorder = (kind: "row" | "col", from: number) => (event: React.PointerEvent) => {
     if (event.button !== 0) return;
+    // The Radix menu trigger toggles on pointerdown, which fought
+    // drag-reorder (menu opened, then the drag moved rows under it).
+    // Cancelling pointerdown suppresses the trigger; the menu opens
+    // from the click handler when the press was not a drag.
+    event.preventDefault();
     const startX = event.clientX;
     const startY = event.clientY;
     let moved = false;
+    dragMovedRef.current = false;
     const move = (moveEvent: PointerEvent) => {
       if (Math.abs(moveEvent.clientX - startX) + Math.abs(moveEvent.clientY - startY) > 6) {
         moved = true;
+        dragMovedRef.current = true;
       }
     };
     const cleanup = () => {
@@ -228,13 +305,75 @@ export function TableOverlay({
         type="button"
         className="mica-table-corner"
         style={{ left: geo.left + geo.width, top: geo.top + geo.height }}
-        title={tr(ctx.lang, "全屏查看表格", "View table full screen")}
-        aria-label={tr(ctx.lang, "全屏查看表格", "View table full screen")}
+        title={tr(
+          ctx.lang,
+          "拖拽增删行列，点击全屏查看",
+          "Drag to add/remove rows and columns, click for full screen",
+        )}
+        aria-label={tr(
+          ctx.lang,
+          "拖拽增删行列，点击全屏查看表格",
+          "Drag to resize table, click to view full screen",
+        )}
         onMouseDown={(event) => event.preventDefault()}
-        onClick={() => setFullscreen(true)}
+        onPointerDown={(event) => {
+          if (event.button !== 0) return;
+          event.preventDefault();
+          const startX = event.clientX;
+          const startY = event.clientY;
+          const rowHeight = geo.height / Math.max(1, geo.rows.length);
+          const colWidth = geo.width / Math.max(1, geo.cols.length);
+          let target = { rows: geo.rows.length, cols: geo.cols.length };
+          dragMovedRef.current = false;
+          const move = (moveEvent: PointerEvent) => {
+            const dx = moveEvent.clientX - startX;
+            const dy = moveEvent.clientY - startY;
+            if (Math.abs(dx) + Math.abs(dy) > 6) dragMovedRef.current = true;
+            if (!dragMovedRef.current) return;
+            target = {
+              rows: Math.max(1, geo.rows.length + Math.round(dy / rowHeight)),
+              cols: Math.max(1, geo.cols.length + Math.round(dx / colWidth)),
+            };
+            setCornerDrag(target);
+          };
+          const cleanup = () => {
+            window.removeEventListener("pointermove", move);
+            window.removeEventListener("pointerup", up);
+            window.removeEventListener("pointercancel", cancel);
+            if (dragCleanupRef.current === cleanup) dragCleanupRef.current = null;
+            setCornerDrag(null);
+          };
+          const cancel = () => cleanup();
+          const up = () => {
+            const wasDrag = dragMovedRef.current;
+            cleanup();
+            if (wasDrag) resizeTable(editor, table, target.rows, target.cols);
+          };
+          dragCleanupRef.current?.();
+          dragCleanupRef.current = cleanup;
+          window.addEventListener("pointermove", move);
+          window.addEventListener("pointerup", up);
+          window.addEventListener("pointercancel", cancel);
+        }}
+        onClick={() => {
+          if (dragMovedRef.current) {
+            dragMovedRef.current = false;
+            return;
+          }
+          setFullscreen(true);
+        }}
       >
         <Maximize2 className="size-2" />
       </button>
+      {cornerDrag && (
+        <span
+          className="mica-table-corner-preview"
+          style={{ left: geo.left + geo.width + 14, top: geo.top + geo.height }}
+          aria-hidden="true"
+        >
+          {cornerDrag.rows} × {cornerDrag.cols}
+        </span>
+      )}
       {fullscreen && (
         <BodyPortal>
           <div
@@ -303,7 +442,11 @@ export function TableOverlay({
       </Tooltip>
 
       {geo.rows.map((row, rowIndex) => (
-        <DropdownMenu key={`row-${rowIndex}`}>
+        <DropdownMenu
+          key={`row-${rowIndex}`}
+          open={openHandle === `row-${rowIndex}`}
+          onOpenChange={(open) => setOpenHandle(open ? `row-${rowIndex}` : null)}
+        >
           <Tooltip>
             <TooltipTrigger asChild>
           <DropdownMenuTrigger asChild>
@@ -315,7 +458,14 @@ export function TableOverlay({
               style={{ left: geo.left, top: row.top + row.height / 2 - 11 }}
               aria-label={tr(ctx.lang, `第 ${rowIndex + 1} 行操作`, `Row ${rowIndex + 1} actions`)}
               onPointerDown={dragReorder("row", rowIndex)}
-              onMouseDown={() => selectCell(rowIndex, table.col)}
+              onClick={() => {
+                if (dragMovedRef.current) {
+                  dragMovedRef.current = false;
+                  return;
+                }
+                selectCell(rowIndex, Math.min(table.col, geo.cols.length - 1));
+                setOpenHandle(`row-${rowIndex}`);
+              }}
             >
               <GripVertical className="size-3.5" />
             </Button>
@@ -350,7 +500,11 @@ export function TableOverlay({
       ))}
 
       {geo.cols.map((col, colIndex) => (
-        <DropdownMenu key={`col-${colIndex}`}>
+        <DropdownMenu
+          key={`col-${colIndex}`}
+          open={openHandle === `col-${colIndex}`}
+          onOpenChange={(open) => setOpenHandle(open ? `col-${colIndex}` : null)}
+        >
           <Tooltip>
             <TooltipTrigger asChild>
           <DropdownMenuTrigger asChild>
@@ -362,7 +516,14 @@ export function TableOverlay({
               style={{ left: col.left + col.width / 2 - 11, top: geo.top - 11 }}
               aria-label={tr(ctx.lang, `第 ${colIndex + 1} 列操作`, `Column ${colIndex + 1} actions`)}
               onPointerDown={dragReorder("col", colIndex)}
-              onMouseDown={() => selectCell(table.row, colIndex)}
+              onClick={() => {
+                if (dragMovedRef.current) {
+                  dragMovedRef.current = false;
+                  return;
+                }
+                selectCell(Math.min(table.row, geo.rows.length - 1), colIndex);
+                setOpenHandle(`col-${colIndex}`);
+              }}
             >
               <GripHorizontal className="size-3.5" />
             </Button>

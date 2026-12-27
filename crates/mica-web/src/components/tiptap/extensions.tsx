@@ -176,11 +176,13 @@ function ImageTools({
   src,
   onCaption,
   onReplace,
+  editor,
 }: {
   ctx: EditorCtx;
   src: string;
   onCaption: () => void;
   onReplace: (path: string) => void;
+  editor: Editor;
 }) {
   const fileRef = useRef<HTMLInputElement>(null);
   const tools: [string, () => void][] = [
@@ -230,9 +232,16 @@ function ImageTools({
         aria-label={tr(ctx.lang, "替换图片", "Replace image")}
         onChange={(event) => {
           const file = event.target.files?.[0];
+          event.target.value = "";
           if (!file) return;
+          const notePath = ctx.notePath;
           void ctx.uploadFiles([file]).then((paths) => {
-            if (paths[0]) onReplace(paths[0]);
+            // Async upload: if the note changed meanwhile this editor
+            // is destroyed and updateAttributes would target a stale
+            // node; drop the replacement instead.
+            if (!paths[0] || editor.isDestroyed) return;
+            if (ctx.notePath !== notePath) return;
+            onReplace(paths[0]);
           });
         }}
       />
@@ -268,7 +277,7 @@ function CaptionInput({
   );
 }
 
-function WikiEmbedView({ node, ctxRef, updateAttributes, selected }: ReactNodeViewProps & { ctxRef: CtxRef }) {
+function WikiEmbedView({ node, ctxRef, updateAttributes, selected, editor }: ReactNodeViewProps & { ctxRef: CtxRef }) {
   const ctx = ctxRef.current;
   const target = String(node.attrs.target ?? "");
   const caption = String(node.attrs.caption ?? "");
@@ -282,6 +291,7 @@ function WikiEmbedView({ node, ctxRef, updateAttributes, selected }: ReactNodeVi
           <EmbedResizeHandles width={width} onResize={(next) => updateAttributes({ width: next })} />
           <ImageTools
             ctx={ctx}
+            editor={editor}
             src={target}
             onCaption={() => setEditingCaption(true)}
             onReplace={(path) => updateAttributes({ target: path })}
@@ -551,11 +561,49 @@ export function makeWikiEmbed(ctxRef: CtxRef) {
 }
 
 // ----------------------------------------------------------------- Callout
-function CalloutView({ node, updateAttributes, ctxRef }: ReactNodeViewProps & { ctxRef: CtxRef }) {
+function CalloutView({ node, updateAttributes, ctxRef, editor }: ReactNodeViewProps & { ctxRef: CtxRef }) {
   const ctx = ctxRef.current;
   const kind = String(node.attrs.kind ?? "NOTE").toLowerCase();
   const emoji = String(node.attrs.emoji ?? "");
   const [menuOpen, setMenuOpen] = useState(false);
+  // Title edits stay local and commit on blur / after a typing pause.
+  // Committing every keystroke as a transaction broke IME composition
+  // (the controlled value round-tripped through ProseMirror) and made
+  // each character its own undo step.
+  const attrTitle = String(node.attrs.title ?? "");
+  const [title, setTitle] = useState(attrTitle);
+  const titleRef = useRef(title);
+  titleRef.current = title;
+  const composingRef = useRef(false);
+  const focusedRef = useRef(false);
+  const commitTimerRef = useRef<number | null>(null);
+  const commitTitle = () => {
+    if (commitTimerRef.current !== null) {
+      window.clearTimeout(commitTimerRef.current);
+      commitTimerRef.current = null;
+    }
+    if (composingRef.current || editor.isDestroyed) return;
+    if (titleRef.current !== attrTitle) {
+      updateAttributes({ title: titleRef.current, inlineBody: false });
+    }
+  };
+  const commitRef = useRef(commitTitle);
+  commitRef.current = commitTitle;
+  // External title change (undo, reload) syncs in when not editing.
+  useEffect(() => {
+    if (!focusedRef.current && !composingRef.current) setTitle(attrTitle);
+  }, [attrTitle]);
+  // Flush a pending title on unmount (note switch) if still possible.
+  useEffect(
+    () => () => {
+      if (commitTimerRef.current !== null) {
+        window.clearTimeout(commitTimerRef.current);
+        commitTimerRef.current = null;
+        commitRef.current();
+      }
+    },
+    [],
+  );
   const style = CALLOUT_STYLES[kind] ?? { icon: "💡", tone: "note", zh: kind, en: kind };
   return (
     <NodeViewWrapper className={`callout callout-${style.tone} mica-callout`}>
@@ -605,10 +653,43 @@ function CalloutView({ node, updateAttributes, ctxRef }: ReactNodeViewProps & { 
         <Input
           className="mica-callout-title h-auto border-0 px-0 shadow-none focus-visible:ring-0 dark:bg-transparent"
           contentEditable={false}
-          value={String(node.attrs.title ?? "")}
+          value={title}
           placeholder={tr(ctx.lang, style.zh, style.en)}
           aria-label={tr(ctx.lang, "Callout 标题", "Callout title")}
-          onChange={(event) => updateAttributes({ title: event.target.value, inlineBody: false })}
+          onChange={(event) => {
+            setTitle(event.target.value);
+            if (composingRef.current) return;
+            if (commitTimerRef.current !== null) {
+              window.clearTimeout(commitTimerRef.current);
+            }
+            commitTimerRef.current = window.setTimeout(() => {
+              commitTimerRef.current = null;
+              commitRef.current();
+            }, 500);
+          }}
+          onCompositionStart={() => {
+            composingRef.current = true;
+            if (commitTimerRef.current !== null) {
+              window.clearTimeout(commitTimerRef.current);
+              commitTimerRef.current = null;
+            }
+          }}
+          onCompositionEnd={(event) => {
+            composingRef.current = false;
+            setTitle(event.currentTarget.value);
+            titleRef.current = event.currentTarget.value;
+            commitTimerRef.current = window.setTimeout(() => {
+              commitTimerRef.current = null;
+              commitRef.current();
+            }, 500);
+          }}
+          onFocus={() => {
+            focusedRef.current = true;
+          }}
+          onBlur={() => {
+            focusedRef.current = false;
+            commitTitle();
+          }}
           onMouseDown={(event) => event.stopPropagation()}
           onPointerDown={(event) => event.stopPropagation()}
           onClick={(event) => event.stopPropagation()}
@@ -1183,6 +1264,7 @@ function MdImageView({
   selected,
   updateAttributes,
   ctxRef,
+  editor,
 }: ReactNodeViewProps & { ctxRef: CtxRef }) {
   const ctx = ctxRef.current;
   const src = String(node.attrs.src ?? "");
@@ -1196,6 +1278,7 @@ function MdImageView({
         <EmbedResizeHandles width={width} onResize={(next) => updateAttributes({ width: next })} />
         <ImageTools
           ctx={ctx}
+          editor={editor}
           src={src}
           onCaption={() => setEditingCaption(true)}
           onReplace={(path) => updateAttributes({ src: path })}

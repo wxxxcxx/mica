@@ -431,3 +431,60 @@ export function imageInBlock(
   });
   return found;
 }
+
+/**
+ * Open the slash menu from a "+" button wherever the cursor is. The
+ * slash suggestion only triggers at line start (typing "/" mid-text
+ * must stay literal), so from a non-empty block this first opens a
+ * fresh paragraph below and types "/" there.
+ */
+export function insertSlashBlock(editor: Editor): void {
+  const block = currentBlock(editor);
+  const emptyParagraph =
+    block?.node.type.name === "paragraph" && block.node.content.size === 0;
+  if (block && !emptyParagraph) {
+    insertParagraphAfter(editor, block);
+  }
+  editor.chain().focus().insertContent("/").run();
+}
+
+/** Table at an exact document position (hover overlay), row/col 0. */
+export function tableAtPos(editor: Editor, pos: number): TableRef | null {
+  const node = editor.state.doc.nodeAt(pos);
+  if (!node || node.type.name !== "table") return null;
+  return { pos, node, row: 0, col: 0 };
+}
+
+/**
+ * Resize a table to rows x cols in one transaction (corner drag):
+ * growing appends empty cells/rows, shrinking truncates. Minimum
+ * 1x1 so the header row always survives. Re-validates that the exact
+ * table node is still at the captured position.
+ */
+export function resizeTable(
+  editor: Editor,
+  table: TableRef,
+  rows: number,
+  cols: number,
+): boolean {
+  const current = editor.state.doc.nodeAt(table.pos);
+  if (!current || !current.eq(table.node)) return false;
+  const targetRows = Math.max(1, rows);
+  const targetCols = Math.max(1, cols);
+  const grid = tableGrid(current);
+  const emptyCell = (header: boolean) =>
+    (header ? editor.schema.nodes.tableHeader : editor.schema.nodes.tableCell).create(
+      null,
+      editor.schema.nodes.paragraph.create(),
+    );
+  const next: PMNode[][] = [];
+  for (let r = 0; r < targetRows; r += 1) {
+    const row: PMNode[] = [];
+    for (let c = 0; c < targetCols; c += 1) {
+      row.push(grid[r]?.[c] ?? emptyCell(r === 0));
+    }
+    next.push(row);
+  }
+  replaceTable(editor, { ...table, node: current }, next);
+  return true;
+}
