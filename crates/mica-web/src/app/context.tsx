@@ -70,8 +70,6 @@ export type AppContextValue = {
   logout: () => Promise<void>;
   registerEditorFlush: (flush: (() => Promise<boolean>) | null) => void;
   flushEditor: () => Promise<boolean>;
-  rightOpen: boolean;
-  toggleRight: () => void;
   setHistoryPath: Dispatch<SetStateAction<string | null>>;
   setSaveState: Dispatch<SetStateAction<SaveState>>;
   handleWiki: (target: string, embed: boolean) => Promise<void>;

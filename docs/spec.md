@@ -14,11 +14,11 @@ Mica is a single-user, self-hosted Markdown knowledge base. A plain folder of Ma
 
 - Core (`mica-core`): parsing, in-memory index (parallel scan, BM25, atomic swap), write transactions with CAS, watcher incremental updates, Git auto-commit hook, templates, audit.
 - CLI (`mica`): local mode against core, remote mode (`--server` / `MICA_SERVER`) as API client with one API token.
-- Web (`mica-web`): TanStack Router file routes over a shared layout (see ADR 0020), Notion-like block editor with hybrid editing (see ADR 0010), file tree, search, graph, tags, inbox, templates, attachments, trash, vault health, version history, settings. Chinese and English, English by default.
+- Web (`mica-web`): TanStack Router file routes over a shared layout (see ADR 0020), Notion-like Tiptap block editor (see ADR 0018/0019), file tree, search, graph, tags, inbox, templates, attachments, trash, vault health, version history, settings. Chinese and English, English by default. The graph page is global at full depth with no depth control; the local graph lives in the editor's right panel at fixed depth 1. Vault layout: system files under `.mica/` (`.mica/config.toml`, `.mica/templates/`), user content in visible `Inbox/` and `Assets/` directories (configurable; see ADR 0012) — the old `.mica.toml` / `inbox/` / `assets/` layout is migrated on vault open, and no feature is labelled "coming soon" in the UI.
 
 ## Editing model
 
-Simple blocks (paragraph, heading, list, task, quote) are WYSIWYG. Structural blocks (table, code, Mermaid, math, callout) edit as Markdown source and render on blur. Wikilinks follow Obsidian syntax without heading links. No text color or font-size features: Markdown cannot express them.
+The editor is a Notion-style block editor on Tiptap (ADR 0018/0019), superseding the earlier hybrid scheme (ADR 0010) where structural blocks switched to Markdown source on click. Markdown files stay the single source of truth: saving re-serialises the whole body (frontmatter is split off and reattached verbatim), and notes containing constructs that would be corrupted (footnotes, raw HTML, `<details>`) are guarded into full-source mode, which remains the fallback. Wikilinks follow Obsidian syntax without heading links. No text color or font-size features: Markdown cannot express them.
 
 ## Non-goals
 

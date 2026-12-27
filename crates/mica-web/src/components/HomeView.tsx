@@ -64,6 +64,7 @@ export function HomeView({
     .slice(0, 6);
   const linkCount = notes.reduce((sum, note) => sum + (note.links?.length ?? 0), 0);
   const tagCount = tags.length;
+  const frequentTagCount = tags.filter((tag) => tag.count >= 3).length;
   const healthTotal = audit
     ? audit.summary.broken_link_count +
       audit.summary.ambiguous_link_count +
@@ -127,7 +128,9 @@ export function HomeView({
     <div className="home">
       <BlurFade duration={reducedMotion ? 0 : 0.4} offset={8}>
         <h1 className="greet">
-          {greeting}，{nickname}
+          {greeting}
+          {lang === "zh" ? "，" : ", "}
+          {nickname}
         </h1>
         <p className="sub">{tr(lang, "今天想写点什么？", "What would you like to write today?")}</p>
       </BlurFade>
@@ -149,10 +152,10 @@ export function HomeView({
 
       <BlurFade duration={reducedMotion ? 0 : 0.4} delay={0.06} offset={8}>
       <div className="stat-grid">
-        <StatCard icon={<StickyNote className="size-4" />} value={notes.length} label={tr(lang, "篇笔记", "Notes")} tone="green" />
-        <StatCard icon={<Link2 className="size-4" />} value={linkCount} label={tr(lang, "条双链", "Links")} tone="teal" />
-        <StatCard icon={<Tag className="size-4" />} value={tagCount} label={tr(lang, "个标签", "Tags")} tone="violet" />
-        <StatCard icon={<Inbox className="size-4" />} value={inboxCount} label={tr(lang, "篇待整理", "In inbox")} tone="amber" />
+        <StatCard icon={<StickyNote className="size-4" />} value={notes.length} label={tr(lang, "篇笔记", "Notes")} tone="green" delta={tr(lang, "全库", "Vault")} />
+        <StatCard icon={<Link2 className="size-4" />} value={linkCount} label={tr(lang, "条双链", "Links")} tone="teal" delta={tr(lang, "链接图", "Link graph")} />
+        <StatCard icon={<Tag className="size-4" />} value={tagCount} label={tr(lang, "个标签", "Tags")} tone="violet" delta={tr(lang, `${frequentTagCount} 个常用`, `${frequentTagCount} frequent`)} />
+        <StatCard icon={<Inbox className="size-4" />} value={inboxCount} label={tr(lang, "篇待整理", "In inbox")} tone="amber" delta={tr(lang, "收件箱", "Inbox")} />
       </div>
       </BlurFade>
 
@@ -287,15 +290,18 @@ function StatCard({
   value,
   label,
   tone,
+  delta,
 }: {
   icon: React.ReactNode;
   value: number;
   label: string;
   tone: "green" | "teal" | "violet" | "amber";
+  delta: string;
 }) {
   const reducedMotion = useReducedMotion();
   return (
     <div className="stat-card">
+      <span className={cn("badge stat-delta", tone)}>{delta}</span>
       <div className={cn("stat-icon", tone)}>{icon}</div>
       <div>
         <div className="stat-num">

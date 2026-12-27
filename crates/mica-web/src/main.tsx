@@ -7,9 +7,14 @@ import { createRouter, RouterProvider } from "@tanstack/react-router";
 import "./index.css";
 import "./index.scss";
 import { routeTree } from "./routeTree.gen";
+import { parseSearchParams, stringifySearchParams } from "./lib/searchParams";
 
 const router = createRouter({
   routeTree,
+  // Literal search params: ?q=123 stays ?q=123 instead of the router
+  // default's JSON-quoted ?q=%22123%22 (see lib/searchParams).
+  stringifySearch: stringifySearchParams,
+  parseSearch: parseSearchParams,
   scrollRestoration: true,
   // The application scrolls inside the main content container rather than
   // the window, so scroll restoration and scroll-to-top target it.

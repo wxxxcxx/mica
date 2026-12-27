@@ -1,5 +1,7 @@
 # Mica 接口对齐审计（设计稿 / gap plan vs 当前代码）
 
+> **现行口径（2026-12-27 更新）**：本文是历史审计快照，多处已被 ADR 0017–0020 与后续实现取代，不再代表现状：Web 面板已完整实现（`App.tsx` 不存在，现为 `src/app/layout.tsx` + TanStack Router 文件路由，ADR 0020）；图谱页现行口径为**默认全局图谱、全部深度、无深度控件**，局部图谱只在编辑页右面板（固定深度 1），下文「默认局部、深度 1–3 可调 / 全局即将推出」已过期；「即将推出」标注的收藏、模板、全局图谱、收件箱归档等均已落地，界面不再保留该标注；配置与目录口径见 ADR 0012（`.mica/config.toml`、`.mica/templates/`、`Inbox/`、`Assets/`）。
+
 > 审计范围：`docs/design/ui-design.html`（含「规格与 MVP 切线」）、`docs/design/mica-core-cli-gap-plan.md`、`docs/design/mica-template-spec.md`、`docs/design/mica-index-design.md`。
 > 代码基线：当前工作树（第 7 批修复完成，`HEAD 11fb295`）。gap plan 写于 `7618dc3`，其中回收站、附件、设置、索引状态、标签批量、收件箱、未链接提及、版本历史、cover/icon、文件操作、授权、CLI 远程、模板等大量条目已在后续批次落地，本文以当前代码为准重新核对。
 > 本次只做审计，不改功能代码。

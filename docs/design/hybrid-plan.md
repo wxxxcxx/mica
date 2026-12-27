@@ -1,5 +1,7 @@
 # 混合编辑 + 三条职责 实现计划（逐批，批间停等 review）
 
+> **现行口径（2026-12-27 更新）**：本文的混合编辑方案（结构块点击进原文）已被 ADR 0018（Notion 式块编辑）与 ADR 0019（Tiptap 实现、整篇 Markdown 重序列化、守卫进源码模式）取代，旧编辑器已于 2026-12-25 移除；文中的 `.mica.toml`、`inbox/`、`assets/`、`templates/` 口径已被 ADR 0012 取代——现行布局为 `.mica/config.toml`、`.mica/templates/`，收件箱与附件为库根可见目录 `Inbox/`、`Assets/`（可配置），旧布局在打开库时自动迁移。本文保留为历史计划。
+
 依据：docs/design/ui-design.html（最新设计稿）、mica-editor-hybrid-design.md、mica-responsibility-audit.md。
 已定决策（勿重议）：
 - 块切分与组件渲染归 Web（remark 行级映射），core 只提供原文片段 CAS 写回，不加块模型。

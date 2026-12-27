@@ -1,5 +1,7 @@
 # Mica 职责划分评估
 
+> **现行口径（2026-12-27 更新）**：本文中的 `.mica.toml` 已被 ADR 0012 取代——库配置现为 `.mica/config.toml`、模板在 `.mica/templates/`，收件箱/附件为可见的 `Inbox/`、`Assets/`（可配置）；凭据不落盘的原则不变。本文保留为历史评估。
+
 > 2026-12-25。对照设计稿规格页、gap plan、template spec、index design、editor hybrid design 与 lab 仓库现状（HEAD 5810a3a）。
 > 基准原则（已定）：文件是唯一真相源；新功能先落 core，CLI/API 一一对应同参同 JSON；UI 偏好与内核配置分离；凭据不落 .mica.toml；渲染与块切分归 Web。
 

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link2, Network, Maximize2, Unlink } from "lucide-react";
+import { Link2, Network, Unlink } from "lucide-react";
 import { apiClient, encodePath } from "@/lib/api";
 import type { AttachmentInfo, NoteDetail, UnlinkedMention, VaultGraph } from "@/lib/types";
 import type { Lang } from "@/lib/i18n";
@@ -182,12 +182,7 @@ export function RightPanel({
 
         {tab === "links" && (
           <>
-            <div className="rp-section-title">
-              {tr(lang, "局部图谱", "Local graph")}
-              <button type="button" className="link-btn" onClick={onOpenGraphPage}>
-                <Maximize2 className="size-3" /> {tr(lang, "打开", "Open")}
-              </button>
-            </div>
+            <div className="rp-section-title">{tr(lang, "局部图谱", "Local graph")}</div>
             {graphError && <p className="rp-empty">{graphError}</p>}
             <div className="mini-graph">
               {graph && (

@@ -26,8 +26,6 @@ function NotePage() {
       onOpenHistory={() => app.setHistoryPath(note.path)}
       onSaveStateChange={app.setSaveState}
       onRegisterFlush={app.registerEditorFlush}
-      rightOpen={app.rightOpen}
-      onToggleRight={app.toggleRight}
     />
   );
 }
