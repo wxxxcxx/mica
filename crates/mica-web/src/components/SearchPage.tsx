@@ -26,6 +26,7 @@ import type { Prefs } from "@/lib/prefs";
 import { formatDisplay } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { useDebounced } from "./ui";
+import { loadRecentSearches, recordRecentSearch, saveRecentSearches } from "@/lib/recentSearches";
 import type { ViewName } from "./Sidebar";
 
 export type SearchScope = "all" | "title" | "body" | "tags" | "tagmode";
@@ -39,29 +40,6 @@ type CommandItem = {
   keywords: string;
   run: () => void;
 };
-
-const RECENT_KEY = "mica.recentSearches.v1";
-const MAX_RECENT = 8;
-
-function loadRecent(): string[] {
-  try {
-    const raw = localStorage.getItem(RECENT_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw) as unknown;
-    if (!Array.isArray(parsed)) return [];
-    return parsed.filter((item): item is string => typeof item === "string" && item.trim().length > 0).slice(0, MAX_RECENT);
-  } catch {
-    return [];
-  }
-}
-
-function saveRecent(items: string[]) {
-  try {
-    localStorage.setItem(RECENT_KEY, JSON.stringify(items.slice(0, MAX_RECENT)));
-  } catch {
-    // storage may be unavailable; recent searches stay in memory
-  }
-}
 
 function highlightText(text: string, query: string): React.ReactNode {
   const q = query.trim();
@@ -132,7 +110,7 @@ export function SearchPage({
 }) {
   const [hits, setHits] = useState<SearchHit[]>([]);
   const [searching, setSearching] = useState(false);
-  const [recent, setRecent] = useState<string[]>(() => loadRecent());
+  const [recent, setRecent] = useState<string[]>(() => loadRecentSearches());
   const inputRef = useRef<HTMLInputElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   const debounced = useDebounced(query, 180);
@@ -176,8 +154,8 @@ export function SearchPage({
     const q = value.trim();
     if (!q) return;
     setRecent((current) => {
-      const next = [q, ...current.filter((item) => item.toLowerCase() !== q.toLowerCase())].slice(0, MAX_RECENT);
-      saveRecent(next);
+      const next = recordRecentSearch(current, q);
+      saveRecentSearches(next);
       return next;
     });
   }
@@ -185,14 +163,14 @@ export function SearchPage({
   function deleteRecent(index: number) {
     setRecent((current) => {
       const next = current.filter((_, i) => i !== index);
-      saveRecent(next);
+      saveRecentSearches(next);
       return next;
     });
   }
 
   function clearRecent() {
     setRecent([]);
-    saveRecent([]);
+    saveRecentSearches([]);
   }
 
   function setScopeChip(next: Scope) {

@@ -8,7 +8,9 @@ function TagsPage() {
     <TagsView
       lang={app.lang}
       prefs={app.prefs}
+      notes={app.notes}
       onOpenTag={app.openTagSearch}
+      onOpenNote={app.openNote}
       onRefresh={() => void app.refreshData()}
       onToast={app.toast}
     />

@@ -110,6 +110,7 @@ export function SettingsView({
   const [recordingId, setRecordingId] = useState<string | null>(null);
   const [recordingError, setRecordingError] = useState<string | null>(null);
   const [recordingConflict, setRecordingConflict] = useState<{ otherId: string; binding: ShortcutBinding } | null>(null);
+  const [resetAllConfirm, setResetAllConfirm] = useState(false);
 
   const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
 
@@ -667,10 +668,7 @@ export function SettingsView({
                   type="button"
                   className="btn btn-outline"
                   disabled={modifiedShortcutCount === 0}
-                  onClick={() => {
-                    setPrefs({ ...prefs, shortcuts: Object.fromEntries(SHORTCUT_DEFS.map((d) => [d.id, d.def])) });
-                    onToast(tr(lang, "快捷键已全部恢复默认", "All shortcuts reset"), "success");
-                  }}
+                  onClick={() => setResetAllConfirm(true)}
                 >
                   <RotateCcw className="size-3.5" /> {tr(lang, "恢复全部默认", "Reset all")}
                 </button>
@@ -717,30 +715,95 @@ export function SettingsView({
                 </div>
               )}
               <div className="sc-list">
-                {filteredShortcuts.map((def) => {
-                  const binding = prefs.shortcuts[def.id];
-                  const recording = recordingId === def.id;
+                {(["nav", "edit"] as const).map((group) => {
+                  const groupDefs = filteredShortcuts.filter((def) => def.group === group);
+                  if (!groupDefs.length) return null;
                   return (
-                    <div key={def.id} className="sc-row">
-                      <div>
-                        <div className="sc-name">{lang === "zh" ? def.zh : def.en}</div>
-                        <div className="sc-desc">{def.group === "nav" ? tr(lang, "导航", "Navigation") : def.group === "note" ? tr(lang, "笔记", "Note") : tr(lang, "视图", "View")}</div>
-                      </div>
-                      <button
-                        type="button"
-                        className={cn("sc-bind", recording && "recording", !binding && "unbound")}
-                        onClick={() => {
-                          setRecordingId(recording ? null : def.id);
-                          setRecordingError(null);
-                          setRecordingConflict(null);
-                        }}
-                      >
-                        {recording ? tr(lang, "按下快捷键…", "Press keys…") : bindingText(binding, isMac)}
-                      </button>
+                    <div key={group}>
+                      <h4 className="setting-subhead">
+                        {group === "nav" ? tr(lang, "导航", "Navigation") : tr(lang, "编辑与视图", "Edit & view")}
+                      </h4>
+                      {groupDefs.map((def) => {
+                        const binding = prefs.shortcuts[def.id];
+                        const recording = recordingId === def.id;
+                        const modified = !sameBinding(binding, def.def);
+                        return (
+                          <div key={def.id} className="sc-row">
+                            <div className="sc-row-main">
+                              <div className="sc-name">
+                                {lang === "zh" ? def.zh : def.en}
+                                {modified && (
+                                  <span className="sc-modified">{tr(lang, "已修改", "Modified")}</span>
+                                )}
+                              </div>
+                              <div className="sc-desc">{lang === "zh" ? def.descZh : def.descEn}</div>
+                            </div>
+                            <div className="sc-row-actions">
+                              {modified && (
+                                <button
+                                  type="button"
+                                  className="btn btn-ghost btn-xs"
+                                  title={tr(lang, "恢复这一项的默认键位", "Restore this shortcut's default")}
+                                  onClick={() => {
+                                    updateShortcut(def.id, def.def);
+                                    onToast(tr(lang, "已恢复默认", "Default restored"), "success");
+                                  }}
+                                >
+                                  <RotateCcw className="size-3.5" /> {tr(lang, "恢复", "Restore")}
+                                </button>
+                              )}
+                              {binding && (
+                                <button
+                                  type="button"
+                                  className="btn btn-ghost btn-xs"
+                                  title={tr(lang, "清除这一项的绑定", "Clear this binding")}
+                                  onClick={() => updateShortcut(def.id, null)}
+                                >
+                                  {tr(lang, "清除", "Clear")}
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                className={cn("sc-bind", recording && "recording", !binding && "unbound")}
+                                onClick={() => {
+                                  setRecordingId(recording ? null : def.id);
+                                  setRecordingError(null);
+                                  setRecordingConflict(null);
+                                }}
+                              >
+                                {recording
+                                  ? tr(lang, "按下快捷键…", "Press keys…")
+                                  : binding
+                                    ? bindingText(binding, isMac)
+                                    : tr(lang, "未绑定", "Unbound")}
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
                     </div>
                   );
                 })}
+                {filteredShortcuts.length === 0 && (
+                  <p className="muted-text">{tr(lang, "没有符合条件的快捷键。", "No shortcuts match.")}</p>
+                )}
               </div>
+              <ConfirmModal
+                open={resetAllConfirm}
+                title={tr(lang, "恢复全部默认快捷键？", "Reset all shortcuts?")}
+                message={tr(
+                  lang,
+                  `已修改的 ${modifiedShortcutCount} 项会回到默认键位，自己绑定的组合会被清除。`,
+                  `${modifiedShortcutCount} modified shortcut(s) return to their defaults; custom bindings are removed.`,
+                )}
+                confirmLabel={tr(lang, "恢复全部", "Reset all")}
+                onClose={() => setResetAllConfirm(false)}
+                onConfirm={() => {
+                  setPrefs({ ...prefs, shortcuts: Object.fromEntries(SHORTCUT_DEFS.map((d) => [d.id, d.def])) });
+                  setResetAllConfirm(false);
+                  onToast(tr(lang, "快捷键已全部恢复默认", "All shortcuts reset"), "success");
+                }}
+              />
               <h4 className="setting-subhead">{tr(lang, "固定键位", "Fixed keys")}</h4>
               <div className="sc-fixed-row">
                 <div>

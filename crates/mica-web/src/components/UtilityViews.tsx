@@ -1,7 +1,18 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { stripFrontmatter } from "@/lib/markdown";
+import {
+  buildTemplateContent,
+  extractTemplateVars,
+  hasUnclosedTemplateVar,
+  isKnownTemplateVar,
+  parseTemplateContent,
+  TEMPLATE_VAR_GROUPS,
+  TEMPLATE_VARS,
+  type ParsedTemplate,
+  type TemplateFields,
+} from "@/lib/templateFields";
+import { EmojiPicker } from "./EmojiPicker";
 import {
   Archive,
   ArchiveRestore,
@@ -868,37 +879,170 @@ export function AttachmentsView({
   );
 }
 
-const TEMPLATE_VARS = [
-  "{{title}}",
-  "{{date}}",
-  "{{time}}",
-  "{{datetime}}",
-  "{{weekday}}",
-  "{{week}}",
-  "{{date:+1d}}",
-  "{{filename}}",
-  "{{folder}}",
-  "{{cursor}}",
-  "{{clipboard}}",
-];
+function resolveTemplateVars(text: string, lang: Lang, title?: string): string {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const formatDate = (date: Date, format: string) =>
+    format
+      .replace(/YYYY/g, String(date.getFullYear()))
+      .replace(/MM/g, pad(date.getMonth() + 1))
+      .replace(/DD/g, pad(date.getDate()))
+      .replace(/HH/g, pad(date.getHours()))
+      .replace(/mm/g, pad(date.getMinutes()))
+      .replace(/ss/g, pad(date.getSeconds()))
+      .replace(/M/g, String(date.getMonth() + 1))
+      .replace(/D/g, String(date.getDate()));
+  const shifted = (arg: string | undefined): Date => {
+    const date = new Date();
+    const match = arg?.match(/^([+-]\d+)([dwmyh])$/);
+    if (!match) return date;
+    const amount = Number(match[1]);
+    if (match[2] === "d") date.setDate(date.getDate() + amount);
+    else if (match[2] === "w") date.setDate(date.getDate() + amount * 7);
+    else if (match[2] === "m") date.setMonth(date.getMonth() + amount);
+    else if (match[2] === "y") date.setFullYear(date.getFullYear() + amount);
+    else if (match[2] === "h") date.setHours(date.getHours() + amount);
+    return date;
+  };
+  const isoWeek = (date: Date) => {
+    const target = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
+    const day = target.getUTCDay() || 7;
+    target.setUTCDate(target.getUTCDate() + 4 - day);
+    const yearStart = new Date(Date.UTC(target.getUTCFullYear(), 0, 1));
+    return Math.ceil(((target.getTime() - yearStart.getTime()) / 86400000 + 1) / 7);
+  };
+  return text.replace(/\{\{([a-zA-Z]+)(?::([^}]*))?\}\}/g, (code, name: string, arg?: string) => {
+    switch (name.toLowerCase()) {
+      case "date": {
+        const parts = (arg ?? "").split(":");
+        const offset = /^[+-]\d+[dwmyh]$/.test(parts[0]) ? parts.shift() : undefined;
+        return formatDate(shifted(offset), parts.join(":") || "YYYY-MM-DD");
+      }
+      case "time": {
+        const date = shifted(arg);
+        return `${pad(date.getHours())}:${pad(date.getMinutes())}`;
+      }
+      case "datetime": {
+        const date = shifted(arg);
+        return `${formatDate(date, "YYYY-MM-DD")} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+      }
+      case "weekday":
+        return new Intl.DateTimeFormat(lang === "zh" ? "zh-CN" : "en-US", { weekday: "long" }).format(new Date());
+      case "week":
+        return String(isoWeek(new Date()));
+      case "title":
+        return title || tr(lang, "示例标题", "Sample title");
+      case "filename":
+        return "sample-note";
+      case "folder":
+        return tr(lang, "（库根目录）", "(vault root)");
+      case "cursor":
+        return "\uE000";
+      case "clipboard":
+        return tr(lang, "剪贴板文本", "Clipboard text");
+      default:
+        return code;
+    }
+  });
+}
 
-function previewTemplate(content: string, lang: Lang): string {
-  const body = stripFrontmatter(content);
-  const now = new Date();
-  const date = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
-  const time = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
-  const weekday = new Intl.DateTimeFormat(lang === "zh" ? "zh-CN" : "en-US", { weekday: "long" }).format(now);
-  return body
-    .replace(/\{\{title\}\}/g, tr(lang, "示例标题", "Sample title"))
-    .replace(/\{\{date(?::[^}]*)?\}\}/g, date)
-    .replace(/\{\{time\}\}/g, time)
-    .replace(/\{\{datetime\}\}/g, `${date} ${time}`)
-    .replace(/\{\{weekday\}\}/g, weekday)
-    .replace(/\{\{week\}\}/g, "52")
-    .replace(/\{\{filename\}\}/g, "sample-note")
-    .replace(/\{\{folder\}\}/g, "notes")
-    .replace(/\{\{cursor\}\}/g, "\uE000")
-    .replace(/\{\{clipboard\}\}/g, tr(lang, "剪贴板文本", "Clipboard text"));
+/** Inline text with {{variables}} as chips; unknown variables marked. */
+function VarChips({ text }: { text: string }) {
+  const parts = text.split(/(\{\{[^}\n]*\}\})/g);
+  return (
+    <>
+      {parts.map((part, index) =>
+        /^\{\{[^}\n]*\}\}$/.test(part) ? (
+          <span key={index} className={cn("tpl-var-chip mono", !isKnownTemplateVar(part) && "unknown")}>
+            {part}
+          </span>
+        ) : (
+          <Fragment key={index}>{part}</Fragment>
+        ),
+      )}
+    </>
+  );
+}
+
+/** Gallery sample: the skeleton rendered as a note, not raw Markdown. */
+function TemplateSample({ body, lang }: { body: string; lang: Lang }) {
+  const lines = body
+    .split("\n")
+    .map((line) => line.trimEnd())
+    .filter((line) => line.trim().length > 0)
+    .slice(0, 6);
+  if (!lines.length) {
+    return <span className="muted-text">{tr(lang, "空白样张", "Blank sample")}</span>;
+  }
+  return (
+    <div className="tpl-sample-lines">
+      {lines.map((line, index) => {
+        const heading = line.match(/^(#{1,6})\s+(.*)$/);
+        if (heading) {
+          return (
+            <p key={index} className={cn("tpl-sample-line heading", heading[1].length > 1 && "sub")}>
+              <VarChips text={heading[2]} />
+            </p>
+          );
+        }
+        const task = line.match(/^\s*[-*]\s+\[( |x|X)\]\s*(.*)$/);
+        if (task) {
+          return (
+            <p key={index} className="tpl-sample-line">
+              <span aria-hidden="true">{task[1] === " " ? "☐" : "☑"} </span>
+              <VarChips text={task[2]} />
+            </p>
+          );
+        }
+        const list = line.match(/^\s*(?:[-*]|\d+[.)])\s+(.*)$/);
+        if (list) {
+          return (
+            <p key={index} className="tpl-sample-line">
+              <span aria-hidden="true">• </span>
+              <VarChips text={list[1]} />
+            </p>
+          );
+        }
+        const quote = line.match(/^>\s?(.*)$/);
+        if (quote) {
+          return (
+            <p key={index} className="tpl-sample-line quote">
+              <VarChips text={quote[1]} />
+            </p>
+          );
+        }
+        return (
+          <p key={index} className="tpl-sample-line">
+            <VarChips text={line.replace(/\*\*([^*]+)\*\*/g, "$1").replace(/`([^`]+)`/g, "$1")} />
+          </p>
+        );
+      })}
+    </div>
+  );
+}
+
+type TemplateDraft = { name: string; fields: TemplateFields };
+type EditingTemplate = {
+  name: string;
+  isNew: boolean;
+  parsed: ParsedTemplate;
+  fields: TemplateFields;
+  initial: TemplateDraft;
+  restoredDraft: boolean;
+};
+
+const draftKey = (name: string, isNew: boolean) =>
+  `mica.templateDraft.v1.${isNew ? "__new__" : name}`;
+
+function loadTemplateDraft(name: string, isNew: boolean): TemplateDraft | null {
+  try {
+    const raw = localStorage.getItem(draftKey(name, isNew));
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as TemplateDraft;
+    if (!parsed.fields || typeof parsed.fields.body !== "string") return null;
+    return parsed;
+  } catch {
+    return null;
+  }
 }
 
 export function TemplatesView({
@@ -913,9 +1057,10 @@ export function TemplatesView({
   onToast: (text: string, tone?: "info" | "error" | "success") => void;
 }) {
   const [templates, setTemplates] = useState<TemplateInfo[]>([]);
-  const [previews, setPreviews] = useState<Record<string, string>>({});
+  const [bodies, setBodies] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
-  const [editing, setEditing] = useState<{ name: string; content: string; description: string; isNew: boolean } | null>(null);
+  const [query, setQuery] = useState("");
+  const [editing, setEditing] = useState<EditingTemplate | null>(null);
   const [mobileTab, setMobileTab] = useState<"edit" | "preview">("edit");
   const [completion, setCompletion] = useState<{ start: number; end: number; query: string } | null>(null);
   const [copyFrom, setCopyFrom] = useState<TemplateInfo | null>(null);
@@ -923,7 +1068,12 @@ export function TemplatesView({
   const [deleteName, setDeleteName] = useState<string | null>(null);
   const [useTemplate, setUseTemplate] = useState<TemplateInfo | null>(null);
   const [useTitle, setUseTitle] = useState("");
+  const [tagInput, setTagInput] = useState("");
+  const [iconPickerOpen, setIconPickerOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const titleFormatRef = useRef<HTMLInputElement>(null);
+  const lastFieldRef = useRef<"body" | "title">("body");
 
   const load = () => {
     setLoading(true);
@@ -935,10 +1085,10 @@ export function TemplatesView({
           const next: Record<string, string> = {};
           results.forEach((result, index) => {
             if (result.status === "fulfilled") {
-              next[items[index].name] = stripFrontmatter(result.value.content).trim().slice(0, 180);
+              next[items[index].name] = parseTemplateContent(result.value.content).body;
             }
           });
-          setPreviews(next);
+          setBodies(next);
         });
       })
       .catch((err) => onToast(err instanceof Error ? err.message : "Templates unavailable", "error"))
@@ -946,48 +1096,110 @@ export function TemplatesView({
   };
   useEffect(load, []);
 
+  // Draft persistence (design: leaving and coming back loses nothing).
+  // A draft equal to the saved template is no draft at all.
+  useEffect(() => {
+    if (!editing) return;
+    const key = draftKey(editing.initial.name, editing.isNew);
+    const current: TemplateDraft = { name: editing.name, fields: editing.fields };
+    try {
+      if (JSON.stringify(current) === JSON.stringify(editing.initial)) {
+        localStorage.removeItem(key);
+      } else {
+        localStorage.setItem(key, JSON.stringify(current));
+      }
+    } catch {
+      // storage may be unavailable; the draft stays in memory
+    }
+  }, [editing]);
+
+  function startEditing(name: string, isNew: boolean, parsed: ParsedTemplate, fallback: TemplateFields) {
+    const initial: TemplateDraft = { name, fields: fallback };
+    const draft = loadTemplateDraft(name, isNew);
+    const restored = !!draft && JSON.stringify(draft) !== JSON.stringify(initial);
+    setEditing({
+      name: restored ? draft.name : name,
+      isNew,
+      parsed,
+      fields: restored ? draft.fields : fallback,
+      initial,
+      restoredDraft: restored,
+    });
+    setMobileTab("edit");
+    setCompletion(null);
+    setTagInput("");
+    setIconPickerOpen(false);
+  }
+
   function openEdit(tpl: TemplateInfo) {
     void apiClient
       .template(tpl.name)
       .then((detail: TemplateDetail) => {
-        setEditing({ name: detail.name, content: detail.content, description: detail.description ?? "", isNew: false });
-        setMobileTab("edit");
-        setCompletion(null);
+        const parsed = parseTemplateContent(detail.content);
+        startEditing(detail.name, false, parsed, {
+          icon: parsed.icon || detail.icon || "",
+          titleFormat: parsed.titleFormat || detail.title_format || "",
+          description: parsed.description || detail.description || "",
+          tags: parsed.tags.length ? parsed.tags : detail.tags,
+          body: parsed.body,
+        });
       })
       .catch((err) => onToast(err instanceof Error ? err.message : "Template unavailable", "error"));
   }
 
-  function insertText(before: string, after = "") {
-    const textarea = textareaRef.current;
-    if (!editing) return;
-    const start = textarea?.selectionStart ?? editing.content.length;
-    const end = textarea?.selectionEnd ?? editing.content.length;
-    const next = `${editing.content.slice(0, start)}${before}${editing.content.slice(start, end)}${after}${editing.content.slice(end)}`;
-    setEditing({ ...editing, content: next });
-    const cursor = start + before.length;
-    setCompletion(null);
-    requestAnimationFrame(() => {
-      textarea?.focus();
-      textarea?.setSelectionRange(cursor, cursor);
+  function openNew() {
+    const parsed = parseTemplateContent("");
+    startEditing("", true, parsed, {
+      icon: "📝",
+      titleFormat: "",
+      description: "",
+      tags: [],
+      body: "## {{cursor}}\n\n- [ ] ",
     });
   }
 
-  function handleContentChange(value: string, cursor: number) {
+  function patchFields(patch: Partial<TemplateFields>) {
+    setEditing((current) => (current ? { ...current, fields: { ...current.fields, ...patch } } : current));
+  }
+
+  function insertVariable(variable: string) {
     if (!editing) return;
-    setEditing({ ...editing, content: value });
+    if (lastFieldRef.current === "title" && titleFormatRef.current) {
+      const input = titleFormatRef.current;
+      const start = input.selectionStart ?? editing.fields.titleFormat.length;
+      const end = input.selectionEnd ?? start;
+      const next = editing.fields.titleFormat.slice(0, start) + variable + editing.fields.titleFormat.slice(end);
+      patchFields({ titleFormat: next });
+      requestAnimationFrame(() => {
+        input.focus();
+        input.setSelectionRange(start + variable.length, start + variable.length);
+      });
+      return;
+    }
+    const textarea = textareaRef.current;
+    const start = textarea?.selectionStart ?? editing.fields.body.length;
+    const end = textarea?.selectionEnd ?? start;
+    const next = editing.fields.body.slice(0, start) + variable + editing.fields.body.slice(end);
+    patchFields({ body: next });
+    setCompletion(null);
+    requestAnimationFrame(() => {
+      textarea?.focus();
+      textarea?.setSelectionRange(start + variable.length, start + variable.length);
+    });
+  }
+
+  function handleBodyChange(value: string, cursor: number) {
+    patchFields({ body: value });
     const before = value.slice(0, cursor);
     const match = before.match(/\{\{([^}\n]*)$/);
-    if (match) {
-      setCompletion({ start: cursor - match[0].length, end: cursor, query: match[1] });
-    } else {
-      setCompletion(null);
-    }
+    setCompletion(match ? { start: cursor - match[0].length, end: cursor, query: match[1] } : null);
   }
 
   function applyCompletion(variable: string) {
     if (!editing || !completion) return;
-    const next = `${editing.content.slice(0, completion.start)}${variable}${editing.content.slice(completion.end)}`;
-    setEditing({ ...editing, content: next });
+    const next =
+      editing.fields.body.slice(0, completion.start) + variable + editing.fields.body.slice(completion.end);
+    patchFields({ body: next });
     const cursor = completion.start + variable.length;
     setCompletion(null);
     requestAnimationFrame(() => {
@@ -1000,10 +1212,84 @@ export function TemplatesView({
     ? TEMPLATE_VARS.filter((variable) => variable.toLowerCase().includes(completion.query.toLowerCase()))
     : [];
 
+  const visibleTemplates = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return templates;
+    return templates.filter((tpl) =>
+      [tpl.name, tpl.description ?? "", tpl.title_format ?? "", ...tpl.tags]
+        .join(" ")
+        .toLowerCase()
+        .includes(q),
+    );
+  }, [templates, query]);
+
   if (editing) {
-    const preview = previewTemplate(editing.content, lang);
+    const { fields } = editing;
+    const nameError = !editing.name.trim()
+      ? tr(lang, "给模板起个名字", "Name the template")
+      : /[/\\]/.test(editing.name)
+        ? tr(lang, "名字里不能有 / 或 \\", "The name cannot contain / or \\")
+        : editing.isNew &&
+            templates.some((tpl) => tpl.name.toLowerCase() === editing.name.trim().toLowerCase())
+          ? tr(lang, "已有同名模板，换个名字", "A template with this name already exists")
+          : null;
+    const unclosed =
+      hasUnclosedTemplateVar(fields.titleFormat) || hasUnclosedTemplateVar(fields.body);
+    const usedVars = extractTemplateVars(`${fields.titleFormat}\n${fields.body}`);
+    const unknownVars = usedVars.filter((code) => !isKnownTemplateVar(code));
+    const generatedTitle =
+      resolveTemplateVars(fields.titleFormat, lang, editing.name).replace(/\uE000/g, "").trim() ||
+      editing.name ||
+      tr(lang, "无标题", "Untitled");
+    const preview = resolveTemplateVars(fields.body, lang, generatedTitle);
+    const canSave = !nameError && !unclosed && !saving;
+
+    const save = () => {
+      if (!canSave) return;
+      const content = editing.parsed.malformed
+        ? fields.body
+        : buildTemplateContent(editing.parsed, fields);
+      setSaving(true);
+      const action = editing.isNew
+        ? apiClient.createTemplate({ name: editing.name.trim(), content })
+        : apiClient.updateTemplate(editing.initial.name, { content });
+      void action
+        .then(() => {
+          try {
+            localStorage.removeItem(draftKey(editing.initial.name, editing.isNew));
+          } catch {
+            // ignore
+          }
+          setEditing(null);
+          load();
+          onRefresh();
+          onToast(tr(lang, "模板已保存", "Template saved"), "success");
+        })
+        .catch((err) => onToast(err instanceof Error ? err.message : "Save failed", "error"))
+        .finally(() => setSaving(false));
+    };
+
+    const commitTags = (raw: string) => {
+      const parts = raw
+        .split(/[,，]/)
+        .map((part) => part.trim().replace(/^#/, ""))
+        .filter(Boolean);
+      if (parts.length) {
+        patchFields({ tags: [...new Set([...fields.tags, ...parts])] });
+      }
+      setTagInput("");
+    };
+
     return (
-      <div className="utility template-editor-page">
+      <div
+        className="utility template-editor-page"
+        onKeyDown={(e) => {
+          if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+            e.preventDefault();
+            save();
+          }
+        }}
+      >
         <div className="utility-head">
           <div className="flex items-center gap-3">
             <button type="button" className="btn btn-outline btn-xs" onClick={() => setEditing(null)}>
@@ -1011,7 +1297,11 @@ export function TemplatesView({
             </button>
             <div>
               <h1>{editing.isNew ? tr(lang, "新建模板", "New template") : tr(lang, "编辑模板", "Edit template")}</h1>
-              <p className="mono">{editing.name || "…"}</p>
+              <p>
+                {editing.restoredDraft
+                  ? tr(lang, "已恢复上次未保存的草稿", "Restored your unsaved draft")
+                  : tr(lang, "紫色是创建时才填的空 · ⌘Enter 保存", "Purple chips are filled in at creation · ⌘Enter saves")}
+              </p>
             </div>
           </div>
           <div className="utility-actions">
@@ -1025,79 +1315,196 @@ export function TemplatesView({
                 { value: "preview", label: tr(lang, "预览", "Preview") },
               ]}
             />
+            {(editing.restoredDraft ||
+              JSON.stringify({ name: editing.name, fields }) !== JSON.stringify(editing.initial)) && (
+              <button
+                type="button"
+                className="btn btn-ghost"
+                onClick={() =>
+                  setEditing({
+                    ...editing,
+                    name: editing.initial.name,
+                    fields: editing.initial.fields,
+                    restoredDraft: false,
+                  })
+                }
+              >
+                {tr(lang, "放弃草稿", "Discard draft")}
+              </button>
+            )}
             <button type="button" className="btn btn-outline" onClick={() => setEditing(null)}>
               {tr(lang, "取消", "Cancel")}
             </button>
-            <button
-              type="button"
-              className="btn btn-primary"
-              onClick={() => {
-                const action = editing.isNew
-                  ? apiClient.createTemplate({
-                      name: editing.name.trim(),
-                      content: editing.content,
-                      description: editing.description.trim() || undefined,
-                    })
-                  : apiClient.updateTemplate(editing.name, {
-                      content: editing.content,
-                      description: editing.description.trim() || undefined,
-                    });
-                void action
-                  .then(() => {
-                    setEditing(null);
-                    load();
-                    onRefresh();
-                    onToast(tr(lang, "模板已保存", "Template saved"), "success");
-                  })
-                  .catch((err) => onToast(err instanceof Error ? err.message : "Save failed", "error"));
-              }}
-            >
-              {tr(lang, "保存模板", "Save template")}
+            <button type="button" className="btn btn-primary" disabled={!canSave} onClick={save}>
+              {saving
+                ? tr(lang, "保存中…", "Saving…")
+                : editing.isNew
+                  ? tr(lang, "创建模板", "Create template")
+                  : tr(lang, "保存模板", "Save template")}
             </button>
           </div>
         </div>
 
+        {editing.parsed.malformed && (
+          <p className="tpl-field-error" role="alert">
+            {tr(
+              lang,
+              "这个模板的开头部分无法识别，下面按原文编辑，图标 / 标题格式 / 标签暂不可改。",
+              "This template's header could not be read, so it is edited as-is and icon / title format / tags are unavailable.",
+            )}
+          </p>
+        )}
+
         <div className="tpl-editor-meta">
+          <label className="field-label">{tr(lang, "图标", "Icon")}</label>
+          <div className="tpl-icon-field">
+            <button
+              type="button"
+              className="tpl-icon-btn"
+              disabled={editing.parsed.malformed}
+              aria-label={tr(lang, "更换图标", "Change icon")}
+              onClick={() => setIconPickerOpen((open) => !open)}
+            >
+              {fields.icon || "📝"}
+            </button>
+            {iconPickerOpen && (
+              <div className="tpl-icon-pop">
+                <EmojiPicker
+                  lang={lang}
+                  value={fields.icon}
+                  onPick={(emoji) => {
+                    patchFields({ icon: emoji });
+                    setIconPickerOpen(false);
+                  }}
+                  onRemove={() => {
+                    patchFields({ icon: "" });
+                    setIconPickerOpen(false);
+                  }}
+                />
+              </div>
+            )}
+          </div>
           <label className="field-label">{tr(lang, "名称", "Name")}</label>
-          <Input
-            className="setting-input"
-            value={editing.name}
-            disabled={!editing.isNew}
-            onChange={(e) => setEditing({ ...editing, name: e.target.value })}
-            placeholder="meeting"
-          />
+          <div>
+            <Input
+              className="setting-input"
+              value={editing.name}
+              disabled={!editing.isNew}
+              aria-invalid={!!nameError}
+              onChange={(e) => setEditing({ ...editing, name: e.target.value })}
+              placeholder={tr(lang, "如 会议纪要", "e.g. Meeting notes")}
+            />
+            {nameError && (editing.isNew || editing.name !== editing.initial.name) && (
+              <p className="tpl-field-error">{nameError}</p>
+            )}
+          </div>
           <label className="field-label">{tr(lang, "说明", "Description")}</label>
           <Input
             className="setting-input"
-            value={editing.description}
-            onChange={(e) => setEditing({ ...editing, description: e.target.value })}
+            value={fields.description}
+            disabled={editing.parsed.malformed}
+            onChange={(e) => patchFields({ description: e.target.value })}
             placeholder={tr(lang, "一句话说明这个模板的用途", "One line about this template")}
           />
+          <label className="field-label">{tr(lang, "标题格式", "Title format")}</label>
+          <div>
+            <Input
+              ref={titleFormatRef}
+              className="setting-input"
+              value={fields.titleFormat}
+              disabled={editing.parsed.malformed}
+              onFocus={() => {
+                lastFieldRef.current = "title";
+              }}
+              onChange={(e) => patchFields({ titleFormat: e.target.value })}
+              placeholder={tr(lang, "如 {{date}} 每日记录，留空则创建时填写", "e.g. {{date}} Daily log; blank asks at creation")}
+            />
+            <p className="tpl-generated">
+              {tr(lang, "今天生成", "Today it makes")}: <strong>{generatedTitle}</strong>
+            </p>
+          </div>
+          <label className="field-label">{tr(lang, "标签", "Tags")}</label>
+          <div
+            className="tpl-tags-field"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) {
+                (e.currentTarget.querySelector("input") as HTMLInputElement | null)?.focus();
+              }
+            }}
+          >
+            {fields.tags.map((tag) => (
+              <span key={tag} className="tag-badge tier-sm">
+                #{tag}
+                <button
+                  type="button"
+                  className="tpl-tag-x"
+                  aria-label={tr(lang, `移除标签 ${tag}`, `Remove tag ${tag}`)}
+                  onClick={() => patchFields({ tags: fields.tags.filter((item) => item !== tag) })}
+                >
+                  ×
+                </button>
+              </span>
+            ))}
+            <input
+              value={tagInput}
+              disabled={editing.parsed.malformed}
+              aria-label={tr(lang, "添加标签", "Add a tag")}
+              placeholder={
+                fields.tags.length
+                  ? tr(lang, "继续添加…", "Add more…")
+                  : tr(lang, "输入标签，Enter 确认，如 日记", "Type a tag and press Enter, e.g. journal")
+              }
+              onChange={(e) => setTagInput(e.target.value)}
+              onBlur={() => commitTags(tagInput)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === "," || e.key === "，") {
+                  e.preventDefault();
+                  commitTags(tagInput);
+                } else if (e.key === "Backspace" && !tagInput && fields.tags.length) {
+                  patchFields({ tags: fields.tags.slice(0, -1) });
+                }
+              }}
+            />
+          </div>
         </div>
 
         <div className="tpl-editor-grid">
           <section className={cn("tpl-editor-pane", mobileTab === "preview" && "mobile-hidden")}>
             <div className="tpl-var-bar">
-              <span>{tr(lang, "插入变量", "Insert variable")}</span>
-              {TEMPLATE_VARS.slice(0, 8).map((variable) => (
-                <button key={variable} type="button" className="var-chip mono" onClick={() => insertText(variable)}>
-                  {variable}
-                </button>
+              {TEMPLATE_VAR_GROUPS.map((group) => (
+                <span key={group.en} className="tpl-var-group">
+                  <span className="tpl-var-group-label">{tr(lang, group.zh, group.en)}</span>
+                  {group.vars.map(([code, zh, en]) => (
+                    <button
+                      key={code}
+                      type="button"
+                      className="var-chip mono"
+                      title={tr(lang, zh, en)}
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => insertVariable(code)}
+                    >
+                      {code}
+                    </button>
+                  ))}
+                </span>
               ))}
             </div>
             <div className="tpl-textarea-wrap">
               <Textarea
                 ref={textareaRef}
                 className="source-editor template-editor min-h-0 rounded-none border-0 px-0 py-0 text-inherit shadow-none md:text-inherit"
-                value={editing.content}
-                onChange={(e) => handleContentChange(e.target.value, e.target.selectionStart)}
-                onClick={(e) => handleContentChange(e.currentTarget.value, e.currentTarget.selectionStart)}
+                value={fields.body}
+                onFocus={() => {
+                  lastFieldRef.current = "body";
+                }}
+                onChange={(e) => handleBodyChange(e.target.value, e.target.selectionStart)}
+                onClick={(e) => handleBodyChange(e.currentTarget.value, e.currentTarget.selectionStart)}
                 onKeyUp={(e) => {
                   if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(e.key)) return;
-                  handleContentChange(e.currentTarget.value, e.currentTarget.selectionStart);
+                  handleBodyChange(e.currentTarget.value, e.currentTarget.selectionStart);
                 }}
                 spellCheck={false}
-                placeholder={tr(lang, "写模板内容，输入 {{ 可补全变量", "Write template content; type {{ to complete variables")}
+                placeholder={tr(lang, "写正文骨架，输入 {{ 可补全变量", "Write the body skeleton; type {{ to complete variables")}
               />
               {completion && (
                 <div className="tpl-completion">
@@ -1112,10 +1519,51 @@ export function TemplatesView({
                 </div>
               )}
             </div>
+            {(unclosed || unknownVars.length > 0 || usedVars.length > 0) && (
+              <div className="tpl-used-vars">
+                {unclosed && (
+                  <p className="tpl-field-error">
+                    {tr(lang, "有变量没有写完：{{ 后面缺 }}，补全后才能保存。", "A variable is unfinished: {{ is missing its }}.")}
+                  </p>
+                )}
+                {usedVars.length > 0 && (
+                  <p className="tpl-used-row">
+                    <span>{tr(lang, "留的空", "Placeholders")}:</span>
+                    {usedVars.map((code) => (
+                      <span key={code} className={cn("tpl-var-chip mono", !isKnownTemplateVar(code) && "unknown")}>
+                        {code}
+                      </span>
+                    ))}
+                  </p>
+                )}
+                {unknownVars.length > 0 && (
+                  <p className="tpl-field-error">
+                    {tr(
+                      lang,
+                      `未知变量 ${unknownVars.join("、")} 创建时不会被替换，会原样留在笔记里。`,
+                      `Unknown variables ${unknownVars.join(", ")} will not be replaced; they stay in the note as written.`,
+                    )}
+                  </p>
+                )}
+              </div>
+            )}
           </section>
           <section className={cn("tpl-preview-pane", mobileTab === "edit" && "mobile-hidden")}>
-            <div className="tpl-preview-head">{tr(lang, "校样预览", "Preview")}</div>
+            <div className="tpl-preview-head">{tr(lang, "今天生成", "Generated today")}</div>
             <div className="tpl-preview-body">
+              <p className="tpl-preview-title">
+                {fields.icon && <span aria-hidden="true">{fields.icon} </span>}
+                {generatedTitle}
+              </p>
+              {fields.tags.length > 0 && (
+                <p className="tpl-preview-tags">
+                  {fields.tags.map((tag) => (
+                    <span key={tag} className="tag-badge tier-sm">
+                      #{tag}
+                    </span>
+                  ))}
+                </p>
+              )}
               {preview.split("\uE000").map((segment, index, segments) => (
                 <Fragment key={index}>
                   <ReactMarkdown remarkPlugins={[remarkGfm]}>{segment}</ReactMarkdown>
@@ -1134,68 +1582,153 @@ export function TemplatesView({
       <div className="utility-head">
         <div>
           <h1>{tr(lang, "模板管理", "Templates")}</h1>
-          <p>{tr(lang, "模板是普通 Markdown 文件，新建笔记时可先选模板。", "Templates are plain Markdown files you can pick when creating a note.")}</p>
+          <p>
+            {tr(
+              lang,
+              "每张卡片就是今天用它新建会得到的笔记，紫色芯片是创建时才填的空。点卡片改骨架，点「用此新建」直接开始；空白笔记始终是默认。",
+              "Each card is the note it would create today; purple chips are filled in at creation. Click a card to edit, or start right away — blank notes stay the default.",
+            )}
+          </p>
         </div>
-        <button
-          type="button"
-          className="btn btn-primary"
-          onClick={() => {
-            setEditing({ name: "", content: "# {{title}}\n\n{{cursor}}\n", description: "", isNew: true });
-            setMobileTab("edit");
-          }}
-        >
-          <Plus className="size-3.5" /> {tr(lang, "新建模板", "New template")}
-        </button>
+        <div className="utility-actions">
+          <label className="tpl-search">
+            <Search className="size-3.5" />
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder={tr(lang, "按名称、说明或标签搜索…", "Search by name, description or tag…")}
+              aria-label={tr(lang, "搜索模板", "Search templates")}
+            />
+          </label>
+          <button type="button" className="btn btn-primary" onClick={openNew}>
+            <Plus className="size-3.5" /> {tr(lang, "新建模板", "New template")}
+          </button>
+        </div>
       </div>
       {loading && <p className="muted-text">{tr(lang, "加载中…", "Loading…")}</p>}
       {!loading && templates.length === 0 && (
         <div className="empty-state small">
           <div className="empty-icon">📝</div>
           <h3>{tr(lang, "还没有模板", "No templates yet")}</h3>
+          <p>
+            {tr(
+              lang,
+              "新建第一个模板，或在笔记更多菜单里把现有笔记存为模板。新建笔记时仍可创建空白笔记。",
+              "Create your first template, or save an existing note as one from its menu. Blank notes are always available.",
+            )}
+          </p>
+        </div>
+      )}
+      {!loading && templates.length > 0 && visibleTemplates.length === 0 && (
+        <div className="empty-state small">
+          <div className="empty-icon">🗂️</div>
+          <h3>{tr(lang, "没有符合条件的模板", "No templates match")}</h3>
+          <p>{tr(lang, "换个关键词，或清除搜索试试。", "Try another keyword, or clear the search.")}</p>
+          <button type="button" className="btn btn-outline" onClick={() => setQuery("")}>
+            {tr(lang, "清除搜索", "Clear search")}
+          </button>
         </div>
       )}
       <div className="template-grid">
-        {templates.map((tpl) => (
-          <div key={tpl.name} className="template-card">
-            <div className="template-card-head">
-              <span className="template-icon">{tpl.icon || "📝"}</span>
-              <div className="min-w-0">
-                <div className="font-semibold truncate">{tpl.name}</div>
-                <div className="mono text-xs text-[var(--muted-foreground)] truncate">{tpl.path}</div>
+        {!query.trim() && templates.length > 0 && (
+          <button type="button" className="template-card tpl-new-card" onClick={openNew}>
+            <span className="tpl-new-icon">
+              <Plus className="size-5" />
+            </span>
+            <strong>{tr(lang, "新建模板", "New template")}</strong>
+            <span className="muted-text">
+              {tr(lang, "从一张空白样张开始，写下骨架，把创建时才知道的部分留成变量。", "Start from a blank sample, write the skeleton, leave variables for what is only known at creation.")}
+            </span>
+          </button>
+        )}
+        {visibleTemplates.map((tpl) => {
+          const generated =
+            resolveTemplateVars(tpl.title_format ?? "", lang, tpl.name).replace(/\uE000/g, "").trim() ||
+            tpl.name;
+          return (
+            <article
+              key={tpl.name}
+              className="template-card tpl-sheet-card"
+              tabIndex={0}
+              role="button"
+              aria-label={tr(lang, `编辑模板 ${tpl.name}`, `Edit template ${tpl.name}`)}
+              onClick={() => openEdit(tpl)}
+              onKeyDown={(e) => {
+                if ((e.key === "Enter" || e.key === " ") && e.target === e.currentTarget) {
+                  e.preventDefault();
+                  openEdit(tpl);
+                }
+              }}
+            >
+              <div className="template-card-head">
+                <span className="template-icon">{tpl.icon || "📝"}</span>
+                <div className="min-w-0">
+                  <div className="font-semibold truncate">{tpl.name}</div>
+                  <div className="template-desc truncate">
+                    {tpl.description || tr(lang, "没有说明", "No description")}
+                  </div>
+                </div>
               </div>
-            </div>
-            <div className="template-sample">
-              {previews[tpl.name] ? (
-                <pre>{previews[tpl.name]}</pre>
-              ) : (
-                <span className="muted-text">{tr(lang, "加载样张…", "Loading preview…")}</span>
-              )}
-            </div>
-            <p className="template-desc">{tpl.description || tr(lang, "没有说明", "No description")}</p>
-            <div className="template-meta">
-              {tpl.tags.map((tag) => (
-                <span key={tag} className="tag-badge tier-sm">#{tag}</span>
-              ))}
-              <span className="ml-auto text-xs text-[var(--muted-foreground)]">
-                {tr(lang, `用过 ${tpl.use_count} 次`, `Used ${tpl.use_count} time(s)`)}
-              </span>
-            </div>
-            <div className="template-actions">
-              <button type="button" className="btn btn-primary btn-xs" onClick={() => { setUseTemplate(tpl); setUseTitle(""); }}>
-                <FileText className="size-3.5" /> {tr(lang, "用此新建", "Use")}
-              </button>
-              <button type="button" className="btn btn-outline btn-xs" onClick={() => openEdit(tpl)}>
-                <Pencil className="size-3.5" /> {tr(lang, "编辑", "Edit")}
-              </button>
-              <button type="button" className="btn btn-outline btn-xs" onClick={() => { setCopyFrom(tpl); setCopyName(`${tpl.name}-copy`); }}>
-                <Copy className="size-3.5" />
-              </button>
-              <button type="button" className="btn btn-ghost btn-xs" onClick={() => setDeleteName(tpl.name)}>
-                <Trash2 className="size-3.5" />
-              </button>
-            </div>
-          </div>
-        ))}
+              <div className="template-sample">
+                <p className="tpl-sample-title">{generated}</p>
+                {tpl.tags.length > 0 && (
+                  <p className="tpl-preview-tags">
+                    {tpl.tags.map((tag) => (
+                      <span key={tag} className="tag-badge tier-sm">
+                        #{tag}
+                      </span>
+                    ))}
+                  </p>
+                )}
+                {bodies[tpl.name] !== undefined ? (
+                  <TemplateSample body={bodies[tpl.name]} lang={lang} />
+                ) : (
+                  <span className="muted-text">{tr(lang, "加载样张…", "Loading sample…")}</span>
+                )}
+              </div>
+              <div className="template-meta">
+                <span className="text-xs text-[var(--muted-foreground)]">
+                  {tr(lang, `使用 ${tpl.use_count} 次`, `Used ${tpl.use_count} time(s)`)}
+                </span>
+              </div>
+              <div className="template-actions" onClick={(e) => e.stopPropagation()}>
+                <button
+                  type="button"
+                  className="btn btn-primary btn-xs"
+                  onClick={() => {
+                    setUseTemplate(tpl);
+                    setUseTitle("");
+                  }}
+                >
+                  <FileText className="size-3.5" /> {tr(lang, "用此新建", "Use")}
+                </button>
+                <button type="button" className="btn btn-outline btn-xs" onClick={() => openEdit(tpl)}>
+                  <Pencil className="size-3.5" /> {tr(lang, "编辑", "Edit")}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-outline btn-xs"
+                  aria-label={tr(lang, "复制模板", "Copy template")}
+                  onClick={() => {
+                    setCopyFrom(tpl);
+                    setCopyName(`${tpl.name}-copy`);
+                  }}
+                >
+                  <Copy className="size-3.5" />
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-xs"
+                  aria-label={tr(lang, "删除模板", "Delete template")}
+                  onClick={() => setDeleteName(tpl.name)}
+                >
+                  <Trash2 className="size-3.5" />
+                </button>
+              </div>
+            </article>
+          );
+        })}
       </div>
 
       <Modal
@@ -1271,7 +1804,7 @@ export function TemplatesView({
       <ConfirmModal
         open={!!deleteName}
         title={tr(lang, "删除模板", "Delete template")}
-        message={tr(lang, "模板会移到回收站，可随时恢复。", "The template moves to the trash and can be restored.")}
+        message={tr(lang, "模板会移到回收站，可随时恢复。已创建的笔记不受影响。", "The template moves to the trash and can be restored. Notes already created are unaffected.")}
         confirmLabel={tr(lang, "删除", "Delete")}
         danger
         onClose={() => setDeleteName(null)}
