@@ -1,6 +1,6 @@
 // Move-block dialog: append one block to the end of another note and remove
 // it here. Rolls the appended copy back when the block changes mid-flight.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Editor } from "@tiptap/core";
 import { apiClient } from "@/lib/api";
 import { tr, type Lang } from "@/lib/i18n";
@@ -35,6 +35,8 @@ export function MoveBlockDialog({
   onToast: (text: string, tone?: "info" | "error" | "success") => void;
 }) {
   const [query, setQuery] = useState("");
+  const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
 
   useEffect(() => {
     if (block) setQuery("");
@@ -72,11 +74,18 @@ export function MoveBlockDialog({
                 key={note.path}
                 type="button"
                 variant="ghost"
+                disabled={busy}
                 className="h-auto w-full justify-between px-2.5 py-2 font-normal transition-transform motion-safe:active:scale-[0.99]"
                 onClick={() => {
-                  if (!block) return;
+                  // The dialog stays open during the append request;
+                  // without this guard a double click appended the
+                  // block to the target twice.
+                  if (!block || busyRef.current) return;
+                  busyRef.current = true;
+                  setBusy(true);
                   const captured = block;
                   void (async () => {
+                    try {
                     const fresh = revalidateBlock(editor, captured);
                     if (!fresh) {
                       onClose();
@@ -135,6 +144,10 @@ export function MoveBlockDialog({
                     }
                     onClose();
                     onToast(tr(lang, "已移动", "Moved"), "success");
+                    } finally {
+                      busyRef.current = false;
+                      setBusy(false);
+                    }
                   })();
                 }}
               >

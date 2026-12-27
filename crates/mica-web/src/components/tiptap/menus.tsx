@@ -54,8 +54,10 @@ import {
   DropdownMenuSubTrigger,
 } from "../ui/dropdown-menu";
 import {
+  addListItemAfter,
   alignTableColumn,
   blockMarkdown,
+  canTurnInto,
   clearTableColumn,
   clearTableRow,
   currentBlock,
@@ -76,11 +78,14 @@ import {
 } from "./blockops";
 import { completionAllowed, type EditorCtx } from "./extensions";
 import {
+  deleteCapturedBlocks,
   deleteSelectedBlocks,
   duplicateSelectedBlocks,
   moveSelectedBlocks,
   selectedBlocks,
 } from "./selection";
+import { isNodeRangeSelection } from "@tiptap/extension-node-range";
+import type { Node as PMNode } from "@tiptap/pm/model";
 import { Button } from "../ui/button";
 import { CommandEmpty, CommandGroup, CommandItem, CommandList, CommandShortcut } from "../ui/command";
 import { Input } from "../ui/input";
@@ -94,8 +99,8 @@ export type BlockMenuActions = {
   onConvertToPage: (block: BlockRef) => void;
   onMoveTo: (block: BlockRef) => void;
   onOrderedStart: (block: BlockRef) => void;
-  onImageCaption: (pos: number, kind: "image" | "wikiEmbed", current: string) => void;
-  onReplaceImage: (pos: number, kind: "image" | "wikiEmbed") => void;
+  onImageCaption: (pos: number, kind: "image" | "wikiEmbed", current: string, node: PMNode) => void;
+  onReplaceImage: (pos: number, kind: "image" | "wikiEmbed", node: PMNode) => void;
 };
 
 const TURN_INTO: { id: TurnIntoId; zh: string; en: string }[] = [
@@ -134,12 +139,16 @@ export function BlockMenuItems({
   ctx,
   actions,
   variant,
+  atPos,
 }: {
   editor: Editor;
   block: BlockRef;
   ctx: EditorCtx;
   actions: BlockMenuActions;
   variant: "dropdown" | "context";
+  /** Doc pos the menu was opened at (right-click / long-press): table
+   * row/col and list item derive from here, not the stale caret. */
+  atPos?: number;
 }) {
   const Item = variant === "dropdown" ? DropdownMenuItem : ContextMenuItem;
   const Sep = variant === "dropdown" ? DropdownMenuSeparator : ContextMenuSeparator;
@@ -150,7 +159,13 @@ export function BlockMenuItems({
   const rangeBlocks = selectedBlocks(editor);
   const inBlockRange = rangeBlocks.some((entry) => entry.pos === block.pos);
   const multiSelected = inBlockRange && rangeBlocks.length > 1;
-  const hasSelection = !selection.empty && selection.from >= block.pos && selection.to <= block.pos + block.node.nodeSize;
+  // A block-range selection is not a text selection: its copy/cut
+  // payload is the block Markdown, not textBetween (which drops atoms).
+  const hasSelection =
+    !isNodeRangeSelection(selection) &&
+    !selection.empty &&
+    selection.from >= block.pos &&
+    selection.to <= block.pos + block.node.nodeSize;
   const selectedText = multiSelected
     ? rangeBlocks.map((entry) => blockMarkdown(editor, entry)).join("\n\n")
     : hasSelection
@@ -165,9 +180,17 @@ export function BlockMenuItems({
           onSelect={() => {
             // Cut must not delete before the copy is known to have
             // succeeded — a blocked clipboard would lose the content.
+            const captured = [...rangeBlocks];
             void (async () => {
               if (!(await copyText(selectedText ?? "", ctx))) return;
-              deleteSelectedBlocks(editor);
+              // Delete the captured blocks, not whatever selection is
+              // active after the clipboard write resolves.
+              if (!deleteCapturedBlocks(editor, captured)) {
+                ctx.onToast(
+                  tr(ctx.lang, "块已变化，未删除（已复制）", "Blocks changed; not deleted (copied)"),
+                  "error",
+                );
+              }
             })();
           }}
         >
@@ -258,7 +281,11 @@ export function BlockMenuItems({
         <SubTrigger>{tr(ctx.lang, "转换为", "Turn into")}</SubTrigger>
         <SubContent>
           {TURN_INTO.map((entry) => (
-            <Item key={entry.id} onSelect={() => turnInto(editor, block, entry.id)}>
+            <Item
+              key={entry.id}
+              disabled={!canTurnInto(editor.schema, block.node, entry.id)}
+              onSelect={() => turnInto(editor, block, entry.id)}
+            >
               {tr(ctx.lang, entry.zh, entry.en)}
             </Item>
           ))}
@@ -292,7 +319,8 @@ export function BlockMenuItems({
           editor.chain().focus().setTextSelection(pos).run();
           return tableAt(editor);
         };
-        const cur = tableAt(editor);
+        const atTable = atPos !== undefined ? tableAt(editor, atPos) : null;
+        const cur = atTable && atTable.pos === block.pos ? atTable : tableAt(editor);
         const row = cur && cur.pos === block.pos ? cur.row : 0;
         const col = cur && cur.pos === block.pos ? cur.col : 0;
         const tableRef = { pos: block.pos, node: block.node, row, col };
@@ -369,10 +397,10 @@ export function BlockMenuItems({
         return (
           <>
             <Sep />
-            <Item onSelect={() => actions.onImageCaption(image.pos, image.kind, caption)}>
+            <Item onSelect={() => actions.onImageCaption(image.pos, image.kind, caption, image.node)}>
               {tr(ctx.lang, "图片：图注", "Image: caption")}
             </Item>
-            <Item onSelect={() => actions.onReplaceImage(image.pos, image.kind)}>
+            <Item onSelect={() => actions.onReplaceImage(image.pos, image.kind, image.node)}>
               {tr(ctx.lang, "图片：替换", "Image: replace")}
             </Item>
             <Item onSelect={() => {
@@ -394,44 +422,49 @@ export function BlockMenuItems({
           </>
         );
       })()}
-      {isList && (
-        <>
-          <Sep />
-          <Item
-            onSelect={() => {
-              editor.chain().focus().splitListItem(
-                block.node.type.name === "taskList" ? "taskItem" : "listItem",
-              ).run();
-            }}
-          >
-            {tr(ctx.lang, "添加列表项", "Add list item")}
-          </Item>
-          <Item
-            className="text-destructive"
-            onSelect={() => {
-              const item = currentListItem(editor);
-              if (item) deleteListItem(editor, item);
-            }}
-          >
-            {tr(ctx.lang, "删除当前列表项", "Delete current list item")}
-          </Item>
-          {block.node.type.name === "orderedList" && (
-            <Item onSelect={() => actions.onOrderedStart(block)}>
-              {tr(ctx.lang, "有序列表起始编号…", "Ordered list start number…")}
+      {isList && (() => {
+        // The item the menu was opened on: right-clicked item first,
+        // then the caret's item in this list, then the first item.
+        // (Previously every entry acted on the caret's item, so
+        // right-clicking another item deleted/edited the wrong one.)
+        const atItem = atPos !== undefined ? currentListItem(editor, atPos) : null;
+        const caretItem = currentListItem(editor);
+        const item =
+          atItem && atItem.listPos === block.pos
+            ? atItem
+            : caretItem && caretItem.listPos === block.pos
+              ? caretItem
+              : currentListItem(editor, block.pos + 2);
+        const itemType = block.node.type.name === "taskList" ? "taskItem" : "listItem";
+        const focusItem = () => {
+          if (item) editor.chain().focus().setTextSelection(item.pos + 2).run();
+        };
+        return (
+          <>
+            <Sep />
+            <Item onSelect={() => { if (item) addListItemAfter(editor, item); }}>
+              {tr(ctx.lang, "添加列表项", "Add list item")}
             </Item>
-          )}
-          <Item onSelect={() => editor.chain().focus().sinkListItem(
-            block.node.type.name === "taskList" ? "taskItem" : "listItem",
-          ).run()}>
-            {tr(ctx.lang, "缩进列表项", "Indent item")}
-          </Item>
-          <Item onSelect={() => editor.chain().focus().liftListItem(
-            block.node.type.name === "taskList" ? "taskItem" : "listItem",
-          ).run()}>
-            {tr(ctx.lang, "取消缩进", "Outdent item")}
-          </Item>
-        </>
-      )}
+            <Item
+              className="text-destructive"
+              onSelect={() => { if (item) deleteListItem(editor, item); }}
+            >
+              {tr(ctx.lang, "删除当前列表项", "Delete current list item")}
+            </Item>
+            {block.node.type.name === "orderedList" && (
+              <Item onSelect={() => actions.onOrderedStart(block)}>
+                {tr(ctx.lang, "有序列表起始编号…", "Ordered list start number…")}
+              </Item>
+            )}
+            <Item onSelect={() => { focusItem(); editor.chain().focus().sinkListItem(itemType).run(); }}>
+              {tr(ctx.lang, "缩进列表项", "Indent item")}
+            </Item>
+            <Item onSelect={() => { focusItem(); editor.chain().focus().liftListItem(itemType).run(); }}>
+              {tr(ctx.lang, "取消缩进", "Outdent item")}
+            </Item>
+          </>
+        );
+      })()}
       <Sep />
       <Item onSelect={() => actions.onSourceEdit(block)}>
         {tr(ctx.lang, "源码编辑此块", "Edit block source")}

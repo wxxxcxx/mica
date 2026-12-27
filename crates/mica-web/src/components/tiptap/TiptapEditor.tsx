@@ -36,17 +36,20 @@ import {
 } from "./menus";
 import { TableOverlay } from "./tableui";
 import { FoldOverlay, ListItemOverlay } from "./overlays";
-import { topLevelBoundary } from "./missing";
 import {
   blockAt,
   blockMarkdown,
   currentBlock,
+  dropBoundary,
+  ensureMenuSelection,
+  insertBlocksCopy,
   insertParagraphAfter,
   insertSlashBlock,
   revalidateBlock,
-  selectBlock,
+  revalidateNode,
   type BlockRef,
 } from "./blockops";
+import type { Node as PMNode } from "@tiptap/pm/model";
 import {
   ContextMenu,
   ContextMenuContent,
@@ -110,6 +113,7 @@ export function TiptapEditor(props: TiptapEditorProps) {
   const [handleMenuOpen, setHandleMenuOpen] = useState(false);
   const [handleOffset, setHandleOffset] = useState(0);
   const [contextBlock, setContextBlock] = useState<BlockRef | null>(null);
+  const [contextPos, setContextPos] = useState<number | null>(null);
   const [sourceEdit, setSourceEdit] = useState<BlockRef | null>(null);
   const [moveTo, setMoveTo] = useState<BlockRef | null>(null);
   const [templates, setTemplates] = useState<{ name: string; description?: string }[]>([]);
@@ -118,16 +122,21 @@ export function TiptapEditor(props: TiptapEditorProps) {
     pos: number;
     kind: "image" | "wikiEmbed";
     value: string;
+    node: PMNode;
   } | null>(null);
   const [linkEditOpen, setLinkEditOpen] = useState(false);
   const replaceImageRef = useRef<{
     pos: number;
     kind: "image" | "wikiEmbed";
+    node: PMNode;
     notePath: string;
-    src: string;
   } | null>(null);
   const replaceFileRef = useRef<HTMLInputElement>(null);
-  const altDragRef = useRef<{ pos: number; node: BlockRef["node"]; before: string } | null>(null);
+  // True only while a drag that started on the grip is in flight:
+  // Alt+drag copy must not trigger for text-selection drags.
+  const gripDragRef = useRef(false);
+  const gripPressRef = useRef<{ x: number; y: number; wasOpen: boolean } | null>(null);
+  const convertBusyRef = useRef(false);
   const longPressRef = useRef<{ timer: number; x: number; y: number } | null>(null);
   // The live editor instance. useEditor options are captured when the
   // editor is created, so callbacks inside them must reach the current
@@ -258,6 +267,29 @@ export function TiptapEditor(props: TiptapEditorProps) {
             return true;
           }
           return false;
+        },
+        handleDrop: (view, event, slice, moved): boolean => {
+          // Alt+drag from the grip copies the dragged blocks: insert
+          // the copy ourselves in ONE transaction and stop
+          // ProseMirror's move, so the original stays and a single
+          // undo removes the copy. (The old flow let PM move, then
+          // restored the original in a second transaction — one undo
+          // only removed the restore.) Alt+drag of a text selection
+          // is not a grip drag and keeps PM's normal move.
+          if (!moved || !event.altKey || !gripDragRef.current || !editor) return false;
+          const coords = view.posAtCoords({ left: event.clientX, top: event.clientY });
+          if (!coords) return false;
+          const block = blockAt(editor, coords.pos);
+          let after = true;
+          if (block) {
+            const dom = view.nodeDOM(block.pos);
+            if (dom instanceof HTMLElement) {
+              const rect = dom.getBoundingClientRect();
+              after = event.clientY > rect.top + rect.height / 2;
+            }
+          }
+          const at = dropBoundary(view.state.doc, coords.pos, after);
+          return insertBlocksCopy(editor, slice.content, at);
         },
       },
       onSelectionUpdate: ({ editor: ed }) => {
@@ -416,6 +448,8 @@ export function TiptapEditor(props: TiptapEditorProps) {
   const actions: BlockMenuActions = {
     onSourceEdit: (block) => setSourceEdit(block),
     onConvertToPage: (block) => {
+      if (convertBusyRef.current) return;
+      convertBusyRef.current = true;
       void (async () => {
         let createdPath: string | null = null;
         try {
@@ -473,20 +507,16 @@ export function TiptapEditor(props: TiptapEditorProps) {
                 : "Failed",
             "error",
           );
+        } finally {
+          convertBusyRef.current = false;
         }
       })();
     },
     onMoveTo: (block) => setMoveTo(block),
     onOrderedStart: (block) => setOrderedStartState(block),
-    onImageCaption: (pos, kind, current) => setCaptionEdit({ pos, kind, value: current }),
-    onReplaceImage: (pos, kind) => {
-      const node = editor.state.doc.nodeAt(pos);
-      replaceImageRef.current = {
-        pos,
-        kind,
-        notePath: propsRef.current.notePath,
-        src: String(kind === "image" ? node?.attrs.src ?? "" : node?.attrs.target ?? ""),
-      };
+    onImageCaption: (pos, kind, current, node) => setCaptionEdit({ pos, kind, value: current, node }),
+    onReplaceImage: (pos, kind, node) => {
+      replaceImageRef.current = { pos, kind, node, notePath: propsRef.current.notePath };
       replaceFileRef.current?.click();
     },
   };
@@ -511,8 +541,17 @@ export function TiptapEditor(props: TiptapEditorProps) {
         }
       }}
       onContextMenu={(event) => {
+        // Locate the caret in the right-clicked cell/item/block
+        // before the menu acts: table/list entries derive their
+        // target from the selection, so a stale caret elsewhere
+        // deleted the wrong row/column/item.
+        const found = editor.view.posAtCoords({ left: event.clientX, top: event.clientY });
         const block = blockFromCoords(event.clientX, event.clientY);
-        if (block) setContextBlock(block);
+        if (block) {
+          if (found) ensureMenuSelection(editor, block, found.pos);
+          setContextBlock(block);
+          setContextPos(found?.pos ?? null);
+        }
       }}
       onClickCapture={(event) => {
         if (!suppressClickRef.current) return;
@@ -533,8 +572,10 @@ export function TiptapEditor(props: TiptapEditorProps) {
             const block = blockFromCoords(x, y);
             if (block) {
               suppressClickRef.current = true;
-              selectBlock(editor, block.pos);
+              const found = editor.view.posAtCoords({ left: x, top: y });
+              if (found) ensureMenuSelection(editor, block, found.pos);
               setContextBlock(block);
+              setContextPos(found?.pos ?? null);
               // Dispatch on the ContextMenu trigger itself: Radix
               // listens there, and an event on the wrapper only
               // bubbles away from the trigger, never reaching it.
@@ -577,25 +618,20 @@ export function TiptapEditor(props: TiptapEditorProps) {
         longPressRef.current = null;
       }}
       onDragStart={(event) => {
-        // Alt+drag copies instead of moving (doc §3): snapshot the block;
-        // after PM's move-drop lands, restore the original in place.
-        if (!event.altKey) return;
-        const block = hoverBlock ?? currentBlock(editor);
-        if (block) {
-          altDragRef.current = { pos: block.pos, node: block.node, before: editor.getMarkdown() };
-        }
+        // Only a drag that started on the grip counts as a block
+        // drag for Alt+copy; text-selection and image drags bubble
+        // through here too and must not snapshot a whole block.
+        const target = event.target as HTMLElement | null;
+        gripDragRef.current = Boolean(
+          gripPressRef.current && target?.closest?.(".mica-drag-handle"),
+        );
       }}
-      onDrop={() => {
-        const drag = altDragRef.current;
-        altDragRef.current = null;
-        if (!drag) return;
-        window.setTimeout(() => {
-          if (editor.getMarkdown() === drag.before) return; // cancelled / no move
-          const at = topLevelBoundary(editor.state.doc, drag.pos);
-          editor.view.dispatch(editor.state.tr.insert(at, drag.node));
-        }, 0);
+      onDragEnd={() => {
+        gripDragRef.current = false;
+        // Keep the press pos briefly so a click fired after the drag
+        // can be recognised by its travel distance and ignored.
+        window.setTimeout(() => { gripPressRef.current = null; }, 500);
       }}
-      onDragEnd={() => { altDragRef.current = null; }}
     >
       <DragHandle
         editor={editor}
@@ -625,6 +661,7 @@ export function TiptapEditor(props: TiptapEditorProps) {
                 size="icon-xs"
                 className="mica-handle-btn h-6 w-[22px] text-muted-foreground transition-[background-color,color,transform] motion-safe:active:scale-90"
                 aria-label={tr(props.lang, "插入块", "Insert block")}
+                onPointerDown={() => { gripPressRef.current = null; }}
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={(event) => {
                   const block = hoverBlock ?? currentBlock(editor);
@@ -642,24 +679,62 @@ export function TiptapEditor(props: TiptapEditorProps) {
             </TooltipContent>
           </Tooltip>
           <DropdownMenu open={handleMenuOpen} onOpenChange={setHandleMenuOpen}>
+            {/* The Radix trigger is only the menu anchor: it toggles
+                on pointerdown, which opened the menu before a drag
+                could start. The grip stops pointerdown/keydown from
+                reaching it (no preventDefault, so the handle's
+                native drag still begins) and opens the controlled
+                menu on click instead. */}
+            <DropdownMenuTrigger asChild>
+              <span className="inline-flex">
             <Tooltip>
               <TooltipTrigger asChild>
-                <DropdownMenuTrigger asChild>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon-xs"
-                    className="mica-handle-btn mica-grip h-6 w-[22px] text-muted-foreground transition-[background-color,color,transform] motion-safe:active:scale-90"
-                    aria-label={tr(props.lang, "块菜单", "Block menu")}
-                  >
-                    <GripVertical className="size-4" />
-                  </Button>
-                </DropdownMenuTrigger>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-xs"
+                  className="mica-handle-btn mica-grip h-6 w-[22px] text-muted-foreground transition-[background-color,color,transform] motion-safe:active:scale-90"
+                  aria-label={tr(props.lang, "块菜单", "Block menu")}
+                  aria-haspopup="menu"
+                  aria-expanded={handleMenuOpen}
+                  onPointerDown={(event) => {
+                    event.stopPropagation();
+                    gripPressRef.current = { x: event.clientX, y: event.clientY, wasOpen: handleMenuOpen };
+                  }}
+                  onKeyDown={(event) => event.stopPropagation()}
+                  onClick={(event) => {
+                    const press = gripPressRef.current;
+                    gripPressRef.current = null;
+                    // A click that travelled is the tail of a drag,
+                    // not a menu request. Keyboard clicks have no
+                    // press pos and always open.
+                    if (
+                      press &&
+                      Math.hypot(event.clientX - press.x, event.clientY - press.y) > 6
+                    ) {
+                      return;
+                    }
+                    // If the menu was open at press time, Radix's
+                    // outside-pointerdown already closed it; this
+                    // click must not reopen it.
+                    if (press?.wasOpen) {
+                      setHandleMenuOpen(false);
+                      return;
+                    }
+                    const block = hoverBlock ?? currentBlock(editor);
+                    if (block) ensureMenuSelection(editor, block);
+                    setHandleMenuOpen(true);
+                  }}
+                >
+                  <GripVertical className="size-4" />
+                </Button>
               </TooltipTrigger>
               <TooltipContent side="top" sideOffset={6}>
                 {tr(props.lang, "拖拽排序，点击打开块菜单", "Drag to reorder, click for block menu")}
               </TooltipContent>
             </Tooltip>
+              </span>
+            </DropdownMenuTrigger>
             <DropdownMenuContent align="start" side="bottom">
               {(hoverBlock ?? currentBlock(editor)) && (
                 <BlockMenuItems
@@ -718,6 +793,7 @@ export function TiptapEditor(props: TiptapEditorProps) {
               ctx={ctx}
               actions={actions}
               variant="context"
+              atPos={contextPos ?? undefined}
             />
           )}
         </ContextMenuContent>
@@ -738,25 +814,28 @@ export function TiptapEditor(props: TiptapEditorProps) {
           const target = replaceImageRef.current;
           event.target.value = "";
           if (!file || !target) return;
-          void propsRef.current.uploadFiles([file]).then((paths) => {
-            if (!paths[0]) return;
-            // The upload is async: only replace if we are still on
-            // the same note and the exact same image node is still
-            // at the captured position.
-            if (editor.isDestroyed || propsRef.current.notePath !== target.notePath) return;
-            const node = editor.state.doc.nodeAt(target.pos);
-            if (!node || node.type.name !== target.kind) return;
-            const current = String(
-              target.kind === "image" ? node.attrs.src ?? "" : node.attrs.target ?? "",
+          void propsRef.current.uploadFiles([file])
+            .then((paths) => {
+              if (!paths[0]) return;
+              if (editor.isDestroyed || propsRef.current.notePath !== target.notePath) return;
+              const fresh = revalidateNode(editor, target.pos, target.node);
+              if (!fresh || fresh.node.type.name !== target.kind) {
+                propsRef.current.onToast(
+                  tr(propsRef.current.lang, "图片已变化，未替换", "Image changed; not replaced"),
+                  "error",
+                );
+                return;
+              }
+              editor.view.dispatch(
+                editor.state.tr.setNodeMarkup(fresh.pos, undefined, {
+                  ...fresh.node.attrs,
+                  ...(target.kind === "image" ? { src: paths[0] } : { target: paths[0] }),
+                }),
+              );
+            })
+            .catch((err: unknown) =>
+              propsRef.current.onToast(err instanceof Error ? err.message : "Upload failed", "error"),
             );
-            if (current !== target.src) return;
-            editor.view.dispatch(
-              editor.state.tr.setNodeMarkup(target.pos, undefined, {
-                ...node.attrs,
-                ...(target.kind === "image" ? { src: paths[0] } : { target: paths[0] }),
-              }),
-            );
-          });
         }}
       />
 

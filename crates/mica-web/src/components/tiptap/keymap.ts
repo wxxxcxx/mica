@@ -15,6 +15,7 @@ import {
   duplicateSelectedBlocks,
   moveSelectedBlocks,
   selectBlockRange,
+  shiftBlockRangeSelection,
   setBlockRangeSelection,
 } from "./selection";
 
@@ -89,8 +90,8 @@ export const BlockKeys = Extension.create({
         if (!block) return false;
         return selectBlockRange(editor, block);
       },
-      "Shift-ArrowDown": () => expandBlockRange(editor, 1),
-      "Shift-ArrowUp": () => expandBlockRange(editor, -1),
+      "Shift-ArrowDown": () => shiftBlockRangeSelection(editor, 1),
+      "Shift-ArrowUp": () => shiftBlockRangeSelection(editor, -1),
       "Mod-k": () => {
         window.dispatchEvent(new CustomEvent("mica:link-editor"));
         return true;
@@ -190,27 +191,6 @@ export const BlockKeys = Extension.create({
     };
   },
 });
-
-/** Shift+Arrow while a block range is active extends/shrinks it. */
-function expandBlockRange(editor: Editor, direction: -1 | 1): boolean {
-  const { selection, doc } = editor.state;
-  if (!isNodeRangeSelection(selection)) return false;
-  const blocks = topLevelBlocks(doc);
-  if (!blocks.length) return true;
-  const firstPos = selection.ranges[0].$from.pos;
-  const lastRange = selection.ranges[selection.ranges.length - 1];
-  const firstIndex = blocks.findIndex((block) => block.pos === firstPos);
-  const lastIndex = blocks.findIndex((block) => block.pos === lastRange.$from.pos);
-  if (firstIndex < 0 || lastIndex < 0) return true;
-  if (direction === 1) {
-    const next = blocks[lastIndex + 1];
-    if (!next) return true;
-    return setBlockRangeSelection(editor, selection.anchor, next.pos + next.node.nodeSize);
-  }
-  const prev = blocks[firstIndex - 1];
-  if (!prev) return true;
-  return setBlockRangeSelection(editor, selection.anchor, prev.pos);
-}
 
 /** Arrow (no shift) moves a single-block range to the previous/next block. */
 function stepSingleBlock(editor: Editor, direction: -1 | 1): boolean {

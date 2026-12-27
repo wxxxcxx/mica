@@ -4,8 +4,8 @@
 import type { Editor } from "@tiptap/core";
 import { TextSelection } from "@tiptap/pm/state";
 import { closeHistory } from "@tiptap/pm/history";
-import { NodeRangeSelection } from "@tiptap/extension-node-range";
-import type { Node as PMNode } from "@tiptap/pm/model";
+import { NodeRangeSelection, isNodeRangeSelection } from "@tiptap/extension-node-range";
+import type { Fragment, Node as PMNode } from "@tiptap/pm/model";
 
 export type BlockRef = { pos: number; node: PMNode };
 
@@ -74,6 +74,101 @@ export function blockMarkdown(editor: Editor, block: BlockRef): string {
   return manager
     .serialize({ type: "doc", content: [block.node.toJSON()] })
     .replace(/\n+$/, "");
+}
+
+/** Markdown for several top-level blocks (block-range copy/cut). */
+export function blocksMarkdown(editor: Editor, blocks: BlockRef[]): string {
+  const manager = editor.markdown;
+  if (!manager) return blocks.map((block) => block.node.textContent).join("\n\n");
+  return manager
+    .serialize({ type: "doc", content: blocks.map((block) => block.node.toJSON()) })
+    .replace(/\n+$/, "");
+}
+
+/**
+ * Re-resolve a captured (possibly nested) node, e.g. an image whose
+ * replacement upload finished after edits shifted the document. Exact
+ * node equality at the captured pos wins; otherwise the node must be
+ * uniquely present elsewhere. Ambiguous duplicates return null so the
+ * caller aborts instead of rewriting a different node that now sits
+ * at the old pos.
+ */
+export function revalidateNode(
+  editor: Editor,
+  pos: number,
+  node: PMNode,
+): { pos: number; node: PMNode } | null {
+  const { doc } = editor.state;
+  if (pos >= 0 && pos <= doc.content.size) {
+    const atPos = doc.nodeAt(pos);
+    if (atPos && atPos.eq(node)) return { pos, node: atPos };
+  }
+  const matches: { pos: number; node: PMNode }[] = [];
+  doc.descendants((child, childPos) => {
+    if (child.eq(node)) matches.push({ pos: childPos, node: child });
+    return true;
+  });
+  return matches.length === 1 ? matches[0] : null;
+}
+
+/**
+ * Point the caret at the block/cell/item a menu was opened for, before
+ * the menu acts. Table and list menu entries derive row/col/item from
+ * the selection, so opening the menu while the caret sits in another
+ * cell/item would delete or edit the wrong one. An existing text
+ * selection covering the clicked pos, or a block range covering the
+ * block, is preserved (the menu then acts on that selection).
+ */
+export function ensureMenuSelection(editor: Editor, block: BlockRef, atPos?: number): void {
+  const { selection, doc } = editor.state;
+  if (block.node.isAtom) return;
+  if (
+    isNodeRangeSelection(selection) &&
+    selection.ranges.some((range) => range.$from.pos === block.pos)
+  ) {
+    return;
+  }
+  const target = atPos ?? block.pos + 1;
+  if (atPos === undefined) {
+    // Grip menu: a caret/selection already inside this block stays.
+    if (selection.from >= block.pos && selection.to <= block.pos + block.node.nodeSize) return;
+  } else if (!selection.empty && target >= selection.from && target <= selection.to) {
+    return;
+  }
+  try {
+    const clamped = Math.max(0, Math.min(target, doc.content.size));
+    editor.view.dispatch(
+      editor.state.tr.setSelection(TextSelection.near(doc.resolve(clamped))),
+    );
+  } catch {
+    // A pos that cannot hold a caret (atom boundary) leaves the
+    // selection alone; the menu still targets the captured block.
+  }
+}
+
+/** Top-level boundary before/after the block containing `pos` (Alt-drag drop). */
+export function dropBoundary(doc: PMNode, pos: number, after: boolean): number {
+  let boundary = after ? doc.content.size : 0;
+  doc.forEach((node, offset) => {
+    if (pos >= offset && pos < offset + node.nodeSize) {
+      boundary = after ? offset + node.nodeSize : offset;
+    }
+  });
+  return boundary;
+}
+
+/**
+ * Insert a copy of dragged blocks at a top-level boundary as ONE
+ * transaction, so a single undo removes the copy (Alt+drag copy).
+ */
+export function insertBlocksCopy(editor: Editor, content: Fragment, at: number): boolean {
+  if (!content.size || !content.firstChild?.isBlock) return false;
+  const boundary = Math.max(0, Math.min(at, editor.state.doc.content.size));
+  const tr = editor.state.tr.insert(boundary, content);
+  tr.setSelection(NodeRangeSelection.create(tr.doc, boundary, boundary + content.size, 0));
+  editor.view.dispatch(tr);
+  editor.view.focus();
+  return true;
 }
 
 export function replaceBlockWithMarkdown(editor: Editor, captured: BlockRef, markdown: string) {
@@ -152,68 +247,285 @@ export function moveBlock(editor: Editor, captured: BlockRef, direction: -1 | 1)
 export type TurnIntoId =
   | "p" | "h1" | "h2" | "h3" | "ul" | "ol" | "todo" | "quote" | "callout" | "code";
 
+type Schema = Editor["schema"];
+
+function calloutNode(schema: Schema, content: PMNode[] | Fragment): PMNode {
+  return schema.nodes.callout.create(
+    { kind: "NOTE", title: "", inlineBody: false, emoji: "" },
+    content,
+  );
+}
+
+function wrapList(schema: Schema, id: "ul" | "ol" | "todo", paragraphs: PMNode[]): PMNode {
+  if (id === "todo") {
+    return schema.nodes.taskList.create(
+      null,
+      paragraphs.map((paragraph) =>
+        schema.nodes.taskItem.create({ checked: false }, [paragraph]),
+      ),
+    );
+  }
+  const listType = id === "ul" ? schema.nodes.bulletList : schema.nodes.orderedList;
+  return listType.create(
+    null,
+    paragraphs.map((paragraph) => schema.nodes.listItem.create(null, [paragraph])),
+  );
+}
+
+/** Inline content as plain-text lines, or null when atoms would be lost. */
+function inlineTextLines(node: PMNode): string[] | null {
+  const lines: string[] = [""];
+  let ok = true;
+  node.forEach((child) => {
+    if (child.isText) lines[lines.length - 1] += child.text ?? "";
+    else if (child.type.name === "hardBreak") lines.push("");
+    else ok = false;
+  });
+  return ok ? lines : null;
+}
+
+function paragraphsOf(node: PMNode): PMNode[] | null {
+  const paragraphs: PMNode[] = [];
+  let ok = node.childCount > 0;
+  node.forEach((child) => {
+    if (child.type.name === "paragraph") paragraphs.push(child);
+    else ok = false;
+  });
+  return ok ? paragraphs : null;
+}
+
+/** Item paragraphs of a simple list (one paragraph per item, no nesting). */
+function simpleListParagraphs(node: PMNode): PMNode[] | null {
+  const paragraphs: PMNode[] = [];
+  let ok = node.childCount > 0;
+  node.forEach((item) => {
+    if (item.childCount === 1 && item.firstChild?.type.name === "paragraph") {
+      paragraphs.push(item.firstChild);
+    } else ok = false;
+  });
+  return ok ? paragraphs : null;
+}
+
+function textParagraphs(schema: Schema, lines: string[]): PMNode[] {
+  return lines.map((line) =>
+    schema.nodes.paragraph.create(null, line ? schema.text(line) : undefined),
+  );
+}
+
+function headingNode(schema: Schema, id: TurnIntoId, paragraph: PMNode): PMNode | null {
+  const lines = inlineTextLines(paragraph);
+  if (!lines || lines.length !== 1) return null;
+  return schema.nodes.heading.create({ level: Number(id[1]) }, paragraph.content);
+}
+
+function codeNode(schema: Schema, paragraphs: PMNode[]): PMNode | null {
+  const lines: string[] = [];
+  for (const paragraph of paragraphs) {
+    const own = inlineTextLines(paragraph);
+    if (!own) return null;
+    lines.push(...own);
+  }
+  const text = lines.join("\n");
+  return schema.nodes.codeBlock.create(null, text ? schema.text(text) : undefined);
+}
+
+/**
+ * Whole-block "Turn into" replacement, or null when the conversion
+ * cannot be done without damaging structure. The previous
+ * implementation placed the caret inside the block and ran chain
+ * commands, which for a table/list/quote/callout only converted the
+ * first inner paragraph and mangled the rest, and for atom blocks
+ * (divider, block math, TOC, link card) could throw on the caret
+ * placement. Here containers convert as a whole (list type swap,
+ * quote<->callout swap, wrap/unwrap of paragraph children) and
+ * everything else — tables, atoms, complex nested lists to text,
+ * inline atoms to code — is refused so the menu can disable it.
+ */
+export function turnIntoNodes(schema: Schema, node: PMNode, id: TurnIntoId): PMNode[] | null {
+  const name = node.type.name;
+  const sameType =
+    (id === "p" && name === "paragraph") ||
+    ((id === "h1" || id === "h2" || id === "h3") &&
+      name === "heading" &&
+      node.attrs.level === Number(id[1])) ||
+    (id === "ul" && name === "bulletList") ||
+    (id === "ol" && name === "orderedList") ||
+    (id === "todo" && name === "taskList") ||
+    (id === "quote" && name === "blockquote") ||
+    (id === "callout" && name === "callout") ||
+    (id === "code" && name === "codeBlock");
+  if (sameType) return null;
+
+  if (name === "paragraph" || name === "heading") {
+    const paragraph = schema.nodes.paragraph.create(null, node.content);
+    switch (id) {
+      case "p":
+        return [paragraph];
+      case "h1":
+      case "h2":
+      case "h3": {
+        const heading = headingNode(schema, id, paragraph);
+        return heading ? [heading] : null;
+      }
+      case "ul":
+      case "ol":
+      case "todo":
+        return [wrapList(schema, id, [paragraph])];
+      case "quote":
+        return [schema.nodes.blockquote.create(null, [paragraph])];
+      case "callout":
+        return [calloutNode(schema, [paragraph])];
+      case "code": {
+        const code = codeNode(schema, [paragraph]);
+        return code ? [code] : null;
+      }
+    }
+  }
+
+  if (name === "codeBlock") {
+    const lines = node.textContent.split("\n");
+    switch (id) {
+      case "p":
+        return textParagraphs(schema, lines);
+      case "h1":
+      case "h2":
+      case "h3": {
+        if (lines.length !== 1) return null;
+        const heading = headingNode(schema, id, textParagraphs(schema, lines)[0]);
+        return heading ? [heading] : null;
+      }
+      case "ul":
+      case "ol":
+      case "todo":
+        return [wrapList(schema, id, textParagraphs(schema, lines))];
+      case "quote":
+        return [schema.nodes.blockquote.create(null, [node])];
+      case "callout":
+        return [calloutNode(schema, [node])];
+      default:
+        return null;
+    }
+  }
+
+  if (name === "bulletList" || name === "orderedList" || name === "taskList") {
+    switch (id) {
+      case "ul":
+      case "ol":
+      case "todo": {
+        // Swap the list type, preserving every item's full content
+        // (nested lists included); only the top level changes type.
+        const items: PMNode[] = [];
+        node.forEach((item) => {
+          items.push(
+            id === "todo"
+              ? schema.nodes.taskItem.create(
+                  { checked: Boolean(item.attrs.checked) },
+                  item.content,
+                )
+              : schema.nodes.listItem.create(null, item.content),
+          );
+        });
+        const listType =
+          id === "ul"
+            ? schema.nodes.bulletList
+            : id === "ol"
+              ? schema.nodes.orderedList
+              : schema.nodes.taskList;
+        return [listType.create(null, items)];
+      }
+      case "quote":
+        return [schema.nodes.blockquote.create(null, [node])];
+      case "callout":
+        return [calloutNode(schema, [node])];
+      case "p":
+      case "h1":
+      case "h2":
+      case "h3":
+      case "code": {
+        const paragraphs = simpleListParagraphs(node);
+        if (!paragraphs) return null;
+        if (id === "p") return paragraphs;
+        if (id === "code") {
+          const code = codeNode(schema, paragraphs);
+          return code ? [code] : null;
+        }
+        if (paragraphs.length !== 1) return null;
+        const heading = headingNode(schema, id, paragraphs[0]);
+        return heading ? [heading] : null;
+      }
+    }
+  }
+
+  if (name === "blockquote" || name === "callout") {
+    switch (id) {
+      case "quote":
+        return [schema.nodes.blockquote.create(null, node.content)];
+      case "callout":
+        return [calloutNode(schema, node.content)];
+      case "p":
+      case "h1":
+      case "h2":
+      case "h3":
+      case "ul":
+      case "ol":
+      case "todo":
+      case "code": {
+        const paragraphs = paragraphsOf(node);
+        if (!paragraphs) return null;
+        if (id === "p") return paragraphs;
+        if (id === "ul" || id === "ol" || id === "todo") return [wrapList(schema, id, paragraphs)];
+        if (id === "code") {
+          const code = codeNode(schema, paragraphs);
+          return code ? [code] : null;
+        }
+        if (paragraphs.length !== 1) return null;
+        const heading = headingNode(schema, id, paragraphs[0]);
+        return heading ? [heading] : null;
+      }
+    }
+  }
+
+  // Tables and atom blocks (divider, block math, TOC, link card,
+  // standalone embed): no safe whole-block conversion.
+  return null;
+}
+
+/** Whether the menu should offer this conversion for the block. */
+export function canTurnInto(schema: Schema, node: PMNode, id: TurnIntoId): boolean {
+  try {
+    return turnIntoNodes(schema, node, id) !== null;
+  } catch {
+    return false;
+  }
+}
+
 export function turnInto(editor: Editor, captured: BlockRef, id: TurnIntoId): boolean {
   const block = revalidateBlock(editor, captured);
   if (!block) return false;
-  // Select inside the block first so chain commands apply to it.
-  const inside = Math.min(block.pos + 1, block.pos + block.node.nodeSize - 1);
-  editor.view.dispatch(
-    editor.state.tr.setSelection(TextSelection.create(editor.state.doc, inside)),
-  );
-  const chain = editor.chain().focus();
-  switch (id) {
-    case "p":
-      chain.setParagraph().run();
-      break;
-    case "h1":
-    case "h2":
-    case "h3":
-      chain.setHeading({ level: Number(id[1]) as 1 | 2 | 3 }).run();
-      break;
-    case "ul":
-      chain.toggleBulletList().run();
-      break;
-    case "ol":
-      chain.toggleOrderedList().run();
-      break;
-    case "todo":
-      chain.toggleTaskList().run();
-      break;
-    case "quote":
-      chain.toggleBlockquote().run();
-      break;
-    case "code":
-      chain.setCodeBlock().run();
-      break;
-    case "callout": {
-      const current = blockAt(editor, block.pos);
-      if (!current || current.node.type.name === "callout") break;
-      const callout = editor.schema.nodes.callout.create(
-        { kind: "note", title: "", inlineBody: false },
-        current.node.type.name === "paragraph"
-          ? [current.node]
-          : [editor.schema.nodes.paragraph.create(null, current.node.content)],
-      );
-      editor.view.dispatch(
-        editor.state.tr.replaceWith(
-          current.pos,
-          current.pos + current.node.nodeSize,
-          callout,
-        ),
-      );
-      editor.view.focus();
-      break;
-    }
+  try {
+    const replacement = turnIntoNodes(editor.schema, block.node, id);
+    if (!replacement) return false;
+    const tr = editor.state.tr.replaceWith(
+      block.pos,
+      block.pos + block.node.nodeSize,
+      replacement,
+    );
+    tr.setSelection(TextSelection.near(tr.doc.resolve(Math.min(block.pos + 1, tr.doc.content.size))));
+    editor.view.dispatch(tr);
+    editor.view.focus();
+    return true;
+  } catch {
+    return false;
   }
-  return true;
 }
 
 // ------------------------------------------------------------------- table
 export type TableRef = { pos: number; node: PMNode; row: number; col: number };
 
-export function tableAt(editor: Editor): TableRef | null {
+export function tableAt(editor: Editor, atPos?: number): TableRef | null {
   const { selection, doc } = editor.state;
-  const $pos = doc.resolve(selection.from);
+  const pos = Math.max(0, Math.min(atPos ?? selection.from, doc.content.size));
+  const $pos = doc.resolve(pos);
   for (let depth = $pos.depth; depth > 0; depth -= 1) {
     const node = $pos.node(depth);
     if (node.type.name === "table") {
@@ -353,10 +665,11 @@ export type ListItemRef = {
   index: number;
 };
 
-/** Innermost list item containing the selection, if any. */
-export function currentListItem(editor: Editor): ListItemRef | null {
+/** Innermost list item containing `atPos` (default: the selection), if any. */
+export function currentListItem(editor: Editor, atPos?: number): ListItemRef | null {
   const { selection, doc } = editor.state;
-  const $pos = doc.resolve(selection.from);
+  const pos = Math.max(0, Math.min(atPos ?? selection.from, doc.content.size));
+  const $pos = doc.resolve(pos);
   for (let depth = $pos.depth; depth > 0; depth -= 1) {
     const node = $pos.node(depth);
     if (node.type.name === "listItem" || node.type.name === "taskItem") {
