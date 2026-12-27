@@ -155,7 +155,12 @@ export function Segmented<T extends string>({
   );
 }
 
-/** Modal: shadcn Dialog. */
+/**
+ * Modal: shadcn Dialog. With `dismissible={false}` there is no close
+ * button and Escape / overlay clicks do nothing: the caller must
+ * offer explicit choices in the footer (e.g. save-conflict
+ * resolution, where dismissing used to re-trigger autosave forever).
+ */
 export function Modal({
   title,
   subtitle,
@@ -164,6 +169,7 @@ export function Modal({
   children,
   footer,
   wide,
+  dismissible = true,
 }: {
   title: string;
   subtitle?: string;
@@ -172,16 +178,20 @@ export function Modal({
   children: ReactNode;
   footer?: ReactNode;
   wide?: boolean;
+  dismissible?: boolean;
 }) {
   return (
     <Dialog
       open={open}
       onOpenChange={(next) => {
-        if (!next) onClose();
+        if (!next && dismissible) onClose();
       }}
     >
       <DialogContent
         className={cn("modal gap-0 p-0 sm:max-w-none", wide && "wide")}
+        showCloseButton={dismissible}
+        onEscapeKeyDown={dismissible ? undefined : (event) => event.preventDefault()}
+        onPointerDownOutside={dismissible ? undefined : (event) => event.preventDefault()}
         {...(subtitle ? {} : { "aria-describedby": undefined })}
       >
         <div className="modal-head">

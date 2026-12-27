@@ -16,6 +16,7 @@
 // ./languages, and the five block dialogs in ./dialogs/*.
 import { useEffect, useRef, useState } from "react";
 import { EditorContent, useEditor, type Editor } from "@tiptap/react";
+import { EditorState, TextSelection } from "@tiptap/pm/state";
 import { BubbleMenu, FloatingMenu } from "@tiptap/react/menus";
 import { DragHandle } from "@tiptap/extension-drag-handle-react";
 import { GripVertical, Plus } from "lucide-react";
@@ -252,7 +253,28 @@ export function TiptapEditor(props: TiptapEditorProps) {
     if (emittedRef.current === props.value) return;
     if (editor.getMarkdown() === props.value.replace(/\n$/, "")) return;
     emittedRef.current = props.value;
-    editor.commands.setContent(props.value, { contentType: "markdown", emitUpdate: false });
+    // External reload (conflict resolution, another window's edit):
+    // the replacement must not enter undo history, and the existing
+    // undo/redo stacks must be dropped — otherwise Ctrl+Z resurrects
+    // the pre-reload document and autosave silently overwrites the
+    // external change (the CAS hash has already advanced).
+    // prosemirror-history has no clear API, so rebuild the state
+    // around the new doc with the same plugins; plugin states
+    // re-initialise (fold/suggestion/decorations all derive from the
+    // doc, so nothing user-visible is lost beyond fold state).
+    const caret = editor.state.selection.from;
+    editor
+      .chain()
+      .setMeta("addToHistory", false)
+      .setContent(props.value, { contentType: "markdown", emitUpdate: false })
+      .run();
+    const { doc, schema, plugins } = editor.state;
+    const selection = TextSelection.near(
+      doc.resolve(Math.min(caret, doc.content.size)),
+    );
+    editor.view.updateState(EditorState.create({ schema, doc, plugins, selection }));
+    // Let menus/overlays re-evaluate against the fresh state.
+    editor.view.dispatch(editor.state.tr.setMeta("preventUpdate", true));
   }, [editor, props.value]);
 
   useEffect(() => {

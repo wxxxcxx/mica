@@ -32,6 +32,16 @@ const TiptapEditor = lazy(() =>
 );
 import { scanGuard } from "./tiptap/guard";
 import { stripFrontmatter } from "@/lib/markdown";
+import {
+  buildSavePayload,
+  isDirty,
+  KEEPALIVE_LIMIT_BYTES,
+  payloadBytes,
+  planUnloadSave,
+  SaveQueue,
+  type SaveBaseline,
+  type SaveFields,
+} from "@/lib/saveQueue";
 import type { SaveState } from "./Topbar";
 
 type WikiCompletion = {
@@ -44,15 +54,7 @@ type WikiCompletion = {
   y: number;
 };
 
-type SavedSnapshot = {
-  title: string;
-  icon: string;
-  cover: string;
-  tags: string[];
-  aliases: string[];
-  body: string;
-  hash: string;
-};
+type SavedSnapshot = SaveBaseline;
 
 function snapshotFromNote(note: NoteDetail): SavedSnapshot {
   return {
@@ -77,7 +79,6 @@ export function EditorView({
   onWiki,
   onOpenTag,
   onToast,
-  onReload,
   onOpenHistory,
   onSaveStateChange,
   onRegisterFlush,
@@ -94,7 +95,6 @@ export function EditorView({
   onWiki: (target: string, embed: boolean) => void;
   onOpenTag: (tag: string) => void;
   onToast: (text: string, tone?: "info" | "error" | "success") => void;
-  onReload: () => void;
   onOpenHistory: () => void;
   onSaveStateChange: (state: SaveState) => void;
   onRegisterFlush?: (flush: (() => Promise<boolean>) | null) => void;
@@ -128,6 +128,7 @@ export function EditorView({
   const [symbolBarBottom, setSymbolBarBottom] = useState(0);
   const [saveState, setSaveState] = useState<SaveState>("saved");
   const [conflict, setConflict] = useState(false);
+  const [conflictBusy, setConflictBusy] = useState(false);
   const [errorNonce, setErrorNonce] = useState(0);
   const [completion, setCompletion] = useState<WikiCompletion | null>(null);
   const sourceRef = useRef<HTMLTextAreaElement>(null);
@@ -144,17 +145,28 @@ export function EditorView({
   const conflictRef = useRef(conflict);
   const loadedPathRef = useRef<string | null>(null);
   const ownSavedHashRef = useRef<string | null>(null);
-  const savingRef = useRef(false);
-  const savePromiseRef = useRef<Promise<boolean> | null>(null);
-  const pendingSaveRef = useRef(false);
-  const pendingOverwriteRef = useRef(false);
   const retryDelayRef = useRef(1000);
-  const inFlightHashRef = useRef<string | null>(null);
   const inFlightPayloadRef = useRef<string | null>(null);
   const keepalivePayloadRef = useRef<string | null>(null);
+  // Serialized save queue (see lib/saveQueue): one PATCH in flight,
+  // later requests coalesce into a follow-up built against the fresh
+  // baseline hash. Indirection refs keep the queue's callbacks on the
+  // latest render's closures.
+  const saveOnceRef = useRef<(overwrite: boolean) => Promise<boolean>>(async () => true);
+  const queueRef = useRef<SaveQueue | null>(null);
+  if (queueRef.current === null) {
+    queueRef.current = new SaveQueue(
+      (overwrite) => saveOnceRef.current(overwrite),
+      () => computeDirtyRef.current(),
+    );
+  }
   const flushRef = useRef<() => Promise<boolean>>(async () => true);
   const computeDirtyRef = useRef<() => boolean>(() => false);
   const sendKeepaliveRef = useRef<() => void>(() => undefined);
+  const unloadPlanRef = useRef<() => ReturnType<typeof planUnloadSave>>(() => ({
+    action: "none",
+  }));
+  const reconcileKeepaliveRef = useRef<() => void>(() => undefined);
   // Source-mode-only undo stack for discrete inserts (symbol bar,
   // completion). Tiptap owns undo/redo in block mode via StarterKit
   // history; this stack must never intercept it (see the key handler).
@@ -178,13 +190,7 @@ export function EditorView({
   aliasesRef.current = aliases;
   notePathRef.current = note.path;
   conflictRef.current = conflict;
-  const dirty =
-    (title.trim() || baseline.title) !== baseline.title ||
-    icon.trim() !== baseline.icon ||
-    cover.trim() !== baseline.cover ||
-    JSON.stringify(tags) !== JSON.stringify(baseline.tags) ||
-    JSON.stringify(aliases) !== JSON.stringify(baseline.aliases) ||
-    body !== baseline.body;
+  const dirty = isDirty({ title, icon, cover, tags, aliases, body }, baseline);
 
   const guardHits = guardSnapshot.hits;
   const guarded = guardHits.length > 0 && !guardOverride;
@@ -234,6 +240,8 @@ export function EditorView({
     setCompletion(null);
     clearSourceUndo();
     setConflict(false);
+    setConflictBusy(false);
+    keepalivePayloadRef.current = null;
     setGuardOverride(false);
     setGuardSnapshot({ path: note.path, hits: scanGuard(snapshot.body) });
     setSaveState("saved");
@@ -314,7 +322,7 @@ export function EditorView({
   }, [isNarrow, isPhone, effectiveSource]);
 
   useEffect(() => {
-    if (savingRef.current) return;
+    if (queueRef.current?.isRunning) return;
     if (!dirty) setSaveState("saved");
     else setSaveState((current) => (current === "error" ? "error" : "dirty"));
   }, [dirty]);
@@ -371,78 +379,59 @@ export function EditorView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  function currentEffectiveBody() {
-    return bodyRef.current;
+  function currentFields(): SaveFields {
+    return {
+      title: titleRef.current,
+      icon: iconRef.current,
+      cover: coverRef.current,
+      tags: tagsRef.current,
+      aliases: aliasesRef.current,
+      body: bodyRef.current,
+    };
   }
 
   function computeDirty() {
-    const base = baselineRef.current;
-    const titleNow = titleRef.current.trim();
-    return (
-      (titleNow || base.title) !== base.title ||
-      iconRef.current.trim() !== base.icon ||
-      coverRef.current.trim() !== base.cover ||
-      JSON.stringify(tagsRef.current) !== JSON.stringify(base.tags) ||
-      JSON.stringify(aliasesRef.current) !== JSON.stringify(base.aliases) ||
-      currentEffectiveBody() !== base.body
-    );
+    return isDirty(currentFields(), baselineRef.current);
   }
 
-  function buildSavePayload(overwrite: boolean) {
-    const base = baselineRef.current;
-    const titleNow = titleRef.current;
-    const iconNow = iconRef.current;
-    const coverNow = coverRef.current;
-    const tagsNow = tagsRef.current;
-    const aliasesNow = aliasesRef.current;
-    const effectiveBody = currentEffectiveBody();
-    const frontmatter: Record<string, unknown> = {};
-    if (titleNow.trim() && titleNow.trim() !== base.title) frontmatter.title = titleNow.trim();
-    const addedTags = tagsNow.filter((tag) => !base.tags.includes(tag));
-    const removedTags = base.tags.filter((tag) => !tagsNow.includes(tag));
-    if (addedTags.length) frontmatter.add_tags = addedTags;
-    if (removedTags.length) frontmatter.remove_tags = removedTags;
-    const addedAliases = aliasesNow.filter((alias) => !base.aliases.includes(alias));
-    const removedAliases = base.aliases.filter((alias) => !aliasesNow.includes(alias));
-    if (addedAliases.length) frontmatter.add_aliases = addedAliases;
-    if (removedAliases.length) frontmatter.remove_aliases = removedAliases;
-    if (coverNow.trim() !== base.cover) frontmatter.cover = coverNow.trim() ? coverNow.trim() : null;
-    if (iconNow.trim() !== base.icon) frontmatter.icon = iconNow.trim() ? iconNow.trim() : null;
-    const payload: {
-      frontmatter?: Record<string, unknown>;
-      body?: string;
-      expected_hash?: string;
-    } = {};
-    if (Object.keys(frontmatter).length > 0) payload.frontmatter = frontmatter;
-    if (effectiveBody !== base.body) payload.body = effectiveBody;
-    if (!overwrite && base.hash) payload.expected_hash = base.hash;
-    if (!payload.frontmatter && payload.body === undefined) return null;
-    return payload;
+  function currentPayloadJson(): string | null {
+    const payload = buildSavePayload(currentFields(), baselineRef.current, false);
+    return payload ? JSON.stringify(payload) : null;
+  }
+
+  function unloadPlan() {
+    return planUnloadSave({
+      dirty: computeDirty(),
+      conflict: conflictRef.current,
+      payloadJson: currentPayloadJson(),
+      inFlightJson: inFlightPayloadRef.current,
+    });
   }
 
   function sendKeepaliveSave() {
-    if (!computeDirtyRef.current() || conflictRef.current) return;
-    const payload = buildSavePayload(false);
-    if (!payload) return;
-    const body = JSON.stringify(payload);
-    // The in-flight save already carries exactly this payload (and is
-    // itself keepalive); a newer payload must still go out on pagehide
-    // even while a save is in flight, or the last edits are lost.
-    if (savingRef.current && inFlightPayloadRef.current === body) return;
-    if (new Blob([body]).size > 60000) return;
+    const plan = unloadPlan();
+    // "blocked" reasons were already surfaced by the beforeunload
+    // prompt; if the user leaves anyway, still send whatever fits the
+    // keepalive quota — it can only win the CAS race or 409, never
+    // corrupt, and not sending would guarantee the edits are lost.
+    // Conflict is the exception: never send over an external edit.
+    if (plan.action === "none") return;
+    if (plan.action === "blocked" && plan.reason === "conflict") return;
+    const json = plan.action === "send" ? plan.json : currentPayloadJson();
+    if (!json || payloadBytes(json) > KEEPALIVE_LIMIT_BYTES) return;
     const path = notePathRef.current;
-    keepalivePayloadRef.current = body;
+    keepalivePayloadRef.current = json;
     void fetch(`/api/note/${encodePath(path)}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       credentials: "same-origin",
-      body,
+      body: json,
       keepalive: true,
     }).catch(() => undefined);
   }
 
   async function saveOnce(overwrite: boolean): Promise<boolean> {
-    const payload = buildSavePayload(overwrite);
+    const payload = buildSavePayload(currentFields(), baselineRef.current, overwrite);
     if (!payload) {
       setSaveState(computeDirty() ? "dirty" : "saved");
       return true;
@@ -453,16 +442,16 @@ export function EditorView({
     const path = notePathRef.current;
     const payloadJson = JSON.stringify(payload);
     setSaveState("saving");
-    inFlightHashRef.current = baselineRef.current.hash;
     inFlightPayloadRef.current = payloadJson;
     try {
       const updated = await apiClient.patchNote(path, payload, {
-        keepalive: new Blob([payloadJson]).size <= 60000,
+        keepalive: payloadBytes(payloadJson) <= KEEPALIVE_LIMIT_BYTES,
       });
       if (notePathRef.current !== path) return true;
       ownSavedHashRef.current = updated.content_hash ?? "";
       setBaselineSnapshot(snapshotFromNote(updated));
       onSaved(updated);
+      conflictRef.current = false;
       setConflict(false);
       retryDelayRef.current = 1000;
       setSaveState(computeDirty() ? "dirty" : "saved");
@@ -472,15 +461,22 @@ export function EditorView({
       if (notePathRef.current !== path) return true;
       // A newer keepalive payload already superseded this save on
       // pagehide; its CAS win makes this 409 expected, not a conflict.
+      // The baseline is stale either way, so reconcile against the
+      // server instead of trusting local state (bfcache restore).
       if (
         err instanceof ApiError &&
         err.status === 409 &&
         keepalivePayloadRef.current !== null &&
         keepalivePayloadRef.current !== payloadJson
       ) {
+        reconcileKeepaliveRef.current();
         return true;
       }
       if (err instanceof ApiError && err.status === 409) {
+        // Pause autosave until the user picks a resolution in the
+        // (non-dismissible) conflict dialog; retrying here would just
+        // 409 and re-open it in a loop.
+        conflictRef.current = true;
         setConflict(true);
         setSaveState("error");
       } else {
@@ -491,57 +487,155 @@ export function EditorView({
       }
       return false;
     } finally {
-      inFlightHashRef.current = null;
       if (inFlightPayloadRef.current === payloadJson) inFlightPayloadRef.current = null;
-      // The superseding-keepalive exemption only applies to the save
-      // that was in flight when it was sent.
-      keepalivePayloadRef.current = null;
     }
   }
+  saveOnceRef.current = saveOnce;
 
-  async function save(overwrite = false): Promise<boolean> {
-    if (savingRef.current && savePromiseRef.current) {
-      pendingSaveRef.current = true;
-      if (overwrite) pendingOverwriteRef.current = true;
-      return savePromiseRef.current;
-    }
-    savingRef.current = true;
-    const promise = (async () => {
-      let ok = await saveOnce(overwrite);
-      while (ok && pendingSaveRef.current && computeDirty()) {
-        const nextOverwrite = pendingOverwriteRef.current;
-        pendingSaveRef.current = false;
-        pendingOverwriteRef.current = false;
-        ok = await saveOnce(nextOverwrite);
-      }
-      pendingSaveRef.current = false;
-      pendingOverwriteRef.current = false;
-      return ok;
-    })().finally(() => {
-      savingRef.current = false;
-      savePromiseRef.current = null;
-    });
-    savePromiseRef.current = promise;
-    return promise;
+  function save(overwrite = false): Promise<boolean> {
+    // While a conflict is unresolved, only the dialog's explicit
+    // overwrite may save; autosave / Ctrl+S / retry must not spin
+    // against the CAS and re-open the dialog.
+    if (conflictRef.current && !overwrite) return Promise.resolve(false);
+    return queueRef.current!.request(overwrite);
   }
 
   async function flush(): Promise<boolean> {
-    if (savingRef.current && savePromiseRef.current) {
-      const ok = await savePromiseRef.current;
-      if (!ok) return false;
-    }
+    const ok = await queueRef.current!.whenIdle();
+    if (!ok) return false;
     for (let attempt = 0; attempt < 5; attempt += 1) {
       if (!computeDirty()) return true;
       if (conflictRef.current) return false;
-      const ok = await save();
-      if (!ok) return false;
+      if (!(await save())) return false;
     }
     return !computeDirty();
+  }
+
+  /**
+   * After a pagehide keepalive, the page may come back (bfcache) with
+   * a stale baseline: the keepalive may have landed (server now holds
+   * exactly our edits), may have lost the CAS race, or may never have
+   * arrived. Reconcile instead of letting the next autosave 409 into
+   * a spurious conflict — or worse, overwrite.
+   */
+  function reconcileAfterKeepalive() {
+    if (keepalivePayloadRef.current === null) return;
+    const path = notePathRef.current;
+    void apiClient
+      .note(path)
+      .then((detail) => {
+        if (notePathRef.current !== path) return;
+        keepalivePayloadRef.current = null;
+        const server = snapshotFromNote(detail);
+        if (server.hash === baselineRef.current.hash) {
+          // Keepalive never landed; save normally through the queue.
+          if (computeDirty() && !conflictRef.current) void save();
+          return;
+        }
+        const fields = currentFields();
+        const serverMatchesLocal =
+          server.body === fields.body &&
+          (server.title === fields.title.trim() || fields.title.trim() === "") &&
+          server.icon === fields.icon.trim() &&
+          server.cover === fields.cover.trim() &&
+          JSON.stringify(server.tags) === JSON.stringify(fields.tags) &&
+          JSON.stringify(server.aliases) === JSON.stringify(fields.aliases);
+        if (serverMatchesLocal) {
+          // Our keepalive landed; adopt its hash as the new baseline.
+          ownSavedHashRef.current = server.hash;
+          setBaselineSnapshot(server);
+          onSaved(detail);
+          setSaveState(computeDirty() ? "dirty" : "saved");
+        } else {
+          // Someone else's edit won; surface the conflict dialog.
+          conflictRef.current = true;
+          setConflict(true);
+          setSaveState("error");
+        }
+      })
+      .catch(() => undefined);
+  }
+  reconcileKeepaliveRef.current = reconcileAfterKeepalive;
+
+  /** Conflict resolution: discard local edits, load the server version. */
+  async function resolveConflictLoadLatest() {
+    if (conflictBusy) return;
+    setConflictBusy(true);
+    const path = notePathRef.current;
+    try {
+      const detail = await apiClient.note(path);
+      if (notePathRef.current !== path) return;
+      if ((detail.content_hash ?? "") === baselineRef.current.hash) {
+        // Server is back at our baseline (external edit reverted);
+        // nothing to load, just resume saving.
+        conflictRef.current = false;
+        setConflict(false);
+        setSaveState(computeDirty() ? "dirty" : "saved");
+        if (computeDirty()) void save();
+        return;
+      }
+      // Hand the fresh detail up; the note-load effect resets the
+      // editor (and clears undo history via the external-sync path)
+      // and clears the conflict. Until it lands the dialog stays up.
+      onSaved(detail);
+      onToast(tr(lang, "已载入最新内容", "Loaded latest version"), "success");
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : tr(lang, "载入失败", "Reload failed"), "error");
+    } finally {
+      setConflictBusy(false);
+    }
+  }
+
+  /** Conflict resolution: keep local edits as a new note, then load latest. */
+  async function resolveConflictSaveCopy() {
+    if (conflictBusy) return;
+    setConflictBusy(true);
+    const fields = currentFields();
+    const path = notePathRef.current;
+    const slash = path.lastIndexOf("/");
+    const dir = slash >= 0 ? path.slice(0, slash + 1) : "";
+    const stem = (slash >= 0 ? path.slice(slash + 1) : path).replace(/\.md$/i, "");
+    try {
+      // Explicit unique path in the same folder: creating by title
+      // alone would slugify to the existing note's path and fail with
+      // NoteAlreadyExists.
+      let created: NoteSummary | null = null;
+      let lastError: unknown = null;
+      for (let attempt = 1; attempt <= 20 && !created; attempt += 1) {
+        const suffix = attempt === 1 ? " (conflict copy)" : ` (conflict copy ${attempt})`;
+        try {
+          created = await apiClient.createNote({
+            title: fields.title.trim() || baselineRef.current.title || tr(lang, "无标题", "Untitled"),
+            path: `${dir}${stem}${suffix}.md`,
+            body: fields.body,
+            tags: fields.tags,
+            aliases: fields.aliases,
+            ...(fields.icon.trim() ? { icon: fields.icon.trim() } : {}),
+            ...(fields.cover.trim() ? { cover: fields.cover.trim() } : {}),
+          });
+        } catch (err) {
+          lastError = err;
+          if (!(err instanceof ApiError) || err.status !== 409) break;
+        }
+      }
+      if (!created) throw lastError ?? new Error("Save copy failed");
+      onToast(
+        tr(lang, `已另存为 ${created.path}`, `Saved a copy as ${created.path}`),
+        "success",
+      );
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : tr(lang, "另存失败", "Save copy failed"), "error");
+      setConflictBusy(false);
+      return;
+    }
+    setConflictBusy(false);
+    await resolveConflictLoadLatest();
   }
 
   flushRef.current = flush;
   computeDirtyRef.current = computeDirty;
   sendKeepaliveRef.current = sendKeepaliveSave;
+  unloadPlanRef.current = unloadPlan;
   useEffect(() => {
     onRegisterFlush?.(() => flushRef.current());
     return () => onRegisterFlush?.(null);
@@ -549,18 +643,41 @@ export function EditorView({
 
   useEffect(() => {
     const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      // Prompt whenever closing could lose edits: unsaved changes in
+      // general, and specifically when the unload plan is blocked
+      // (payload over the keepalive quota, a same-hash in-flight race,
+      // or an unresolved conflict). Staying lets the serialized queue
+      // land everything; leaving still fires the keepalive copy.
+      // The one silent case is an identical keepalive payload already
+      // in flight — those exact edits are already on their way.
       if (!computeDirtyRef.current()) return;
+      if (unloadPlanRef.current().action === "none") return;
       event.preventDefault();
       event.returnValue = "";
     };
     const onPageHide = () => {
       sendKeepaliveRef.current();
     };
+    const onPageShow = (event: PageTransitionEvent) => {
+      // Restored from bfcache after a keepalive send: reconcile the
+      // baseline against whatever actually landed.
+      if (event.persisted) reconcileKeepaliveRef.current();
+    };
+    const onVisibilityChange = () => {
+      // Tab hidden (mobile switch/kill often skips beforeunload):
+      // start a normal serialized save now while the page is alive,
+      // which also covers payloads too large for keepalive.
+      if (document.visibilityState === "hidden") void flushRef.current();
+    };
     window.addEventListener("beforeunload", onBeforeUnload);
     window.addEventListener("pagehide", onPageHide);
+    window.addEventListener("pageshow", onPageShow);
+    document.addEventListener("visibilitychange", onVisibilityChange);
     return () => {
       window.removeEventListener("beforeunload", onBeforeUnload);
       window.removeEventListener("pagehide", onPageHide);
+      window.removeEventListener("pageshow", onPageShow);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
     };
   }, []);
 
@@ -570,8 +687,9 @@ export function EditorView({
     };
   }, []);
   useEffect(() => {
+    // Autosave pauses while a conflict is unresolved; the dialog's
+    // explicit choices are the only way forward.
     if (!dirty || conflict) return;
-    if (savingRef.current) return;
     const delay = saveState === "error" ? retryDelayRef.current : 1600;
     const timer = window.setTimeout(() => {
       void save();
@@ -1325,17 +1443,33 @@ export function EditorView({
 
       <Modal
         open={conflict}
+        dismissible={false}
         title={tr(lang, "笔记已在别处修改", "This note changed elsewhere")}
-        onClose={() => setConflict(false)}
+        onClose={() => undefined}
         footer={
           <>
-            <button type="button" className="btn btn-outline" onClick={() => { setConflict(false); onReload(); }}>
+            <button
+              type="button"
+              className="btn btn-outline"
+              disabled={conflictBusy}
+              onClick={() => void resolveConflictSaveCopy()}
+            >
+              {tr(lang, "另存为副本", "Save mine as a copy")}
+            </button>
+            <button
+              type="button"
+              className="btn btn-outline"
+              disabled={conflictBusy}
+              onClick={() => void resolveConflictLoadLatest()}
+            >
               {tr(lang, "载入最新内容", "Load latest")}
             </button>
             <button
               type="button"
               className="btn btn-danger"
+              disabled={conflictBusy}
               onClick={() => {
+                conflictRef.current = false;
                 setConflict(false);
                 void save(true);
               }}
@@ -1348,8 +1482,8 @@ export function EditorView({
         <p className="text-sm text-[var(--muted-foreground)]">
           {tr(
             lang,
-            "这篇笔记在你编辑期间被其他程序或窗口修改了。你可以先载入最新内容，或选择用当前编辑内容覆盖。",
-            "The note was changed by another program or window while you were editing. Load the latest version, or overwrite it with your edits.",
+            "这篇笔记在你编辑期间被其他程序或窗口修改了，自动保存已暂停。请选择：载入最新内容（放弃当前编辑）、用当前内容覆盖，或先把当前编辑另存为副本再载入最新内容。",
+            "The note was changed by another program or window while you were editing, so autosave is paused. Load the latest version (discarding your edits), overwrite it with your edits, or save your edits as a copy first and then load the latest.",
           )}
         </p>
       </Modal>

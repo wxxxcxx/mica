@@ -3,6 +3,7 @@
 // by the serializer on save, so nothing here can invent file syntax.
 import type { Editor } from "@tiptap/core";
 import { TextSelection } from "@tiptap/pm/state";
+import { closeHistory } from "@tiptap/pm/history";
 import { NodeRangeSelection } from "@tiptap/extension-node-range";
 import type { Node as PMNode } from "@tiptap/pm/model";
 
@@ -111,9 +112,15 @@ export function deleteBlock(editor: Editor, captured: BlockRef): boolean {
     editor.chain().focus().clearContent().run();
     return true;
   }
+  // Own undo event: without closeHistory a delete within 500ms of
+  // typing/Enter groups with it and Ctrl+Z appears to do nothing
+  // (notably for empty blocks, whose create+delete net to zero).
   editor.view.dispatch(
-    editor.state.tr.delete(block.pos, block.pos + block.node.nodeSize),
+    closeHistory(
+      editor.state.tr.delete(block.pos, block.pos + block.node.nodeSize),
+    ),
   );
+  editor.view.dispatch(closeHistory(editor.state.tr));
   editor.view.focus();
   return true;
 }

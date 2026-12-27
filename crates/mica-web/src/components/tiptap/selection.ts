@@ -5,6 +5,7 @@
 // handle drags all follow ProseMirror's normal selection semantics.
 import { Extension, type Editor } from "@tiptap/core";
 import { Plugin, PluginKey, TextSelection } from "@tiptap/pm/state";
+import { closeHistory } from "@tiptap/pm/history";
 import {
   NodeRangeSelection,
   getNodeRangeDecorations,
@@ -135,7 +136,10 @@ export function deleteSelectedBlocks(editor: Editor): boolean {
   if (tr.doc.childCount === 0) tr.insert(0, editor.schema.nodes.paragraph.create());
   tr.setSelection(TextSelection.near(tr.doc.resolve(Math.min(from, tr.doc.content.size))));
   tr.scrollIntoView();
+  // Own undo event (see deleteBlock in blockops).
+  closeHistory(tr);
   editor.view.dispatch(tr);
+  editor.view.dispatch(closeHistory(editor.state.tr));
   editor.view.focus();
   return true;
 }
