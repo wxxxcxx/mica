@@ -267,12 +267,18 @@
 @media (max-width: 767px) {
   .mica-mobile-toolbar {
     position: fixed; left: 0; right: 0; z-index: 70;
-    display: flex; gap: 2px; overflow-x: auto; padding: 6px 8px;
+    display: flex; flex-direction: column; gap: 2px; padding: 6px 8px;
     padding-bottom: calc(6px + env(safe-area-inset-bottom, 0px));
     background: color-mix(in srgb, var(--background) 88%, transparent);
     backdrop-filter: blur(14px) saturate(1.4);
     -webkit-backdrop-filter: blur(14px) saturate(1.4);
     border-top: 1px solid var(--border);
+  }
+  .mica-mobile-toolbar-row {
+    display: flex; gap: 2px; overflow-x: auto;
+  }
+  .mica-mobile-link-row {
+    display: flex; align-items: center; gap: 2px;
   }
   /* Page padding is 20px here: keep the grip inside it instead of
      half off-screen, drop the plus (MobileToolbar has insert), and
