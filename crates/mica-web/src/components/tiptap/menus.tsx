@@ -859,7 +859,7 @@ function runSlash(
       }
     }
     else if (entry.insert === "linkCard")
-      chain.insertContent({ type: "linkCard", attrs: { url: "https://example.com", title: "", bare: true } }).run();
+      chain.insertContent({ type: "linkCard", attrs: { url: "", title: "", bare: true } }).run();
     else chain.insertContent("![[").run();
     return;
   }
@@ -982,22 +982,26 @@ const SlashList = forwardRef<
             ? `ins-${entry.insert}`
             : `action-${entry.action}`;
   const groups: { id: string; heading: string; entries: { entry: SlashEntry; index: number }[] }[] = [];
-  items.forEach((entry, index) => {
-    const group = "item" in entry ? entry.item.group : "turn" in entry ? "turn" : "template" in entry ? "template" : "action";
+  // Converge on the four design groups: synthetic entries fold into
+  // them instead of spawning Actions / Turn into / Insert template
+  // headings of their own.
+  const groupOf = (entry: SlashEntry): SlashItemDef["group"] => {
+    if ("item" in entry) return entry.item.group;
+    if ("turn" in entry || "action" in entry) return "basic";
+    if ("template" in entry) return "insert";
+    return entry.insert === "toc" || entry.insert === "toggle" ? "extended" : "insert";
+  };
+  const ordered = items
+    .map((entry, index) => ({ entry, index }))
+    .sort((a, b) => {
+      const order = ["basic", "list", "insert", "extended"];
+      return order.indexOf(groupOf(a.entry)) - order.indexOf(groupOf(b.entry));
+    });
+  ordered.forEach(({ entry, index }) => {
+    const group = groupOf(entry);
     let bucket = groups.find((g) => g.id === group);
     if (!bucket) {
-      bucket = {
-        id: group,
-        heading:
-          group === "action"
-            ? tr(lang, "动作", "Actions")
-            : group === "turn"
-              ? tr(lang, "转换为", "Turn into")
-              : group === "template"
-                ? tr(lang, "插入模板", "Insert template")
-                : slashGroupLabel(group as SlashItemDef["group"], lang),
-        entries: [],
-      };
+      bucket = { id: group, heading: slashGroupLabel(group, lang), entries: [] };
       groups.push(bucket);
     }
     bucket.entries.push({ entry, index });
@@ -1150,7 +1154,6 @@ export function MobileToolbar({ editor, ctx }: { editor: Editor; ctx: EditorCtx 
     };
   }, [editor]);
   if (!focused) return null;
-  const hasAtom = selectionContainsAtom(editor);
   const btn = (
     label: string,
     onClick: () => void,
@@ -1163,24 +1166,16 @@ export function MobileToolbar({ editor, ctx }: { editor: Editor; ctx: EditorCtx 
       side="top"
       disabled={disabled}
       aria-pressed={active || undefined}
-      className={`size-[38px] shrink-0 transition-transform motion-safe:active:scale-90 ${active ? "bg-accent text-accent-foreground" : ""}`}
+      className={`size-11 shrink-0 transition-transform motion-safe:active:scale-90 ${active ? "bg-accent text-accent-foreground" : ""}`}
       onMouseDown={(event) => event.preventDefault()}
       onClick={onClick}
     >
       {icon}
     </TipButton>
   );
-  const insert = (text: string) => editor.chain().focus().insertContent(text).run();
   return (
     <div className="mica-mobile-toolbar" style={{ bottom }} role="toolbar" aria-label={tr(ctx.lang, "编辑工具栏", "Editor toolbar")}>
       {btn(tr(ctx.lang, "插入块", "Insert block"), () => insertSlashBlock(editor), <Plus className="size-4" />)}
-      {btn(tr(ctx.lang, "加粗", "Bold"), () => editor.chain().focus().toggleBold().run(), <Bold className="size-4" />, editor.isActive("bold"), hasAtom)}
-      {btn(tr(ctx.lang, "斜体", "Italic"), () => editor.chain().focus().toggleItalic().run(), <Italic className="size-4" />, editor.isActive("italic"), hasAtom)}
-      {btn(tr(ctx.lang, "行内代码", "Code"), () => editor.chain().focus().toggleCode().run(), <Code className="size-4" />, editor.isActive("code"), hasAtom)}
-      {btn(tr(ctx.lang, "删除线", "Strikethrough"), () => editor.chain().focus().toggleStrike().run(), <Strikethrough className="size-4" />, editor.isActive("strike"), hasAtom)}
-      {btn(tr(ctx.lang, "高亮", "Highlight"), () => editor.chain().focus().toggleHighlight().run(), <Highlighter className="size-4" />, editor.isActive("highlight"), hasAtom)}
-      {btn(tr(ctx.lang, "链接", "Link"), () => window.dispatchEvent(new CustomEvent("mica:link-editor")), <LinkIcon className="size-4" />, editor.isActive("link"), hasAtom)}      {editor.isActive("link") && btn(tr(ctx.lang, "移除链接", "Remove link"), () => editor.chain().focus().extendMarkRange("link").unsetLink().run(), <Unlink className="size-4" />)}
-      {btn(tr(ctx.lang, "清除格式", "Clear format"), () => editor.chain().focus().unsetAllMarks().run(), <Eraser className="size-4" />, false, hasAtom)}
       <Separator orientation="vertical" className="mx-0.5 h-6 shrink-0 self-center" />
       {btn(tr(ctx.lang, "标题", "Heading"), () => editor.chain().focus().toggleHeading({ level: 2 }).run(), <Type className="size-4" />, editor.isActive("heading", { level: 2 }))}
       {btn(tr(ctx.lang, "引用", "Quote"), () => editor.chain().focus().toggleBlockquote().run(), <Quote className="size-4" />, editor.isActive("blockquote"))}
@@ -1197,23 +1192,6 @@ export function MobileToolbar({ editor, ctx }: { editor: Editor; ctx: EditorCtx 
       }, <IndentDecrease className="size-4" />)}
       {btn(tr(ctx.lang, "撤销", "Undo"), () => editor.chain().focus().undo().run(), <Undo2 className="size-4" />)}
       {btn(tr(ctx.lang, "重做", "Redo"), () => editor.chain().focus().redo().run(), <Redo2 className="size-4" />)}
-      {btn(tr(ctx.lang, "双链", "Wiki link"), () => insert("[["), <LinkIcon className="size-4" />)}
-      {btn(tr(ctx.lang, "标签", "Tag"), () => insert("#"), <Type className="size-4" />)}
-      <Separator orientation="vertical" className="mx-0.5 h-6 shrink-0 self-center" />
-      {["|", "`", "$", ">", "-", "[[", "]]"].map((symbol) => (
-        <Button
-          key={symbol}
-          type="button"
-          variant="ghost"
-          size="icon"
-          className="mono size-[38px] shrink-0 text-sm transition-transform motion-safe:active:scale-90"
-          aria-label={`${tr(ctx.lang, "插入", "Insert")} ${symbol}`}
-          onMouseDown={(event) => event.preventDefault()}
-          onClick={() => insert(symbol)}
-        >
-          {symbol}
-        </Button>
-      ))}
       <Separator orientation="vertical" className="mx-0.5 h-6 shrink-0 self-center" />
       {btn(tr(ctx.lang, "复制块", "Duplicate block"), () => {
         const block = currentBlock(editor);

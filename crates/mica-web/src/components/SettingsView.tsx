@@ -10,7 +10,6 @@ import {
   RefreshCw,
   RotateCcw,
   Trash2,
-  Copy,
   LogOut,
   HeartPulse,
   Paperclip,
@@ -31,12 +30,31 @@ import {
   type Prefs,
   type ShortcutBinding,
 } from "@/lib/prefs";
-import { formatDateTime, systemTimeZone, timezoneList } from "@/lib/format";
+import { formatDateTime, groupedTimeZones, systemTimeZone } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { ConfirmModal, Segmented, SettingSelect, Switch } from "./ui";
 import { Input } from "./ui/input";
 import { Badge } from "./ui/badge";
+import { Slider } from "./ui/slider";
 import type { ViewName } from "./Sidebar";
+
+const LINE_HEIGHTS = ["compact", "standard", "loose"] as const;
+
+const TEXT_FONTS = [
+  { value: "system-sans", zh: "系统无衬线", en: "System sans", groupZh: "无衬线", groupEn: "Sans", stack: '-apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif' },
+  { value: "rounded", zh: "圆体", en: "Rounded", groupZh: "无衬线", groupEn: "Sans", stack: 'ui-rounded, "SF Pro Rounded", system-ui, sans-serif' },
+  { value: "serif", zh: "衬线", en: "Serif", groupZh: "衬线", groupEn: "Serif", stack: 'Georgia, "Songti SC", "SimSun", serif' },
+  { value: "songti", zh: "宋体", en: "Songti / SimSun", groupZh: "衬线", groupEn: "Serif", stack: '"Songti SC", "STSong", "SimSun", serif' },
+  { value: "kaiti", zh: "楷体", en: "Kaiti", groupZh: "衬线", groupEn: "Serif", stack: '"Kaiti SC", "STKaiti", "KaiTi", serif' },
+];
+
+const MONO_FONTS = [
+  { value: "system-mono", zh: "系统等宽", en: "System mono", groupZh: "系统", groupEn: "System", stack: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace' },
+  { value: "menlo", zh: "Menlo", en: "Menlo", groupZh: "系统", groupEn: "System", stack: "Menlo, ui-monospace, monospace" },
+  { value: "consolas", zh: "Consolas", en: "Consolas", groupZh: "系统", groupEn: "System", stack: "Consolas, ui-monospace, monospace" },
+  { value: "jetbrains", zh: "JetBrains Mono", en: "JetBrains Mono", groupZh: "编程字体", groupEn: "Coding", stack: '"JetBrains Mono", ui-monospace, monospace' },
+  { value: "fira", zh: "Fira Code", en: "Fira Code", groupZh: "编程字体", groupEn: "Coding", stack: '"Fira Code", ui-monospace, monospace' },
+];
 
 type Tab = "general" | "appearance" | "editor" | "shortcuts" | "index" | "files" | "about";
 
@@ -136,8 +154,8 @@ export function SettingsView({
         });
         setConfigError(null);
       })
-      .catch((err) => {
-        if (!cancelled) setConfigError(err instanceof Error ? err.message : "Configuration unavailable");
+      .catch(() => {
+        if (!cancelled) setConfigError(tr(lang, "笔记库设置暂时读不到，请稍后重试。", "Vault settings are unavailable right now; try again later."));
       });
     return () => {
       cancelled = true;
@@ -293,13 +311,11 @@ export function SettingsView({
     }
   }
 
-  function sourceBadge(source: string | undefined, envVar?: string) {
+  function sourceBadge(source: string | undefined) {
     if (!source || source === "default" || source === "file") return null;
-    return (
-      <span className="src-tag" title={envVar}>
-        {source === "env" ? (envVar ?? "env") : source}
-      </span>
-    );
+    // Locked by the deployment: say so plainly, never name the
+    // environment variable / config mechanism behind it.
+    return <span className="src-tag">{tr(lang, "部署锁定", "Locked by deployment")}</span>;
   }
 
   function overrideDisabled(source: string | undefined) {
@@ -311,7 +327,7 @@ export function SettingsView({
     { id: "appearance", label: tr(lang, "外观", "Appearance"), icon: <Sun className="size-4" />, section: "pref" },
     { id: "editor", label: tr(lang, "编辑器", "Editor"), icon: <PenLine className="size-4" />, section: "pref" },
     { id: "shortcuts", label: tr(lang, "快捷键", "Shortcuts"), icon: <Keyboard className="size-4" />, section: "pref" },
-    { id: "index", label: tr(lang, "索引与搜索", "Index & search"), icon: <Search className="size-4" />, section: "vault" },
+    { id: "index", label: tr(lang, "搜索", "Search"), icon: <Search className="size-4" />, section: "vault" },
     { id: "files", label: tr(lang, "文件与存储", "Files & storage"), icon: <Folder className="size-4" />, section: "vault" },
     { id: "about", label: tr(lang, "关于", "About"), icon: <Info className="size-4" />, section: "vault" },
   ];
@@ -442,12 +458,15 @@ export function SettingsView({
                 desc={tr(lang, `界面按你选的时区显示时间。当前：${prefs.timezone === "system" ? systemTimeZone() : prefs.timezone}。`, `Times are shown in the selected zone. Current: ${prefs.timezone === "system" ? systemTimeZone() : prefs.timezone}.`)}
               >
                 <SettingSelect
+                  searchable
+                  searchPlaceholder={tr(lang, "搜索城市或时区…", "Search city or time zone…")}
+                  emptyLabel={tr(lang, "没有匹配的时区", "No matching time zone")}
                   value={prefs.timezone}
                   onChange={(value) => updatePref("timezone", value)}
                   ariaLabel={tr(lang, "时区", "Time zone")}
                   options={[
-                    { value: "system", label: tr(lang, `跟随系统（${systemTimeZone()}）`, `System (${systemTimeZone()})`) },
-                    ...timezoneList().map(([zone, label]) => ({ value: zone, label })),
+                    { value: "system", label: tr(lang, `跟随系统（${systemTimeZone()}）`, `System (${systemTimeZone()})`), group: tr(lang, "常用", "Common") },
+                    ...groupedTimeZones(lang),
                   ]}
                 />
               </SettingRow>
@@ -552,14 +571,19 @@ export function SettingsView({
                 desc={tr(lang, "编辑区标题与正文。未安装的字体会自动回退到系统字体。", "Headings and body text. Missing fonts fall back to the system font.")}
               >
                 <SettingSelect
+                  searchable
+                  searchPlaceholder={tr(lang, "搜索字体…", "Search fonts…")}
+                  emptyLabel={tr(lang, "没有匹配的字体", "No matching font")}
                   value={prefs.textFont}
                   onChange={(value) => updatePref("textFont", value)}
                   ariaLabel={tr(lang, "普通文本字体", "Text font")}
-                  options={[
-                    { value: "system-sans", label: tr(lang, "系统无衬线", "System sans") },
-                    { value: "serif", label: "Serif" },
-                    { value: "rounded", label: "Rounded" },
-                  ]}
+                  options={TEXT_FONTS.map((font) => ({
+                    value: font.value,
+                    label: tr(lang, font.zh, font.en),
+                    group: tr(lang, font.groupZh, font.groupEn),
+                    hint: "Aa 永",
+                    sampleStyle: { fontFamily: font.stack },
+                  }))}
                 />
               </SettingRow>
               <SettingRow
@@ -567,32 +591,36 @@ export function SettingsView({
                 desc={tr(lang, "代码块、行内代码与 Markdown 源码。", "Code blocks, inline code and Markdown source.")}
               >
                 <SettingSelect
+                  searchable
+                  searchPlaceholder={tr(lang, "搜索字体…", "Search fonts…")}
+                  emptyLabel={tr(lang, "没有匹配的字体", "No matching font")}
                   value={prefs.monoFont}
                   onChange={(value) => updatePref("monoFont", value)}
                   ariaLabel={tr(lang, "等宽字体", "Monospace font")}
-                  options={[
-                    { value: "system-mono", label: tr(lang, "系统等宽", "System mono") },
-                    { value: "jetbrains", label: "JetBrains Mono" },
-                    { value: "menlo", label: "Menlo" },
-                  ]}
+                  options={MONO_FONTS.map((font) => ({
+                    value: font.value,
+                    label: tr(lang, font.zh, font.en),
+                    group: tr(lang, font.groupZh, font.groupEn),
+                    hint: "Aa 0O1l",
+                    sampleStyle: { fontFamily: font.stack },
+                  }))}
                 />
               </SettingRow>
               <SettingRow
                 title={tr(lang, "字号", "Font size")}
                 desc={tr(lang, "只影响正文，不放大侧边栏和属性区。", "Affects note text only, not the sidebar or properties.")}
               >
-                <div className="font-scale">
-                  {[15, 15.5, 16, 16.5, 17, 17.5, 18].map((size) => (
-                    <button
-                      key={size}
-                      type="button"
-                      className={cn(prefs.editorFont === size && "active")}
-                      onClick={() => updatePref("editorFont", size)}
-                      title={`${size}px`}
-                    >
-                      <span style={{ fontSize: size }}>A</span>
-                    </button>
-                  ))}
+                <div className="font-slider">
+                  <span className="fs-end" aria-hidden="true">A</span>
+                  <Slider
+                    value={[prefs.editorFont]}
+                    min={14}
+                    max={20}
+                    step={0.5}
+                    onValueChange={([value]) => updatePref("editorFont", value)}
+                    aria-label={tr(lang, "字号", "Font size")}
+                  />
+                  <span className="fs-end large" aria-hidden="true">A</span>
                   <span key={prefs.editorFont} className="fs-readout fs-pop">{prefs.editorFont}px</span>
                 </div>
               </SettingRow>
@@ -600,16 +628,23 @@ export function SettingsView({
                 title={tr(lang, "行高", "Line height")}
                 desc={tr(lang, "正文行距，宽松更适合长文阅读。", "Body line spacing; loose is easier for long reading.")}
               >
-                <Segmented
-                  label={tr(lang, "行高", "Line height")}
-                  value={prefs.lineHeight}
-                  options={[
-                    { value: "compact", label: tr(lang, "紧凑", "Compact") },
-                    { value: "standard", label: tr(lang, "标准", "Standard") },
-                    { value: "loose", label: tr(lang, "宽松", "Loose") },
-                  ]}
-                  onChange={(value) => updatePref("lineHeight", value)}
-                />
+                <div className="font-slider">
+                  <Slider
+                    value={[LINE_HEIGHTS.indexOf(prefs.lineHeight)]}
+                    min={0}
+                    max={2}
+                    step={1}
+                    onValueChange={([value]) => updatePref("lineHeight", LINE_HEIGHTS[value] ?? "standard")}
+                    aria-label={tr(lang, "行高", "Line height")}
+                  />
+                  <span className="fs-readout">
+                    {prefs.lineHeight === "compact"
+                      ? tr(lang, "紧凑", "Compact")
+                      : prefs.lineHeight === "loose"
+                        ? tr(lang, "宽松", "Loose")
+                        : tr(lang, "标准", "Standard")}
+                  </span>
+                </div>
               </SettingRow>
               <h4 className="setting-subhead">{tr(lang, "输入", "Input")}</h4>
               <SettingRow
@@ -631,8 +666,8 @@ export function SettingsView({
                 <Switch checked={prefs.spellcheck} onChange={(value) => updatePref("spellcheck", value)} label={tr(lang, "拼写检查", "Spell check")} />
               </SettingRow>
               <h4 className="setting-subhead">{tr(lang, "保存", "Saving")}</h4>
-              <SettingRow title={tr(lang, "保存方式", "Saving")} desc={tr(lang, "修改后点击保存或按快捷键保存；冲突时会提示。", "Save with the button or shortcut; conflicts are surfaced before overwriting.")}>
-                <span className="setting-value">{tr(lang, "手动保存 · 冲突提示", "Manual save · conflict warning")}</span>
+              <SettingRow title={tr(lang, "保存方式", "Saving")} desc={tr(lang, "编辑后自动保存，顶栏会显示保存状态；也可以按保存快捷键立即保存。笔记在别处被修改时会先提示，不会直接覆盖。", "Edits save automatically (the top bar shows the state); the save shortcut saves immediately. If the note changed elsewhere you are asked before anything is overwritten.")}>
+                <span className="setting-value">{tr(lang, "自动保存 · 冲突提示", "Autosave · conflict warning")}</span>
               </SettingRow>
               <SettingRow
                 title={tr(lang, "模板管理", "Templates")}
@@ -824,30 +859,30 @@ export function SettingsView({
 
           {tab === "index" && (
             <section className="settings-panel">
-              <h3 className="setting-group-title">{tr(lang, "索引与搜索", "Index & search")}</h3>
-              <h4 className="setting-subhead">{tr(lang, "索引状态", "Index status")}</h4>
+              <h3 className="setting-group-title">{tr(lang, "搜索", "Search")}</h3>
+              <h4 className="setting-subhead">{tr(lang, "搜索状态", "Search status")}</h4>
               <SettingRow
-                title={tr(lang, "当前索引", "Current index")}
+                title={tr(lang, "可搜索笔记", "Searchable notes")}
                 desc={tr(lang, "文件变化会自动更新搜索；需要时可手动重建。", "File changes update search automatically; rebuild manually when needed.")}
               >
                 <Badge variant="secondary" className={cn("badge", indexStatus?.needs_rebuild ? "amber" : "green")}>
                   {indexStatus
-                    ? `${indexStatus.note_count} ${tr(lang, "篇", "notes")} · ${indexStatus.needs_rebuild ? tr(lang, "建议重建", "Rebuild recommended") : tr(lang, "索引就绪", "Ready")}`
+                    ? `${indexStatus.note_count} ${tr(lang, "篇", "notes")} · ${indexStatus.needs_rebuild ? tr(lang, "建议重新整理", "Refresh recommended") : tr(lang, "搜索就绪", "Ready")}`
                     : tr(lang, "状态未知", "Unavailable")}
                 </Badge>
               </SettingRow>
               <SettingRow
-                title={tr(lang, "重建索引", "Rebuild index")}
-                desc={tr(lang, "重新整理全部笔记的搜索索引。不会修改笔记内容，重建时不影响阅读和编辑。", "Reorganizes the search index without changing notes. Editing stays available while rebuilding.")}
+                title={tr(lang, "重新整理搜索", "Refresh search")}
+                desc={tr(lang, "重新整理全部笔记的搜索数据。不会修改笔记内容，整理时不影响阅读和编辑。", "Reorganizes search data for all notes without changing them. Reading and editing stay available meanwhile.")}
               >
                 <button type="button" className="btn btn-outline" onClick={onReindex} disabled={reindexing}>
                   <RefreshCw className={cn("size-3.5", reindexing && "animate-spin")} />
-                  {reindexing ? tr(lang, "重建中…", "Rebuilding…") : tr(lang, "重建索引", "Rebuild index")}
+                  {reindexing ? tr(lang, "整理中…", "Refreshing…") : tr(lang, "重新整理", "Refresh")}
                 </button>
               </SettingRow>
               {indexStatus && (
                 <div className="index-times">
-                  <span>{tr(lang, "上次重建", "Last rebuilt")} {formatDateTime(indexStatus.last_rebuilt_at, prefs)}</span>
+                  <span>{tr(lang, "上次整理", "Last refreshed")} {formatDateTime(indexStatus.last_rebuilt_at, prefs)}</span>
                   <span>{tr(lang, "耗时", "Duration")} {indexStatus.last_rebuild_duration_ms} ms</span>
                 </div>
               )}
@@ -857,7 +892,7 @@ export function SettingsView({
                 desc={tr(lang, "全文搜索也能按别名找到笔记。", "Find notes by alias in full-text search.")}
               >
                 <div className="flex items-center gap-2">
-                  {sourceBadge(config?.search.aliases.source, config?.search.aliases.env_var)}
+                  {sourceBadge(config?.search.aliases.source)}
                   <Switch
                     checked={draft.searchAliases}
                     disabled={!config || overrideDisabled(config.search.aliases.source)}
@@ -871,7 +906,7 @@ export function SettingsView({
                 desc={tr(lang, "全文搜索同时查找标签；#标签 搜索不受此开关影响，始终只搜标签。", "Full-text search also matches tags. #tag search is unaffected and always searches tags only.")}
               >
                 <div className="flex items-center gap-2">
-                  {sourceBadge(config?.search.tags.source, config?.search.tags.env_var)}
+                  {sourceBadge(config?.search.tags.source)}
                   <Switch
                     checked={draft.searchTags}
                     disabled={!config || overrideDisabled(config.search.tags.source)}
@@ -889,7 +924,7 @@ export function SettingsView({
                 )}
               >
                 <div className="flex items-center gap-2">
-                  {sourceBadge(config?.search.attachments.source, config?.search.attachments.env_var)}
+                  {sourceBadge(config?.search.attachments.source)}
                   <Switch
                     checked={draft.searchAttachments}
                     disabled={!config || overrideDisabled(config.search.attachments.source)}
@@ -927,13 +962,16 @@ export function SettingsView({
                 desc={tr(lang, "决定模板日期、星期与收件箱命名，所有设备与命令行共用同一口径；只影响日期语义，不改变时间的本机显示。", "Defines template dates, weekdays and inbox naming across devices and the CLI; it does not change local display of timestamps.")}
               >
                 <div className="flex items-center gap-2">
-                  {sourceBadge(config?.timezone.source, config?.timezone.env_var)}
+                  {sourceBadge(config?.timezone.source)}
                   <SettingSelect
+                    searchable
+                    searchPlaceholder={tr(lang, "搜索城市或时区…", "Search city or time zone…")}
+                    emptyLabel={tr(lang, "没有匹配的时区", "No matching time zone")}
                     value={draft.vaultTimezone}
                     disabled={!config || overrideDisabled(config.timezone.source)}
                     onChange={(value) => setDraft({ ...draft, vaultTimezone: value })}
                     ariaLabel={tr(lang, "库时区", "Vault time zone")}
-                    options={timezoneList().map(([zone, label]) => ({ value: zone, label }))}
+                    options={groupedTimeZones(lang)}
                   />
                 </div>
               </SettingRow>
@@ -942,7 +980,7 @@ export function SettingsView({
                 desc={tr(lang, "模板里星期等文字的语言，跟着笔记库走；界面语言在「通用」里单独选，只影响这台设备。", "Language for weekday text in templates; travels with the vault. Interface language is separate, under General.")}
               >
                 <div className="flex items-center gap-2">
-                  {sourceBadge(config?.locale.source, config?.locale.env_var)}
+                  {sourceBadge(config?.locale.source)}
                   <Segmented
                     label={tr(lang, "库语言", "Vault language")}
                     value={draft.vaultLocale}
@@ -961,7 +999,7 @@ export function SettingsView({
                 desc={tr(lang, "新附件存到这里。改目录只影响之后的新附件，已有附件留在原地。", "New attachments are stored here. Changing this only affects future uploads.")}
               >
                 <div className="flex items-center gap-2">
-                  {sourceBadge(config?.attachments.directory.source, config?.attachments.directory.env_var)}
+                  {sourceBadge(config?.attachments.directory.source)}
                   <Input
                     className="setting-input mono"
                     value={draft.attachmentsDirectory}
@@ -978,7 +1016,7 @@ export function SettingsView({
                 desc={tr(lang, "快速捕获的新笔记存到这里。改目录只影响之后的新捕获，已有笔记留在原地。", "Quick captures are stored here. Changing this only affects future captures.")}
               >
                 <div className="flex items-center gap-2">
-                  {sourceBadge(config?.inbox.directory.source, config?.inbox.directory.env_var)}
+                  {sourceBadge(config?.inbox.directory.source)}
                   <Input
                     className="setting-input mono"
                     value={draft.inboxDirectory}
@@ -992,11 +1030,11 @@ export function SettingsView({
               </SettingRow>
               <SettingRow
                 title={tr(lang, "模板目录", "Templates folder")}
-                desc={tr(lang, "模板固定放在 .mica/templates，系统目录隐藏且不进索引，不可改。配置文件在 .mica/config.toml。", "Templates always live in .mica/templates. The system folder is hidden, never indexed, and cannot be moved. Configuration lives in .mica/config.toml.")}
+                desc={tr(lang, "模板由 Mica 统一管理，在「模板管理」里新建和编辑，不用操心存放位置。", "Templates are managed by Mica — create and edit them on the Templates page.")}
               >
                 <Input
                   className="setting-input mono"
-                  value={config?.templates.directory.value ?? ".mica/templates"}
+                  value={tr(lang, "由 Mica 管理", "Managed by Mica")}
                   disabled
                   aria-label={tr(lang, "模板目录", "Templates folder")}
                   spellCheck={false}
@@ -1007,7 +1045,7 @@ export function SettingsView({
                 desc={tr(lang, "粘贴或拖入图片时自动保存并插入正文；手动上传的附件保留原文件名，同名自动加后缀。", "Pasted images are saved automatically; manual uploads keep their names and collisions get a suffix.")}
               >
                 <div className="flex items-center gap-2">
-                  {sourceBadge(config?.attachments.paste_image.source, config?.attachments.paste_image.env_var)}
+                  {sourceBadge(config?.attachments.paste_image.source)}
                   <Switch
                     checked={draft.pasteImage}
                     disabled={!config || overrideDisabled(config.attachments.paste_image.source)}
@@ -1031,8 +1069,8 @@ export function SettingsView({
                   historyStatus?.enabled
                     ? tr(lang, "版本历史已开启，笔记的旧版本可随时查看和恢复。", "Version history is enabled; older note versions can be viewed and restored anytime.")
                     : historyStatus && !historyStatus.git_available
-                      ? tr(lang, "当前环境未找到 Git，无法开启版本历史。", "Git was not found in this environment, so history cannot be enabled.")
-                      : tr(lang, "开启后会在笔记库中初始化 Git 仓库，并记录之后的版本。", "Enabling initializes a Git repository in the vault and records versions from then on.")
+                      ? tr(lang, "当前环境不支持版本历史，无法开启。", "Version history is not supported in this environment.")
+                      : tr(lang, "开启后会记录之后的每个版本，可随时查看和恢复。", "Once enabled, later versions are recorded and can be viewed or restored anytime.")
                 }
               >
                 <div className="flex items-center gap-2 flex-wrap justify-end">
@@ -1071,30 +1109,31 @@ export function SettingsView({
               {historyStatus?.enabled && (
                 <div className="history-settings-status">
                   <span>
-                    {tr(lang, "自动提交", "Auto commit")}：
+                    {tr(lang, "最近记录", "Latest version")}：
                     {historyStatus.last_auto_commit_at
                       ? formatDateTime(historyStatus.last_auto_commit_at, prefs)
                       : tr(lang, "尚无记录", "Not yet")}
                   </span>
-                  <span>{tr(lang, "未提交修改", "Uncommitted")}：{historyStatus.dirty_files}</span>
+                  <span>{tr(lang, "未记录修改", "Unrecorded changes")}：{historyStatus.dirty_files}</span>
                   {historyStatus.last_push_error && (
                     <span className="text-[var(--destructive)]">
-                      {tr(lang, "上次推送失败", "Last push failed")}：{historyStatus.last_push_error}
+                      {tr(lang, "上次远端备份失败，本地版本不受影响。", "The last remote backup failed; local versions are unaffected.")}
                     </span>
                   )}
-                  {(historyStatus.warnings ?? []).map((warning) => (
-                    <span key={warning} className="text-[#b45309]">
-                      <AlertTriangle className="size-3 inline" /> {warning}
+                  {(historyStatus.warnings ?? []).length > 0 && (
+                    <span className="text-[#b45309]">
+                      <AlertTriangle className="size-3 inline" />{" "}
+                      {tr(lang, "版本历史有需要注意的状态，请检查备份设置。", "Version history needs attention; check the backup settings.")}
                     </span>
-                  ))}
+                  )}
                 </div>
               )}
               <SettingRow
                 title={tr(lang, "自动记版本", "Automatic versions")}
-                desc={tr(lang, "开启后，serve 常驻运行时停止编辑约 5 分钟会自动记一个版本；关闭后仅保留手动提交与恢复前的自动记录。", "When on, the running server records a version about 5 minutes after edits pause; when off, only manual commits and pre-restore snapshots are recorded.")}
+                desc={tr(lang, "开启后，停止编辑约 5 分钟会自动记一个版本；关闭后只在恢复旧版本前自动记录。", "When on, a version is recorded about 5 minutes after edits pause; when off, only pre-restore snapshots are recorded.")}
               >
                 <div className="flex items-center gap-2">
-                  {sourceBadge(config?.history.auto_commit.source, config?.history.auto_commit.env_var)}
+                  {sourceBadge(config?.history.auto_commit.source)}
                   <Switch
                     checked={draft.historyAutoCommit}
                     disabled={!config || overrideDisabled(config.history.auto_commit.source)}
@@ -1105,16 +1144,16 @@ export function SettingsView({
               </SettingRow>
               <SettingRow
                 title={tr(lang, "远端备份地址", "Remote backup address")}
-                desc={tr(lang, "可选。填写 Git 远端名称或地址后，可开启自动备份；留空则只保留本地版本历史。", "Optional Git remote name or URL. Leave blank to keep local history only.")}
+                desc={tr(lang, "可选。填写远端备份地址后，可开启自动备份；留空则只保留本地版本历史。", "Optional remote backup address. Leave blank to keep local history only.")}
               >
                 <div className="flex items-center gap-2">
-                  {sourceBadge(config?.history.remote.source, config?.history.remote.env_var)}
+                  {sourceBadge(config?.history.remote.source)}
                   <Input
                     className="setting-input mono"
                     value={draft.historyRemote}
                     disabled={!config || overrideDisabled(config.history.remote.source)}
                     onChange={(e) => setDraft({ ...draft, historyRemote: e.target.value })}
-                    placeholder={tr(lang, "origin 或 git@example.com:notes.git", "origin or git@example.com:notes.git")}
+                    placeholder={tr(lang, "远端备份地址", "Remote backup address")}
                     aria-label={tr(lang, "远端备份地址", "Remote backup address")}
                     spellCheck={false}
                   />
@@ -1122,10 +1161,10 @@ export function SettingsView({
               </SettingRow>
               <SettingRow
                 title={tr(lang, "自动备份", "Automatic backup")}
-                desc={tr(lang, "默认关闭。开启后每个新版本会自动推送到远端；推送失败不会阻塞本地提交，并会在状态中提示。", "Off by default. When on, each new version is pushed to the remote; push failures never block local commits and are reported in status.")}
+                desc={tr(lang, "默认关闭。开启后每个新版本会自动备份到远端；备份失败不会影响本地记录，并会在状态中提示。", "Off by default. When on, each new version is backed up remotely; backup failures never affect local history and are reported in status.")}
               >
                 <div className="flex items-center gap-2">
-                  {sourceBadge(config?.history.auto_push.source, config?.history.auto_push.env_var)}
+                  {sourceBadge(config?.history.auto_push.source)}
                   <Switch
                     checked={draft.historyAutoPush}
                     disabled={!config || overrideDisabled(config.history.auto_push.source)}
@@ -1137,7 +1176,7 @@ export function SettingsView({
               <h4 className="setting-subhead">{tr(lang, "账号", "Account")}</h4>
               <SettingRow
                 title={tr(lang, "用户名", "Username")}
-                desc={tr(lang, "登录时用的名字，由部署环境管理。", "The name used to sign in, managed by the deployment environment.")}
+                desc={tr(lang, "登录时用的名字。", "The name used to sign in.")}
               >
                 <Input className="setting-input" value={auth.username ?? ""} readOnly aria-label={tr(lang, "用户名", "Username")} />
               </SettingRow>
@@ -1148,32 +1187,12 @@ export function SettingsView({
                 <Input className="setting-input" value={auth.nickname ?? ""} readOnly aria-label={tr(lang, "昵称", "Nickname")} />
               </SettingRow>
               <SettingRow
-                title={tr(lang, "部署配置", "Deployment config")}
-                desc={tr(lang, "凭据只通过环境变量或命令行提供，不会写入笔记库。", "Credentials are provided only through environment variables or the command line and are never stored in the vault.")}
+                title={tr(lang, "登录状态", "Sign-in")}
+                desc={tr(lang, "登出后需要重新登录才能继续使用。", "After signing out you will need to sign in again.")}
               >
-                <div className="flex flex-wrap gap-2 justify-end">
-                  <button
-                    type="button"
-                    className="btn btn-outline"
-                    onClick={() => {
-                      const text = [
-                        `MICA_USERNAME=${auth.username ?? ""}`,
-                        `MICA_NICKNAME=${auth.nickname ?? ""}`,
-                        "MICA_PASSWORD=",
-                        "MICA_API_TOKEN=",
-                      ].join("\n");
-                      void navigator.clipboard?.writeText(text).then(
-                        () => onToast(tr(lang, "已复制部署配置模板", "Deployment template copied"), "success"),
-                        () => onToast(tr(lang, "无法访问剪贴板", "Clipboard unavailable"), "error"),
-                      );
-                    }}
-                  >
-                    <Copy className="size-3.5" /> {tr(lang, "复制部署配置", "Copy config")}
-                  </button>
-                  <button type="button" className="btn btn-outline" onClick={onLogout}>
-                    <LogOut className="size-3.5" /> {tr(lang, "登出", "Sign out")}
-                  </button>
-                </div>
+                <button type="button" className="btn btn-outline" onClick={onLogout}>
+                  <LogOut className="size-3.5" /> {tr(lang, "登出", "Sign out")}
+                </button>
               </SettingRow>
               <h4 className="setting-subhead">{tr(lang, "回收站", "Trash")}</h4>
               <SettingRow
@@ -1196,7 +1215,7 @@ export function SettingsView({
                 title={tr(lang, "版本", "Version")}
                 desc={tr(lang, "为一个人准备的笔记：文件就是普通 Markdown，随时能带走。", "A note-taking space for one person: plain Markdown files you can take anywhere.")}
               >
-                <span className="setting-value">{tr(lang, "单用户版", "Single-user")}</span>
+                <span className="setting-value">Mica {__MICA_VERSION__} · {tr(lang, "单用户版", "Single-user")}</span>
               </SettingRow>
               <SettingRow
                 title={tr(lang, "数据归属", "Your data")}

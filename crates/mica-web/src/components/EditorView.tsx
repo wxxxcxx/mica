@@ -3,9 +3,7 @@ import {
   AtSign,
   ChevronRight,
   Clock,
-  Copy,
   FileCode2,
-  FileText,
   History,
   ImagePlus,
   SlidersHorizontal,
@@ -39,7 +37,7 @@ import {
   pushSourceUndo,
   type SourceUndoStacks,
 } from "@/lib/sourceUndo";
-import { stripFrontmatter } from "@/lib/markdown";
+import { splitFrontmatter } from "@/lib/markdown";
 import {
   buildSavePayload,
   isDirty,
@@ -65,13 +63,15 @@ type WikiCompletion = {
 type SavedSnapshot = SaveBaseline;
 
 function snapshotFromNote(note: NoteDetail): SavedSnapshot {
+  const split = splitFrontmatter(note.content, note.frontmatter_format);
   return {
+    prefix: split.prefix,
     title: note.title,
     icon: note.icon ?? "",
     cover: note.cover ?? "",
     tags: [...note.tags],
     aliases: [...(note.aliases ?? [])],
-    body: stripFrontmatter(note.content, note.frontmatter_format),
+    body: split.body,
     hash: note.content_hash ?? "",
   };
 }
@@ -83,7 +83,6 @@ export function EditorView({
   allNotes,
   attachments,
   onSaved,
-  onOpenNote,
   onWiki,
   onOpenTag,
   onToast,
@@ -120,6 +119,12 @@ export function EditorView({
   const [body, setBody] = useState(initialBody);
   const [baseline, setBaseline] = useState<SavedSnapshot>(() => snapshotFromNote(note));
   const [sourceMode, setSourceMode] = useState(false);
+  // Whole-file text (frontmatter included) while source mode is on.
+  const [sourceText, setSourceText] = useState<string | null>(() =>
+    initial.hits.length > 0 ? note.content : null,
+  );
+  const sourceTextRef = useRef(sourceText);
+  sourceTextRef.current = sourceText;
   // ADR 0019 guard: bodies with constructs Tiptap would corrupt open in
   // source mode until the user explicitly opts into block editing.
   const [guardOverride, setGuardOverride] = useState(false);
@@ -194,11 +199,13 @@ export function EditorView({
   aliasesRef.current = aliases;
   notePathRef.current = note.path;
   conflictRef.current = conflict;
-  const dirty = isDirty({ title, icon, cover, tags, aliases, body }, baseline);
+  const dirty = isDirty({ title, icon, cover, tags, aliases, body, sourceText }, baseline);
 
   const guardHits = guardSnapshot.hits;
   const guarded = guardHits.length > 0 && !guardOverride;
   const effectiveSource = sourceMode || guarded;
+  const effectiveSourceRef = useRef(effectiveSource);
+  effectiveSourceRef.current = effectiveSource;
 
   function setBaselineSnapshot(next: SavedSnapshot) {
     baselineRef.current = next;
@@ -209,12 +216,40 @@ export function EditorView({
     sourceUndoRef.current = { undo: [], redo: [] };
   }
 
-  // Leaving source mode drops the source undo stack so a later source
-  // session can never jump back over Tiptap edits.
-  function toggleSourceMode() {
+  // Entering source mode flushes first so the whole-file text starts
+  // from the saved frontmatter; leaving flushes the source edits and
+  // re-derives title/tags/body from the saved file. If the flush fails
+  // (conflict), stay put — the dialog owns the next step. Leaving also
+  // drops the source undo stack so a later source session can never
+  // jump back over Tiptap edits.
+  async function enterSourceMode() {
+    if (!(await flushRef.current())) return;
     clearSourceUndo();
     setCompletion(null);
-    setSourceMode((value) => !value);
+    setSourceText((baselineRef.current.prefix ?? "") + bodyRef.current);
+    setSourceMode(true);
+  }
+
+  async function exitSourceMode() {
+    if (!(await flushRef.current())) return;
+    clearSourceUndo();
+    setCompletion(null);
+    const snapshot = baselineRef.current;
+    setTitle(snapshot.title);
+    setIcon(snapshot.icon);
+    setCover(snapshot.cover);
+    setTags(snapshot.tags);
+    setAliases(snapshot.aliases);
+    bodyRef.current = snapshot.body;
+    setBody(snapshot.body);
+    setSourceText(null);
+    setGuardOverride(true);
+    setSourceMode(false);
+  }
+
+  function toggleSourceMode() {
+    if (effectiveSourceRef.current) void exitSourceMode();
+    else void enterSourceMode();
   }
 
   useEffect(() => {
@@ -246,10 +281,10 @@ export function EditorView({
     setConflictBusy(false);
     keepalivePayloadRef.current = null;
     setGuardOverride(false);
-    setGuardSnapshot({
-      path: note.path,
-      hits: noteBodyAndGuard(note.content, note.frontmatter_format).hits,
-    });
+    const hits = noteBodyAndGuard(note.content, note.frontmatter_format).hits;
+    setGuardSnapshot({ path: note.path, hits });
+    setSourceMode(false);
+    setSourceText(hits.length > 0 ? note.content : null);
     setSaveState("saved");
     retryDelayRef.current = 1000;
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -344,7 +379,7 @@ export function EditorView({
    * nothing (or undid older typing).
    */
   function applyDiscreteBody(next: string, caretAfter: number, caretBefore: number) {
-    const previous = bodyRef.current;
+    const previous = sourceTextRef.current ?? bodyRef.current;
     if (previous === next) return;
     pushSourceUndo(sourceUndoRef.current, {
       before: previous,
@@ -352,8 +387,8 @@ export function EditorView({
       caretBefore,
       caretAfter,
     });
-    bodyRef.current = next;
-    setBody(next);
+    sourceTextRef.current = next;
+    setSourceText(next);
   }
 
   function restoreSourceCaret(caret: number) {
@@ -367,25 +402,25 @@ export function EditorView({
   }
 
   function undoEdit() {
-    const applied = applySourceUndo(sourceUndoRef.current, bodyRef.current);
+    const applied = applySourceUndo(sourceUndoRef.current, sourceTextRef.current ?? bodyRef.current);
     if (!applied) {
       onToast(tr(lang, "没有可撤销的操作", "Nothing to undo"), "info");
       return;
     }
-    bodyRef.current = applied.value;
-    setBody(applied.value);
+    sourceTextRef.current = applied.value;
+    setSourceText(applied.value);
     setCompletion(null);
     restoreSourceCaret(applied.caret);
   }
 
   function redoEdit() {
-    const applied = applySourceRedo(sourceUndoRef.current, bodyRef.current);
+    const applied = applySourceRedo(sourceUndoRef.current, sourceTextRef.current ?? bodyRef.current);
     if (!applied) {
       onToast(tr(lang, "没有可重做的操作", "Nothing to redo"), "info");
       return;
     }
-    bodyRef.current = applied.value;
-    setBody(applied.value);
+    sourceTextRef.current = applied.value;
+    setSourceText(applied.value);
     setCompletion(null);
     restoreSourceCaret(applied.caret);
   }
@@ -399,6 +434,7 @@ export function EditorView({
 
   function currentFields(): SaveFields {
     return {
+      sourceText: sourceTextRef.current,
       title: titleRef.current,
       icon: iconRef.current,
       cover: coverRef.current,
@@ -472,8 +508,21 @@ export function EditorView({
       conflictRef.current = false;
       setConflict(false);
       retryDelayRef.current = 1000;
+      if (sourceTextRef.current != null) {
+        // Frontmatter may have changed title/tags/icon/cover; reflect
+        // the saved file in the head (the textarea keeps the user's
+        // current text, which may already be ahead of this save).
+        const snapshot = snapshotFromNote(updated);
+        setTitle(snapshot.title);
+        setIcon(snapshot.icon);
+        setCover(snapshot.cover);
+        setTags(snapshot.tags);
+        setAliases(snapshot.aliases);
+        bodyRef.current = snapshot.body;
+        setBody(snapshot.body);
+      }
       setSaveState(computeDirty() ? "dirty" : "saved");
-      onToast(tr(lang, "已保存", "Saved"), "success");
+      // No toast per autosave: the top-bar save state is the signal.
       return true;
     } catch (err) {
       if (notePathRef.current !== path) return true;
@@ -552,7 +601,9 @@ export function EditorView({
         }
         const fields = currentFields();
         const serverMatchesLocal =
-          server.body === fields.body &&
+          fields.sourceText != null
+            ? (server.prefix ?? "") + server.body === fields.sourceText
+            : server.body === fields.body &&
           (server.title === fields.title.trim() || fields.title.trim() === "") &&
           server.icon === fields.icon.trim() &&
           server.cover === fields.cover.trim() &&
@@ -625,7 +676,10 @@ export function EditorView({
           created = await apiClient.createNote({
             title: fields.title.trim() || baselineRef.current.title || tr(lang, "无标题", "Untitled"),
             path: `${dir}${stem}${suffix}.md`,
-            body: fields.body,
+            body:
+              fields.sourceText != null
+                ? splitFrontmatter(fields.sourceText).body
+                : fields.body,
             tags: fields.tags,
             aliases: fields.aliases,
             ...(fields.icon.trim() ? { icon: fields.icon.trim() } : {}),
@@ -714,7 +768,7 @@ export function EditorView({
     }, delay);
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dirty, title, tags, aliases, cover, icon, body, baseline, saveState, conflict, errorNonce]);
+  }, [dirty, title, tags, aliases, cover, icon, body, sourceText, baseline, saveState, conflict, errorNonce]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -750,8 +804,8 @@ export function EditorView({
       // insert is exactly undoable; otherwise the native stack owns
       // Ctrl+Z for ordinary typing.
       const applicable = isUndo
-        ? applicableSourceUndo(sourceUndoRef.current, bodyRef.current)
-        : applicableSourceRedo(sourceUndoRef.current, bodyRef.current);
+        ? applicableSourceUndo(sourceUndoRef.current, sourceTextRef.current ?? bodyRef.current)
+        : applicableSourceRedo(sourceUndoRef.current, sourceTextRef.current ?? bodyRef.current);
       if (inSourceEditor && !applicable) return;
       if (!applicable) return;
       event.preventDefault();
@@ -864,12 +918,7 @@ export function EditorView({
   }
 
   function handleSourceSymbolDone() {
-    if (effectiveSource) {
-      clearSourceUndo();
-      setCompletion(null);
-      setSourceMode(false);
-      setGuardOverride(true);
-    }
+    if (effectiveSource) void exitSourceMode();
   }
 
   const wikiTargets = useMemo(() => {
@@ -998,16 +1047,7 @@ export function EditorView({
           type="button"
           className={cn("btn btn-ghost btn-xs", effectiveSource && "active")}
           aria-pressed={effectiveSource}
-          onClick={() => {
-            clearSourceUndo();
-            setCompletion(null);
-            if (effectiveSource) {
-              setGuardOverride(true);
-              setSourceMode(false);
-            } else {
-              setSourceMode(true);
-            }
-          }}
+          onClick={toggleSourceMode}
         >
           <FileCode2 className="size-3.5" />
           {effectiveSource ? tr(lang, "块编辑", "Blocks") : tr(lang, "源码模式", "Source")}
@@ -1118,6 +1158,8 @@ export function EditorView({
               }}
               placeholder={tr(lang, "无标题", "Untitled")}
               aria-label={tr(lang, "标题", "Title")}
+              readOnly={effectiveSource}
+              title={effectiveSource ? tr(lang, "源码模式下在 frontmatter 里改标题", "Edit the title in the frontmatter while in source mode") : undefined}
             />
           </div>
           <button
@@ -1128,11 +1170,11 @@ export function EditorView({
             onClick={() => setPropsOpen((v) => !v)}
           >
             <SlidersHorizontal className="size-3.5" />
-            <span>{tr(lang, "属性 · 别名 / 标签 / 源文件", "Properties · aliases / tags / source")}</span>
+            <span>{tr(lang, "属性 · 别名 / 标签", "Properties · aliases / tags")}</span>
             <ChevronRight className="size-3.5 props-toggle-chev" />
           </button>
           {propsOpen && (
-            <div className="props" id="page-props">
+            <fieldset className="props" id="page-props" disabled={effectiveSource}>
               <div className="prop-row">
                 <span className="prop-label">
                   <AtSign className="size-3.5" />
@@ -1214,29 +1256,6 @@ export function EditorView({
               </div>
               <div className="prop-row">
                 <span className="prop-label">
-                  <FileText className="size-3.5" />
-                  {tr(lang, "源文件", "Source file")}
-                </span>
-                <div className="prop-values">
-                  <span className="mono prop-path">{note.path}</span>
-                  <button
-                    type="button"
-                    className="prop-copy"
-                    title={tr(lang, "复制路径", "Copy path")}
-                    aria-label={tr(lang, "复制路径", "Copy path")}
-                    onClick={() => {
-                      void navigator.clipboard?.writeText(note.path).then(
-                        () => onToast(tr(lang, "已复制源文件路径", "Source path copied"), "success"),
-                        () => onToast(tr(lang, "无法访问剪贴板", "Clipboard unavailable"), "error"),
-                      );
-                    }}
-                  >
-                    <Copy className="size-3.5" />
-                  </button>
-                </div>
-              </div>
-              <div className="prop-row">
-                <span className="prop-label">
                   <Clock className="size-3.5" />
                   {tr(lang, "更新时间", "Updated")}
                 </span>
@@ -1251,7 +1270,7 @@ export function EditorView({
                   </span>
                 </div>
               </div>
-            </div>
+            </fieldset>
           )}
           <div className="props-sep" aria-hidden="true" />
           {guarded && (
@@ -1269,7 +1288,7 @@ export function EditorView({
                 variant="outline"
                 size="xs"
                 className="shrink-0 transition-transform motion-safe:active:scale-95"
-                onClick={() => { clearSourceUndo(); setCompletion(null); setGuardOverride(true); setSourceMode(false); }}
+                onClick={() => void exitSourceMode()}
               >
                 {tr(lang, "仍用块编辑", "Use block editor anyway")}
               </Button>
@@ -1279,10 +1298,11 @@ export function EditorView({
             <textarea
               ref={sourceRef}
               className="source-editor"
-              value={body}
+              value={sourceText ?? body}
               onChange={(e) => {
                 sourceUndoRef.current.redo = [];
-                setBody(e.target.value);
+                sourceTextRef.current = e.target.value;
+                setSourceText(e.target.value);
               }}
               onMouseUp={(e) => detectCompletion(e)}
               onKeyUp={(e) => detectCompletion(e)}
@@ -1311,17 +1331,6 @@ export function EditorView({
             </Suspense>
           )}
 
-          {(note.backlinks?.length ?? 0) > 0 && (
-            <div className="backlinks-inline">
-              <h3>{tr(lang, "反向链接", "Backlinks")}</h3>
-              {note.backlinks.map((source) => (
-                <button key={source} type="button" className="backlink-item" onClick={() => onOpenNote(source)}>
-                  <span className="backlink-icon">↗</span>
-                  <span className="mono">{source}</span>
-                </button>
-              ))}
-            </div>
-          )}
         </article>
       </div>
 

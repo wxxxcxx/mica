@@ -47,7 +47,7 @@ pub use edit::{
     CreateNoteOptions, FolderReport, FrontmatterPatch, MovePlan, MoveReport, NoteEditResult,
     NoteMovePair, PatchField, PlannedLinkEdit, RenamePlan, RenameReport, TagEditSummary, TagOpPlan,
     TagOpReport, WriteOutcome, append_body, append_note_body, append_note_body_outcome,
-    apply_note_edits, apply_note_edits_with_body, apply_span_edits, create_note,
+    apply_note_content, apply_note_edits, apply_note_edits_with_body, apply_span_edits, create_note,
     create_note_with_cursor, create_note_with_cursor_outcome, create_note_with_cursor_outcome_at,
     delete_tag, duplicate_note, link_mention, merge_tags, move_entry, move_folder,
     normalize_tag_name, patch_frontmatter, patch_frontmatter_outcome, plan_delete_tag,

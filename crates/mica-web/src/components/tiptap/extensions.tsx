@@ -1450,7 +1450,7 @@ function LinkCardView({ node, updateAttributes, ctxRef }: ReactNodeViewProps & {
   const ctx = ctxRef.current;
   const url = String(node.attrs.url ?? "");
   const title = String(node.attrs.title ?? "");
-  const [editing, setEditing] = useState(false);
+  const [editing, setEditing] = useState(!url);
   let domain = url;
   try { domain = new URL(url).hostname.replace(/^www\./, ""); } catch { /* keep raw */ }
   return (
@@ -1458,8 +1458,8 @@ function LinkCardView({ node, updateAttributes, ctxRef }: ReactNodeViewProps & {
       <span className="link-card" contentEditable={false}>
         <span className="link-card-avatar" aria-hidden="true">{domain.slice(0, 1).toUpperCase()}</span>
         <span className="link-card-body">
-          <span className="link-card-title">{title || domain}</span>
-          <span className="link-card-domain">{domain}</span>
+          <span className="link-card-title">{title || domain || tr(ctx.lang, "链接卡片", "Link card")}</span>
+          <span className="link-card-domain">{domain || tr(ctx.lang, "粘贴链接地址", "Paste a link URL")}</span>
         </span>
         <span className="mica-link-card-tools">
           <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => setEditing((v) => !v)}>
@@ -1482,9 +1482,10 @@ function LinkCardView({ node, updateAttributes, ctxRef }: ReactNodeViewProps & {
           />
           <input
             defaultValue={url}
-            placeholder="https://…"
+            autoFocus={!url}
+            placeholder={tr(ctx.lang, "粘贴链接地址 https://…", "Paste link URL https://…")}
             aria-label="URL"
-            onBlur={(e) => { const v = e.target.value.trim(); if (/^https?:\/\//i.test(v)) updateAttributes({ url: v }); }}
+            onBlur={(e) => { const v = e.target.value.trim(); if (/^https?:\/\//i.test(v)) { updateAttributes({ url: v }); setEditing(false); } }}
             onKeyDown={(e) => e.stopPropagation()}
             onMouseDown={(e) => e.stopPropagation()}
           />

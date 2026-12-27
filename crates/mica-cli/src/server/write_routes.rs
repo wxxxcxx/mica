@@ -9,7 +9,7 @@ use axum::http::StatusCode;
 use mica_core::{
     CreateNoteOptions, FolderReport, FrontmatterFormat, MicaError, NoteId, ResolvedVaultConfig,
     TrashDeleteReport, TrashEmptyReport, TrashEntry, TrashRestoreReport, VaultConfigPatch,
-    apply_note_edits_with_body, create_note_with_cursor_outcome, empty_trash, get_note_detail,
+    apply_note_content, apply_note_edits_with_body, create_note_with_cursor_outcome, empty_trash, get_note_detail,
     move_entry, move_folder, note_detail_from_disk, plan_move_entry, plan_move_folder, plan_rename,
     purge_trash_entry, rename_note, rename_note_title, restore_trash_entry, trash_folder,
     trash_note,
@@ -94,11 +94,17 @@ pub(super) async fn api_patch_note(
     let patch = request.frontmatter.unwrap_or_default();
     let patch_active = crate::commands::edit::patch_is_active(&patch);
     let body = request.body;
+    let content = request.content;
     let append = request.append.filter(|text| !text.is_empty());
     let task = request.toggle_task;
-    if !patch_active && body.is_none() && task.is_none() && append.is_none() {
+    if content.is_some() && (patch_active || body.is_some() || task.is_some() || append.is_some()) {
         return Err(ApiError::bad_request(
-            "no edits requested; provide frontmatter, body, toggle_task or append",
+            "content replaces the whole file and cannot be combined with other edits",
+        ));
+    }
+    if !patch_active && body.is_none() && content.is_none() && task.is_none() && append.is_none() {
+        return Err(ApiError::bad_request(
+            "no edits requested; provide frontmatter, body, content, toggle_task or append",
         ));
     }
     let task_spec = task.as_ref().map(|task| (task.index, task.checked));
@@ -106,17 +112,27 @@ pub(super) async fn api_patch_note(
         if let Some(task) = &task {
             crate::commands::edit::validate_task_index(store, &id, task.index)?;
         }
-        let outcome = apply_note_edits_with_body(
-            store,
-            index,
-            config,
-            &id,
-            patch_active.then_some(&patch),
-            body.as_deref(),
-            task_spec,
-            append.as_deref(),
-            expected_hash.as_deref(),
-        )?;
+        let outcome = match &content {
+            Some(whole) => apply_note_content(
+                store,
+                index,
+                config,
+                &id,
+                whole,
+                expected_hash.as_deref(),
+            )?,
+            None => apply_note_edits_with_body(
+                store,
+                index,
+                config,
+                &id,
+                patch_active.then_some(&patch),
+                body.as_deref(),
+                task_spec,
+                append.as_deref(),
+                expected_hash.as_deref(),
+            )?,
+        };
         let detail = if outcome.index_warning.is_some() {
             note_detail_from_disk(store, &id)?
         } else {

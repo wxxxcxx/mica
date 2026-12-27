@@ -1,11 +1,14 @@
-import { useEffect, useMemo, useState } from "react";
-import { Link2, Network, Unlink } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Download, Link2, Network, Paperclip, Plus, Trash2, Unlink, Upload } from "lucide-react";
 import { apiClient, encodePath } from "@/lib/api";
 import type { AttachmentInfo, NoteDetail, UnlinkedMention, VaultGraph } from "@/lib/types";
 import type { Lang } from "@/lib/i18n";
 import { tr } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { Tabs, TabsList, TabsTrigger } from "./ui/tabs";
+import { Lens } from "./ui";
+import { formatBytes } from "@/lib/format";
+import { useReducedMotion } from "motion/react";
 
 type Tab = "outline" | "links" | "attachments";
 
@@ -14,7 +17,9 @@ export function RightPanel({
   note,
   attachments,
   onOpenNote,
+  onOpenTag,
   onOpenGraphPage,
+  onOpenAttachments,
   onRefreshNote,
   onBeforeAction,
   onToast,
@@ -24,7 +29,9 @@ export function RightPanel({
   note: NoteDetail | null;
   attachments: AttachmentInfo[];
   onOpenNote: (path: string) => void;
+  onOpenTag: (tag: string) => void;
   onOpenGraphPage: () => void;
+  onOpenAttachments: () => void;
   onRefreshNote: () => void;
   onBeforeAction?: () => Promise<boolean>;
   onToast: (text: string, tone?: "info" | "error" | "success") => void;
@@ -34,6 +41,9 @@ export function RightPanel({
   const [graph, setGraph] = useState<VaultGraph | null>(null);
   const [graphError, setGraphError] = useState<string | null>(null);
   const [mentions, setMentions] = useState<UnlinkedMention[]>([]);
+  const reducedMotion = useReducedMotion();
+  const uploadRef = useRef<HTMLInputElement>(null);
+  const [attBusy, setAttBusy] = useState(false);
   const [linking, setLinking] = useState<string | null>(null);
 
   const loadMentions = () => {
@@ -93,32 +103,175 @@ export function RightPanel({
     };
   }, [note?.path, note?.content_hash]);
 
-  const positions = useMemo(() => {
-    if (!graph) return new Map<string, { x: number; y: number }>();
-    const map = new Map<string, { x: number; y: number }>();
+  // Local graph (depth 1, in the Links tab): force-directed like the
+  // global graph, centre pinned. Reduced motion settles synchronously.
+  const [positions, setPositions] = useState<Map<string, { x: number; y: number }>>(new Map());
+  const posRef = useRef(new Map<string, { x: number; y: number; vx: number; vy: number }>());
+  const dragNodeRef = useRef<string | null>(null);
+  const alphaRef = useRef(1);
+
+  useEffect(() => {
+    if (!graph || !note) {
+      setPositions(new Map());
+      return;
+    }
     const width = 220;
     const height = 200;
     const center = { x: width / 2, y: height / 2 };
-    const others = graph.nodes.filter((node) => node.id !== note?.path);
-    const centerNode = graph.nodes.find((node) => node.id === note?.path);
-    if (centerNode) map.set(centerNode.id, center);
-    const radius = Math.min(width, height) / 2 - 26;
-    others.forEach((node, index) => {
-      const angle = (Math.PI * 2 * index) / Math.max(1, others.length) - Math.PI / 2;
-      const ring = index % 2 === 0 ? radius : radius * 0.62;
-      map.set(node.id, { x: center.x + Math.cos(angle) * ring, y: center.y + Math.sin(angle) * ring });
-    });
-    if (!centerNode) {
-      graph.nodes.forEach((node, index) => {
-        const angle = (Math.PI * 2 * index) / Math.max(1, graph.nodes.length);
+    const map = new Map<string, { x: number; y: number; vx: number; vy: number }>();
+    graph.nodes.forEach((node, index) => {
+      if (node.id === note.path) {
+        map.set(node.id, { ...center, vx: 0, vy: 0 });
+      } else {
+        const angle = (Math.PI * 2 * index) / Math.max(1, graph.nodes.length) - Math.PI / 2;
         map.set(node.id, {
-          x: center.x + Math.cos(angle) * radius,
-          y: center.y + Math.sin(angle) * radius,
+          x: center.x + Math.cos(angle) * 72,
+          y: center.y + Math.sin(angle) * 64,
+          vx: 0,
+          vy: 0,
         });
-      });
+      }
+    });
+    posRef.current = map;
+    alphaRef.current = 1;
+    const tick = (alpha: number) => {
+      const nodes = graph.nodes;
+      const force = new Map(nodes.map((node) => [node.id, { x: 0, y: 0 }]));
+      for (let i = 0; i < nodes.length; i += 1) {
+        for (let j = i + 1; j < nodes.length; j += 1) {
+          const a = map.get(nodes[i].id);
+          const b = map.get(nodes[j].id);
+          if (!a || !b) continue;
+          let dx = a.x - b.x;
+          let dy = a.y - b.y;
+          let dist2 = dx * dx + dy * dy;
+          if (dist2 < 1) {
+            dx = (Math.random() - 0.5) * 2;
+            dy = (Math.random() - 0.5) * 2;
+            dist2 = dx * dx + dy * dy;
+          }
+          const dist = Math.sqrt(dist2);
+          const rep = 2600 / Math.max(60, dist2);
+          const fa = force.get(nodes[i].id)!;
+          const fb = force.get(nodes[j].id)!;
+          fa.x += (dx / dist) * rep;
+          fa.y += (dy / dist) * rep;
+          fb.x -= (dx / dist) * rep;
+          fb.y -= (dy / dist) * rep;
+        }
+      }
+      for (const edge of graph.edges) {
+        const a = map.get(edge.source);
+        const b = map.get(edge.target);
+        if (!a || !b) continue;
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const dist = Math.max(1, Math.hypot(dx, dy));
+        const pull = (dist - 74) * 0.03;
+        const fa = force.get(edge.source)!;
+        const fb = force.get(edge.target)!;
+        fa.x += (dx / dist) * pull;
+        fa.y += (dy / dist) * pull;
+        fb.x -= (dx / dist) * pull;
+        fb.y -= (dy / dist) * pull;
+      }
+      for (const node of nodes) {
+        const pos = map.get(node.id);
+        const f = force.get(node.id);
+        if (!pos || !f) continue;
+        if (node.id === note.path || dragNodeRef.current === node.id) {
+          pos.vx = 0;
+          pos.vy = 0;
+          continue;
+        }
+        f.x += (center.x - pos.x) * 0.01;
+        f.y += (center.y - pos.y) * 0.01;
+        pos.vx = (pos.vx + f.x * alpha) * 0.82;
+        pos.vy = (pos.vy + f.y * alpha) * 0.82;
+        pos.x = Math.max(16, Math.min(width - 16, pos.x + pos.vx));
+        pos.y = Math.max(14, Math.min(height - 18, pos.y + pos.vy));
+      }
+    };
+    const snapshot = () =>
+      setPositions(new Map([...map.entries()].map(([id, pos]) => [id, { x: pos.x, y: pos.y }])));
+    if (reducedMotion) {
+      for (let i = 0; i < 140; i += 1) tick(1);
+      snapshot();
+      return;
     }
-    return map;
-  }, [graph, note?.path]);
+    let raf = 0;
+    let frame = 0;
+    const step = () => {
+      raf = requestAnimationFrame(step);
+      frame += 1;
+      if (alphaRef.current <= 0.01 && !dragNodeRef.current) return;
+      alphaRef.current = Math.max(0, alphaRef.current * 0.98);
+      tick(Math.max(alphaRef.current, dragNodeRef.current ? 0.4 : 0));
+      if (frame % 2 === 0) snapshot();
+    };
+    raf = requestAnimationFrame(step);
+    snapshot();
+    return () => cancelAnimationFrame(raf);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [graph, note?.path, reducedMotion]);
+
+  async function insertAttachment(path: string) {
+    if (!note || attBusy) return;
+    if (onBeforeAction && !(await onBeforeAction())) return;
+    setAttBusy(true);
+    try {
+      await apiClient.patchNote(note.path, { append: `![[${path}]]` });
+      onToast(tr(lang, "附件已插入正文", "Attachment inserted"), "success");
+      onRefreshNote();
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : tr(lang, "插入失败", "Insert failed"), "error");
+    } finally {
+      setAttBusy(false);
+    }
+  }
+
+  async function uploadAndInsert(files: FileList | null) {
+    if (!files || files.length === 0 || attBusy) return;
+    setAttBusy(true);
+    try {
+      const result = await apiClient.uploadAttachments(Array.from(files));
+      const paths = result.files?.map((file) => file.path) ?? [result.path];
+      setAttBusy(false);
+      for (const path of paths) {
+        if (path) await insertAttachment(path);
+      }
+    } catch (err) {
+      setAttBusy(false);
+      onToast(err instanceof Error ? err.message : tr(lang, "上传失败", "Upload failed"), "error");
+    }
+  }
+
+  async function removeFromNote(item: AttachmentInfo) {
+    if (!note || attBusy) return;
+    if (onBeforeAction && !(await onBeforeAction())) return;
+    setAttBusy(true);
+    try {
+      const detail = await apiClient.note(note.path);
+      const escaped = item.path.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const next = detail.content
+        .replace(new RegExp(`!?\\[\\[${escaped}(?:\\|[^\\]]*)?\\]\\]\\n?`, "g"), "")
+        .replace(new RegExp(`!?\\[[^\\]]*\\]\\(${escaped}(?:\\s+"[^"]*")?\\)\\n?`, "g"), "");
+      if (next === detail.content) {
+        onToast(tr(lang, "正文里没有找到这个附件的引用", "No reference to this attachment in the note"), "info");
+        return;
+      }
+      await apiClient.patchNote(note.path, {
+        content: next,
+        expected_hash: detail.content_hash,
+      });
+      onToast(tr(lang, "已从本篇移除（文件保留）", "Removed from this note (file kept)"), "success");
+      onRefreshNote();
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : tr(lang, "移除失败", "Remove failed"), "error");
+    } finally {
+      setAttBusy(false);
+    }
+  }
 
   if (!note) return null;
 
@@ -176,17 +329,35 @@ export function RightPanel({
               <span>{tr(lang, "待办", "Tasks")}</span>
               <strong>{(note.tasks ?? []).length}</strong>
             </div>
-            <div className="rp-file-path mono">{note.path}</div>
           </>
         )}
 
         {tab === "links" && (
           <>
             <div className="rp-section-title">{tr(lang, "局部图谱", "Local graph")}</div>
-            {graphError && <p className="rp-empty">{graphError}</p>}
+            {graphError && <p className="rp-empty">{tr(lang, "局部图谱暂时加载不了。", "Local graph is unavailable right now.")}</p>}
             <div className="mini-graph">
               {graph && (
-                <svg viewBox="0 0 220 200" role="img" aria-label={tr(lang, "局部图谱", "Local graph")}>
+                <svg
+                  viewBox="0 0 220 200"
+                  role="img"
+                  aria-label={tr(lang, "局部图谱", "Local graph")}
+                  style={{ touchAction: "none" }}
+                  onPointerMove={(event) => {
+                    const id = dragNodeRef.current;
+                    if (!id) return;
+                    const rect = event.currentTarget.getBoundingClientRect();
+                    const pos = posRef.current.get(id);
+                    if (!pos) return;
+                    pos.x = ((event.clientX - rect.left) / rect.width) * 220;
+                    pos.y = ((event.clientY - rect.top) / rect.height) * 200;
+                    alphaRef.current = Math.max(alphaRef.current, 0.5);
+                    setPositions(new Map([...posRef.current.entries()].map(([key, value]) => [key, { x: value.x, y: value.y }])));
+                  }}
+                  onPointerUp={() => {
+                    dragNodeRef.current = null;
+                  }}
+                >
                   {graph.edges.map((edge, index) => {
                     const from = positions.get(edge.source);
                     const to = positions.get(edge.target);
@@ -212,9 +383,31 @@ export function RightPanel({
                         key={node.id}
                         className="graph-node"
                         transform={`translate(${pos.x}, ${pos.y})`}
-                        onClick={() => !isCenter && onOpenNote(node.id)}
+                        onPointerDown={(event) => {
+                          if (isCenter) return;
+                          dragNodeRef.current = node.id;
+                          event.currentTarget.ownerSVGElement?.setPointerCapture?.(event.pointerId);
+                        }}
+                        onClick={() => {
+                          if (isCenter) return;
+                          if (node.kind === "tag" || node.id.startsWith("#")) {
+                            onOpenTag(node.id.replace(/^#/, ""));
+                          } else if (!node.resolved) {
+                            onToast(
+                              tr(lang, `「${node.title}」还不存在，在全局图谱里点击它可创建。`, `“${node.title}” does not exist yet; click it in the global graph to create it.`),
+                              "info",
+                            );
+                          } else {
+                            onOpenNote(node.id);
+                          }
+                        }}
                       >
-                        <circle r={isCenter ? 8 : 5.5} fill={isCenter ? "var(--brand1)" : "var(--brand2)"} />
+                        <circle
+                          r={isCenter ? 8 : 5.5}
+                          fill={isCenter ? "var(--brand1)" : node.resolved ? "var(--brand2)" : "var(--muted-foreground)"}
+                          stroke={node.resolved ? "transparent" : "var(--destructive)"}
+                          strokeDasharray={node.resolved ? undefined : "3 2"}
+                        />
                         <text y={isCenter ? 18 : 14} textAnchor="middle">
                           {node.title.length > 9 ? `${node.title.slice(0, 8)}…` : node.title}
                         </text>
@@ -278,23 +471,89 @@ export function RightPanel({
               <span>{tr(lang, "本页附件", "Attachments on this page")}</span>
               <span>{noteAttachments.length}</span>
             </div>
+            <p className="rp-empty">
+              {tr(lang, "这里只看本篇引用的附件；全部附件与孤儿清理在附件管理页。", "Only attachments referenced by this note. See Attachments for the full list and orphan cleanup.")}
+            </p>
+            <button type="button" className="btn btn-outline w-full mb-2" onClick={onOpenAttachments}>
+              <Paperclip className="size-3.5" /> {tr(lang, "全库附件管理", "Manage all attachments")}
+            </button>
+            <input
+              ref={uploadRef}
+              type="file"
+              multiple
+              hidden
+              onChange={(event) => {
+                void uploadAndInsert(event.target.files);
+                event.target.value = "";
+              }}
+            />
+            <button
+              type="button"
+              className="btn btn-outline w-full mb-3"
+              disabled={attBusy}
+              onClick={() => uploadRef.current?.click()}
+            >
+              <Upload className="size-3.5" /> {attBusy ? tr(lang, "处理中…", "Working…") : tr(lang, "添加附件并插入正文", "Add attachment and insert")}
+            </button>
             {noteAttachments.length === 0 && (
-              <p className="rp-empty">{tr(lang, "这篇笔记没有引用附件。", "No attachments referenced here.")}</p>
+              <p className="rp-empty">{tr(lang, "这篇笔记还没有附件。添加后可以插入正文一起看。", "No attachments yet. Add one to insert it into the note.")}</p>
             )}
             {noteAttachments.map((item) => (
               <div key={item.path} className="rp-attachment">
-                <span className="rp-attachment-icon">{item.kind === "image" ? "🖼️" : "📎"}</span>
+                {item.kind === "image" ? (
+                  <Lens
+                    className="rp-attachment-lens"
+                    src={`/api/asset/${encodePath(item.path)}`}
+                    alt={item.path.split("/").pop() ?? item.path}
+                  />
+                ) : (
+                  <span className="rp-attachment-icon">📎</span>
+                )}
                 <div className="min-w-0 flex-1">
-                  <div className="mono text-xs truncate">{item.path}</div>
-                  <div className="text-[10.5px] text-[var(--muted-foreground)]">{item.kind}</div>
+                  <div className="mono text-xs truncate">{item.path.split("/").pop()}</div>
+                  <div className="text-[10.5px] text-[var(--muted-foreground)]">
+                    {item.kind} · {formatBytes(item.size)}
+                  </div>
                 </div>
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-xs"
-                  onClick={() => window.open(`/api/asset/${encodePath(item.path)}`, "_blank", "noopener,noreferrer")}
-                >
-                  {tr(lang, "打开", "Open")}
-                </button>
+                <div className="rp-attachment-actions">
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-xs"
+                    title={tr(lang, "再插入一处引用", "Insert another reference")}
+                    aria-label={tr(lang, "插入正文", "Insert into note")}
+                    disabled={attBusy}
+                    onClick={() => void insertAttachment(item.path)}
+                  >
+                    <Plus className="size-3.5" />
+                  </button>
+                  <a
+                    className="btn btn-ghost btn-xs"
+                    href={`/api/asset/${encodePath(item.path)}`}
+                    download={item.path.split("/").pop()}
+                    title={tr(lang, "下载", "Download")}
+                    aria-label={tr(lang, "下载附件", "Download attachment")}
+                  >
+                    <Download className="size-3.5" />
+                  </a>
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-xs"
+                    title={tr(lang, "打开", "Open")}
+                    onClick={() => window.open(`/api/asset/${encodePath(item.path)}`, "_blank", "noopener,noreferrer")}
+                  >
+                    {tr(lang, "打开", "Open")}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-xs"
+                    title={tr(lang, "从本篇移除（文件保留）", "Remove from this note (file kept)")}
+                    aria-label={tr(lang, "从本篇移除", "Remove from this note")}
+                    disabled={attBusy}
+                    onClick={() => void removeFromNote(item)}
+                  >
+                    <Trash2 className="size-3.5" />
+                  </button>
+                </div>
               </div>
             ))}
           </>

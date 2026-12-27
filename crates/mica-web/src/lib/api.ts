@@ -133,6 +133,7 @@ export const apiClient = {
     body: {
       frontmatter?: Record<string, unknown>;
       body?: string;
+      content?: string;
       toggle_task?: { index: number; checked?: boolean | null };
       append?: string;
       expected_hash?: string;
