@@ -415,3 +415,16 @@
   .mica-resize-handle, .mica-task-content > p { transition: none; }
   .mica-image-tools { transform: none; }
 }
+
+/* Mobile touch targets (<=767px): code-block head buttons get a
+   >=40px hit area (language was 39x24, caption/wrap/copy 26x26).
+   Size only -- visibility/opacity rules above are unchanged. The
+   taller head needs matching top padding so it does not cover the
+   first code line. */
+@media (max-width: 767px) {
+  .mica-code-lang-btn { min-width: 40px; min-height: 40px; padding: 0 10px; }
+  .mica-code-actions { gap: 4px; }
+  .mica-code-actions button { width: 40px; height: 40px; }
+  .tiptap-doc .mica-code-block pre { padding-top: 52px; }
+  .mica-code-caption-edit { top: 52px; }
+}
