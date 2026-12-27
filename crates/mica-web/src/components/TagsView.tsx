@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState, type CSSProperties } from "react";
 import {
   Check,
   ChevronDown,
@@ -628,7 +628,7 @@ export function TagsView({
                   expandedRelatives.has(lower) && "rel-linked",
                   hotRelatives.has(lower) && "rel-hot",
                 )}
-                style={{ paddingLeft: Math.min(row.depth, 3) * 22 + 10 }}
+                style={{ "--tag-depth": row.depth } as CSSProperties}
                 onMouseEnter={() => setHot(tag.tag)}
                 onFocus={() => setHot(tag.tag)}
               >

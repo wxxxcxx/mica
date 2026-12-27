@@ -453,7 +453,7 @@ export function SearchPage({
             {hits.length > 0 && (
               <section className="search-group">
                 <div className="search-group-head">
-                  <h2>{tagQuery ? tr(lang, `带 #${tagQuery} 的笔记`, `Notes tagged #${tagQuery}`) : tr(lang, "带此标签的笔记", "Tagged notes")}</h2>
+                  <h2 className={tagQuery ? "keep-case" : undefined}>{tagQuery ? tr(lang, `带 #${tagQuery} 的笔记`, `Notes tagged #${tagQuery}`) : tr(lang, "带此标签的笔记", "Tagged notes")}</h2>
                   <span>{hits.length}</span>
                 </div>
                 {hits.slice(0, 20).map((hit) => hitRow(hit, "tags"))}
