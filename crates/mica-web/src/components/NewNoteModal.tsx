@@ -5,6 +5,7 @@ import type { TemplateInfo } from "@/lib/types";
 import type { Lang } from "@/lib/i18n";
 import { tr } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
+import { stripFrontmatter } from "@/lib/markdown";
 import { Modal } from "./ui";
 
 /**
@@ -348,13 +349,6 @@ function TemplateOption({
       </span>
     </button>
   );
-}
-
-function stripFrontmatter(content: string): string {
-  if (!content.startsWith("---")) return content;
-  const end = content.indexOf("\n---", 3);
-  if (end === -1) return content;
-  return content.slice(end + 4).replace(/^\r?\n/, "");
 }
 
 function resolveTitleFormat(format: string): string {
