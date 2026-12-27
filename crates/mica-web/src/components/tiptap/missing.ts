@@ -8,12 +8,19 @@ import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import type { Node as PMNode } from "@tiptap/pm/model";
 
 // ------------------------------------------------------------ fold state
+// Toggle headings and nested list items fold as pure view state
+// (replication doc §6-7, approved lossy scheme): the Markdown file is
+// untouched, the folded set lives in localStorage per note, and a
+// heading folds every following top-level block up to the next heading
+// of the same or higher level (its "children").
 export type Foldable = {
   key: string;
-  kind: "list";
+  kind: "list" | "heading";
   pos: number;
   node: PMNode;
   level: number;
+  /** Ranges hidden while this item is folded. */
+  ranges: { from: number; to: number }[];
 };
 
 function foldStorageKey(notePath: string): string {
@@ -38,7 +45,36 @@ export function saveFolded(notePath: string, folded: Set<string>): void {
   }
 }
 
-/** List items with a nested list (headings are not foldable). */
+/** FNV-1a hash, hex. Stable across sessions (no seed). */
+function hashText(text: string): string {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < text.length; i += 1) {
+    hash ^= text.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return (hash >>> 0).toString(36);
+}
+
+/**
+ * Structural signature of a node subtree (types + text + key attrs),
+ * used for fold keys. The foldable's own title/first line is excluded
+ * by the caller, so renaming a heading or list item keeps its fold
+ * state; inserting blocks elsewhere also keeps it (no positional
+ * component). Editing the folded children changes the signature and
+ * the fold simply lapses to expanded — never to a wrong block.
+ */
+function signature(node: PMNode): string {
+  const parts: string[] = [node.type.name];
+  if (node.isText) parts.push(node.text ?? "");
+  const level = node.attrs?.level;
+  if (typeof level === "number") parts.push(`L${level}`);
+  node.forEach((child) => parts.push(signature(child)));
+  return parts.join("\u0001");
+}
+
+const LIST_TYPES = ["bulletList", "orderedList", "taskList"];
+
+/** Toggle headings (with a section below them) + list items with a nested list. */
 export function foldablesIn(doc: PMNode): Foldable[] {
   const out: Foldable[] = [];
   const seen = new Map<string, number>();
@@ -47,39 +83,99 @@ export function foldablesIn(doc: PMNode): Foldable[] {
     seen.set(base, n + 1);
     return `${base}#${n}`;
   };
+
+  // Headings: children are the following top-level blocks until a
+  // heading of the same or higher level.
+  const blocks: { pos: number; node: PMNode }[] = [];
+  doc.forEach((node, offset) => blocks.push({ pos: offset, node }));
+  blocks.forEach((block, index) => {
+    if (block.node.type.name !== "heading") return;
+    const level = Number(block.node.attrs.level ?? 1);
+    const children: { pos: number; node: PMNode }[] = [];
+    for (let i = index + 1; i < blocks.length; i += 1) {
+      const next = blocks[i];
+      if (
+        next.node.type.name === "heading" &&
+        Number(next.node.attrs.level ?? 1) <= level
+      ) {
+        break;
+      }
+      children.push(next);
+    }
+    if (!children.length) return;
+    const sig = children.map((child) => signature(child.node)).join("\u0002");
+    out.push({
+      key: keyFor(`h${level}:${hashText(sig)}`),
+      kind: "heading",
+      pos: block.pos,
+      node: block.node,
+      level,
+      ranges: children.map((child) => ({
+        from: child.pos,
+        to: child.pos + child.node.nodeSize,
+      })),
+    });
+  });
+
+  // List items: children are the nested lists (first paragraph excluded).
   doc.descendants((node, pos) => {
     if (node.type.name !== "listItem" && node.type.name !== "taskItem") return true;
-    let hasNested = false;
-    node.forEach((child, _off, index) => {
-      if (index > 0 && ["bulletList", "orderedList", "taskList"].includes(child.type.name)) {
-        hasNested = true;
+    const nested: { from: number; to: number; node: PMNode }[] = [];
+    node.forEach((child, offset, index) => {
+      if (index > 0 && LIST_TYPES.includes(child.type.name)) {
+        nested.push({
+          from: pos + 1 + offset,
+          to: pos + 1 + offset + child.nodeSize,
+          node: child,
+        });
       }
     });
-    if (hasNested) {
-      const first = node.firstChild?.textContent.trim() ?? "";
-      out.push({ key: keyFor(`li:${first}`), kind: "list", pos, node, level: 0 });
+    if (nested.length) {
+      const sig = nested.map((entry) => signature(entry.node)).join("\u0002");
+      out.push({
+        key: keyFor(`li:${hashText(sig)}`),
+        kind: "list",
+        pos,
+        node,
+        level: 0,
+        ranges: nested.map(({ from, to }) => ({ from, to })),
+      });
     }
     return true;
   });
-  return out;
+
+  return out.sort((a, b) => a.pos - b.pos);
 }
 
-/** Ranges hidden by the folded set (nested lists only). */
+/** Ranges hidden by the folded set. */
 export function foldedRanges(doc: PMNode, folded: Set<string>): { from: number; to: number }[] {
   if (!folded.size) return [];
   const ranges: { from: number; to: number }[] = [];
   for (const item of foldablesIn(doc)) {
-    if (!folded.has(item.key)) continue;
-    item.node.forEach((child, offset, index) => {
-      if (index > 0 && ["bulletList", "orderedList", "taskList"].includes(child.type.name)) {
-        ranges.push({
-          from: item.pos + 1 + offset,
-          to: item.pos + 1 + offset + child.nodeSize,
-        });
-      }
-    });
+    if (folded.has(item.key)) ranges.push(...item.ranges);
   }
   return ranges;
+}
+
+/**
+ * Folded keys whose hidden range contains `pos`. The cursor must never
+ * sit in hidden content (blind typing), so the fold plugin drops these
+ * keys whenever a transaction lands the selection inside them.
+ */
+export function foldedKeysContaining(
+  doc: PMNode,
+  folded: Set<string>,
+  pos: number,
+): string[] {
+  if (!folded.size) return [];
+  const hits: string[] = [];
+  for (const item of foldablesIn(doc)) {
+    if (!folded.has(item.key)) continue;
+    if (item.ranges.some((range) => pos > range.from && pos < range.to)) {
+      hits.push(item.key);
+    }
+  }
+  return hits;
 }
 
 export const foldPluginKey = new PluginKey<Set<string>>("micaFold");
@@ -95,7 +191,16 @@ export function makeFoldExtension() {
             init: () => new Set<string>(),
             apply(tr, value) {
               const meta = tr.getMeta(foldPluginKey) as Set<string> | undefined;
-              return meta ?? value;
+              // An explicit fold/unfold from the overlay wins even if
+              // the cursor is inside (the overlay first moves the
+              // cursor onto the title row when folding).
+              if (meta) return meta;
+              if (!value.size || (!tr.selectionSet && !tr.docChanged)) return value;
+              const hits = foldedKeysContaining(tr.doc, value, tr.selection.from);
+              if (!hits.length) return value;
+              const next = new Set(value);
+              for (const key of hits) next.delete(key);
+              return next;
             },
           },
           props: {

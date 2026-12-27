@@ -2,6 +2,7 @@
 // the React component so the round-trip / missing-node tests can build the
 // very same schema without mounting an editor.
 import type { Editor } from "@tiptap/core";
+import type { Transaction } from "@tiptap/pm/state";
 import StarterKit from "@tiptap/starter-kit";
 import { Markdown } from "@tiptap/markdown";
 import { TableKit } from "@tiptap/extension-table";
@@ -30,7 +31,7 @@ import {
   makeWikiLink,
   type CtxRef,
 } from "./extensions";
-import { makeCodeBlock } from "./codeview";
+import { makeCodeBlock, makeMermaidGuard } from "./codeview";
 import { makeSlash } from "./menus";
 import { makeFoldExtension } from "./missing";
 import { makeBlockRangeExtension } from "./selection";
@@ -94,31 +95,69 @@ export function buildExtensions(props: TiptapEditorProps, ctxRef: CtxRef) {
     makeCompletion(ctxRef),
     makeSlash(ctxRef),
     makeCodeBlock(ctxRef, lowlight),
+    makeMermaidGuard(),
     BlockKeys,
     FileHandler.configure({
-      allowedMimeTypes: ["image/png", "image/jpeg", "image/gif", "image/webp", "image/svg+xml"],
-      onPaste: (editor, files) => void insertUploaded(editor, props, files),
-      onDrop: (editor, files, pos) => void insertUploaded(editor, props, files, pos),
+      // No MIME allow-list: images embed as images, every other file
+      // embeds as an attachment card (the wiki-embed NodeView renders
+      // non-image targets as a file card). Filtering here used to
+      // leave non-image drops with no landing spot at all.
+      // consumePasteEvent: with HTML on the clipboard the stock
+      // handler returns false after onPaste, and the text/html paste
+      // then inserted a second copy next to the uploaded image.
+      consumePasteEvent: true,
+      // ctxRef (not the build-time props) so uploads always use the
+      // current note's callbacks after a note switch.
+      onPaste: (editor, files) => void insertUploaded(editor, ctxRef, files),
+      onDrop: (editor, files, pos) => void insertUploaded(editor, ctxRef, files, pos),
     }),
   ];
 }
 
 async function insertUploaded(
   editor: Editor,
-  props: TiptapEditorProps,
+  ctxRef: CtxRef,
   files: File[],
   pos?: number,
 ) {
+  const ctx = ctxRef.current;
+  const notePath = ctx.notePath;
+  // Anchor the insertion point and map it through every transaction
+  // while the upload is in flight, so typing meanwhile cannot make
+  // the embed land in (or split) a different block.
+  let anchor = pos ?? editor.state.selection.from;
+  const mapAnchor = ({ transaction }: { transaction: Transaction }) => {
+    anchor = transaction.mapping.map(anchor);
+  };
+  editor.on("transaction", mapAnchor);
   try {
-    const paths = await props.uploadFiles(files);
+    const paths = await ctx.uploadFiles(files);
     const content = paths.map((path) => `![[${path}]]`).join("\n\n");
     if (!content) return;
-    if (pos !== undefined) {
-      editor.chain().focus().insertContentAt(pos, content, { contentType: "markdown" }).run();
-    } else {
-      editor.chain().focus().insertContent(content, { contentType: "markdown" }).run();
+    // Re-validate before inserting: a note switch destroys this
+    // editor (and changes ctx.notePath); inserting into the stale
+    // editor would silently lose the embed, inserting into the new
+    // note would corrupt it.
+    if (editor.isDestroyed || ctxRef.current.notePath !== notePath) {
+      ctxRef.current.onToast(
+        tr(
+          ctxRef.current.lang,
+          "已切换笔记，上传的文件未插入（可在附件中查看）",
+          "Note changed; uploaded file was not inserted (see Attachments)",
+        ),
+        "error",
+      );
+      return;
     }
+    const at = Math.max(0, Math.min(anchor, editor.state.doc.content.size));
+    editor
+      .chain()
+      .focus()
+      .insertContentAt(at, content, { contentType: "markdown" })
+      .run();
   } catch (err) {
-    props.onToast(err instanceof Error ? err.message : "Upload failed", "error");
+    ctxRef.current.onToast(err instanceof Error ? err.message : "Upload failed", "error");
+  } finally {
+    editor.off("transaction", mapAnchor);
   }
 }

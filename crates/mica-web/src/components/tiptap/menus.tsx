@@ -67,6 +67,7 @@ import {
   duplicateTableRow,
   imageInBlock,
   insertParagraphAfter,
+  insertSlashBlock,
   moveBlock,
   tableAt,
   turnInto,
@@ -704,7 +705,33 @@ function runSlash(editor: Editor, range: { from: number; to: number }, entry: Sl
   }
   if ("insert" in entry) {
     if (entry.insert === "toc") chain.insertContent({ type: "tocBlock" }).run();
-    else if (entry.insert === "toggle") chain.setHeading({ level: 2 }).insertContent(tr(ctx.lang, "Toggle 标题", "Toggle heading")).run();
+    else if (entry.insert === "toggle") {
+      // A Toggle heading folds the blocks below it (view state only;
+      // the file keeps a plain heading + blocks). Guarantee at least
+      // one child block so the fold triangle exists immediately, then
+      // put the cursor back on the title for editing.
+      chain.setHeading({ level: 2 }).insertContent(tr(ctx.lang, "Toggle 标题", "Toggle heading")).run();
+      const heading = currentBlock(editor);
+      if (heading) {
+        const after = heading.pos + heading.node.nodeSize;
+        const next = editor.state.doc.nodeAt(after);
+        const nextIsPeerHeading =
+          next?.type.name === "heading" && Number(next.attrs.level ?? 1) <= 2;
+        if (!next || nextIsPeerHeading) {
+          editor.view.dispatch(
+            editor.state.tr.insert(after, editor.schema.nodes.paragraph.create()),
+          );
+        }
+        editor
+          .chain()
+          .focus()
+          .setTextSelection({
+            from: heading.pos + 1,
+            to: heading.pos + heading.node.nodeSize - 1,
+          })
+          .run();
+      }
+    }
     else if (entry.insert === "linkCard")
       chain.insertContent({ type: "linkCard", attrs: { url: "https://example.com", title: "", bare: true } }).run();
     else chain.insertContent("![[ ").run();
@@ -955,7 +982,6 @@ export function MobileToolbar({ editor, ctx }: { editor: Editor; ctx: EditorCtx 
       aria-pressed={active || undefined}
       className={`size-[38px] shrink-0 transition-transform motion-safe:active:scale-90 ${active ? "bg-accent text-accent-foreground" : ""}`}
       onMouseDown={(event) => event.preventDefault()}
-      onTouchStart={(event) => event.preventDefault()}
       onClick={onClick}
     >
       {icon}
@@ -964,7 +990,7 @@ export function MobileToolbar({ editor, ctx }: { editor: Editor; ctx: EditorCtx 
   const insert = (text: string) => editor.chain().focus().insertContent(text).run();
   return (
     <div className="mica-mobile-toolbar" style={{ bottom }} role="toolbar" aria-label={tr(ctx.lang, "编辑工具栏", "Editor toolbar")}>
-      {btn(tr(ctx.lang, "插入块", "Insert block"), () => insert("/"), <Plus className="size-4" />)}
+      {btn(tr(ctx.lang, "插入块", "Insert block"), () => insertSlashBlock(editor), <Plus className="size-4" />)}
       {btn(tr(ctx.lang, "加粗", "Bold"), () => editor.chain().focus().toggleBold().run(), <Bold className="size-4" />, editor.isActive("bold"))}
       {btn(tr(ctx.lang, "斜体", "Italic"), () => editor.chain().focus().toggleItalic().run(), <Italic className="size-4" />, editor.isActive("italic"))}
       {btn(tr(ctx.lang, "行内代码", "Code"), () => editor.chain().focus().toggleCode().run(), <Code className="size-4" />, editor.isActive("code"))}
@@ -1001,7 +1027,6 @@ export function MobileToolbar({ editor, ctx }: { editor: Editor; ctx: EditorCtx 
           className="mono size-[38px] shrink-0 text-sm transition-transform motion-safe:active:scale-90"
           aria-label={`${tr(ctx.lang, "插入", "Insert")} ${symbol}`}
           onMouseDown={(event) => event.preventDefault()}
-          onTouchStart={(event) => event.preventDefault()}
           onClick={() => insert(symbol)}
         >
           {symbol}

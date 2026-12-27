@@ -464,6 +464,11 @@ export function AppLayout() {
 
   useEffect(() => {
     if (!editorSelected) return;
+    // Deep link while logged out: fetching now would 401, and with
+    // editorSelected unchanged after login the effect would never
+    // re-run, leaving "Choose a note" until a manual refresh. Wait
+    // for auth, then load the note the URL names.
+    if (!auth || (auth.auth_enabled && !auth.authenticated)) return;
     let cancelled = false;
     void apiClient
       .note(editorSelected)
@@ -481,7 +486,7 @@ export function AppLayout() {
     return () => {
       cancelled = true;
     };
-  }, [editorSelected, navigateToRoute]);
+  }, [editorSelected, navigateToRoute, auth]);
 
   const reloadSelectedNote = useCallback(() => {
     if (!selected) return;

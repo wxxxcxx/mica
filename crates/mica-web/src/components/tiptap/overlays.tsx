@@ -5,9 +5,11 @@ import { useEffect, useRef, useState } from "react";
 import type { Editor } from "@tiptap/core";
 import { ChevronDown, ChevronRight, Plus, Trash2 } from "lucide-react";
 import { tr } from "@/lib/i18n";
+import { TextSelection } from "@tiptap/pm/state";
 import {
   foldPluginKey,
   foldablesIn,
+  foldedRanges,
   loadFolded,
   saveFolded,
 } from "./missing";
@@ -46,13 +48,44 @@ export function FoldOverlay({
   // Push view state into the decoration plugin (meta-only transaction:
   // no doc change, so opening a note never rewrites it).
   useEffect(() => {
+    if (editor.isDestroyed) return;
     editor.view.dispatch(editor.state.tr.setMeta(foldPluginKey, folded));
   }, [editor, folded]);
+
+  // The plugin auto-expands a fold when the cursor enters its hidden
+  // range (no blind typing); adopt that state back so the triangle and
+  // localStorage agree with what is on screen.
+  useEffect(() => {
+    const sync = () => {
+      const pluginFolded = foldPluginKey.getState(editor.state);
+      if (!pluginFolded) return;
+      const current = foldedRef.current;
+      if (
+        pluginFolded.size === current.size &&
+        [...pluginFolded].every((key) => current.has(key))
+      ) {
+        return;
+      }
+      saveFolded(ctx.notePath, pluginFolded);
+      setFolded(new Set(pluginFolded));
+    };
+    editor.on("transaction", sync);
+    return () => {
+      editor.off("transaction", sync);
+    };
+  }, [editor, ctx.notePath]);
 
   const wrap = wrapRef.current;
   if (!wrap) return null;
   const wrapRect = wrap.getBoundingClientRect();
+  const hidden = foldedRanges(editor.state.doc, folded);
   const items = foldablesIn(editor.state.doc)
+    // A foldable inside another fold's hidden range has no visible row
+    // to anchor its triangle to.
+    .filter(
+      (item) =>
+        !hidden.some((range) => item.pos >= range.from && item.pos < range.to),
+    )
     .map((item) => {
       const dom = editor.view.nodeDOM(item.pos) as HTMLElement | null;
       if (!dom) return null;
@@ -102,8 +135,24 @@ export function FoldOverlay({
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => {
               const next = new Set(foldedRef.current);
-              if (next.has(item.key)) next.delete(item.key);
-              else next.add(item.key);
+              if (next.has(item.key)) {
+                next.delete(item.key);
+              } else {
+                next.add(item.key);
+                // Folding with the cursor inside the section would
+                // strand it in hidden content; park it on the title.
+                const cursor = editor.state.selection.from;
+                if (
+                  item.ranges.some((range) => cursor > range.from && cursor < range.to)
+                ) {
+                  const at = Math.min(item.pos + 1, editor.state.doc.content.size);
+                  editor.view.dispatch(
+                    editor.state.tr.setSelection(
+                      TextSelection.near(editor.state.doc.resolve(at)),
+                    ),
+                  );
+                }
+              }
               saveFolded(ctx.notePath, next);
               setFolded(next);
             }}
