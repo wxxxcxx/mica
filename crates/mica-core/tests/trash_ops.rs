@@ -392,6 +392,7 @@ fn restore_folder_rejects_hidden_paths_and_symlink_escape() {
             kind: TrashItemKind::Folder,
             deleted_at: "2026-01-01T00:00:00Z".to_owned(),
             title: None,
+            summary: None,
         };
         fs::write(
             entry_dir.join("meta.json"),

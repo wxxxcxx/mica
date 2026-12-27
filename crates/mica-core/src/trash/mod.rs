@@ -1,7 +1,7 @@
 //! Soft-delete trash: move notes or folders under `.mica/trash/<id>/` and restore or purge them.
 
 use std::fs;
-use std::io::{Read, Write};
+use std::io::Write;
 use std::path::{Component, Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -9,16 +9,18 @@ use serde::{Deserialize, Serialize};
 use tempfile::NamedTempFile;
 
 use crate::error::MicaError;
-use crate::index::plaintext::extract_plain_text;
 use crate::index::{FileDiagnostic, VaultIndex};
 use crate::internal::internal_path;
 use crate::model::NoteId;
-use crate::parse::extract_frontmatter;
 use crate::store::{VaultStore, system_time_to_iso8601};
 
 const META_FILE: &str = "meta.json";
 const CONTENT_NAME: &str = "content";
 const MAX_ID_ATTEMPTS: u32 = 1_000_000;
+
+mod summary;
+
+use summary::entry_summary;
 
 /// Kind of item stored in the trash.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -216,90 +218,6 @@ pub fn list_trash_with_diagnostics(
     Ok((entries, diagnostics))
 }
 
-/// Preview text for one trash entry: the note body's plain text
-/// (frontmatter and Markdown stripped, leading title removed), or for
-/// a folder the names of the notes it contains. Best-effort: any read
-/// failure yields `None` rather than failing the whole listing.
-fn entry_summary(entry_dir: &Path, entry: &TrashEntry) -> Option<String> {
-    let content = entry_dir.join(CONTENT_NAME);
-    match entry.kind {
-        TrashItemKind::Note => {
-            // Cap the read: a summary never needs the whole note, and
-            // lossy decoding keeps a multi-byte char cut at the cap
-            // from voiding the preview.
-            let mut bytes = Vec::new();
-            fs::File::open(&content)
-                .ok()?
-                .take(64 * 1024)
-                .read_to_end(&mut bytes)
-                .ok()?;
-            let raw = String::from_utf8_lossy(&bytes);
-            let text = extract_plain_text(extract_frontmatter(&raw).body);
-            let text = match &entry.title {
-                Some(title) if !title.is_empty() => {
-                    text.strip_prefix(title.as_str()).unwrap_or(&text).trim_start()
-                }
-                _ => text.as_str(),
-            };
-            truncate_summary(text)
-        }
-        TrashItemKind::Folder => {
-            let mut names = Vec::new();
-            collect_note_stems(&content, &mut names, 4);
-            if names.is_empty() {
-                return None;
-            }
-            let more = names.len() > 3;
-            names.truncate(3);
-            let mut summary = names.join(" · ");
-            if more {
-                summary.push_str(" …");
-            }
-            Some(summary)
-        }
-    }
-}
-
-fn collect_note_stems(dir: &Path, out: &mut Vec<String>, limit: usize) {
-    if out.len() >= limit {
-        return;
-    }
-    let Ok(read_dir) = fs::read_dir(dir) else {
-        return;
-    };
-    let mut paths: Vec<PathBuf> = read_dir.flatten().map(|item| item.path()).collect();
-    paths.sort();
-    for path in paths {
-        if out.len() >= limit {
-            return;
-        }
-        // Never follow symlinks: a trashed folder may contain one
-        // pointing back at itself.
-        let is_dir = fs::symlink_metadata(&path)
-            .map(|meta| meta.file_type().is_dir())
-            .unwrap_or(false);
-        if is_dir {
-            collect_note_stems(&path, out, limit);
-        } else if path.extension().is_some_and(|ext| ext == "md")
-            && let Some(stem) = path.file_stem().and_then(|stem| stem.to_str())
-        {
-            out.push(stem.to_owned());
-        }
-    }
-}
-
-fn truncate_summary(text: &str) -> Option<String> {
-    let text = text.trim();
-    if text.is_empty() {
-        return None;
-    }
-    const MAX_CHARS: usize = 140;
-    if text.chars().count() <= MAX_CHARS {
-        return Some(text.to_owned());
-    }
-    let cut: String = text.chars().take(MAX_CHARS).collect();
-    Some(format!("{}…", cut.trim_end()))
-}
 
 fn diagnostic_path(store: &VaultStore, path: &Path) -> String {
     path.strip_prefix(store.root())
