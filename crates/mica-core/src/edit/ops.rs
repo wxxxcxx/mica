@@ -236,6 +236,30 @@ pub fn apply_note_edits(
     )
 }
 
+/// Replace the whole note file verbatim (frontmatter included), as the
+/// web source editor edits it. Same CAS + indexing path as body edits.
+pub fn apply_note_content(
+    store: &VaultStore,
+    index: &mut VaultIndex,
+    config: &VaultConfig,
+    id: &NoteId,
+    content: &str,
+    expected_hash: Option<&str>,
+) -> Result<WriteOutcome<NoteEditResult>, MicaError> {
+    apply_note_edits_impl(
+        store,
+        index,
+        config,
+        id,
+        None,
+        None,
+        Some(content),
+        None,
+        None,
+        expected_hash,
+    )
+}
+
 /// Patch frontmatter and/or replace the note body, optionally toggling a task and appending text.
 pub fn apply_note_edits_with_body(
     store: &VaultStore,
@@ -248,6 +272,33 @@ pub fn apply_note_edits_with_body(
     append: Option<&str>,
     expected_hash: Option<&str>,
 ) -> Result<WriteOutcome<NoteEditResult>, MicaError> {
+    apply_note_edits_impl(
+        store,
+        index,
+        config,
+        id,
+        patch,
+        body,
+        None,
+        task,
+        append,
+        expected_hash,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn apply_note_edits_impl(
+    store: &VaultStore,
+    index: &mut VaultIndex,
+    config: &VaultConfig,
+    id: &NoteId,
+    patch: Option<&FrontmatterPatch>,
+    body: Option<&str>,
+    content: Option<&str>,
+    task: Option<(usize, Option<bool>)>,
+    append: Option<&str>,
+    expected_hash: Option<&str>,
+) -> Result<WriteOutcome<NoteEditResult>, MicaError> {
     let _lock = store.lock_writes()?;
     let original = store.read_existing_note(id)?;
     if let Some(expected) = expected_hash {
@@ -256,7 +307,10 @@ pub fn apply_note_edits_with_body(
             return Err(MicaError::ContentHashMismatch { current });
         }
     }
-    let mut updated = original;
+    let mut updated = match content {
+        Some(whole) => whole.to_owned(),
+        None => original,
+    };
     let mut warning = None;
     if let Some(patch) = patch {
         let (patched, patch_warning) =

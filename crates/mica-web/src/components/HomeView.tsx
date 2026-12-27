@@ -8,6 +8,7 @@ import { NumberTicker } from "@/components/ui/number-ticker";
 import { RippleButton } from "@/components/ui/ripple-button";
 import { Activity, ArrowRight, Clock, Hash, HeartPulse, Inbox, Link2, PenLine, StickyNote, Tag, FilePlus2 } from "lucide-react";
 import type { ActivityEvent, AuditReport, InboxItem, NoteSummary, TagMetadata } from "@/lib/types";
+import { healthIssueCount } from "@/lib/health";
 import type { Lang } from "@/lib/i18n";
 import { tr } from "@/lib/i18n";
 import type { Prefs } from "@/lib/prefs";
@@ -64,14 +65,7 @@ export function HomeView({
     .slice(0, 6);
   const linkCount = notes.reduce((sum, note) => sum + (note.links?.length ?? 0), 0);
   const tagCount = tags.length;
-  const healthTotal = audit
-    ? audit.summary.broken_link_count +
-      audit.summary.ambiguous_link_count +
-      audit.summary.orphan_count +
-      audit.summary.isolated_count +
-      audit.summary.missing_asset_count +
-      audit.summary.diagnostic_count
-    : 0;
+  const healthTotal = healthIssueCount(audit);
 
   async function capture() {
     const text = quick.trim();

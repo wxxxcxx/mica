@@ -45,6 +45,16 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import {
+  Command,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from "@/components/ui/command";
+import { Check, ChevronsUpDown } from "lucide-react";
 
 // Adapter layer over the official Magic UI / shadcn/ui components in
 // ./ui/*.tsx (vendored from their registries). Call sites keep the
@@ -467,8 +477,24 @@ export function Dropdown({
 
 const BLANK_VALUE = "__mica_blank__";
 
-/** Form select: shadcn Select. Empty-string option values (blank
- *  template) are mapped to a sentinel because Radix reserves "". */
+export type SettingOption = {
+  value: string;
+  label: string;
+  /** Group heading; options sharing a group render under one heading. */
+  group?: string;
+  /** Secondary text (e.g. UTC offset, sample glyphs). */
+  hint?: string;
+  /** Inline style for the label/hint, e.g. a font specimen. */
+  sampleStyle?: React.CSSProperties;
+};
+
+/**
+ * Form select: shadcn Select. Empty-string option values (blank
+ * template) are mapped to a sentinel because Radix reserves "".
+ * With `searchable`, the official shadcn Command (cmdk) inside a
+ * Popover provides search + grouping + specimens for long lists
+ * (time zones, fonts) instead of a plain dropdown.
+ */
 export function SettingSelect({
   value,
   options,
@@ -476,14 +502,87 @@ export function SettingSelect({
   ariaLabel,
   disabled,
   className,
+  searchable,
+  searchPlaceholder,
+  emptyLabel,
 }: {
   value: string;
-  options: { value: string; label: string }[];
+  options: SettingOption[];
   onChange: (next: string) => void;
   ariaLabel?: string;
   disabled?: boolean;
   className?: string;
+  searchable?: boolean;
+  searchPlaceholder?: string;
+  emptyLabel?: string;
 }) {
+  const [open, setOpen] = useState(false);
+  if (searchable) {
+    const current = options.find((option) => option.value === value);
+    const groups: { name: string; options: SettingOption[] }[] = [];
+    for (const option of options) {
+      const name = option.group ?? "";
+      let bucket = groups.find((g) => g.name === name);
+      if (!bucket) {
+        bucket = { name, options: [] };
+        groups.push(bucket);
+      }
+      bucket.options.push(option);
+    }
+    return (
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverTrigger asChild>
+          <button
+            type="button"
+            role="combobox"
+            aria-expanded={open}
+            aria-label={ariaLabel}
+            disabled={disabled}
+            className={cn("setting-input setting-combobox", className)}
+          >
+            <span className="truncate" style={current?.sampleStyle}>
+              {current?.label ?? value}
+            </span>
+            <ChevronsUpDown className="size-3.5 shrink-0 opacity-50" />
+          </button>
+        </PopoverTrigger>
+        <PopoverContent className="w-[280px] p-0" align="end">
+          <Command>
+            <CommandInput placeholder={searchPlaceholder ?? "Search…"} />
+            <CommandList className="max-h-[300px]">
+              <CommandEmpty>{emptyLabel ?? "No matches"}</CommandEmpty>
+              {groups.map((group) => (
+                <CommandGroup key={group.name || "_"} heading={group.name || undefined}>
+                  {group.options.map((option) => (
+                    <CommandItem
+                      key={option.value}
+                      value={`${option.label} ${option.value} ${option.hint ?? ""}`}
+                      onSelect={() => {
+                        onChange(option.value);
+                        setOpen(false);
+                      }}
+                    >
+                      <Check
+                        className={cn("size-3.5 shrink-0", option.value === value ? "opacity-100" : "opacity-0")}
+                      />
+                      <span className="truncate" style={option.sampleStyle}>
+                        {option.label}
+                      </span>
+                      {option.hint && (
+                        <span className="ml-auto shrink-0 text-xs text-[var(--muted-foreground)]" style={option.sampleStyle}>
+                          {option.hint}
+                        </span>
+                      )}
+                    </CommandItem>
+                  ))}
+                </CommandGroup>
+              ))}
+            </CommandList>
+          </Command>
+        </PopoverContent>
+      </Popover>
+    );
+  }
   return (
     <Select
       value={value === "" ? BLANK_VALUE : value}

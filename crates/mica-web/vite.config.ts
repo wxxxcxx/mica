@@ -2,8 +2,10 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { tanstackRouter } from "@tanstack/router-plugin/vite";
+import pkg from "./package.json" with { type: "json" };
 
 export default defineConfig({
+  define: { __MICA_VERSION__: JSON.stringify(pkg.version) },
   plugins: [
     // The router plugin must run before the React plugin so it can generate
     // the route tree and transform the file routes first. Code splitting is

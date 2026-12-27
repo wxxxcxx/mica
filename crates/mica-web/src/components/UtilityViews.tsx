@@ -10,6 +10,7 @@ import {
   TEMPLATE_VAR_GROUPS,
   TEMPLATE_VARS,
   type ParsedTemplate,
+  resolveTemplateVars,
   type TemplateFields,
 } from "@/lib/templateFields";
 import { EmojiPicker } from "./EmojiPicker";
@@ -43,6 +44,7 @@ import type { Lang } from "@/lib/i18n";
 import { tr } from "@/lib/i18n";
 import type { Prefs } from "@/lib/prefs";
 import { formatBytes, formatDateTime, formatDisplay } from "@/lib/format";
+import { healthIssueCount } from "@/lib/health";
 import { cn } from "@/lib/utils";
 import { useReducedMotion } from "motion/react";
 import { ConfirmModal, Lens, Modal, Segmented, SettingSelect } from "./ui";
@@ -493,7 +495,11 @@ export function HealthView({
       <div className="utility-head">
         <div>
           <h1>{tr(lang, "库健康", "Vault health")}</h1>
-          <p>{tr(lang, "死链、孤儿、缺失附件与解析错误集中查看与修复。", "Review and repair broken links, orphans, missing attachments and parse errors in one place.")}</p>
+          <p>{tr(lang, "死链、孤儿、缺失附件与解析错误集中查看与修复。", "Review and repair broken links, orphans, missing attachments and parse errors in one place.")}
+            {report && (healthIssueCount(report) > 0
+              ? tr(lang, ` 当前共 ${healthIssueCount(report)} 项待处理。`, ` ${healthIssueCount(report)} item(s) to review.`)
+              : tr(lang, " 当前没有问题。", " Nothing needs attention."))}
+          </p>
         </div>
       </div>
       {loading && <p className="muted-text">{tr(lang, "检查中…", "Checking…")}</p>}
@@ -504,9 +510,17 @@ export function HealthView({
             <HealthStat label={tr(lang, "死链", "Broken links")} value={report.summary.broken_link_count} warn={report.summary.broken_link_count > 0} />
             <HealthStat label={tr(lang, "歧义链接", "Ambiguous links")} value={report.summary.ambiguous_link_count} warn={report.summary.ambiguous_link_count > 0} />
             <HealthStat label={tr(lang, "孤儿笔记", "Orphan notes")} value={report.summary.orphan_count} warn={report.summary.orphan_count > 0} />
+            <HealthStat label={tr(lang, "孤立笔记（孤儿子集）", "Isolated (subset of orphans)")} value={report.summary.isolated_count} />
             <HealthStat label={tr(lang, "缺失附件", "Missing assets")} value={report.summary.missing_asset_count} warn={report.summary.missing_asset_count > 0} />
             <HealthStat label={tr(lang, "解析错误", "Parse errors")} value={report.summary.diagnostic_count} warn={report.summary.diagnostic_count > 0} />
           </div>
+          {healthIssueCount(report) === 0 && (report.file_diagnostics?.length ?? 0) === 0 && (
+            <div className="empty-state small">
+              <div className="empty-icon">✅</div>
+              <h3>{tr(lang, "库很健康", "Vault is healthy")}</h3>
+              <p>{tr(lang, "没有死链、孤儿、缺失附件或解析错误。", "No broken links, orphans, missing attachments or parse errors.")}</p>
+            </div>
+          )}
           <HealthSection title={tr(lang, "死链", "Broken links")} count={report.broken_links.length}>
             {report.broken_links.map((item) => (
               <div key={item.id} className="health-row">
@@ -688,6 +702,8 @@ export function AttachmentsView({
   const [previewItem, setPreviewItem] = useState<AttachmentInfo | null>(null);
   const [loading, setLoading] = useState(true);
   const [deleteItem, setDeleteItem] = useState<AttachmentInfo | null>(null);
+  const [missing, setMissing] = useState<AuditReport["missing_assets"]>([]);
+  const [justUploaded, setJustUploaded] = useState<Set<string>>(new Set());
   const [cleanupConfirm, setCleanupConfirm] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const load = () => {
@@ -697,6 +713,12 @@ export function AttachmentsView({
       .then(setItems)
       .catch((err) => onToast(err instanceof Error ? err.message : "Attachments unavailable", "error"))
       .finally(() => setLoading(false));
+    // Missing-asset summary comes from the same audit the health page
+    // uses, so the two pages never disagree about what is missing.
+    void apiClient
+      .audit()
+      .then((report) => setMissing(report.missing_assets))
+      .catch(() => setMissing([]));
   };
   useEffect(load, []);
   const q = query.trim().toLowerCase();
@@ -713,6 +735,13 @@ export function AttachmentsView({
     if (!files || files.length === 0) return;
     try {
       const result = await apiClient.uploadAttachments(Array.from(files));
+      // Switch filters so the just-uploaded files are actually visible
+      // (they are unreferenced, so an active search/kind filter or a
+      // referenced-only view would hide them), and highlight them.
+      setOrphansOnly(false);
+      setKindFilter("all");
+      setQuery("");
+      setJustUploaded(new Set((result.files?.map((file) => file.path) ?? [result.path]).filter(Boolean)));
       onToast(
         tr(lang, `已上传 ${result.files?.length ?? 1} 个附件`, `Uploaded ${result.files?.length ?? 1} attachment(s)`),
         "success",
@@ -741,6 +770,25 @@ export function AttachmentsView({
           </button>
         </div>
       </div>
+      {missing.length > 0 && (
+        <div className="missing-assets-summary" role="status">
+          <strong>{tr(lang, `缺失附件 ${missing.length} 个`, `${missing.length} missing attachment(s)`)}</strong>
+          <span className="muted-text">
+            {tr(lang, "笔记引用了不存在的文件：", "Notes reference files that do not exist:")}
+          </span>
+          {missing.slice(0, 6).map((item) => (
+            <span key={item.id} className="missing-asset-item">
+              <span className="mono">{item.target}</span>
+              <button type="button" className="link-btn mono text-xs" onClick={() => onOpenNote(item.source_id)}>
+                {item.source_id}
+              </button>
+            </span>
+          ))}
+          {missing.length > 6 && (
+            <span className="muted-text">{tr(lang, `等 ${missing.length} 个，详见库健康`, `and ${missing.length - 6} more — see Vault health`)}</span>
+          )}
+        </div>
+      )}
       <div className="filter-row attachment-filters">
         <div className="sc-search">
           <Search className="size-3.5" />
@@ -781,7 +829,7 @@ export function AttachmentsView({
       )}
       <div className="attachment-list">
         {visible.map((item) => (
-          <div key={item.path} className="attachment-row">
+          <div key={item.path} className={cn("attachment-row", justUploaded.has(item.path) && "just-uploaded")}>
             {item.kind === "image" ? (
               <button
                 type="button"
@@ -879,71 +927,6 @@ export function AttachmentsView({
   );
 }
 
-function resolveTemplateVars(text: string, lang: Lang, title?: string): string {
-  const pad = (n: number) => String(n).padStart(2, "0");
-  const formatDate = (date: Date, format: string) =>
-    format
-      .replace(/YYYY/g, String(date.getFullYear()))
-      .replace(/MM/g, pad(date.getMonth() + 1))
-      .replace(/DD/g, pad(date.getDate()))
-      .replace(/HH/g, pad(date.getHours()))
-      .replace(/mm/g, pad(date.getMinutes()))
-      .replace(/ss/g, pad(date.getSeconds()))
-      .replace(/M/g, String(date.getMonth() + 1))
-      .replace(/D/g, String(date.getDate()));
-  const shifted = (arg: string | undefined): Date => {
-    const date = new Date();
-    const match = arg?.match(/^([+-]\d+)([dwmyh])$/);
-    if (!match) return date;
-    const amount = Number(match[1]);
-    if (match[2] === "d") date.setDate(date.getDate() + amount);
-    else if (match[2] === "w") date.setDate(date.getDate() + amount * 7);
-    else if (match[2] === "m") date.setMonth(date.getMonth() + amount);
-    else if (match[2] === "y") date.setFullYear(date.getFullYear() + amount);
-    else if (match[2] === "h") date.setHours(date.getHours() + amount);
-    return date;
-  };
-  const isoWeek = (date: Date) => {
-    const target = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
-    const day = target.getUTCDay() || 7;
-    target.setUTCDate(target.getUTCDate() + 4 - day);
-    const yearStart = new Date(Date.UTC(target.getUTCFullYear(), 0, 1));
-    return Math.ceil(((target.getTime() - yearStart.getTime()) / 86400000 + 1) / 7);
-  };
-  return text.replace(/\{\{([a-zA-Z]+)(?::([^}]*))?\}\}/g, (code, name: string, arg?: string) => {
-    switch (name.toLowerCase()) {
-      case "date": {
-        const parts = (arg ?? "").split(":");
-        const offset = /^[+-]\d+[dwmyh]$/.test(parts[0]) ? parts.shift() : undefined;
-        return formatDate(shifted(offset), parts.join(":") || "YYYY-MM-DD");
-      }
-      case "time": {
-        const date = shifted(arg);
-        return `${pad(date.getHours())}:${pad(date.getMinutes())}`;
-      }
-      case "datetime": {
-        const date = shifted(arg);
-        return `${formatDate(date, "YYYY-MM-DD")} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
-      }
-      case "weekday":
-        return new Intl.DateTimeFormat(lang === "zh" ? "zh-CN" : "en-US", { weekday: "long" }).format(new Date());
-      case "week":
-        return String(isoWeek(new Date()));
-      case "title":
-        return title || tr(lang, "示例标题", "Sample title");
-      case "filename":
-        return "sample-note";
-      case "folder":
-        return tr(lang, "（库根目录）", "(vault root)");
-      case "cursor":
-        return "\uE000";
-      case "clipboard":
-        return tr(lang, "剪贴板文本", "Clipboard text");
-      default:
-        return code;
-    }
-  });
-}
 
 /** Inline text with {{variables}} as chips; unknown variables marked. */
 function VarChips({ text }: { text: string }) {
@@ -1835,21 +1818,30 @@ export function GraphView({
   onOpenTag: (tag: string) => void;
   onToast: (text: string, tone?: "info" | "error" | "success") => void;
 }) {
+  const reducedMotion = useReducedMotion();
   const [graph, setGraph] = useState<VaultGraph | null>(null);
   const [loading, setLoading] = useState(false);
   const [layoutTick, setLayoutTick] = useState(0);
   const [positions, setPositions] = useState<Record<string, { x: number; y: number }>>({});
   const [transform, setTransform] = useState({ x: 0, y: 0, k: 1 });
   const [hoverId, setHoverId] = useState<string | null>(null);
+  const [size, setSize] = useState({ width: 840, height: 560 });
+  const [createTarget, setCreateTarget] = useState<{ id: string; title: string } | null>(null);
+  const [creating, setCreating] = useState(false);
   const posRef = useRef<Record<string, { x: number; y: number; vx: number; vy: number }>>({});
   const alphaRef = useRef(1);
   const svgRef = useRef<SVGSVGElement>(null);
+  const canvasRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<{ id: string; moved: boolean } | null>(null);
   const panRef = useRef<{ clientX: number; clientY: number; x: number; y: number } | null>(null);
-  const hoverRef = useRef<string | null>(null);
+  // Active pointers for pinch zoom; pan/drag use the same map so a
+  // second finger cleanly takes over from a one-finger pan.
+  const pointersRef = useRef(new Map<number, { x: number; y: number }>());
+  const pinchRef = useRef<{ dist: number; cx: number; cy: number } | null>(null);
   const transformRef = useRef(transform);
   transformRef.current = transform;
-  hoverRef.current = hoverId;
+  const sizeRef = useRef(size);
+  sizeRef.current = size;
 
   const load = () => {
     setLoading(true);
@@ -1861,6 +1853,39 @@ export function GraphView({
   };
   useEffect(load, []);
 
+  // Responsive canvas: the viewBox tracks the real container size
+  // (1 unit = 1px), so pan follows the pointer exactly at any size and
+  // nodes/labels keep a stable on-screen size instead of stretching.
+  useEffect(() => {
+    const el = canvasRef.current;
+    if (!el) return;
+    const update = () => {
+      const rect = el.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) {
+        setSize((current) =>
+          Math.abs(current.width - rect.width) < 1 && Math.abs(current.height - rect.height) < 1
+            ? current
+            : { width: rect.width, height: rect.height },
+        );
+      }
+    };
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  const degrees = useMemo(() => {
+    const map = new Map<string, number>();
+    if (graph) {
+      for (const edge of graph.edges) {
+        map.set(edge.source, (map.get(edge.source) ?? 0) + 1);
+        map.set(edge.target, (map.get(edge.target) ?? 0) + 1);
+      }
+    }
+    return map;
+  }, [graph]);
+
   // Initialize layout whenever graph/layout changes.
   useEffect(() => {
     if (!graph) {
@@ -1868,100 +1893,50 @@ export function GraphView({
       setPositions({});
       return;
     }
+    const { width, height } = sizeRef.current;
     const next: Record<string, { x: number; y: number; vx: number; vy: number }> = {};
     graph.nodes.forEach((node, index) => {
       const angle = (Math.PI * 2 * index) / Math.max(1, graph.nodes.length);
-      const ring = 90 + (index % 4) * 50;
+      const ring = Math.min(width, height) * (0.16 + (index % 4) * 0.09);
       next[node.id] = {
-        x: 420 + Math.cos(angle) * ring,
-        y: 280 + Math.sin(angle) * ring * 0.8,
+        x: width / 2 + Math.cos(angle) * ring,
+        y: height / 2 + Math.sin(angle) * ring * 0.85,
         vx: 0,
         vy: 0,
       };
     });
     posRef.current = next;
+    alphaRef.current = 1;
+    if (reducedMotion) {
+      // No animation: settle the layout synchronously, show the result.
+      for (let i = 0; i < 160; i += 1) stepSimulation(graph, posRef.current, sizeRef.current, 1);
+      alphaRef.current = 0;
+    }
     const snapshot: Record<string, { x: number; y: number }> = {};
     Object.entries(next).forEach(([id, pos]) => {
       snapshot[id] = { x: pos.x, y: pos.y };
     });
     setPositions(snapshot);
     setTransform({ x: 0, y: 0, k: 1 });
-    alphaRef.current = 1;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [graph, layoutTick]);
 
   // Force simulation loop: repulsion + edge springs + gentle centering.
+  // Skipped entirely under prefers-reduced-motion (settled above).
   useEffect(() => {
-    if (!graph || graph.nodes.length === 0) return;
+    if (!graph || graph.nodes.length === 0 || reducedMotion) return;
     let frame = 0;
     let raf = 0;
     const step = () => {
       raf = requestAnimationFrame(step);
       frame += 1;
-      const pos = posRef.current;
-      const nodes = graph.nodes;
-      const alpha = alphaRef.current;
-      if (alpha <= 0.01) return;
-      alphaRef.current = Math.max(0, alpha * 0.985);
-      const force: Record<string, { x: number; y: number }> = {};
-      for (const node of nodes) force[node.id] = { x: 0, y: 0 };
-      const centerX = 420;
-      const centerY = 280;
-      // repulsion
-      for (let i = 0; i < nodes.length; i += 1) {
-        for (let j = i + 1; j < nodes.length; j += 1) {
-          const a = pos[nodes[i].id];
-          const b = pos[nodes[j].id];
-          if (!a || !b) continue;
-          let dx = a.x - b.x;
-          let dy = a.y - b.y;
-          let dist2 = dx * dx + dy * dy;
-          if (dist2 < 1) {
-            dx = (Math.random() - 0.5) * 2;
-            dy = (Math.random() - 0.5) * 2;
-            dist2 = dx * dx + dy * dy;
-          }
-          const dist = Math.sqrt(dist2);
-          const rep = 7200 / Math.max(120, dist2);
-          const fx = (dx / dist) * rep;
-          const fy = (dy / dist) * rep;
-          force[nodes[i].id].x += fx;
-          force[nodes[i].id].y += fy;
-          force[nodes[j].id].x -= fx;
-          force[nodes[j].id].y -= fy;
-        }
-      }
-      // springs
-      for (const edge of graph.edges) {
-        const a = pos[edge.source];
-        const b = pos[edge.target];
-        if (!a || !b || !force[edge.source] || !force[edge.target]) continue;
-        const dx = b.x - a.x;
-        const dy = b.y - a.y;
-        const dist = Math.max(1, Math.sqrt(dx * dx + dy * dy));
-        const target = 118;
-        const pull = (dist - target) * 0.018;
-        const fx = (dx / dist) * pull;
-        const fy = (dy / dist) * pull;
-        force[edge.source].x += fx;
-        force[edge.source].y += fy;
-        force[edge.target].x -= fx;
-        force[edge.target].y -= fy;
-      }
-      // center gravity
-      for (const node of nodes) {
-        const p = pos[node.id];
-        if (!p) continue;
-        force[node.id].x += (centerX - p.x) * 0.0045;
-        force[node.id].y += (centerY - p.y) * 0.0045;
-        p.vx = (p.vx + force[node.id].x * alpha) * 0.86;
-        p.vy = (p.vy + force[node.id].y * alpha) * 0.86;
-        p.x += p.vx;
-        p.y += p.vy;
-      }
+      if (alphaRef.current <= 0.01) return;
+      alphaRef.current = Math.max(0, alphaRef.current * 0.985);
+      stepSimulation(graph, posRef.current, sizeRef.current, alphaRef.current);
       if (frame % 2 === 0) {
         const snapshot: Record<string, { x: number; y: number }> = {};
-        for (const node of nodes) {
-          const p = pos[node.id];
+        for (const node of graph.nodes) {
+          const p = posRef.current[node.id];
           if (p) snapshot[node.id] = { x: p.x, y: p.y };
         }
         setPositions(snapshot);
@@ -1969,7 +1944,7 @@ export function GraphView({
     };
     raf = requestAnimationFrame(step);
     return () => cancelAnimationFrame(raf);
-  }, [graph]);
+  }, [graph, reducedMotion]);
 
   const hoverNeighbors = useMemo(() => {
     const set = new Set<string>();
@@ -1984,54 +1959,147 @@ export function GraphView({
 
   function clientToWorld(clientX: number, clientY: number) {
     const svg = svgRef.current;
-    if (!svg) return { x: 420, y: 280 };
+    if (!svg) return { x: size.width / 2, y: size.height / 2 };
     const rect = svg.getBoundingClientRect();
     const t = transformRef.current;
     return {
-      x: ((clientX - rect.left) / rect.width) * 840 / t.k - t.x / t.k,
-      y: ((clientY - rect.top) / rect.height) * 560 / t.k - t.y / t.k,
+      x: (clientX - rect.left - t.x) / t.k,
+      y: (clientY - rect.top - t.y) / t.k,
     };
   }
 
+  /** Zoom keeping the world point under (clientX, clientY) pinned there. */
+  function zoomAt(clientX: number, clientY: number, factor: number) {
+    const svg = svgRef.current;
+    if (!svg) return;
+    const rect = svg.getBoundingClientRect();
+    const px = clientX - rect.left;
+    const py = clientY - rect.top;
+    setTransform((t) => {
+      const k = Math.min(3, Math.max(0.3, t.k * factor));
+      const worldX = (px - t.x) / t.k;
+      const worldY = (py - t.y) / t.k;
+      return { k, x: px - worldX * k, y: py - worldY * k };
+    });
+  }
+
+  function zoomCenter(factor: number) {
+    const svg = svgRef.current;
+    if (!svg) return;
+    const rect = svg.getBoundingClientRect();
+    zoomAt(rect.left + rect.width / 2, rect.top + rect.height / 2, factor);
+  }
+
+  function onPointerDown(event: React.PointerEvent<SVGSVGElement>) {
+    pointersRef.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    event.currentTarget.setPointerCapture?.(event.pointerId);
+    if (pointersRef.current.size === 2) {
+      // Second finger: pinch takes over from pan/node drag.
+      dragRef.current = null;
+      panRef.current = null;
+      const [a, b] = [...pointersRef.current.values()];
+      pinchRef.current = {
+        dist: Math.hypot(a.x - b.x, a.y - b.y),
+        cx: (a.x + b.x) / 2,
+        cy: (a.y + b.y) / 2,
+      };
+      return;
+    }
+    if ((event.target as Element).closest(".graph-node")) return;
+    panRef.current = { clientX: event.clientX, clientY: event.clientY, x: transform.x, y: transform.y };
+  }
+
   function onPointerMove(event: React.PointerEvent<SVGSVGElement>) {
+    if (pointersRef.current.has(event.pointerId)) {
+      pointersRef.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    }
+    if (pinchRef.current && pointersRef.current.size >= 2) {
+      const [a, b] = [...pointersRef.current.values()];
+      const dist = Math.hypot(a.x - b.x, a.y - b.y);
+      const cx = (a.x + b.x) / 2;
+      const cy = (a.y + b.y) / 2;
+      const pinch = pinchRef.current;
+      if (pinch.dist > 0) {
+        // Pan by the centre movement, then zoom around the centre.
+        setTransform((t) => ({ ...t, x: t.x + (cx - pinch.cx), y: t.y + (cy - pinch.cy) }));
+        zoomAt(cx, cy, dist / pinch.dist);
+      }
+      pinchRef.current = { dist, cx, cy };
+      return;
+    }
     if (dragRef.current) {
       const drag = dragRef.current;
       const world = clientToWorld(event.clientX, event.clientY);
       const p = posRef.current[drag.id];
       if (p) {
-        if (Math.abs(world.x - p.x) > 1 || Math.abs(world.y - p.y) > 1) drag.moved = true;
+        if (Math.abs(world.x - p.x) > 2 || Math.abs(world.y - p.y) > 2) drag.moved = true;
         p.x = world.x;
         p.y = world.y;
         p.vx = 0;
         p.vy = 0;
         setPositions((current) => ({ ...current, [drag.id]: { x: p.x, y: p.y } }));
-        alphaRef.current = Math.max(alphaRef.current, 0.35);
+        if (!reducedMotion) alphaRef.current = Math.max(alphaRef.current, 0.35);
       }
       return;
     }
     if (panRef.current) {
       const pan = panRef.current;
+      // viewBox units are CSS pixels, so the canvas tracks the pointer 1:1.
       setTransform((t) => ({ ...t, x: pan.x + (event.clientX - pan.clientX), y: pan.y + (event.clientY - pan.clientY) }));
     }
   }
 
-  function onPointerUp(event: React.PointerEvent<SVGSVGElement>) {
-    if (dragRef.current) {
+  function endPointer(event: React.PointerEvent<SVGSVGElement>, cancelled: boolean) {
+    pointersRef.current.delete(event.pointerId);
+    if (pointersRef.current.size < 2) pinchRef.current = null;
+    if (dragRef.current && !cancelled) {
       const drag = dragRef.current;
       dragRef.current = null;
       if (!drag.moved) {
         const node = graph?.nodes.find((item) => item.id === drag.id);
         if (node?.kind === "tag" || drag.id.startsWith("#")) {
           onOpenTag(drag.id.replace(/^#/, ""));
+        } else if (node && !node.resolved) {
+          // Unresolved target: offer to create it instead of navigating
+          // to a note that does not exist.
+          setCreateTarget({ id: node.id, title: node.title || node.id });
         } else {
           onOpenNote(drag.id);
         }
       }
-      alphaRef.current = 1;
+      if (!reducedMotion) alphaRef.current = Math.max(alphaRef.current, 0.6);
+    } else if (cancelled) {
+      dragRef.current = null;
     }
-    if (panRef.current) panRef.current = null;
+    panRef.current = null;
     event.currentTarget.releasePointerCapture?.(event.pointerId);
   }
+
+  async function createUnresolved() {
+    if (!createTarget || creating) return;
+    setCreating(true);
+    try {
+      const created = await apiClient.createNote({ title: createTarget.title });
+      setCreateTarget(null);
+      onToast(tr(lang, "已创建笔记", "Note created"), "success");
+      load();
+      onOpenNote(created.path);
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : tr(lang, "创建失败", "Create failed"), "error");
+    } finally {
+      setCreating(false);
+    }
+  }
+
+  // Labels fade out as you zoom out (hubs and the hovered neighbourhood
+  // stay readable), instead of a wall of overlapping text.
+  const labelOpacity = (nodeId: string) => {
+    if (hoverId) return hoverNeighbors.has(nodeId) ? 1 : 0.15;
+    const degree = degrees.get(nodeId) ?? 0;
+    if (transform.k >= 0.85) return 1;
+    if (transform.k >= 0.55) return degree >= 3 ? 1 : 0.35;
+    return degree >= 6 ? 0.9 : 0;
+  };
 
   return (
     <div className="graph-view">
@@ -2043,8 +2111,8 @@ export function GraphView({
           </button>
         </div>
         <div className="graph-zoom">
-          <button type="button" className="btn btn-ghost btn-xs" onClick={() => setTransform((t) => ({ ...t, k: Math.min(2.4, t.k * 1.2) }))}>+</button>
-          <button type="button" className="btn btn-ghost btn-xs" onClick={() => setTransform((t) => ({ ...t, k: Math.max(0.45, t.k / 1.2) }))}>−</button>
+          <button type="button" className="btn btn-ghost btn-xs" aria-label={tr(lang, "放大", "Zoom in")} onClick={() => zoomCenter(1.25)}>+</button>
+          <button type="button" className="btn btn-ghost btn-xs" aria-label={tr(lang, "缩小", "Zoom out")} onClick={() => zoomCenter(0.8)}>−</button>
           <button type="button" className="btn btn-ghost btn-xs" onClick={() => setTransform({ x: 0, y: 0, k: 1 })}>
             {Math.round(transform.k * 100)}%
           </button>
@@ -2054,26 +2122,21 @@ export function GraphView({
           {graph?.truncated && <Badge variant="secondary" className="badge amber ml-2">{tr(lang, "已截断", "Truncated")}</Badge>}
         </div>
       </div>
-      <div className="graph-canvas">
+      <div className="graph-canvas" ref={canvasRef}>
         {loading && <div className="graph-loading">{tr(lang, "加载中…", "Loading…")}</div>}
         {graph && (
           <svg
             ref={svgRef}
-            viewBox="0 0 840 560"
+            viewBox={`0 0 ${size.width} ${size.height}`}
             role="img"
             aria-label={tr(lang, "全局图谱", "Global graph")}
+            onPointerDown={onPointerDown}
             onPointerMove={onPointerMove}
-            onPointerUp={onPointerUp}
-            onPointerLeave={onPointerUp}
-            onPointerDown={(event) => {
-              if ((event.target as Element).closest(".graph-node")) return;
-              panRef.current = { clientX: event.clientX, clientY: event.clientY, x: transform.x, y: transform.y };
-              event.currentTarget.setPointerCapture?.(event.pointerId);
-            }}
+            onPointerUp={(event) => endPointer(event, false)}
+            onPointerCancel={(event) => endPointer(event, true)}
             onWheel={(event) => {
               event.preventDefault();
-              const factor = event.deltaY < 0 ? 1.1 : 0.9;
-              setTransform((t) => ({ ...t, k: Math.min(2.4, Math.max(0.45, t.k * factor)) }));
+              zoomAt(event.clientX, event.clientY, event.deltaY < 0 ? 1.12 : 0.89);
             }}
           >
             <g transform={`translate(${transform.x}, ${transform.y}) scale(${transform.k})`}>
@@ -2097,7 +2160,7 @@ export function GraphView({
                         : "rgba(224,62,62,.35)"
                     }
                     strokeDasharray={edge.relation === "tag" ? "4 3" : undefined}
-                    strokeWidth={active ? 2.2 : 1.3}
+                    strokeWidth={(active ? 2.2 : 1.3) / transform.k}
                     opacity={hoverId && !active ? 0.2 : 0.9}
                   />
                 );
@@ -2106,7 +2169,7 @@ export function GraphView({
                 const pos = positions[node.id];
                 if (!pos) return null;
                 const isTag = node.kind === "tag" || node.id.startsWith("#");
-                const degree = graph.edges.filter((edge) => edge.source === node.id || edge.target === node.id).length;
+                const degree = degrees.get(node.id) ?? 0;
                 const radius = isTag ? 8 : Math.min(11, 5.5 + degree * 1.2);
                 const dim = hoverId && !hoverNeighbors.has(node.id);
                 return (
@@ -2115,11 +2178,10 @@ export function GraphView({
                     className="graph-node"
                     transform={`translate(${pos.x}, ${pos.y})`}
                     opacity={dim ? 0.22 : 1}
-                    onPointerDown={(event) => {
-                      event.stopPropagation();
+                    onPointerDown={() => {
+                      if (pointersRef.current.size > 0) return;
                       dragRef.current = { id: node.id, moved: false };
-                      event.currentTarget.ownerSVGElement?.setPointerCapture?.(event.pointerId);
-                      alphaRef.current = Math.max(alphaRef.current, 0.4);
+                      if (!reducedMotion) alphaRef.current = Math.max(alphaRef.current, 0.4);
                     }}
                     onPointerEnter={() => setHoverId(node.id)}
                     onPointerLeave={() => setHoverId(null)}
@@ -2133,10 +2195,18 @@ export function GraphView({
                             ? "var(--brand2)"
                             : "var(--muted-foreground)"
                       }
-                      stroke="transparent"
-                      strokeWidth={2}
+                      stroke={node.resolved || isTag ? "transparent" : "var(--destructive)"}
+                      strokeDasharray={node.resolved || isTag ? undefined : "3 2"}
+                      strokeWidth={1.5}
                     />
-                    <text y={radius + 15} textAnchor="middle">{node.title}</text>
+                    <text
+                      y={radius + 15}
+                      textAnchor="middle"
+                      opacity={labelOpacity(node.id)}
+                      style={reducedMotion ? undefined : { transition: "opacity 0.18s ease" }}
+                    >
+                      {node.title}
+                    </text>
                   </g>
                 );
               })}
@@ -2152,11 +2222,84 @@ export function GraphView({
       </div>
       <div className="graph-legend">
         <span><i style={{ background: "var(--brand2)" }} /> {tr(lang, "已解析链接", "Resolved link")}</span>
-        <span><i style={{ background: "var(--muted-foreground)" }} /> {tr(lang, "未解析", "Unresolved")}</span>
+        <span><i style={{ background: "var(--muted-foreground)" }} /> {tr(lang, "未解析（点击可创建）", "Unresolved (click to create)")}</span>
         <span><i style={{ background: "var(--brand3)" }} /> {tr(lang, "标签", "Tag")}</span>
-        <span className="ml-auto">{tr(lang, "拖拽节点 / 拖拽空白平移 / 滚轮缩放", "Drag nodes · drag canvas to pan · scroll to zoom")}</span>
+        <span className="ml-auto">{tr(lang, "拖拽节点 / 拖拽空白平移 / 滚轮或双指缩放", "Drag nodes · drag canvas to pan · scroll or pinch to zoom")}</span>
       </div>
+      <ConfirmModal
+        open={!!createTarget}
+        title={tr(lang, "创建这篇笔记？", "Create this note?")}
+        message={tr(
+          lang,
+          `「${createTarget?.title ?? ""}」还不存在。创建后，指向它的链接就会连上。`,
+          `“${createTarget?.title ?? ""}” does not exist yet. Creating it will connect the links that point to it.`,
+        )}
+        confirmLabel={creating ? tr(lang, "创建中…", "Creating…") : tr(lang, "创建笔记", "Create note")}
+        onClose={() => setCreateTarget(null)}
+        onConfirm={() => void createUnresolved()}
+      />
     </div>
   );
 }
 
+/** One force-simulation tick (repulsion + springs + centering). */
+function stepSimulation(
+  graph: VaultGraph,
+  pos: Record<string, { x: number; y: number; vx: number; vy: number }>,
+  size: { width: number; height: number },
+  alpha: number,
+) {
+  const nodes = graph.nodes;
+  const force: Record<string, { x: number; y: number }> = {};
+  for (const node of nodes) force[node.id] = { x: 0, y: 0 };
+  const centerX = size.width / 2;
+  const centerY = size.height / 2;
+  for (let i = 0; i < nodes.length; i += 1) {
+    for (let j = i + 1; j < nodes.length; j += 1) {
+      const a = pos[nodes[i].id];
+      const b = pos[nodes[j].id];
+      if (!a || !b) continue;
+      let dx = a.x - b.x;
+      let dy = a.y - b.y;
+      let dist2 = dx * dx + dy * dy;
+      if (dist2 < 1) {
+        dx = (Math.random() - 0.5) * 2;
+        dy = (Math.random() - 0.5) * 2;
+        dist2 = dx * dx + dy * dy;
+      }
+      const dist = Math.sqrt(dist2);
+      const rep = 7200 / Math.max(120, dist2);
+      const fx = (dx / dist) * rep;
+      const fy = (dy / dist) * rep;
+      force[nodes[i].id].x += fx;
+      force[nodes[i].id].y += fy;
+      force[nodes[j].id].x -= fx;
+      force[nodes[j].id].y -= fy;
+    }
+  }
+  for (const edge of graph.edges) {
+    const a = pos[edge.source];
+    const b = pos[edge.target];
+    if (!a || !b || !force[edge.source] || !force[edge.target]) continue;
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const dist = Math.max(1, Math.sqrt(dx * dx + dy * dy));
+    const pull = (dist - 118) * 0.018;
+    const fx = (dx / dist) * pull;
+    const fy = (dy / dist) * pull;
+    force[edge.source].x += fx;
+    force[edge.source].y += fy;
+    force[edge.target].x -= fx;
+    force[edge.target].y -= fy;
+  }
+  for (const node of nodes) {
+    const p = pos[node.id];
+    if (!p) continue;
+    force[node.id].x += (centerX - p.x) * 0.0045;
+    force[node.id].y += (centerY - p.y) * 0.0045;
+    p.vx = (p.vx + force[node.id].x * alpha) * 0.86;
+    p.vy = (p.vy + force[node.id].y * alpha) * 0.86;
+    p.x += p.vx;
+    p.y += p.vy;
+  }
+}

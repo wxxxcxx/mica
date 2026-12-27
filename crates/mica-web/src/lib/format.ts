@@ -101,3 +101,62 @@ export function timezoneList(): [string, string][] {
     ["UTC", "UTC"],
   ];
 }
+
+export type TimeZoneOption = { value: string; label: string; group: string; hint: string };
+
+function utcOffsetLabel(zone: string): string {
+  try {
+    const parts = new Intl.DateTimeFormat("en-US", {
+      timeZone: zone,
+      timeZoneName: "shortOffset",
+    }).formatToParts(new Date());
+    return parts.find((part) => part.type === "timeZoneName")?.value ?? "";
+  } catch {
+    return "";
+  }
+}
+
+const COMMON_ZONES = [
+  "Asia/Shanghai", "Asia/Hong_Kong", "Asia/Taipei", "Asia/Singapore",
+  "Asia/Tokyo", "Europe/London", "Europe/Paris", "America/New_York",
+  "America/Chicago", "America/Denver", "America/Los_Angeles",
+  "Australia/Sydney", "UTC",
+];
+
+/**
+ * Every IANA zone grouped by region (common zones first), each with its
+ * current UTC offset as the specimen/hint for the searchable picker.
+ */
+const groupedTimeZonesCache = new Map<string, TimeZoneOption[]>();
+
+export function groupedTimeZones(lang: "zh" | "en"): TimeZoneOption[] {
+  const cached = groupedTimeZonesCache.get(lang);
+  if (cached) return cached;
+  let zones: string[] = [];
+  try {
+    zones = Intl.supportedValuesOf("timeZone");
+  } catch {
+    zones = timezoneList().map(([zone]) => zone);
+  }
+  const options: TimeZoneOption[] = [];
+  const seen = new Set<string>();
+  const push = (zone: string, group: string) => {
+    if (seen.has(zone)) return;
+    seen.add(zone);
+    options.push({
+      value: zone,
+      label: zone.replace(/_/g, " "),
+      group,
+      hint: utcOffsetLabel(zone),
+    });
+  };
+  for (const zone of COMMON_ZONES) {
+    push(zone, lang === "zh" ? "常用" : "Common");
+  }
+  for (const zone of zones) {
+    const region = zone.split("/")[0] ?? zone;
+    push(zone, region);
+  }
+  groupedTimeZonesCache.set(lang, options);
+  return options;
+}

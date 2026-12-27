@@ -1,3 +1,4 @@
+import { tr, type Lang } from "./i18n";
 // Template field editing: the editor edits icon / title_format / tags /
 // description as fields plus the body, never the raw frontmatter.
 // Parsing keeps every unmanaged frontmatter line verbatim (custom
@@ -240,4 +241,71 @@ export function extractTemplateVars(text: string): string[] {
 /** True when a `{{` is never closed on its line. */
 export function hasUnclosedTemplateVar(text: string): boolean {
   return /\{\{(?![^}\n]*\}\})/.test(text);
+}
+
+/** Sample substitution for template previews: variables render as values, {{cursor}} as a caret marker. */
+export function resolveTemplateVars(text: string, lang: Lang, title?: string): string {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const formatDate = (date: Date, format: string) =>
+    format
+      .replace(/YYYY/g, String(date.getFullYear()))
+      .replace(/MM/g, pad(date.getMonth() + 1))
+      .replace(/DD/g, pad(date.getDate()))
+      .replace(/HH/g, pad(date.getHours()))
+      .replace(/mm/g, pad(date.getMinutes()))
+      .replace(/ss/g, pad(date.getSeconds()))
+      .replace(/M/g, String(date.getMonth() + 1))
+      .replace(/D/g, String(date.getDate()));
+  const shifted = (arg: string | undefined): Date => {
+    const date = new Date();
+    const match = arg?.match(/^([+-]\d+)([dwmyh])$/);
+    if (!match) return date;
+    const amount = Number(match[1]);
+    if (match[2] === "d") date.setDate(date.getDate() + amount);
+    else if (match[2] === "w") date.setDate(date.getDate() + amount * 7);
+    else if (match[2] === "m") date.setMonth(date.getMonth() + amount);
+    else if (match[2] === "y") date.setFullYear(date.getFullYear() + amount);
+    else if (match[2] === "h") date.setHours(date.getHours() + amount);
+    return date;
+  };
+  const isoWeek = (date: Date) => {
+    const target = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
+    const day = target.getUTCDay() || 7;
+    target.setUTCDate(target.getUTCDate() + 4 - day);
+    const yearStart = new Date(Date.UTC(target.getUTCFullYear(), 0, 1));
+    return Math.ceil(((target.getTime() - yearStart.getTime()) / 86400000 + 1) / 7);
+  };
+  return text.replace(/\{\{([a-zA-Z]+)(?::([^}]*))?\}\}/g, (code, name: string, arg?: string) => {
+    switch (name.toLowerCase()) {
+      case "date": {
+        const parts = (arg ?? "").split(":");
+        const offset = /^[+-]\d+[dwmyh]$/.test(parts[0]) ? parts.shift() : undefined;
+        return formatDate(shifted(offset), parts.join(":") || "YYYY-MM-DD");
+      }
+      case "time": {
+        const date = shifted(arg);
+        return `${pad(date.getHours())}:${pad(date.getMinutes())}`;
+      }
+      case "datetime": {
+        const date = shifted(arg);
+        return `${formatDate(date, "YYYY-MM-DD")} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+      }
+      case "weekday":
+        return new Intl.DateTimeFormat(lang === "zh" ? "zh-CN" : "en-US", { weekday: "long" }).format(new Date());
+      case "week":
+        return String(isoWeek(new Date()));
+      case "title":
+        return title || tr(lang, "示例标题", "Sample title");
+      case "filename":
+        return "sample-note";
+      case "folder":
+        return tr(lang, "（库根目录）", "(vault root)");
+      case "cursor":
+        return "\uE000";
+      case "clipboard":
+        return tr(lang, "剪贴板文本", "Clipboard text");
+      default:
+        return code;
+    }
+  });
 }

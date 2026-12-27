@@ -14,6 +14,7 @@ import type {
 import type { Lang } from "@/lib/i18n";
 import { tr } from "@/lib/i18n";
 import { loadPrefs, matchesShortcut, savePrefs, type Prefs } from "@/lib/prefs";
+import { healthIssueCount } from "@/lib/health";
 import { cn } from "@/lib/utils";
 import { useMotionValue, useReducedMotion } from "motion/react";
 import { toast as sonnerToast } from "sonner";
@@ -64,6 +65,7 @@ const VIEW_BY_ROUTE_ID: Record<string, ViewName> = {
 };
 
 const PRIMARY_VIEWS: readonly ViewName[] = ["home", "files", "search", "inbox"];
+const LAST_NOTE_KEY = "mica.lastNote.v1";
 
 /**
  * Main-content enter transition (design `.view-in` / `ed-swap`): the
@@ -140,7 +142,14 @@ export function AppLayout() {
   const [initialPathname] = useState(() => window.location.pathname);
 
   useEffect(() => {
-    if (editorSelected) setLastSelected(editorSelected);
+    if (editorSelected) {
+      setLastSelected(editorSelected);
+      try {
+        localStorage.setItem(LAST_NOTE_KEY, editorSelected);
+      } catch {
+        // storage unavailable; startup falls back to home
+      }
+    }
   }, [editorSelected]);
   useEffect(() => {
     if (view === "files") setLastFilesDir(filesDirParam);
@@ -350,18 +359,26 @@ export function AppLayout() {
     root.style.setProperty(
       "--editor-font-family",
       prefs.textFont === "serif"
-        ? 'Georgia, "Songti SC", serif'
-        : prefs.textFont === "rounded"
-          ? 'ui-rounded, "SF Pro Rounded", system-ui, sans-serif'
-          : '-apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif',
+        ? 'Georgia, "Songti SC", "SimSun", serif'
+        : prefs.textFont === "songti"
+          ? '"Songti SC", "STSong", "SimSun", serif'
+          : prefs.textFont === "kaiti"
+            ? '"Kaiti SC", "STKaiti", "KaiTi", serif'
+            : prefs.textFont === "rounded"
+              ? 'ui-rounded, "SF Pro Rounded", system-ui, sans-serif'
+              : '-apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif',
     );
     root.style.setProperty(
       "--mono-font-family",
       prefs.monoFont === "jetbrains"
         ? '"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace'
-        : prefs.monoFont === "menlo"
-          ? 'Menlo, ui-monospace, SFMono-Regular, monospace'
-          : 'ui-monospace, SFMono-Regular, Menlo, Consolas, "PingFang SC", monospace',
+        : prefs.monoFont === "fira"
+          ? '"Fira Code", ui-monospace, SFMono-Regular, Menlo, monospace'
+          : prefs.monoFont === "menlo"
+            ? 'Menlo, ui-monospace, SFMono-Regular, monospace'
+            : prefs.monoFont === "consolas"
+              ? 'Consolas, ui-monospace, SFMono-Regular, monospace'
+              : 'ui-monospace, SFMono-Regular, Menlo, Consolas, "PingFang SC", monospace',
     );
     document.body.classList.toggle("compact", prefs.compact);
   }, [prefs.editorFont, prefs.lineHeight, prefs.textFont, prefs.monoFont, prefs.compact]);
@@ -388,8 +405,18 @@ export function AppLayout() {
         // link (refresh/share) keeps the page its URL names. This runs
         // once after the initial auth check, so navigating home manually
         // later does not bounce back to the inbox.
-        if (prefs.startup === "inbox" && initialPathname === "/") {
+        if (initialPathname === "/" && prefs.startup === "inbox") {
           void navigateToRoute({ to: "/inbox", replace: true });
+        } else if (initialPathname === "/" && prefs.startup === "last") {
+          let last: string | null = null;
+          try {
+            last = localStorage.getItem(LAST_NOTE_KEY);
+          } catch {
+            last = null;
+          }
+          if (last) {
+            void navigateToRoute({ to: "/note/$", params: { _splat: last }, replace: true });
+          }
         }
       })
       .catch(() => {
@@ -618,11 +645,7 @@ export function AppLayout() {
         : view;
   const canGoBack = canGoBackInHistory || !isPrimaryView || (view === "files" && !!filesDirParam);
 
-  const healthCount = useMemo(() => {
-    if (!audit) return 0;
-    const s = audit.summary;
-    return s.broken_link_count + s.ambiguous_link_count + s.orphan_count + s.isolated_count + s.missing_asset_count + s.diagnostic_count;
-  }, [audit]);
+  const healthCount = useMemo(() => healthIssueCount(audit), [audit]);
 
   const reindex = useCallback(async () => {
     if (reindexing) return;
@@ -851,6 +874,21 @@ export function AppLayout() {
           ? (filesDir ?? "")
           : selectedDir
         : "";
+    if (!prefs.newNoteTemplatePicker) {
+      // Preference off: create a blank note directly, no picker —
+      // same behaviour as the files page and the sidebar tree.
+      void apiClient
+        .createNote({
+          title: tr(lang, "无标题", "Untitled"),
+          folder: targetFolder || undefined,
+        })
+        .then((created) => {
+          void refreshData();
+          openNote(created.path);
+        })
+        .catch((err) => toast(err instanceof Error ? err.message : "Create failed", "error"));
+      return;
+    }
     setNewNoteFolder(targetFolder);
     setNewNoteOpen(true);
   }
@@ -1057,7 +1095,9 @@ export function AppLayout() {
               note={note}
               attachments={attachments}
               onOpenNote={openNote}
+              onOpenTag={openTagSearch}
               onOpenGraphPage={() => navigate("graph")}
+              onOpenAttachments={() => navigate("attachments")}
               onRefreshNote={() => {
                 void (async () => {
                   if (!(await flushEditor())) return;

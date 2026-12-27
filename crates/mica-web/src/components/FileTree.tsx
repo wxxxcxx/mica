@@ -103,6 +103,7 @@ const EMOJI_PRESETS = ["📁", "📂", "🚀", "📝", "💡", "⭐", "🔒", "�
 
 export function FileTree({
   lang,
+  templatePicker,
   notes,
   folders,
   folderIcons,
@@ -113,6 +114,8 @@ export function FileTree({
   onToast,
 }: {
   lang: Lang;
+  /** Same new-note template preference as the other creation entries. */
+  templatePicker: boolean;
   notes: NoteSummary[];
   folders: string[];
   folderIcons: Record<string, string>;
@@ -550,7 +553,7 @@ export function FileTree({
         open={dialog?.kind === "new-note"}
         lang={lang}
         folder={dialog?.kind === "new-note" ? dialog.folder : ""}
-        templates={templates}
+        templates={templatePicker ? templates : []}
         busy={busy}
         onClose={() => setDialog(null)}
         onCreate={(template, title) => {

@@ -213,6 +213,7 @@ export function Sidebar({
 
         <FileTree
           lang={lang}
+          templatePicker={prefs.newNoteTemplatePicker}
           notes={notes}
           folders={folders}
           folderIcons={folderIcons}

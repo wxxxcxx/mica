@@ -5,6 +5,10 @@
 
 /** Editable note fields as held by the editor UI. */
 export type SaveFields = {
+  /** Whole-file source text while source mode is active; when set it
+   *  is the only thing saved (frontmatter included), and the field
+   *  editors are disabled so the two never fight. */
+  sourceText?: string | null;
   title: string;
   icon: string;
   cover: string;
@@ -13,12 +17,15 @@ export type SaveFields = {
   body: string;
 };
 
-/** Last server-confirmed fields plus the content hash for CAS. */
-export type SaveBaseline = SaveFields & { hash: string };
+/** Last server-confirmed fields plus the content hash for CAS.
+ *  `prefix` is the verbatim frontmatter block, so the baseline whole
+ *  file is `prefix + body`. */
+export type SaveBaseline = SaveFields & { hash: string; prefix?: string };
 
 export type SavePayload = {
   frontmatter?: Record<string, unknown>;
   body?: string;
+  content?: string;
   expected_hash?: string;
 };
 
@@ -54,6 +61,9 @@ function sameList(a: string[], b: string[]): boolean {
  * must persist (frontmatter title ""), not silently revert on reload.
  */
 export function isDirty(current: SaveFields, baseline: SaveBaseline): boolean {
+  if (current.sourceText != null) {
+    return current.sourceText !== (baseline.prefix ?? "") + baseline.body;
+  }
   return (
     current.title.trim() !== baseline.title ||
     current.icon.trim() !== baseline.icon ||
@@ -75,6 +85,12 @@ export function buildSavePayload(
   baseline: SaveBaseline,
   overwrite: boolean,
 ): SavePayload | null {
+  if (current.sourceText != null) {
+    if (current.sourceText === (baseline.prefix ?? "") + baseline.body) return null;
+    const whole: SavePayload = { content: current.sourceText };
+    if (!overwrite && baseline.hash) whole.expected_hash = baseline.hash;
+    return whole;
+  }
   const frontmatter: Record<string, unknown> = {};
   // Includes the cleared-title case: "" is sent so the backend drops
   // the stored title (parse then falls back to H1 / filename stem).

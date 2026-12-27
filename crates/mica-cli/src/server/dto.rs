@@ -102,6 +102,10 @@ pub struct PatchNoteRequest {
     /// Optional full body replacement (frontmatter is preserved separately).
     #[serde(default)]
     pub body: Option<String>,
+    /// Optional whole-file replacement, frontmatter included (source
+    /// editor). Mutually exclusive with frontmatter/body/task/append.
+    #[serde(default)]
+    pub content: Option<String>,
     pub toggle_task: Option<TaskToggleRequest>,
     pub append: Option<String>,
     pub expected_hash: Option<String>,

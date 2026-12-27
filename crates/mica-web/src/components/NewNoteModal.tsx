@@ -6,6 +6,7 @@ import type { Lang } from "@/lib/i18n";
 import { tr } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { stripFrontmatter } from "@/lib/markdown";
+import { resolveTemplateVars } from "@/lib/templateFields";
 import { Modal } from "./ui";
 
 /**
@@ -90,6 +91,15 @@ export function NewNoteModal({
     if (busy) return;
     if (!tpl) onCreate("", blankTitle);
     else onCreate(tpl.name, tpl.title_format ? undefined : tpl.name);
+  }
+
+  // Double-clicking the blank option must create a blank note even if a
+  // template was selected a moment ago: `confirm` would read the stale
+  // selection from before the first click of the double-click landed.
+  function confirmBlank() {
+    if (busy) return;
+    setSelected("");
+    onCreate("", blankTitle);
   }
 
   function onKeyDown(event: React.KeyboardEvent) {
@@ -188,7 +198,7 @@ export function NewNoteModal({
               defaultLabel={tr(lang, "默认", "Default")}
               selected={selected === ""}
               onSelect={() => setSelected("")}
-              onConfirm={confirm}
+              onConfirm={confirmBlank}
             />
             {visible.map((t) => (
               <TemplateOption
@@ -263,7 +273,7 @@ export function NewNoteModal({
                     {previewBody === null ? (
                       <p className="tpl-pv-blank">{tr(lang, "加载预览…", "Loading preview…")}</p>
                     ) : previewBody.trim() ? (
-                      previewBody
+                      resolveTemplateVars(previewBody, lang, previewTitle)
                         .split("\n")
                         .filter((line) => line.trim())
                         .slice(0, 24)
@@ -275,7 +285,7 @@ export function NewNoteModal({
                                 {heading[2]}
                               </p>
                             );
-                          const parts = line.split("{{cursor}}");
+                          const parts = line.split("\uE000");
                           return (
                             <p key={i}>
                               {parts.map((part, partIndex) => (
