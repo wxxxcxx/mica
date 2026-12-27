@@ -12,11 +12,14 @@ import {
   DialogTitle,
 } from "../../ui/dialog";
 import { Input } from "../../ui/input";
+import { revalidateNode } from "../blockops";
+import type { Node as PMNode } from "@tiptap/pm/model";
 
 export type CaptionTarget = {
   pos: number;
   kind: "image" | "wikiEmbed";
   value: string;
+  node: PMNode;
 };
 
 export function CaptionDialog({
@@ -60,11 +63,13 @@ export function CaptionDialog({
             className="transition-transform motion-safe:active:scale-95"
             onClick={() => {
               if (target) {
-                const node = editor.state.doc.nodeAt(target.pos);
-                if (node) {
+                // Revalidate: writing at the captured pos after the
+                // doc shifted would caption a different node.
+                const fresh = revalidateNode(editor, target.pos, target.node);
+                if (fresh && fresh.node.type.name === target.kind) {
                   editor.view.dispatch(
-                    editor.state.tr.setNodeMarkup(target.pos, undefined, {
-                      ...node.attrs,
+                    editor.state.tr.setNodeMarkup(fresh.pos, undefined, {
+                      ...fresh.node.attrs,
                       ...(target.kind === "image"
                         ? { alt: value.trim() }
                         : { caption: value.trim() }),
