@@ -120,8 +120,24 @@
 }
 .mica-inline-math { cursor: pointer; border-radius: 4px; padding: 0 2px; }
 .mica-inline-math:hover { background: var(--muted); }
-.mica-block-math { text-align: center; padding: 10px 2px; cursor: pointer; border-radius: 8px; }
+.mica-block-math { position: relative; text-align: center; padding: 10px 2px; cursor: pointer; border-radius: 8px; }
 .mica-block-math:hover { background: var(--muted); }
+/* Rendered-block selection (tap model): outline only, never layout. */
+.mica-block-math[data-selected],
+.mica-embed-image[data-selected] .mica-embed-frame,
+.mica-file-card-wrap[data-selected] .mica-file-card,
+.mica-embed-note[data-selected],
+.mica-link-card-wrap[data-selected] .link-card,
+.mica-code-block[data-selected] .mermaid-block {
+  outline: 2px solid var(--primary, var(--border-strong));
+  outline-offset: 2px;
+}
+.mica-math-edit-btn {
+  position: absolute; top: 6px; right: 6px; z-index: 3;
+  padding: 4px 10px; border-radius: 8px; font-size: 12.5px;
+  background: var(--secondary, var(--muted)); color: var(--secondary-foreground, inherit);
+  border: 1px solid var(--border); cursor: pointer;
+}
 .mica-math-popover { animation: none; }
 .mica-math-editor { display: flex; flex-direction: column; gap: 8px; text-align: left; }
 .mica-math-preview { display: block; min-height: 24px; overflow-x: auto; text-align: center; }

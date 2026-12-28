@@ -38,6 +38,7 @@ import { makeCodeBlock, makeMermaidGuard } from "./codeview";
 import { makeSlash } from "./menus";
 import { makeFoldExtension } from "./missing";
 import { makeBlockRangeExtension } from "./selection";
+import { makeTapModel } from "./tapmodel";
 import { BlockKeys } from "./keymap";
 import { lowlight } from "./languages";
 
@@ -99,6 +100,9 @@ export function buildExtensions(props: TiptapEditorProps, ctxRef: CtxRef) {
     // NodeRangeSelection (see ./selection); BlockKeys below owns the
     // keyboard shortcuts for it.
     makeBlockRangeExtension(),
+    // Mobile tap model: rendered blocks select first (no keyboard),
+    // edit on second tap; text blocks edit on first tap (./tapmodel).
+    makeTapModel(),
     makeTagDecoration(ctxRef),
     makeCompletion(ctxRef),
     makeSlash(ctxRef),
