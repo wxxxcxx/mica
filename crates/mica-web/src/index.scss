@@ -1463,6 +1463,33 @@ html[data-magicui-theme-vt="active"]::view-transition-new(root) { clip-path: var
   .page-actions .btn { padding: 0 7px; }
 }
 
+/* Block-handle lane floor: the +/grip group sits 52px left of the
+   text edge (tiptap.scss .mica-handle-tools), so the text needs a
+   >=56px gutter inside .editor-scroll or the group slides under the
+   sidebar (286px) / past the viewport edge and stops being clickable
+   (1280px with both panels open left only 24px). Floor the page's
+   left padding at 56px while the viewport is narrow enough that the
+   centred page margin plus the 24px base padding cannot guarantee
+   the lane. Worst case is both panels open (286 + 288): the lane is
+   self-sufficient once viewport >= pageWidth + 64 + 574, i.e. 1418
+   (standard 780), 1558 (wide 920), 1318 (narrow 680); above that the
+   layout is untouched. Narrow needs no floor at <=1024 (sidebar is
+   a drawer there and the 32px padding plus centring already clears
+   56px), only the restore back to 24px above 1317. Phones (<=767)
+   hide the handle and keep their padding. */
+@media (min-width: 768px) and (max-width: 1417px) {
+  .editor-page { padding-left: 56px; }
+}
+@media (min-width: 1025px) and (max-width: 1417px) {
+  .editor-page[data-page-width="narrow"] { padding-left: 24px; }
+}
+@media (min-width: 1025px) and (max-width: 1317px) {
+  .editor-page[data-page-width="narrow"] { padding-left: 56px; }
+}
+@media (min-width: 768px) and (max-width: 1557px) {
+  .editor-page[data-page-width="wide"] { padding-left: 56px; }
+}
+
 /* C2: props responsive */
 @media (max-width: 1024px) {
   .prop-row { grid-template-columns: 140px 1fr; min-height: 36px; }

@@ -42,16 +42,19 @@ function Shell({
   lang,
   className,
   style,
+  pageWidth,
   children,
 }: {
   lang: Lang;
   className?: string;
   style?: CSSProperties;
+  pageWidth?: "narrow" | "standard" | "wide";
   children: ReactNode;
 }) {
   return (
     <div
       className={className}
+      data-page-width={pageWidth}
       style={style}
       role="status"
       aria-busy="true"
@@ -219,6 +222,7 @@ export function EditorSkeleton({
         <Shell
           lang={lang}
           className="editor-page"
+          pageWidth={pageWidth}
           style={{ maxWidth: pageWidth === "narrow" ? 680 : pageWidth === "wide" ? 920 : 780 }}
         >
           <div className="editor-head">
