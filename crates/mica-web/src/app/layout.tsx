@@ -178,6 +178,8 @@ export function AppLayout() {
   const [prefs, setPrefsState] = useState<Prefs>(() => loadPrefs());
   const [auth, setAuth] = useState<AuthMe | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
+  const [dataReady, setDataReady] = useState(false);
+  const [noteLoading, setNoteLoading] = useState(false);
   const [note, setNote] = useState<NoteDetail | null>(null);
   const [notes, setNotes] = useState<NoteSummary[]>([]);
   const [folders, setFolders] = useState<string[]>([]);
@@ -479,9 +481,13 @@ export function AppLayout() {
       setTemplates(templatesRes);
       setTrashCount(trashRes.length);
       setOffline(false);
+      setDataReady(true);
     } catch (err) {
+      // Logged out: keep dataReady false so the first post-login load
+      // still gets skeletons instead of an empty-state flash.
       if (err instanceof ApiError && err.status === 401) return;
       setOffline(true);
+      setDataReady(true);
     }
   }, []);
 
@@ -512,6 +518,7 @@ export function AppLayout() {
     // for auth, then load the note the URL names.
     if (!auth || (auth.auth_enabled && !auth.authenticated)) return;
     let cancelled = false;
+    setNoteLoading(true);
     void apiClient
       .note(editorSelected)
       .then((detail) => {
@@ -524,6 +531,9 @@ export function AppLayout() {
           setLastSelected(null);
           void navigateToRoute({ to: "/", replace: true });
         }
+      })
+      .finally(() => {
+        if (!cancelled) setNoteLoading(false);
       });
     return () => {
       cancelled = true;
@@ -911,6 +921,8 @@ export function AppLayout() {
     prefs,
     setPrefs,
     auth,
+    dataReady,
+    noteLoading,
     notes,
     folders,
     folderIcons,
@@ -985,6 +997,7 @@ export function AppLayout() {
         prefs={prefs}
         auth={auth ?? { auth_enabled: false, authenticated: true }}
         view={view}
+        dataReady={dataReady}
         notes={notes}
         folders={folders}
         folderIcons={folderIcons}

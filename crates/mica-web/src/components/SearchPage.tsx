@@ -11,6 +11,7 @@ import { useDebounced } from "./ui";
 import { loadRecentSearches, recordRecentSearch, saveRecentSearches } from "@/lib/recentSearches";
 import type { ViewName } from "./Sidebar";
 import { buildCommands, matchCommands, type AppCommand } from "./commands";
+import { SearchRowsSkeleton, useDelayedSkeleton } from "@/components/LoadingSkeleton";
 
 export type SearchScope = "all" | "title" | "body" | "tags" | "tagmode";
 type Scope = SearchScope;
@@ -51,6 +52,7 @@ function parseTagQuery(raw: string): string | null {
 export function SearchPage({
   lang,
   prefs,
+  dataReady,
   notes,
   tags,
   query,
@@ -70,6 +72,7 @@ export function SearchPage({
 }: {
   lang: Lang;
   prefs: Prefs;
+  dataReady: boolean;
   notes: NoteSummary[];
   tags: TagMetadata[];
   query: string;
@@ -246,6 +249,12 @@ export function SearchPage({
     grouped.title.length + grouped.body.length + grouped.tags.length + grouped.commands.length > 0 ||
     (tagMode && (tagMatches.length > 0 || hits.length > 0));
 
+  // Skeleton only when there is nothing to show yet: a re-search keeps
+  // the previous hits, and the first vault load replaces the
+  // recent/tags sections instead of flashing them empty.
+  const showSkeleton = useDelayedSkeleton(
+    (!dataReady && !trimmed) || (searching && hits.length === 0 && grouped.commands.length === 0),
+  );
   const scopes: { id: Scope; label: string }[] = [
     { id: "all", label: tr(lang, "全部", "All") },
     { id: "title", label: tr(lang, "标题", "Title") },
@@ -348,7 +357,9 @@ export function SearchPage({
       </div>
 
       <div className="search-page-body" ref={bodyRef} onScroll={(event) => onScrollChange(event.currentTarget.scrollTop)}>
-        {!trimmed ? (
+        {!dataReady && !trimmed ? (
+          showSkeleton && <SearchRowsSkeleton lang={lang} />
+        ) : !trimmed ? (
           <>
             {recent.length > 0 && (
               <section className="search-group">
@@ -459,6 +470,7 @@ export function SearchPage({
                 {hits.slice(0, 20).map((hit) => hitRow(hit, "tags"))}
               </section>
             )}
+            {searching && hits.length === 0 && showSkeleton && <SearchRowsSkeleton lang={lang} />}
             {!hasResults && !searching && (
               <div className="search-empty">
                 {tr(lang, `没有匹配「#${tagQuery ?? ""}」的标签或笔记`, `No tags or notes match “#${tagQuery ?? ""}”`)}
@@ -467,7 +479,7 @@ export function SearchPage({
           </>
         ) : (
           <>
-            {searching && <p className="search-loading">{tr(lang, "搜索中…", "Searching…")}</p>}
+            {searching && hits.length === 0 && showSkeleton && <SearchRowsSkeleton lang={lang} />}
             {grouped.title.length > 0 && (
               <section className="search-group">
                 <div className="search-group-head">

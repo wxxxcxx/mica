@@ -21,6 +21,7 @@ import {
 } from "./ui/command";
 import type { ViewName } from "./Sidebar";
 import { buildCommands, matchCommands } from "./commands";
+import { CommandRowsSkeleton, useDelayedSkeleton } from "@/components/LoadingSkeleton";
 
 type PaletteItem = {
   key: string;
@@ -303,9 +304,10 @@ export function CommandPalette({
     return () => window.removeEventListener("keydown", onKey);
   }, [open, onClose]);
 
-  if (!open) return null;
-
   const itemCount = groups.reduce((sum, group) => sum + group.items.length, 0);
+  const showSkeleton = useDelayedSkeleton(open && searching && itemCount === 0);
+
+  if (!open) return null;
 
   return (
     <BodyPortal>
@@ -334,11 +336,12 @@ export function CommandPalette({
               spellCheck={false}
             />
             <CommandList className="cmd-list">
-              {itemCount === 0 && (
+              {itemCount === 0 && searching && showSkeleton && (
+                <CommandRowsSkeleton lang={lang} />
+              )}
+              {itemCount === 0 && !searching && (
                 <CommandEmpty className="cmd-empty">
-                  {searching
-                    ? tr(lang, "正在搜索…", "Searching…")
-                    : tagMode
+                  {tagMode
                       ? tr(
                           lang,
                           `没有匹配「${query.trim()}」的标签或笔记，换个标签名，或删掉 # 做全文搜索`,

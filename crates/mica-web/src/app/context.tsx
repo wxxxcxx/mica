@@ -26,6 +26,11 @@ export type AppContextValue = {
   prefs: Prefs;
   setPrefs: (next: Prefs) => void;
   auth: AuthMe | null;
+  // False until the first vault-wide refresh settles (success or
+  // failure): data surfaces show skeletons instead of empty states.
+  dataReady: boolean;
+  // True while the note named by the editor route is being fetched.
+  noteLoading: boolean;
   notes: NoteSummary[];
   folders: string[];
   folderIcons: Record<string, string>;

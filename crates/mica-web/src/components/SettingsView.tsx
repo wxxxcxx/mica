@@ -37,6 +37,7 @@ import { Input } from "./ui/input";
 import { Badge } from "./ui/badge";
 import { Slider } from "./ui/slider";
 import type { ViewName } from "./Sidebar";
+import { PillSkeleton, useDelayedSkeleton } from "@/components/LoadingSkeleton";
 
 const LINE_HEIGHTS = ["compact", "standard", "loose"] as const;
 
@@ -119,6 +120,7 @@ export function SettingsView({
   });
   const [historyStatus, setHistoryStatus] = useState<HistoryStatus | null>(null);
   const [historyLoading, setHistoryLoading] = useState(true);
+  const showHistorySkeleton = useDelayedSkeleton(historyLoading && !historyStatus);
   const [historyInitializing, setHistoryInitializing] = useState(false);
   const [configError, setConfigError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -1075,13 +1077,17 @@ export function SettingsView({
                 }
               >
                 <div className="flex items-center gap-2 flex-wrap justify-end">
-                  <Badge variant="secondary" className={cn("badge", historyStatus?.enabled ? "green" : "amber")}>
-                    {historyLoading
-                      ? tr(lang, "检查中…", "Checking…")
-                      : historyStatus?.enabled
-                        ? tr(lang, "已开启", "Enabled")
-                        : tr(lang, "未开启", "Disabled")}
-                  </Badge>
+                  {showHistorySkeleton ? (
+                    <PillSkeleton />
+                  ) : (
+                    <Badge variant="secondary" className={cn("badge", historyStatus?.enabled ? "green" : "amber")}>
+                      {historyLoading
+                        ? tr(lang, "检查中…", "Checking…")
+                        : historyStatus?.enabled
+                          ? tr(lang, "已开启", "Enabled")
+                          : tr(lang, "未开启", "Disabled")}
+                    </Badge>
+                  )}
                   {!historyStatus?.enabled && (
                     <button
                       type="button"

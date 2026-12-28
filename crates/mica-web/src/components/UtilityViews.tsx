@@ -54,6 +54,18 @@ import { Input } from "./ui/input";
 import { NumberTicker } from "./ui/number-ticker";
 import { RippleButton } from "./ui/ripple-button";
 import { Textarea } from "./ui/textarea";
+import {
+  AttachmentsSkeleton,
+  DelayedSkeleton,
+  GraphCanvasSkeleton,
+  HealthSkeleton,
+  InboxSkeleton,
+  PillSkeleton,
+  SampleLinesSkeleton,
+  TemplatesSkeleton,
+  TrashSkeleton,
+  useDelayedSkeleton,
+} from "@/components/LoadingSkeleton";
 
 export function InboxView({
   lang,
@@ -76,6 +88,7 @@ export function InboxView({
   const [deleteItem, setDeleteItem] = useState<string | null>(null);
   const [archivedView, setArchivedView] = useState(false);
   const [loading, setLoading] = useState(true);
+  const showSkeleton = useDelayedSkeleton(loading && groups.length === 0);
   const emptyRef = useRef<HTMLDivElement>(null);
   const confettiRef = useRef<ConfettiRef>(null);
   const prevTotalRef = useRef<number | null>(null);
@@ -176,7 +189,7 @@ export function InboxView({
           {tr(lang, "捕获", "Capture")}
         </RippleButton>
       </div>}
-      {loading && <p className="muted-text mt-4">{tr(lang, "加载中…", "Loading…")}</p>}
+      {showSkeleton && <InboxSkeleton lang={lang} />}
       {!loading && groups.length === 0 && (
         <div ref={emptyRef} className="empty-state small">
           <div className="empty-icon">📥</div>
@@ -359,6 +372,7 @@ export function TrashView({
   const [purgeId, setPurgeId] = useState<string | null>(null);
   const [emptyConfirm, setEmptyConfirm] = useState(false);
   const [loading, setLoading] = useState(true);
+  const showSkeleton = useDelayedSkeleton(loading && entries.length === 0);
   const load = () => {
     setLoading(true);
     void apiClient
@@ -380,7 +394,7 @@ export function TrashView({
           <Trash2 className="size-3.5" /> {tr(lang, "清空回收站", "Empty trash")}
         </button>
       </div>
-      {loading && <p className="muted-text">{tr(lang, "加载中…", "Loading…")}</p>}
+      {showSkeleton && <TrashSkeleton lang={lang} />}
       {!loading && entries.length === 0 && (
         <div className="empty-state small">
           <div className="empty-icon">🗑️</div>
@@ -482,6 +496,7 @@ export function HealthView({
 }) {
   const [report, setReport] = useState<AuditReport | null>(null);
   const [loading, setLoading] = useState(true);
+  const showSkeleton = useDelayedSkeleton(loading && !report);
   const [repairPrompt, setRepairPrompt] = useState<RepairPrompt | null>(null);
   const [repairing, setRepairing] = useState(false);
 
@@ -526,7 +541,7 @@ export function HealthView({
           </p>
         </div>
       </div>
-      {loading && <p className="muted-text">{tr(lang, "检查中…", "Checking…")}</p>}
+      {showSkeleton && <HealthSkeleton lang={lang} />}
       {report && (
         <>
           <div className="stat-grid health-stats">
@@ -729,6 +744,7 @@ export function AttachmentsView({
   const [deleteItem, setDeleteItem] = useState<AttachmentInfo | null>(null);
   const [missing, setMissing] = useState<AuditReport["missing_assets"]>([]);
   const [justUploaded, setJustUploaded] = useState<Set<string>>(new Set());
+  const showSkeleton = useDelayedSkeleton(loading && items.length === 0);
   const [cleanupConfirm, setCleanupConfirm] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const load = () => {
@@ -845,7 +861,7 @@ export function AttachmentsView({
         </button>
         <span className="muted-text self-center">{tr(lang, `被引用 ${referencedCount}`, `${referencedCount} referenced`)}</span>
       </div>
-      {loading && <p className="muted-text">{tr(lang, "加载中…", "Loading…")}</p>}
+      {showSkeleton && <AttachmentsSkeleton lang={lang} />}
       {!loading && visible.length === 0 && (
         <div className="empty-state small">
           <div className="empty-icon">📎</div>
@@ -1069,6 +1085,7 @@ export function TemplatesView({
   const [templates, setTemplates] = useState<TemplateInfo[]>([]);
   const [bodies, setBodies] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
+  const showSkeleton = useDelayedSkeleton(loading && templates.length === 0);
   const [query, setQuery] = useState("");
   const [editing, setEditing] = useState<EditingTemplate | null>(null);
   const [mobileTab, setMobileTab] = useState<"edit" | "preview">("edit");
@@ -1616,7 +1633,7 @@ export function TemplatesView({
           </button>
         </div>
       </div>
-      {loading && <p className="muted-text">{tr(lang, "加载中…", "Loading…")}</p>}
+      {showSkeleton && <TemplatesSkeleton lang={lang} />}
       {!loading && templates.length === 0 && (
         <div className="empty-state small">
           <div className="empty-icon">📝</div>
@@ -1694,7 +1711,9 @@ export function TemplatesView({
                 {bodies[tpl.name] !== undefined ? (
                   <TemplateSample body={bodies[tpl.name]} lang={lang} />
                 ) : (
-                  <span className="muted-text">{tr(lang, "加载样张…", "Loading sample…")}</span>
+                  <DelayedSkeleton>
+                    <SampleLinesSkeleton lang={lang} />
+                  </DelayedSkeleton>
                 )}
               </div>
               <div className="template-meta">
@@ -1848,7 +1867,8 @@ export function GraphView({
 }) {
   const reducedMotion = useReducedMotion();
   const [graph, setGraph] = useState<VaultGraph | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const showSkeleton = useDelayedSkeleton(loading && !graph);
   const [layoutTick, setLayoutTick] = useState(0);
   const [positions, setPositions] = useState<Record<string, { x: number; y: number }>>({});
   const [transform, setTransform] = useState({ x: 0, y: 0, k: 1 });
@@ -2179,12 +2199,18 @@ export function GraphView({
           </button>
         </div>
         <div className="graph-meta">
-          {graph?.nodes.length ?? 0} {tr(lang, "个节点", "nodes")} · {graph?.edges.length ?? 0} {tr(lang, "条连线", "edges")}
+          {graph ? (
+            <>
+              {graph.nodes.length} {tr(lang, "个节点", "nodes")} · {graph.edges.length} {tr(lang, "条连线", "edges")}
+            </>
+          ) : (
+            showSkeleton && <PillSkeleton className="h-[16px] w-[120px]" />
+          )}
           {graph?.truncated && <Badge variant="secondary" className="badge amber ml-2">{tr(lang, "已截断", "Truncated")}</Badge>}
         </div>
       </div>
       <div className="graph-canvas" ref={canvasRef}>
-        {loading && <div className="graph-loading">{tr(lang, "加载中…", "Loading…")}</div>}
+        {showSkeleton && <GraphCanvasSkeleton lang={lang} />}
         {graph && (
           <svg
             ref={svgRef}

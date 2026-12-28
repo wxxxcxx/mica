@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 import { stripFrontmatter } from "@/lib/markdown";
 import { resolveTemplateVars } from "@/lib/templateFields";
 import { Modal } from "./ui";
+import { DelayedSkeleton, PreviewLinesSkeleton } from "@/components/LoadingSkeleton";
 
 /**
  * 新建笔记（设计稿 openTemplatePicker）：先选模板，空白笔记默认选中；
@@ -271,7 +272,9 @@ export function NewNoteModal({
                   </div>
                   <div className="tpl-pv-body">
                     {previewBody === null ? (
-                      <p className="tpl-pv-blank">{tr(lang, "加载预览…", "Loading preview…")}</p>
+                      <DelayedSkeleton>
+                        <PreviewLinesSkeleton lang={lang} />
+                      </DelayedSkeleton>
                     ) : previewBody.trim() ? (
                       resolveTemplateVars(previewBody, lang, previewTitle)
                         .split("\n")

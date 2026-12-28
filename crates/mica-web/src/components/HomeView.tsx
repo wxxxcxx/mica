@@ -16,11 +16,13 @@ import { formatDisplay } from "@/lib/format";
 import { apiClient, encodePath } from "@/lib/api";
 import { coverPresetOf } from "@/lib/presets";
 import { cn } from "@/lib/utils";
+import { HomeDataSkeleton, useDelayedSkeleton } from "@/components/LoadingSkeleton";
 
 export function HomeView({
   lang,
   prefs,
   nickname,
+  dataReady,
   notes,
   tags,
   inboxCount,
@@ -37,6 +39,7 @@ export function HomeView({
   lang: Lang;
   prefs: Prefs;
   nickname: string;
+  dataReady: boolean;
   notes: NoteSummary[];
   tags: TagMetadata[];
   inboxCount: number;
@@ -51,6 +54,7 @@ export function HomeView({
   onNewNote: () => void;
 }) {
   const reducedMotion = useReducedMotion();
+  const showSkeleton = useDelayedSkeleton(!dataReady);
   const [quick, setQuick] = useState("");
   const [capturing, setCapturing] = useState(false);
   const [showAllTags, setShowAllTags] = useState(false);
@@ -88,7 +92,7 @@ export function HomeView({
     }
   }
 
-  if (notes.length === 0) {
+  if (dataReady && notes.length === 0) {
     return (
       <div className="home">
         <h1 className="greet">{tr(lang, "空库，先写第一篇", "Your vault is empty — start with a note")}</h1>
@@ -148,6 +152,10 @@ export function HomeView({
         </RippleButton>
       </div>
 
+      {!dataReady ? (
+        showSkeleton && <HomeDataSkeleton lang={lang} />
+      ) : (
+        <>
       <BlurFade duration={reducedMotion ? 0 : 0.4} delay={0.06} offset={8}>
       <div className="stat-grid">
         <StatCard icon={<StickyNote className="size-4" />} value={notes.length} label={tr(lang, "篇笔记", "Notes")} tone="green" delta={tr(lang, "全库", "Vault")} />
@@ -308,6 +316,8 @@ export function HomeView({
           </button>
         </div>
       </div>
+        </>
+      )}
     </div>
   );
 }

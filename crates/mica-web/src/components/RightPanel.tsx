@@ -9,6 +9,11 @@ import { Tabs, TabsList, TabsTrigger } from "./ui/tabs";
 import { Lens, useSlidingThumb } from "./ui";
 import { formatBytes } from "@/lib/format";
 import { useReducedMotion } from "motion/react";
+import {
+  GraphCanvasSkeleton,
+  PreviewLinesSkeleton,
+  useDelayedSkeleton,
+} from "@/components/LoadingSkeleton";
 
 type Tab = "outline" | "links" | "attachments";
 
@@ -42,6 +47,9 @@ export function RightPanel({
   const [graph, setGraph] = useState<VaultGraph | null>(null);
   const [graphError, setGraphError] = useState<string | null>(null);
   const [mentions, setMentions] = useState<UnlinkedMention[]>([]);
+  const [mentionsLoading, setMentionsLoading] = useState(false);
+  const showGraphSkeleton = useDelayedSkeleton(!graph && !graphError);
+  const showMentionsSkeleton = useDelayedSkeleton(mentionsLoading && mentions.length === 0);
   const reducedMotion = useReducedMotion();
   const uploadRef = useRef<HTMLInputElement>(null);
   const [attBusy, setAttBusy] = useState(false);
@@ -52,10 +60,12 @@ export function RightPanel({
       setMentions([]);
       return;
     }
+    setMentionsLoading(true);
     void apiClient
       .mentions(note.path)
       .then(setMentions)
-      .catch(() => setMentions([]));
+      .catch(() => setMentions([]))
+      .finally(() => setMentionsLoading(false));
   };
 
   useEffect(() => {
@@ -338,7 +348,7 @@ export function RightPanel({
           <>
             <div className="rp-section-title">{tr(lang, "局部图谱", "Local graph")}</div>
             {graphError && <p className="rp-empty">{tr(lang, "局部图谱暂时加载不了。", "Local graph is unavailable right now.")}</p>}
-            <div className="mini-graph">
+            <div className="mini-graph relative">
               {graph && (
                 <svg
                   viewBox="0 0 220 200"
@@ -418,8 +428,8 @@ export function RightPanel({
                   })}
                 </svg>
               )}
-              {!graph && !graphError && (
-                <div className="rp-empty p-4">{tr(lang, "正在加载图谱…", "Loading graph…")}</div>
+              {!graph && !graphError && showGraphSkeleton && (
+                <GraphCanvasSkeleton lang={lang} compact />
               )}
             </div>
             <button type="button" className="btn btn-outline w-full mt-3" onClick={onOpenGraphPage}>
@@ -439,9 +449,14 @@ export function RightPanel({
               <span className="inline-flex items-center gap-1"><Unlink className="size-3" /> {tr(lang, "未链接提及", "Unlinked mentions")}</span>
               <span>{mentions.length}</span>
             </div>
-            {mentions.length === 0 && (
-              <p className="rp-empty">{tr(lang, "没有未链接的提及。", "No unlinked mentions.")}</p>
-            )}
+            {mentions.length === 0 &&
+              (showMentionsSkeleton ? (
+                <PreviewLinesSkeleton lang={lang} />
+              ) : (
+                !mentionsLoading && (
+                  <p className="rp-empty">{tr(lang, "没有未链接的提及。", "No unlinked mentions.")}</p>
+                )
+              ))}
             {mentions.map((mention) => {
               const key = `${mention.source_id}:${mention.span.start}`;
               return (
