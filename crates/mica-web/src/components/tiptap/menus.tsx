@@ -15,12 +15,14 @@ import {
   Bold,
   Code,
   Copy,
+  Ellipsis,
   Eraser,
   FileCode2,
   Highlighter,
   IndentDecrease,
   IndentIncrease,
   Italic,
+  Keyboard,
   Link as LinkIcon,
   List,
   ListOrdered,
@@ -30,6 +32,7 @@ import {
   Repeat2,
   Quote,
   Redo2,
+  Replace,
   Sigma,
   Strikethrough,
   Trash2,
@@ -41,6 +44,7 @@ import { assetUrl } from "./extensions";
 import { loadCodeWrap, saveCodeWrap } from "@/lib/blockTools";
 import { tr, type Lang } from "@/lib/i18n";
 import {
+  SLASH_ITEMS,
   filterSlashItems,
   slashAllowedInContext,
   slashGroupLabel,
@@ -86,7 +90,6 @@ import {
   duplicateTableRow,
   imageInBlock,
   insertParagraphAfter,
-  insertSlashBlock,
   moveBlock,
   tableAt,
   turnInto,
@@ -112,7 +115,7 @@ import { ToggleGroup, ToggleGroupItem } from "../ui/toggle-group";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip";
 import { MotionIn, SuggestionShell, TipButton, usePointerSelect } from "./official";
 import { BodyPortal } from "../ui";
-import { positionKeyboardBarNow, useKeyboardBar } from "@/lib/keyboardBar";
+import { panelHeightFor, positionKeyboardBarNow, useKeyboardBar } from "@/lib/keyboardBar";
 
 export type BlockMenuActions = {
   onSourceEdit: (block: BlockRef) => void;
@@ -732,6 +735,51 @@ export function selectionAllowsInlineFormat(state: EditorState): boolean {
   if ($from.parent !== $to.parent) return false;
   if (!$from.parent.isTextblock) return false;
   return true;
+}
+
+export type MobileBarMode = "main" | "aa" | "context" | "table";
+export type SelectionContextKind = "code" | "math" | "blocks" | null;
+
+/**
+ * Why a non-collapsed selection cannot carry inline marks, for the
+ * mobile bar's context tools: code/math selections get their own
+ * tools instead of the Aa format sub-bar (same §5.1 range rules as
+ * selectionAllowsInlineFormat); anything else non-collapsed is a
+ * cross-block / node selection.
+ */
+export function selectionContextKind(state: EditorState): SelectionContextKind {
+  const { selection, doc } = state;
+  if (selection.empty) return null;
+  if (selection instanceof NodeSelection) {
+    const name = selection.node.type.name;
+    if (name === "codeBlock") return "code";
+    if (name === "blockMath" || name === "inlineMath") return "math";
+    return "blocks";
+  }
+  for (const pos of [selection.from, selection.to]) {
+    const $pos = doc.resolve(pos);
+    for (let depth = $pos.depth; depth > 0; depth -= 1) {
+      const name = $pos.node(depth).type.name;
+      if (name === "codeBlock") return "code";
+      if (name === "inlineMath" || name === "blockMath") return "math";
+    }
+  }
+  return "blocks";
+}
+
+/**
+ * Which sub-bar the mobile keyboard toolbar shows (AFFiNE
+ * keyboard-toolbar autoShow): a non-collapsed selection that can
+ * carry marks switches to the Aa format sub-bar, collapsing the
+ * selection restores the main bar; code/math/cross-block
+ * selections show context tools, never inline format. A table
+ * cell with a collapsed caret keeps the table bar; a markable
+ * selection inside a cell is Aa (table actions still lead it).
+ */
+export function mobileBarMode(state: EditorState, inTable: boolean): MobileBarMode {
+  if (selectionAllowsInlineFormat(state)) return "aa";
+  if (!state.selection.empty) return "context";
+  return inTable ? "table" : "main";
 }
 
 /** Phones in either orientation: portrait by width, landscape by
@@ -1465,15 +1513,29 @@ export function makeSlash(ctxRef: { current: EditorCtx }) {
  *  the source-mode symbol bar, trimmed to inline-relevant marks. */
 const MOBILE_SYMBOLS = ["|", "`", "$", "-", "[[", "]]", "/", "*", "#", ">"];
 
+type MobilePanel = "insert" | "more" | "turn";
+
 /**
- * Mobile keyboard toolbar. Without a selection it carries block
- * actions; with a selection that can carry inline marks (§5.1) the
- * selection menu merges into this bar (§13): bold/italic/strike/
- * highlight/code/link plus symbols. Code-block / math / cross-block
- * selections keep the block actions — no inline format there.
- * Inside a table cell the bar leads with row/column actions (the
- * hover handles and add bars are unreachable on touch) and drops
- * the block actions that do not apply in a cell.
+ * Mobile keyboard toolbar. Sub-bars (AFFiNE keyboard-toolbar
+ * autoShow): collapsed caret → main block actions; non-collapsed
+ * markable selection → Aa format sub-bar (bold/italic/strike/
+ * highlight/code/link + turn-into entry, §5.1/§13); code/math/
+ * cross-block selection → context tools, no inline format; table
+ * cell → row/column actions lead. Collapsing the selection
+ * restores the main bar.
+ *
+ * Panels (insert block / more actions / turn into) swap with the
+ * keyboard at the same height: opening a panel hides the keyboard
+ * and the panel occupies its measured height (330px before any
+ * measurement), so the toolbar row and the page do not jump;
+ * closing restores the keyboard and editing focus. Hiding uses
+ * `inputMode="none"` on the editor DOM (AFFiNE's pure-web
+ * fallback), never blur: blur would unmount this bar, drop the
+ * DOM selection handles, and need a refocus that iOS may not turn
+ * back into a keyboard; inputMode keeps focus and the ProseMirror
+ * selection untouched, and restoring it + view.focus() brings
+ * the keyboard back inside the close tap's gesture.
+ *
  * Fixed overlay: block layout (edit/read size) never changes.
  * Rendered through a body portal and glued to the visual
  * viewport's bottom edge by useKeyboardBar (see lib/keyboardBar
@@ -1486,12 +1548,63 @@ export function MobileToolbar({ editor, ctx }: { editor: Editor; ctx: EditorCtx 
   const [, setTick] = useState(0);
   const [linkMode, setLinkMode] = useState(false);
   const [linkUrl, setLinkUrl] = useState("");
+  const [panel, setPanel] = useState<MobilePanel | null>(null);
+  // Frozen at open time: the swap height must not drift if a new
+  // keyboard measurement lands while the panel is up.
+  const [panelHeight, setPanelHeight] = useState(0);
   const linkSelectionRef = useRef<string | null>(null);
   const barRef = useRef<HTMLDivElement | null>(null);
   const scrollCaretRef = useRef<() => void>(() => undefined);
-  const keyboardOpen = useKeyboardBar(barRef, {
+  const panelRef = useRef<MobilePanel | null>(null);
+  panelRef.current = panel;
+  const prevInputModeRef = useRef<string | null>(null);
+  const ctxRef = useRef(ctx);
+  ctxRef.current = ctx;
+  const { keyboardOpen, keyboardHeight } = useKeyboardBar(barRef, {
+    swapPanelHeight: panel ? panelHeight : 0,
     onHeightChange: () => scrollCaretRef.current(),
   });
+
+  const hideKeyboard = () => {
+    const dom = editor.view.dom;
+    if (prevInputModeRef.current === null) {
+      prevInputModeRef.current = dom.getAttribute("inputmode") ?? "";
+    }
+    dom.inputMode = "none";
+  };
+  const restoreKeyboard = (refocus: boolean) => {
+    const dom = editor.view.dom;
+    const prev = prevInputModeRef.current;
+    prevInputModeRef.current = null;
+    if (prev) dom.inputMode = prev;
+    else dom.removeAttribute("inputmode");
+    // view.focus() always calls dom.focus() and re-syncs the DOM
+    // selection from the ProseMirror selection, so the keyboard
+    // returns with the selection exactly as it was.
+    if (refocus && !editor.isDestroyed) editor.view.focus();
+  };
+  const openPanel = (kind: MobilePanel) => {
+    if (panelRef.current === kind) {
+      closePanel(true);
+      return;
+    }
+    setLinkMode(false);
+    setLinkUrl("");
+    linkSelectionRef.current = null;
+    setPanelHeight(panelHeightFor(keyboardHeight));
+    setPanel(kind);
+    hideKeyboard();
+  };
+  const closePanel = (refocus: boolean) => {
+    if (!panelRef.current) return;
+    setPanel(null);
+    restoreKeyboard(refocus);
+  };
+  // Latest closePanel for the editor listeners below (they bind
+  // once per editor, not per render).
+  const closePanelRef = useRef(closePanel);
+  closePanelRef.current = closePanel;
+
   useEffect(() => {
     const vv = window.visualViewport;
     // Keyboard opening shrinks the visual viewport; the caret can end
@@ -1501,7 +1614,9 @@ export function MobileToolbar({ editor, ctx }: { editor: Editor; ctx: EditorCtx 
     // toolbar: on visual-viewport resize (keyboard opening), and on
     // selection/transaction while the keyboard is open (tapping a
     // lower table cell, typing a new line inside one). Never on
-    // scroll — that would fight the user's own scrolling.
+    // scroll — that would fight the user's own scrolling. The bar
+    // height measured here includes an open panel, so the caret
+    // also clears the panel that swapped with the keyboard.
     let raf = 0;
     const scrollCaretIntoView = () => {
       if (raf) return;
@@ -1520,8 +1635,9 @@ export function MobileToolbar({ editor, ctx }: { editor: Editor; ctx: EditorCtx 
         } catch {
           return;
         }
-        // Measure the real bar (link row / safe-area padding make it
-        // taller than the single 44px row) instead of assuming 60px.
+        // Measure the real bar (link row / panel / safe-area padding
+        // make it taller than the single 44px row) instead of
+        // assuming 60px.
         const toolbarHeight = barRef.current?.offsetHeight || 57;
         const visibleTop = vv.offsetTop + 8;
         const visibleBottom = vv.offsetTop + vv.height - toolbarHeight - 8;
@@ -1576,11 +1692,25 @@ export function MobileToolbar({ editor, ctx }: { editor: Editor; ctx: EditorCtx 
     // opened/closed or changed height, so re-check the caret.
     vv?.addEventListener("resize", scrollCaretIntoView);
     const onFocus = () => setFocused(editor.isFocused);
-    const onBlur = () => setFocused(false);
+    const onBlur = () => {
+      setFocused(false);
+      // Focus left for real (tapped outside the editor): the panel
+      // must not outlive the editing session, and inputMode must
+      // not stay "none" for the next focus.
+      closePanelRef.current(false);
+    };
     const onTransaction = () => {
       setTick((v) => v + 1);
       scrollCaretIntoView();
     };
+    // Tapping back into the text while a panel swapped the
+    // keyboard away means "type here": restore the keyboard. The
+    // tap itself places the caret; restoring inputMode first lets
+    // the same gesture raise the keyboard.
+    const onEditorPointerDown = () => {
+      if (panelRef.current) closePanelRef.current(true);
+    };
+    editor.view.dom.addEventListener("pointerdown", onEditorPointerDown);
     editor.on("focus", onFocus);
     editor.on("blur", onBlur);
     editor.on("transaction", onTransaction);
@@ -1588,15 +1718,20 @@ export function MobileToolbar({ editor, ctx }: { editor: Editor; ctx: EditorCtx 
     return () => {
       if (raf) window.cancelAnimationFrame(raf);
       vv?.removeEventListener("resize", scrollCaretIntoView);
+      editor.view.dom.removeEventListener("pointerdown", onEditorPointerDown);
       editor.off("focus", onFocus);
       editor.off("blur", onBlur);
       editor.off("transaction", onTransaction);
       editor.off("selectionUpdate", scrollCaretIntoView);
+      // Never leave inputMode="none" behind on unmount.
+      closePanelRef.current(false);
     };
   }, [editor]);
   const { from, to } = editor.state.selection;
   const selectionKey = `${from}:${to}`;
-  const showInline = selectionAllowsInlineFormat(editor.state);
+  const inTable = tableAt(editor) !== null;
+  const mode = mobileBarMode(editor.state, inTable);
+  const showInline = mode === "aa";
   useEffect(() => {
     // Link mode belongs to the selection it was opened for (same
     // rule as the desktop bubble): another selection, an empty
@@ -1616,8 +1751,11 @@ export function MobileToolbar({ editor, ctx }: { editor: Editor; ctx: EditorCtx 
     }
   }, [linkMode, selectionKey, showInline, focused]);
   // The link input takes focus from the editor; keep the bar (and
-  // the input) mounted while link mode is open.
-  if (!focused && !linkMode) return null;
+  // the input) mounted while link mode or a panel is open. With
+  // inputMode="none" the editor stays focused through a panel, so
+  // `focused` alone would suffice — the panel check is belt and
+  // braces against a blur racing the swap.
+  if (!focused && !linkMode && !panel) return null;
   const btn = (
     label: string,
     onClick: () => void,
@@ -1681,8 +1819,103 @@ export function MobileToolbar({ editor, ctx }: { editor: Editor; ctx: EditorCtx 
   };
   const hasAtom = showInline && selectionContainsAtom(editor);
   const inCode = editor.isActive("code");
-  const inTable = tableAt(editor) !== null;
   const wikiMatches = linkMode ? wikiLinkMatches(ctx, linkUrl) : [];
+  const contextKind = mode === "context" ? selectionContextKind(editor.state) : null;
+
+  const runPanelInsert = (entry: SlashEntry) => {
+    // Restore the keyboard first (same gesture), then run the same
+    // insertion the slash menu runs. From a non-empty block the
+    // insert lands in a fresh paragraph below, exactly like the
+    // old "+" → slash flow; inline entries (wiki link/tag/…) stay
+    // at the caret.
+    closePanel(false);
+    const inlineIds = ["wikilink", "attachment", "tag"];
+    const isInline = "item" in entry && inlineIds.includes(entry.item.id);
+    const block = currentBlock(editor);
+    const emptyParagraph =
+      block?.node.type.name === "paragraph" && block.node.content.size === 0;
+    if (!isInline && block && !emptyParagraph && !inTable) {
+      insertParagraphAfter(editor, block);
+    }
+    const caret = editor.state.selection.from;
+    runSlash(editor, { from: caret, to: caret }, entry, ctxRef);
+    editor.view.focus();
+  };
+  const insertContext = slashContextAt(editor, from);
+  const insertGroups: { id: string; heading: string; entries: SlashEntry[] }[] = [];
+  if (panel === "insert") {
+    for (const item of SLASH_ITEMS) {
+      if (!slashAllowedInContext(item.id, insertContext)) continue;
+      let group = insertGroups[insertGroups.length - 1];
+      if (!group || group.id !== item.group) {
+        group = { id: item.group, heading: slashGroupLabel(item.group, ctx.lang), entries: [] };
+        insertGroups.push(group);
+      }
+      group.entries.push({ item });
+    }
+    const extras: SlashEntry[] = [
+      { insert: "toc", zh: "目录 (TOC)", en: "Table of contents" },
+      { insert: "toggle", zh: "Toggle 折叠标题", en: "Toggle heading" },
+      { insert: "linkCard", zh: "链接卡片", en: "Link card" },
+      { insert: "upload", zh: "上传附件", en: "Upload attachment" },
+    ];
+    for (const entry of extras) {
+      if (!("insert" in entry) || !slashAllowedInContext(entry.insert, insertContext)) continue;
+      let group = insertGroups.find((g) => g.id === "insert");
+      if (!group) {
+        group = { id: "insert", heading: slashGroupLabel("insert", ctx.lang), entries: [] };
+        insertGroups.push(group);
+      }
+      group.entries.push(entry);
+    }
+  }
+  const panelEntryLabel = (entry: SlashEntry) =>
+    "item" in entry ? slashItemTitle(entry.item, ctx.lang) : tr(ctx.lang, entry.zh, entry.en);
+  const panelEntryHint = (entry: SlashEntry) =>
+    "item" in entry ? entry.item.md : "";
+  const moreActions: { label: string; run: () => void; active?: boolean }[] = [
+    { label: tr(ctx.lang, "标题", "Heading"), run: () => editor.chain().focus().toggleHeading({ level: 2 }).run(), active: editor.isActive("heading", { level: 2 }) },
+    { label: tr(ctx.lang, "引用", "Quote"), run: () => editor.chain().focus().toggleBlockquote().run(), active: editor.isActive("blockquote") },
+    { label: tr(ctx.lang, "无序列表", "Bulleted list"), run: () => editor.chain().focus().toggleBulletList().run(), active: editor.isActive("bulletList") },
+    { label: tr(ctx.lang, "有序列表", "Numbered list"), run: () => editor.chain().focus().toggleOrderedList().run(), active: editor.isActive("orderedList") },
+    { label: tr(ctx.lang, "待办", "To-do"), run: () => editor.chain().focus().toggleTaskList().run(), active: editor.isActive("taskList") },
+    {
+      label: tr(ctx.lang, "缩进", "Indent"),
+      run: () => {
+        const item = editor.isActive("taskItem") ? "taskItem" : "listItem";
+        editor.chain().focus().sinkListItem(item).run();
+      },
+    },
+    {
+      label: tr(ctx.lang, "取消缩进", "Outdent"),
+      run: () => {
+        const item = editor.isActive("taskItem") ? "taskItem" : "listItem";
+        editor.chain().focus().liftListItem(item).run();
+      },
+    },
+    { label: tr(ctx.lang, "撤销", "Undo"), run: () => editor.chain().focus().undo().run() },
+    { label: tr(ctx.lang, "重做", "Redo"), run: () => editor.chain().focus().redo().run() },
+    {
+      label: tr(ctx.lang, "复制块", "Duplicate block"),
+      run: () => {
+        const block = currentBlock(editor);
+        if (block) duplicateBlock(editor, block);
+      },
+    },
+    {
+      label: tr(ctx.lang, "删除块", "Delete block"),
+      run: () => {
+        const block = currentBlock(editor);
+        if (block) deleteBlock(editor, block);
+      },
+    },
+    {
+      label: tr(ctx.lang, "源码", "Source"),
+      run: () => window.dispatchEvent(new CustomEvent("mica:toggle-source")),
+    },
+  ];
+  const turnBlock = panel === "turn" ? currentBlock(editor) : null;
+
   return (
     <BodyPortal>
     <div
@@ -1691,13 +1924,25 @@ export function MobileToolbar({ editor, ctx }: { editor: Editor; ctx: EditorCtx 
         positionKeyboardBarNow(element, 0);
       }}
       className="mica-mobile-toolbar"
-      // With the keyboard up it covers the home indicator area, so
-      // the safe-area padding would only lift the buttons off the
-      // keyboard; keep it for the no-keyboard case. Positioning
-      // (transform) is written by useKeyboardBar, not React state.
-      style={keyboardOpen ? { paddingBottom: 6 } : undefined}
+      data-bar-mode={mode}
+      data-panel={panel ?? undefined}
+      // With the keyboard up (or a panel swapped in for it) the bar
+      // covers the home-indicator area, so the safe-area padding
+      // would only lift the buttons off the keyboard/panel; keep it
+      // for the no-keyboard case. Positioning (transform) is
+      // written by useKeyboardBar, not React state.
+      style={panel ? { paddingBottom: 0 } : keyboardOpen ? { paddingBottom: 6 } : undefined}
       role="toolbar"
       aria-label={tr(ctx.lang, "编辑工具栏", "Editor toolbar")}
+      // Pointerdown must not blur the editor: a blur drops the DOM
+      // selection (and with it the Aa sub-bar) before the click
+      // lands. Cancelling pointerdown keeps focus and selection;
+      // the click still fires. The link input is the one element
+      // here that needs real focus.
+      onPointerDown={(event) => {
+        if ((event.target as HTMLElement).closest("input, textarea")) return;
+        event.preventDefault();
+      }}
     >
       {linkMode && (
         <div className="mica-mobile-link-row">
@@ -1783,6 +2028,7 @@ export function MobileToolbar({ editor, ctx }: { editor: Editor; ctx: EditorCtx 
         </div>
       )}
       <div className="mica-mobile-toolbar-row">
+        <div className="mica-mobile-toolbar-scroll">
         {inTable && (
           <>
             {tableBtn(
@@ -1812,8 +2058,15 @@ export function MobileToolbar({ editor, ctx }: { editor: Editor; ctx: EditorCtx 
             <Separator orientation="vertical" className="mx-0.5 h-6 shrink-0 self-center" />
           </>
         )}
-        {showInline ? (
+        {mode === "aa" ? (
           <>
+            <span className="mica-mobile-aa-chip" aria-hidden="true">Aa</span>
+            {btn(
+              tr(ctx.lang, "转换为", "Turn into"),
+              () => openPanel("turn"),
+              <Replace className="size-4" />,
+              panel === "turn",
+            )}
             {!inCode &&
               btn(tr(ctx.lang, "加粗", "Bold"), () => editor.chain().focus().toggleBold().run(), <Bold className="size-4" />, editor.isActive("bold"), hasAtom)}
             {!inCode &&
@@ -1875,7 +2128,46 @@ export function MobileToolbar({ editor, ctx }: { editor: Editor; ctx: EditorCtx 
               </>
             )}
           </>
-        ) : inTable ? (
+        ) : mode === "context" ? (
+          // Code/math/cross-block selection: no inline format here
+          // (§5.1), show the context's own tools instead of falling
+          // back to the main bar's block transforms.
+          <>
+            <span className="mica-mobile-aa-chip" aria-hidden="true">
+              {contextKind === "code"
+                ? tr(ctx.lang, "代码", "Code")
+                : contextKind === "math"
+                  ? tr(ctx.lang, "公式", "Math")
+                  : tr(ctx.lang, "选区", "Sel")}
+            </span>
+            {contextKind === "code" &&
+              MOBILE_SYMBOLS.map((symbol) =>
+                btn(
+                  tr(ctx.lang, `插入 ${symbol}`, `Insert ${symbol}`),
+                  () => editor.chain().focus().insertContent(symbol).run(),
+                  <span className="mono text-sm">{symbol}</span>,
+                  false,
+                  false,
+                  symbol,
+                ),
+              )}
+            {contextKind === "code" && (
+              <Separator orientation="vertical" className="mx-0.5 h-6 shrink-0 self-center" />
+            )}
+            {btn(tr(ctx.lang, "撤销", "Undo"), () => editor.chain().focus().undo().run(), <Undo2 className="size-4" />)}
+            {btn(tr(ctx.lang, "重做", "Redo"), () => editor.chain().focus().redo().run(), <Redo2 className="size-4" />)}
+            <Separator orientation="vertical" className="mx-0.5 h-6 shrink-0 self-center" />
+            {btn(tr(ctx.lang, "复制块", "Duplicate block"), () => {
+              const block = currentBlock(editor);
+              if (block) duplicateBlock(editor, block);
+            }, <Copy className="size-4" />)}
+            {btn(tr(ctx.lang, "删除块", "Delete block"), () => {
+              const block = currentBlock(editor);
+              if (block) deleteBlock(editor, block);
+            }, <Trash2 className="size-4" />)}
+            {btn(tr(ctx.lang, "更多操作", "More actions"), () => openPanel("more"), <Ellipsis className="size-4" />, panel === "more")}
+          </>
+        ) : mode === "table" ? (
           // Block actions do not apply inside a cell (heading/quote/
           // list transforms are invalid there, duplicate/delete act
           // on the whole table); the table actions above plus
@@ -1890,7 +2182,7 @@ export function MobileToolbar({ editor, ctx }: { editor: Editor; ctx: EditorCtx 
           </>
         ) : (
           <>
-            {btn(tr(ctx.lang, "插入块", "Insert block"), () => insertSlashBlock(editor), <Plus className="size-4" />)}
+            {btn(tr(ctx.lang, "插入块", "Insert block"), () => openPanel("insert"), <Plus className="size-4" />, panel === "insert")}
             <Separator orientation="vertical" className="mx-0.5 h-6 shrink-0 self-center" />
             {btn(tr(ctx.lang, "标题", "Heading"), () => editor.chain().focus().toggleHeading({ level: 2 }).run(), <Type className="size-4" />, editor.isActive("heading", { level: 2 }))}
             {btn(tr(ctx.lang, "引用", "Quote"), () => editor.chain().focus().toggleBlockquote().run(), <Quote className="size-4" />, editor.isActive("blockquote"))}
@@ -1919,9 +2211,98 @@ export function MobileToolbar({ editor, ctx }: { editor: Editor; ctx: EditorCtx 
             {btn(tr(ctx.lang, "源码", "Source"), () => {
               window.dispatchEvent(new CustomEvent("mica:toggle-source"));
             }, <FileCode2 className="size-4" />)}
+            {btn(tr(ctx.lang, "更多操作", "More actions"), () => openPanel("more"), <Ellipsis className="size-4" />, panel === "more")}
           </>
         )}
+        </div>
+        {/* Fixed at the row's right end (AFFiNE's keyboard toggle):
+            panel open → back to the keyboard; otherwise swap the
+            keyboard away for the more-actions panel. */}
+        {btn(
+          panel
+            ? tr(ctx.lang, "显示键盘", "Show keyboard")
+            : tr(ctx.lang, "收起键盘", "Hide keyboard"),
+          () => (panel ? closePanel(true) : openPanel("more")),
+          <Keyboard className="size-4" />,
+          Boolean(panel),
+        )}
       </div>
+      {panel && (
+        <div
+          className="mica-mobile-panel"
+          data-panel-kind={panel}
+          style={{ height: panelHeight, marginTop: 4 }}
+          role="group"
+          aria-label={
+            panel === "insert"
+              ? tr(ctx.lang, "插入块", "Insert block")
+              : panel === "turn"
+                ? tr(ctx.lang, "转换为", "Turn into")
+                : tr(ctx.lang, "更多操作", "More actions")
+          }
+        >
+          {panel === "insert" &&
+            insertGroups.map((group) => (
+              <div key={group.id} className="mica-mobile-panel-group">
+                <div className="mica-mobile-panel-heading">{group.heading}</div>
+                <div className="mica-mobile-panel-grid">
+                  {group.entries.map((entry) => (
+                    <button
+                      key={panelEntryLabel(entry)}
+                      type="button"
+                      className="mica-mobile-panel-item"
+                      onClick={() => runPanelInsert(entry)}
+                    >
+                      <span>{panelEntryLabel(entry)}</span>
+                      {panelEntryHint(entry) && (
+                        <span className="mica-mobile-panel-hint mono">{panelEntryHint(entry)}</span>
+                      )}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ))}
+          {panel === "more" && (
+            <div className="mica-mobile-panel-grid">
+              {moreActions.map((action) => (
+                <button
+                  key={action.label}
+                  type="button"
+                  className={`mica-mobile-panel-item${action.active ? " is-active" : ""}`}
+                  aria-pressed={action.active || undefined}
+                  onClick={() => {
+                    closePanel(false);
+                    action.run();
+                    editor.view.focus();
+                  }}
+                >
+                  <span>{action.label}</span>
+                </button>
+              ))}
+            </div>
+          )}
+          {panel === "turn" && (
+            <div className="mica-mobile-panel-grid">
+              {TURN_INTO.map((entry) => (
+                <button
+                  key={entry.id}
+                  type="button"
+                  className="mica-mobile-panel-item"
+                  disabled={!turnBlock || !canTurnInto(editor.schema, turnBlock.node, entry.id)}
+                  onClick={() => {
+                    const block = currentBlock(editor);
+                    closePanel(false);
+                    if (block) turnInto(editor, block, entry.id);
+                    editor.view.focus();
+                  }}
+                >
+                  <span>{tr(ctx.lang, entry.zh, entry.en)}</span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
     </div>
     </BodyPortal>
   );
