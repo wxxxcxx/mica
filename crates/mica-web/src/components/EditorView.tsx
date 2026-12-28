@@ -1,11 +1,13 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AtSign,
+  BookOpen,
   ChevronRight,
   Clock,
   FileCode2,
   History,
   ImagePlus,
+  Pencil,
   SlidersHorizontal,
   Tag,
   TriangleAlert,
@@ -23,6 +25,8 @@ import { positionKeyboardBarNow, useKeyboardBar } from "@/lib/keyboardBar";
 import { AnchoredPortal, BodyPortal, Modal } from "./ui";
 import { Alert, AlertDescription } from "./ui/alert";
 import { Button } from "./ui/button";
+import { Toggle } from "./ui/toggle";
+import { canToggleReading, resolvePageMode } from "@/lib/readingMode";
 import { EmojiPicker } from "./EmojiPicker";
 import { COVER_PRESETS, coverPresetOf, randomCoverPreset } from "@/lib/presets";
 const TiptapEditor = lazy(() =>
@@ -120,6 +124,10 @@ export function EditorView({
   const [body, setBody] = useState(initialBody);
   const [baseline, setBaseline] = useState<SavedSnapshot>(() => snapshotFromNote(note));
   const [sourceMode, setSourceMode] = useState(false);
+  // Page-level reading mode (AFFiNE header toggle): per-note session
+  // state, reset on note switch below, never persisted — opening a
+  // note always lands editable. Mutually exclusive with source mode.
+  const [readingMode, setReadingMode] = useState(false);
   // Whole-file text (frontmatter included) while source mode is on.
   const [sourceText, setSourceText] = useState<string | null>(() =>
     initial.hits.length > 0 ? note.content : null,
@@ -211,6 +219,7 @@ export function EditorView({
   const guardHits = guardSnapshot.hits;
   const guarded = guardHits.length > 0 && !guardOverride;
   const effectiveSource = sourceMode || guarded;
+  const pageMode = resolvePageMode({ reading: readingMode, source: effectiveSource });
   const effectiveSourceRef = useRef(effectiveSource);
   effectiveSourceRef.current = effectiveSource;
 
@@ -231,6 +240,9 @@ export function EditorView({
   // jump back over Tiptap edits.
   async function enterSourceMode() {
     if (!(await flushRef.current())) return;
+    setReadingMode(false);
+    setCoverEditOpen(false);
+    setIconEditOpen(false);
     clearSourceUndo();
     setCompletion(null);
     setSourceText((baselineRef.current.prefix ?? "") + bodyRef.current);
@@ -291,6 +303,7 @@ export function EditorView({
     const hits = noteBodyAndGuard(note.content, note.frontmatter_format).hits;
     setGuardSnapshot({ path: note.path, hits });
     setSourceMode(false);
+    setReadingMode(false);
     setSourceText(hits.length > 0 ? note.content : null);
     setSaveState("saved");
     retryDelayRef.current = 1000;
@@ -1020,7 +1033,31 @@ export function EditorView({
 
   return (
     <div className="editor-view">
-      <div className={cn("page-actions", (dirty || sourceMode || saveState === "error") && "pinned")}>
+      <div className={cn("page-actions", (dirty || sourceMode || readingMode || saveState === "error") && "pinned")}>
+        <Toggle
+          size="sm"
+          className="h-[27px] gap-1 px-2 text-xs"
+          pressed={readingMode}
+          disabled={!canToggleReading(pageMode)}
+          onPressedChange={(pressed) => {
+            setReadingMode(pressed);
+            if (pressed) {
+              setCoverEditOpen(false);
+              setIconEditOpen(false);
+            }
+          }}
+          aria-label={tr(lang, "阅读模式", "Reading mode")}
+          title={
+            canToggleReading(pageMode)
+              ? readingMode
+                ? tr(lang, "切回编辑", "Back to editing")
+                : tr(lang, "阅读模式：正文不可编辑，防误触", "Reading mode: body is not editable")
+              : tr(lang, "源码模式下不可切换阅读，先切回块编辑", "Unavailable in source mode; switch back to blocks first")
+          }
+        >
+          {readingMode ? <Pencil className="size-3.5" /> : <BookOpen className="size-3.5" />}
+          {readingMode ? tr(lang, "编辑", "Edit") : tr(lang, "阅读", "Reading")}
+        </Toggle>
         <button
           type="button"
           className={cn("btn btn-ghost btn-xs", propsOpen && "active")}
@@ -1058,6 +1095,7 @@ export function EditorView({
             ) : (
               <img src={coverSrc} alt="" onError={(e) => ((e.target as HTMLImageElement).style.display = "none")} />
             )}
+            {!readingMode && (
             <div className="cover-actions">
               <button
                 type="button"
@@ -1073,6 +1111,7 @@ export function EditorView({
                 {tr(lang, "移除", "Remove")}
               </button>
             </div>
+            )}
             {coverEditor}
           </div>
         )}
@@ -1080,7 +1119,7 @@ export function EditorView({
           className={cn("editor-page", hasCover && "has-cover")}
           style={{ maxWidth: prefs.pageWidth === "narrow" ? 680 : prefs.pageWidth === "wide" ? 920 : 780 }}
         >
-          {!hasCover && prefs.showCover && (
+          {!hasCover && prefs.showCover && !readingMode && (
             <div className="cover-add-wrap">
               <button
                 type="button"
@@ -1104,7 +1143,8 @@ export function EditorView({
                 className="page-icon-input page-icon-button"
                 aria-label={tr(lang, "页面图标", "Page icon")}
                 aria-expanded={iconEditOpen}
-                title={tr(lang, "更换图标", "Change icon")}
+                disabled={readingMode}
+                title={readingMode ? undefined : tr(lang, "更换图标", "Change icon")}
                 onClick={() => setIconEditOpen((v) => !v)}
               >
                 {icon || "🪨"}
@@ -1149,7 +1189,7 @@ export function EditorView({
               }}
               placeholder={tr(lang, "无标题", "Untitled")}
               aria-label={tr(lang, "标题", "Title")}
-              readOnly={effectiveSource}
+              readOnly={effectiveSource || readingMode}
               title={effectiveSource ? tr(lang, "源码模式下在 frontmatter 里改标题", "Edit the title in the frontmatter while in source mode") : undefined}
             />
           </div>
@@ -1165,7 +1205,7 @@ export function EditorView({
             <ChevronRight className="size-3.5 props-toggle-chev" />
           </button>
           {propsOpen && (
-            <fieldset className="props" id="page-props" disabled={effectiveSource}>
+            <fieldset className="props" id="page-props" disabled={effectiveSource || readingMode}>
               <div className="prop-row">
                 <span className="prop-label">
                   <AtSign className="size-3.5" />
@@ -1303,6 +1343,7 @@ export function EditorView({
             <Suspense fallback={<div className="tiptap-wrap" style={{ minHeight: 240 }} />}>
             <TiptapEditor
               lang={lang}
+              readOnly={readingMode}
               prefs={prefs}
               notePath={note.path}
               value={body}

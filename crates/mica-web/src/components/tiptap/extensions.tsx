@@ -69,6 +69,8 @@ import { useTapTracker } from "./tapmodel";
 
 export type EditorCtx = {
   lang: Lang;
+  /** Page-level reading mode: view-only, no document edits. */
+  readOnly: boolean;
   notePath: string;
   templates: { name: string; description?: string }[];
   loadTemplateContent: (name: string) => Promise<string | null>;
@@ -85,6 +87,34 @@ export type EditorCtx = {
 };
 
 export type CtxRef = MutableRefObject<EditorCtx>;
+
+/** Meta flag for the external-reload replacement, the one document
+ *  change allowed through the reading-mode guard. */
+export const EXTERNAL_RELOAD_META = "micaExternalReload";
+
+/**
+ * Reading-mode hard guard. `editor.setEditable(false)` stops typing,
+ * but programmatic transactions (task checkbox, keymap commands,
+ * NodeView updateAttributes, dialogs) still dispatch — so while
+ * reading, every document-changing transaction is filtered out at
+ * the plugin layer. Selection/meta transactions (fold, TOC jump)
+ * pass; the external-reload replacement carries EXTERNAL_RELOAD_META.
+ */
+export function makeReadOnlyGuard(ctxRef: CtxRef) {
+  return Extension.create({
+    name: "micaReadOnlyGuard",
+    addProseMirrorPlugins() {
+      return [
+        new Plugin({
+          filterTransaction: (transaction) =>
+            !ctxRef.current.readOnly ||
+            !transaction.docChanged ||
+            transaction.getMeta(EXTERNAL_RELOAD_META) === true,
+        }),
+      ];
+    },
+  });
+}
 
 const IMAGE_EXT = /\.(png|jpe?g|gif|webp|svg|bmp|ico|avif)$/i;
 
@@ -236,14 +266,21 @@ function ImageTools({
   editor: Editor;
 }) {
   const fileRef = useRef<HTMLInputElement>(null);
-  const tools: [string, () => void][] = [
-    [tr(ctx.lang, "图注", "Caption"), onCaption],
-    [tr(ctx.lang, "替换", "Replace"), () => fileRef.current?.click()],
-    [
-      tr(ctx.lang, "全屏", "Full screen"),
-      () => window.open(assetUrl(src, ctx), "_blank", "noopener,noreferrer"),
-    ],
-  ];
+  const tools: [string, () => void][] = ctx.readOnly
+    ? [
+        [
+          tr(ctx.lang, "全屏", "Full screen"),
+          () => window.open(assetUrl(src, ctx), "_blank", "noopener,noreferrer"),
+        ],
+      ]
+    : [
+        [tr(ctx.lang, "图注", "Caption"), onCaption],
+        [tr(ctx.lang, "替换", "Replace"), () => fileRef.current?.click()],
+        [
+          tr(ctx.lang, "全屏", "Full screen"),
+          () => window.open(assetUrl(src, ctx), "_blank", "noopener,noreferrer"),
+        ],
+      ];
   return (
     <span className="mica-image-tools" contentEditable={false}>
       {tools.map(([label, onClick]) => (
@@ -357,6 +394,7 @@ function WikiEmbedView({ node, ctxRef, updateAttributes, selected, editor, getPo
         onPointerDown={tap.onPointerDown}
         onMouseDown={tap.onMouseDown}
         onClick={(event: React.MouseEvent<HTMLElement>) => {
+          if (ctx.readOnly) return;
           // Tool buttons / resize handles / caption input are their
           // own entries; the tap model only governs the image body.
           if ((event.target as HTMLElement).closest(".mica-image-tools, .mica-resize-handle, input")) return;
@@ -526,6 +564,11 @@ function WikiEmbedMedia({
         onPointerDown={tap.onPointerDown}
         onMouseDown={tap.onMouseDown}
         onClick={() => {
+          // Reading mode has no selection stage: tap opens the note.
+          if (ctx.readOnly) {
+            ctx.onWiki(target, true);
+            return;
+          }
           // Touch: first tap selects the embed, second opens it.
           // Desktop keeps click-to-open on the head button below.
           const decision = tap.decision("noteEmbed");
@@ -538,7 +581,10 @@ function WikiEmbedMedia({
           className="mica-embed-note-head"
           onMouseDown={(event) => event.preventDefault()}
           onClick={(event) => {
-            if (tap.touch) {
+            if (ctx.readOnly) {
+              event.stopPropagation();
+              ctx.onWiki(target, true);
+            } else if (tap.touch) {
               event.stopPropagation();
               const decision = tap.decision("noteEmbed");
               if (decision === "select") tap.select();
@@ -582,7 +628,8 @@ function WikiEmbedMedia({
           onClick={(event) => {
             // Touch: first tap selects the attachment instead of
             // downloading it; second tap follows the download.
-            if (tap.decision("attachment") === "select") {
+            // Reading mode downloads on the first tap.
+            if (!ctx.readOnly && tap.decision("attachment") === "select") {
               event.preventDefault();
               tap.select();
             }
@@ -874,6 +921,7 @@ function CalloutView({ node, updateAttributes, ctxRef, editor }: ReactNodeViewPr
                 size="icon-sm"
                 className="ci callout-icon-btn transition-transform motion-safe:active:scale-90"
                 contentEditable={false}
+                disabled={ctx.readOnly}
                 aria-label={tr(ctx.lang, "切换 Callout 类型 / 图标", "Change callout type / icon")}
               >
                 {emoji || style.icon}
@@ -921,6 +969,7 @@ function CalloutView({ node, updateAttributes, ctxRef, editor }: ReactNodeViewPr
             ref={titleInputRef}
             className="mica-callout-title h-auto border-0 px-0 shadow-none focus-visible:ring-0 dark:bg-transparent"
             contentEditable={false}
+            readOnly={ctx.readOnly}
             value={title}
             placeholder={tr(ctx.lang, style.zh, style.en)}
             aria-label={tr(ctx.lang, "Callout 标题", "Callout title")}
@@ -1080,6 +1129,7 @@ function TaskItemView({ node, updateAttributes, ctxRef }: ReactNodeViewProps & {
       <span className="mica-task-check" contentEditable={false}>
         <Checkbox
           checked={checked}
+          disabled={ctxRef.current.readOnly}
           aria-label={tr(ctxRef.current.lang, checked ? "标记为未完成" : "标记为已完成", checked ? "Mark as not done" : "Mark as done")}
           className="transition-transform motion-safe:active:scale-90"
           onMouseDown={(event) => event.preventDefault()}
@@ -1596,6 +1646,7 @@ function makeMathView(block: boolean, ctxRef: CtxRef) {
               title={latex}
               onMouseDown={(event) => event.preventDefault()}
               onClick={() => {
+                if (ctxRef.current.readOnly) return;
                 if (!block) {
                   setEditing(true);
                   return;
@@ -1606,7 +1657,7 @@ function makeMathView(block: boolean, ctxRef: CtxRef) {
               }}
             />
           </PopoverAnchor>
-          {block && selected && !editing && (
+          {block && selected && !editing && !ctxRef.current.readOnly && (
             <button
               type="button"
               className="mica-math-edit-btn"
@@ -1762,6 +1813,7 @@ function MdImageView({
       onPointerDown={tap.onPointerDown}
       onMouseDown={tap.onMouseDown}
       onClick={(event: React.MouseEvent<HTMLElement>) => {
+        if (ctx.readOnly) return;
         if ((event.target as HTMLElement).closest(".mica-image-tools, .mica-resize-handle, input")) return;
         const decision = tap.decision("image");
         if (decision === "select") tap.select();
@@ -1873,6 +1925,10 @@ function LinkCardView({ node, updateAttributes, ctxRef, editor, getPos, selected
         // Edit/open buttons and the edit inputs are their own
         // entries; the card body follows the tap model.
         if ((event.target as HTMLElement).closest("button, a, input")) return;
+        if (ctx.readOnly) {
+          if (url) window.open(url, "_blank", "noopener,noreferrer");
+          return;
+        }
         const decision = tap.decision("linkCard");
         if (decision === "select") tap.select();
         else if (decision === "edit") setEditing(true);
@@ -1884,9 +1940,11 @@ function LinkCardView({ node, updateAttributes, ctxRef, editor, getPos, selected
           <span className="link-card-title">{title || domain || tr(ctx.lang, "链接卡片", "Link card")}</span>
           <span className="link-card-domain">{domain || tr(ctx.lang, "粘贴链接地址", "Paste a link URL")}</span>        </span>
         <span className="mica-link-card-tools">
-          <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => setEditing((v) => !v)}>
-            {tr(ctx.lang, "编辑", "Edit")}
-          </button>
+          {!ctx.readOnly && (
+            <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => setEditing((v) => !v)}>
+              {tr(ctx.lang, "编辑", "Edit")}
+            </button>
+          )}
           {url && (
             <a href={url} target="_blank" rel="noopener noreferrer" aria-label={tr(ctx.lang, "打开链接", "Open link")}>
               <ExternalLink className="size-4 link-card-open" aria-hidden="true" />
@@ -1894,7 +1952,7 @@ function LinkCardView({ node, updateAttributes, ctxRef, editor, getPos, selected
           )}
         </span>
       </span>
-      {editing && (
+      {editing && !ctx.readOnly && (
         <span className="mica-link-card-edit" contentEditable={false}>
           <input
             defaultValue={title}
@@ -1989,7 +2047,9 @@ function TocView({ editor, ctxRef }: ReactNodeViewProps & { ctxRef: CtxRef }) {
           style={{ paddingLeft: `${(heading.level - 1) * 16 + 6}px` }}
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => {
-            editor.chain().focus().setTextSelection(heading.pos + 1).run();
+            if (!ctx.readOnly) {
+              editor.chain().focus().setTextSelection(heading.pos + 1).run();
+            }
             (editor.view.nodeDOM(heading.pos) as HTMLElement | null)?.scrollIntoView({ block: "center", behavior: "smooth" });
           }}
         >

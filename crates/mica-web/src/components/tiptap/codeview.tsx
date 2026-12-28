@@ -390,6 +390,7 @@ function CodeBlockView({ node, updateAttributes, editor, getPos, selected, ctxRe
               size="xs"
               className="mica-code-lang-btn mono h-6 text-muted-foreground transition-transform motion-safe:active:scale-95"
               aria-expanded={langOpen}
+              disabled={ctx.readOnly}
               aria-label={tr(ctx.lang, "代码语言", "Code language")}
               onMouseDown={(event) => event.preventDefault()}
             >
@@ -459,7 +460,7 @@ function CodeBlockView({ node, updateAttributes, editor, getPos, selected, ctxRe
           </PopoverContent>
         </Popover>
         <span className="mica-code-actions">
-          {isMermaid && (
+          {isMermaid && !ctx.readOnly && (
             <TipButton
               label={preview ? tr(ctx.lang, "编辑源码", "Edit source") : tr(ctx.lang, "预览", "Preview")}
               className="size-[26px] text-muted-foreground transition-transform motion-safe:active:scale-90"
@@ -469,6 +470,7 @@ function CodeBlockView({ node, updateAttributes, editor, getPos, selected, ctxRe
               <Eye className="size-3.5" />
             </TipButton>
           )}
+          {!ctx.readOnly && (
           <TipButton
             label={tr(ctx.lang, "说明文字", "Caption")}
             aria-pressed={Boolean(captionNode)}
@@ -478,6 +480,7 @@ function CodeBlockView({ node, updateAttributes, editor, getPos, selected, ctxRe
           >
             <Type className="size-3.5" />
           </TipButton>
+          )}
           <TipButton
             label={tr(ctx.lang, "自动换行", "Wrap code")}
             aria-pressed={wrap}
@@ -525,7 +528,7 @@ function CodeBlockView({ node, updateAttributes, editor, getPos, selected, ctxRe
           </TipButton>
         </span>
       </div>
-      {captionOpen && (
+      {captionOpen && !ctx.readOnly && (
         <div className="mica-code-caption-edit" contentEditable={false}>
           <input
             autoFocus
@@ -548,18 +551,19 @@ function CodeBlockView({ node, updateAttributes, editor, getPos, selected, ctxRe
           onPointerDown={tap.onPointerDown}
           onMouseDown={tap.onMouseDown}
           onClick={() => {
+            if (ctx.readOnly) return;
             const decision = tap.decision("mermaid");
             if (decision === "select") tap.select();
             else if (decision === "edit") enterSource();
           }}
-          onDoubleClick={enterSource}
+          onDoubleClick={() => { if (!ctx.readOnly) enterSource(); }}
         >
           <MermaidBlock
             block={`\`\`\`mermaid\n${code}\n\`\`\``}
             code={code}
             lang={ctx.lang}
             minHeight={stableHeight}
-            onDoubleClick={enterSource}
+            onDoubleClick={() => { if (!ctx.readOnly) enterSource(); }}
             onMeasuredHeight={setPreviewHeight}
           />
           {/* The contentDOM stays mounted (ReactNodeView needs it)

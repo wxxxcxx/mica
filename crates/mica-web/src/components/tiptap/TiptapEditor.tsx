@@ -27,7 +27,8 @@ import { tr } from "@/lib/i18n";
 import { apiClient } from "@/lib/api";
 import { stripFrontmatter } from "@/lib/markdown";
 import { createDebounced } from "@/lib/debounce";
-import type { EditorCtx } from "./extensions";
+import { EXTERNAL_RELOAD_META, type EditorCtx } from "./extensions";
+import { clampSelection, readingLinkAction } from "@/lib/readingMode";
 import { buildExtensions, type TiptapEditorProps } from "./build";
 import {
   BlockMenuItems,
@@ -229,6 +230,7 @@ export function TiptapEditor(props: TiptapEditorProps) {
   const ctxRef = useRef<EditorCtx>(null as unknown as EditorCtx);
   ctxRef.current = {
     lang: props.lang,
+    readOnly: props.readOnly ?? false,
     notePath: props.notePath,
     templates,
     loadTemplateContent: async (name) => {
@@ -298,6 +300,7 @@ export function TiptapEditor(props: TiptapEditorProps) {
 
   const editor: Editor | null = useEditor(
     {
+      editable: !(props.readOnly ?? false),
       extensions: buildExtensions(props, ctxRef),
       content: props.value,
       contentType: "markdown",
@@ -306,6 +309,25 @@ export function TiptapEditor(props: TiptapEditorProps) {
         attributes: {
           class: "tiptap-doc",
           spellcheck: String(props.prefs.spellcheck),
+        },
+        handleClick: (_view, _pos, event) => {
+          // Reading mode follows Markdown links with a plain click
+          // (editing mode keeps click-to-place-caret). Wikilink and
+          // #tag clicks have their own handlers and never reach an
+          // anchor here; unsafe schemes stay inert.
+          if (!propsRef.current.readOnly) return false;
+          const anchor = (event.target as HTMLElement).closest?.("a[href]");
+          if (!anchor || anchor.closest(".mica-link-card-wrap, .mica-file-card")) return false;
+          const action = readingLinkAction(anchor.getAttribute("href") ?? "");
+          if (action.kind === "external") {
+            window.open(action.href, "_blank", "noopener,noreferrer");
+            return true;
+          }
+          if (action.kind === "note") {
+            propsRef.current.onWiki(action.target, false);
+            return true;
+          }
+          return false;
         },
         handlePaste: (_view, event) => {
           // Shared with the block menu's Paste item (see ./paste):
@@ -504,6 +526,56 @@ export function TiptapEditor(props: TiptapEditorProps) {
     editor.view.dispatch(editor.state.tr.setMeta("preventUpdate", true));
   }, [editor, props.lang]);
 
+  // Reading mode: entering saves the caret/selection and blurs (the
+  // mobile keyboard drops with it); leaving restores the selection
+  // near where it was and refocuses. The document, scroll position
+  // and undo history are untouched — only `editable` flips, plus a
+  // meta transaction so NodeViews re-read ctx.readOnly. Pending
+  // serialisation flushes first so the last edit is not stranded
+  // behind the guard (it reads the doc; it never writes it).
+  const readingSelectionRef = useRef<{ from: number; to: number } | null>(null);
+  const wasReadOnlyRef = useRef(props.readOnly ?? false);
+  useEffect(() => {
+    if (!editor || editor.isDestroyed) return;
+    const readOnly = props.readOnly ?? false;
+    if (readOnly === wasReadOnlyRef.current && editor.isEditable === !readOnly) return;
+    wasReadOnlyRef.current = readOnly;
+    if (readOnly) {
+      serializeRef.current?.flush();
+      const { from, to } = editor.state.selection;
+      readingSelectionRef.current = { from, to };
+      editor.setEditable(false);
+      if (editor.isFocused) editor.commands.blur();
+      setContextOpen(false);
+    } else {
+      editor.setEditable(true);
+      const restored = clampSelection(
+        readingSelectionRef.current,
+        editor.state.doc.content.size,
+      );
+      readingSelectionRef.current = null;
+      if (restored) {
+        try {
+          editor.view.dispatch(
+            editor.state.tr.setSelection(
+              TextSelection.create(editor.state.doc, restored.from, restored.to),
+            ),
+          );
+        } catch {
+          // Saved positions can land inside an atom after an
+          // external reload; the nearest text position is close
+          // enough to "where you were".
+          const near = TextSelection.near(
+            editor.state.doc.resolve(restored.from),
+          );
+          editor.view.dispatch(editor.state.tr.setSelection(near));
+        }
+      }
+      editor.commands.focus();
+    }
+    editor.view.dispatch(editor.state.tr.setMeta("preventUpdate", true));
+  }, [editor, props.readOnly]);
+
   useEffect(() => {
     if (!editor || editor.isDestroyed) return;
     if (emittedRef.current === props.value) return;
@@ -525,6 +597,7 @@ export function TiptapEditor(props: TiptapEditorProps) {
     editor
       .chain()
       .setMeta("addToHistory", false)
+      .setMeta(EXTERNAL_RELOAD_META, true)
       .setContent(props.value, { contentType: "markdown", emitUpdate: false })
       .run();
     const { doc, schema, plugins } = editor.state;
@@ -539,6 +612,7 @@ export function TiptapEditor(props: TiptapEditorProps) {
   useEffect(() => {
     if (!editor) return;
     const open = () => {
+      if (propsRef.current.readOnly) return;
       if (editor.isActive("codeBlock") || selectionContainsAtom(editor)) return;
       if (editor.state.selection.empty && editor.isActive("link")) {
         editor.chain().focus().extendMarkRange("link").run();
@@ -942,11 +1016,19 @@ export function TiptapEditor(props: TiptapEditorProps) {
     return effect;
   };
 
+  const readOnly = props.readOnly ?? false;
   return (
     <div
-      className="tiptap-wrap"
+      className={readOnly ? "tiptap-wrap mica-readonly" : "tiptap-wrap"}
       ref={wrapRef}
       onContextMenuCapture={(event) => {
+        // Reading mode: no block menu; the native context menu
+        // (copy, open link) is the right one. Stopping propagation
+        // in capture keeps Radix from intercepting it.
+        if (readOnly) {
+          event.stopPropagation();
+          return;
+        }
         // Inputs inside node views (callout title, caption, dialogs)
         // keep their native context menu (paste etc.); the block menu
         // must not hijack it. Capture + stopPropagation keeps the
@@ -982,6 +1064,7 @@ export function TiptapEditor(props: TiptapEditorProps) {
         }
       }}
       onContextMenu={(event) => {
+        if (readOnly) return;
         // Locate the caret in the right-clicked cell/item/block
         // before the menu acts: table/list entries derive their
         // target from the selection, so a stale caret elsewhere
@@ -1252,7 +1335,7 @@ export function TiptapEditor(props: TiptapEditorProps) {
 
       <BubbleMenu
         editor={editor}
-        shouldShow={({ editor: ed }) => selectionMenuShouldShow(ed)}
+        shouldShow={({ editor: ed }) => !readOnly && selectionMenuShouldShow(ed)}
         options={{ placement: "top", offset: 8 }}
       >
         <SelectionToolbar editor={editor} ctx={ctx} />
@@ -1266,6 +1349,7 @@ export function TiptapEditor(props: TiptapEditorProps) {
       <ContextMenu
         open={contextOpen}
         onOpenChange={(open) => {
+          if (open && readOnly) return;
           if (open && gestureRef.current.state.phase === "lifted") return;
           setContextOpen(open);
         }}
@@ -1292,11 +1376,13 @@ export function TiptapEditor(props: TiptapEditorProps) {
       {dropTop !== null && (
         <div className="mica-drop-indicator" style={{ top: dropTop }} aria-hidden="true" />
       )}
-      <BlockSelectionToolbar editor={editor} ctx={ctx} actions={actions} wrapRef={wrapRef} />
-      <TableOverlay editor={editor} ctx={ctx} wrapRef={wrapRef} />
+      {!readOnly && (
+        <BlockSelectionToolbar editor={editor} ctx={ctx} actions={actions} wrapRef={wrapRef} />
+      )}
+      {!readOnly && <TableOverlay editor={editor} ctx={ctx} wrapRef={wrapRef} />}
       <FoldOverlay key={props.notePath} editor={editor} ctx={ctx} wrapRef={wrapRef} />
-      <ListItemOverlay editor={editor} ctx={ctx} wrapRef={wrapRef} />
-      <MobileToolbar editor={editor} ctx={ctx} />
+      {!readOnly && <ListItemOverlay editor={editor} ctx={ctx} wrapRef={wrapRef} />}
+      {!readOnly && <MobileToolbar editor={editor} ctx={ctx} />}
       <input
         ref={replaceFileRef}
         type="file"

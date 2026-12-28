@@ -30,6 +30,7 @@ import {
   makeTaskItem,
   makeTagDecoration,
   makeTaskList,
+  makeReadOnlyGuard,
   makeWikiEmbed,
   makeWikiLink,
   type CtxRef,
@@ -44,6 +45,8 @@ import { lowlight } from "./languages";
 
 export type TiptapEditorProps = {
   lang: Lang;
+  /** Page-level reading mode: editor is view-only (see lib/readingMode). */
+  readOnly?: boolean;
   prefs: Prefs;
   /** Note path; changing it remounts the editor with the new body. */
   notePath: string;
@@ -96,6 +99,7 @@ export function buildExtensions(props: TiptapEditorProps, ctxRef: CtxRef) {
     makeToc(ctxRef),
     makeCallout(ctxRef),
     makeFoldExtension(),
+    makeReadOnlyGuard(ctxRef),
     // Block-range selection decorations built on the official
     // NodeRangeSelection (see ./selection); BlockKeys below owns the
     // keyboard shortcuts for it.
