@@ -1,6 +1,0 @@
-/* Settings, command palette, utility pages: MIGRATED (batch 5).
-   All rules are now @utility definitions in styles/utilities.css
-   (settings/setting/sc/ed/cmd/utility classes, chip-btn,
-   trash/attachment/health/template/graph/move classes).
-   Nothing is retained here; the @use in index.scss is kept so the
-   import list and cascade order stay stable across migration batches. */

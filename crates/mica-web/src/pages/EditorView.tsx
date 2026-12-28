@@ -1097,7 +1097,7 @@ export function EditorView({ note }: { note: NoteDetail }) {
       <div className={coverEditActionsClass}>
         <Button variant="default"
           type="button"
-          className="btn btn-primary btn-xs h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto bg-primary text-primary-foreground shadow-[var(--shadow-sm)] hover:opacity-[0.88] h-[27px] px-2 text-xs"
+          className="btn btn-primary btn-xs h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto bg-primary text-primary-foreground shadow-[var(--shadow-sm)] hover:opacity-[0.88] h-[27px] px-2 text-xs"
           onClick={() => {
             setCover(coverDraft.trim());
             setCoverEditOpen(false);
@@ -1105,7 +1105,7 @@ export function EditorView({ note }: { note: NoteDetail }) {
         >
           {tr(lang, "确定", "Apply")}
         </Button>
-        <Button variant="ghost" type="button" className="btn btn-ghost btn-xs h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto hover:bg-[var(--sidebar-hover)] [&.active]:bg-[var(--sidebar-hover)] h-[27px] px-2 text-xs" onClick={() => setCoverEditOpen(false)}>
+        <Button variant="ghost" type="button" className="btn btn-ghost btn-xs h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto hover:bg-[var(--sidebar-hover)] [&.active]:bg-[var(--sidebar-hover)] h-[27px] px-2 text-xs" onClick={() => setCoverEditOpen(false)}>
           {tr(lang, "取消", "Cancel")}
         </Button>
       </div>
@@ -1141,20 +1141,20 @@ export function EditorView({ note }: { note: NoteDetail }) {
         </Toggle>
         <Button variant="ghost"
           type="button"
-          className={cn("btn btn-ghost btn-xs h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto hover:bg-[var(--sidebar-hover)] [&.active]:bg-[var(--sidebar-hover)] h-[27px] px-2 text-xs", propsOpen && pageActionActiveClass)}
+          className={cn("btn btn-ghost btn-xs h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto hover:bg-[var(--sidebar-hover)] [&.active]:bg-[var(--sidebar-hover)] h-[27px] px-2 text-xs", propsOpen && pageActionActiveClass)}
           onClick={() => setPropsOpen((v) => !v)}
           aria-expanded={propsOpen}
         >
           <SlidersHorizontal className="size-3.5" />
           {tr(lang, "属性", "Properties")}
         </Button>
-        <Button variant="ghost" type="button" className="btn btn-ghost btn-xs h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto hover:bg-[var(--sidebar-hover)] [&.active]:bg-[var(--sidebar-hover)] h-[27px] px-2 text-xs" onClick={onOpenHistory}>
+        <Button variant="ghost" type="button" className="btn btn-ghost btn-xs h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto hover:bg-[var(--sidebar-hover)] [&.active]:bg-[var(--sidebar-hover)] h-[27px] px-2 text-xs" onClick={onOpenHistory}>
           <History className="size-3.5" />
           {tr(lang, "历史", "History")}
         </Button>
         <Button variant="ghost"
           type="button"
-          className={cn("btn btn-ghost btn-xs h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto hover:bg-[var(--sidebar-hover)] [&.active]:bg-[var(--sidebar-hover)] h-[27px] px-2 text-xs", effectiveSource && pageActionActiveClass)}
+          className={cn("btn btn-ghost btn-xs h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto hover:bg-[var(--sidebar-hover)] [&.active]:bg-[var(--sidebar-hover)] h-[27px] px-2 text-xs", effectiveSource && pageActionActiveClass)}
           aria-pressed={effectiveSource}
           onClick={toggleSourceMode}
         >
@@ -1162,7 +1162,7 @@ export function EditorView({ note }: { note: NoteDetail }) {
           {effectiveSource ? tr(lang, "块编辑", "Blocks") : tr(lang, "源码模式", "Source")}
         </Button>
         {saveState === "error" && !conflict && (
-          <Button variant="outline" type="button" className="btn btn-outline btn-xs save-retry h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto border-[color:var(--border-strong)] bg-card shadow-[var(--shadow-sm)] hover:bg-accent h-[27px] px-2 text-xs" onClick={() => void save()}>
+          <Button variant="outline" type="button" className="btn btn-outline btn-xs save-retry h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto border-[color:var(--border-strong)] bg-card shadow-[var(--shadow-sm)] hover:bg-accent h-[27px] px-2 text-xs" onClick={() => void save()}>
             {tr(lang, "重试保存", "Retry save")}
           </Button>
         )}
@@ -1180,7 +1180,7 @@ export function EditorView({ note }: { note: NoteDetail }) {
             <div className={coverActionsClass}>
               <Button variant="ghost"
                 type="button"
-                className={cn("btn btn-xs h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto h-[27px] px-2 text-xs", coverActionBtnClass)}
+                className={cn("btn btn-xs h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto h-[27px] px-2 text-xs", coverActionBtnClass)}
                 onClick={() => {
                   setCoverDraft(cover);
                   setCoverEditOpen((v) => !v);
@@ -1188,7 +1188,7 @@ export function EditorView({ note }: { note: NoteDetail }) {
               >
                 {tr(lang, "更换封面", "Change cover")}
               </Button>
-              <Button variant="ghost" type="button" className={cn("btn btn-xs h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto h-[27px] px-2 text-xs", coverActionBtnClass)} onClick={() => setCover("")}>
+              <Button variant="ghost" type="button" className={cn("btn btn-xs h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto h-[27px] px-2 text-xs", coverActionBtnClass)} onClick={() => setCover("")}>
                 {tr(lang, "移除", "Remove")}
               </Button>
             </div>
@@ -1205,7 +1205,7 @@ export function EditorView({ note }: { note: NoteDetail }) {
             <div className={coverAddWrapClass}>
               <Button variant="ghost"
                 type="button"
-                className={cn("btn btn-ghost btn-xs h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto hover:bg-[var(--sidebar-hover)] [&.active]:bg-[var(--sidebar-hover)] h-[27px] px-2 text-xs", coverAddClass)}
+                className={cn("btn btn-ghost btn-xs h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto hover:bg-[var(--sidebar-hover)] [&.active]:bg-[var(--sidebar-hover)] h-[27px] px-2 text-xs", coverAddClass)}
                 onClick={() => {
                   setCoverDraft(cover);
                   setCoverEditOpen((v) => !v);
@@ -1571,7 +1571,7 @@ export function EditorView({ note }: { note: NoteDetail }) {
           <>
             <Button variant="outline"
               type="button"
-              className="btn btn-outline h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto border-[color:var(--border-strong)] bg-card shadow-[var(--shadow-sm)] hover:bg-accent"
+              className="btn btn-outline h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto border-[color:var(--border-strong)] bg-card shadow-[var(--shadow-sm)] hover:bg-accent"
               disabled={conflictBusy}
               onClick={() => void resolveConflictSaveCopy()}
             >
@@ -1579,7 +1579,7 @@ export function EditorView({ note }: { note: NoteDetail }) {
             </Button>
             <Button variant="outline"
               type="button"
-              className="btn btn-outline h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto border-[color:var(--border-strong)] bg-card shadow-[var(--shadow-sm)] hover:bg-accent"
+              className="btn btn-outline h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto border-[color:var(--border-strong)] bg-card shadow-[var(--shadow-sm)] hover:bg-accent"
               disabled={conflictBusy}
               onClick={() => void resolveConflictLoadLatest()}
             >
@@ -1587,7 +1587,7 @@ export function EditorView({ note }: { note: NoteDetail }) {
             </Button>
             <Button variant="outline"
               type="button"
-              className="btn btn-danger h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto border-[color:rgba(224,62,62,0.4)] bg-card text-destructive shadow-none hover:bg-[rgba(224,62,62,0.08)] hover:text-destructive"
+              className="btn btn-danger h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto border-[color:rgba(224,62,62,0.4)] bg-card text-destructive shadow-none hover:bg-[rgba(224,62,62,0.08)] hover:text-destructive"
               disabled={conflictBusy}
               onClick={() => {
                 conflictRef.current = false;

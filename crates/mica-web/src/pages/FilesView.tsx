@@ -357,10 +357,10 @@ export function FilesView({ currentDir }: { currentDir: string | null }) {
           ))}
         </nav>
         <span className="files-acts">
-          <Button variant="outline" type="button" className="btn btn-outline h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto border-[color:var(--border-strong)] bg-card shadow-[var(--shadow-sm)] hover:bg-accent" onClick={() => startNew("dir", dir?.path ?? "")}>
+          <Button variant="outline" type="button" className="btn btn-outline h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto border-[color:var(--border-strong)] bg-card shadow-[var(--shadow-sm)] hover:bg-accent" onClick={() => startNew("dir", dir?.path ?? "")}>
             <FolderPlus className="size-4" /> {tr(lang, "新建目录", "New folder")}
           </Button>
-          <Button variant="default" type="button" className="btn btn-primary h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto bg-primary text-primary-foreground shadow-[var(--shadow-sm)] hover:opacity-[0.88]" onClick={() => startNew("note", dir?.path ?? "")}>
+          <Button variant="default" type="button" className="btn btn-primary h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto bg-primary text-primary-foreground shadow-[var(--shadow-sm)] hover:opacity-[0.88]" onClick={() => startNew("note", dir?.path ?? "")}>
             <FilePlus2 className="size-4" /> {tr(lang, "新建笔记", "New note")}
           </Button>
         </span>
@@ -444,7 +444,7 @@ export function FilesView({ currentDir }: { currentDir: string | null }) {
               {!(isRenaming && renaming) && (
                 <Button variant="ghost" size="icon"
                   type="button"
-                  className="icon-btn fr-more size-[30px] shrink-0 rounded-md text-muted-foreground transition-[background-color,color] duration-150 hover:bg-[var(--sidebar-hover)] hover:text-foreground disabled:opacity-40 [&.on]:text-[var(--brand3)] [&_svg:not([class*='size-'])]:size-auto" data-dropdown-trigger aria-haspopup="menu"
+                  className="icon-btn fr-more size-[30px] shrink-0 rounded-md text-muted-foreground hover:bg-[var(--sidebar-hover)] hover:text-foreground disabled:opacity-40 [&.on]:text-[var(--brand3)] [&_svg:not([class*='size-'])]:size-auto" data-dropdown-trigger aria-haspopup="menu"
                   title={tr(lang, "更多操作", "More actions")}
                   aria-label={tr(lang, "更多操作", "More actions")}
                   onClick={(event) => {
@@ -531,7 +531,7 @@ export function FilesView({ currentDir }: { currentDir: string | null }) {
               {!(isRenaming && renaming) && (
                 <Button variant="ghost" size="icon"
                   type="button"
-                  className="icon-btn fr-more size-[30px] shrink-0 rounded-md text-muted-foreground transition-[background-color,color] duration-150 hover:bg-[var(--sidebar-hover)] hover:text-foreground disabled:opacity-40 [&.on]:text-[var(--brand3)] [&_svg:not([class*='size-'])]:size-auto" data-dropdown-trigger aria-haspopup="menu"
+                  className="icon-btn fr-more size-[30px] shrink-0 rounded-md text-muted-foreground hover:bg-[var(--sidebar-hover)] hover:text-foreground disabled:opacity-40 [&.on]:text-[var(--brand3)] [&_svg:not([class*='size-'])]:size-auto" data-dropdown-trigger aria-haspopup="menu"
                   title={tr(lang, "更多操作", "More actions")}
                   aria-label={tr(lang, "更多操作", "More actions")}
                   onClick={(event) => {
@@ -550,7 +550,7 @@ export function FilesView({ currentDir }: { currentDir: string | null }) {
           <div className="files-empty">
             {dir ? tr(lang, "这个文件夹还是空的。", "This folder is empty.") : tr(lang, "还没有笔记。", "No notes yet.")}
             <br />
-            <Button variant="default" type="button" className="btn btn-primary h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto bg-primary text-primary-foreground shadow-[var(--shadow-sm)] hover:opacity-[0.88]" onClick={() => startNew("note", dir?.path ?? "")}>
+            <Button variant="default" type="button" className="btn btn-primary h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto bg-primary text-primary-foreground shadow-[var(--shadow-sm)] hover:opacity-[0.88]" onClick={() => startNew("note", dir?.path ?? "")}>
               <FilePlus2 className="size-4" /> {tr(lang, "新建笔记", "New note")}
             </Button>
           </div>

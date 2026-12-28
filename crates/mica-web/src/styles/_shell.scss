@@ -1,6 +1,0 @@
-/* App shell migrated to Tailwind utilities + official shadcn Button/Input
-   (SCSS batch 3): sidebar/topbar/right-panel/tree/tags/modal/login and the
-   shared controls now carry their styles inline. Shell class names remain
-   as hooks only, because later partials (_mobile, _glass-layers,
-   _motion-*, _additions) still override them; those batches remove the
-   hooks. @use order in index.scss is unchanged. */

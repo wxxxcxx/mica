@@ -1,6 +1,6 @@
 // Long-press drag gesture (mobile): press-and-hold a block to lift it,
 // then drag to reorder — the Notion pattern that replaces the touch
-// grip (the drag handle is hidden on phones; see tiptap.scss).
+// grip (the drag handle is hidden on phones; see tiptap.css).
 //
 // Pure state machine, no DOM: TiptapEditor feeds it pointer events and
 // a timer, and performs the side effects each transition reports.

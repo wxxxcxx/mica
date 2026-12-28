@@ -387,7 +387,7 @@ export function RightPanel({ note, onClose }: { note: NoteDetail | null; onClose
                 <GraphCanvasSkeleton compact />
               )}
             </div>
-            <Button variant="outline" type="button" className="btn btn-outline w-full mt-3 h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto border-[color:var(--border-strong)] bg-card shadow-[var(--shadow-sm)] hover:bg-accent" onClick={onOpenGraphPage}>
+            <Button variant="outline" type="button" className="btn btn-outline w-full mt-3 h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto border-[color:var(--border-strong)] bg-card shadow-[var(--shadow-sm)] hover:bg-accent" onClick={onOpenGraphPage}>
               <Network className="size-3.5" /> {tr(lang, "打开全局图谱", "Open global graph")}
             </Button>
             <div className="rp-section-title mt-4 mb-[7px] flex items-center justify-between text-[11.5px] font-semibold tracking-[0.03em] text-muted-foreground first:mt-0.5">{tr(lang, "已链接", "Linked from")}</div>
@@ -424,7 +424,7 @@ export function RightPanel({ note, onClose }: { note: NoteDetail | null; onClose
                     <span className="mono text-[10px] text-[var(--muted-foreground)]">{mention.source_id}</span>
                     <Button variant="outline"
                       type="button"
-                      className="btn btn-outline btn-xs ml-auto h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto border-[color:var(--border-strong)] bg-card shadow-[var(--shadow-sm)] hover:bg-accent h-[27px] px-2 text-xs"
+                      className="btn btn-outline btn-xs ml-auto h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto border-[color:var(--border-strong)] bg-card shadow-[var(--shadow-sm)] hover:bg-accent h-[27px] px-2 text-xs"
                       disabled={linking === key}
                       onClick={() => void convertMention(mention)}
                     >
@@ -446,7 +446,7 @@ export function RightPanel({ note, onClose }: { note: NoteDetail | null; onClose
             <p className="rp-empty py-1.5 text-[12.5px] text-muted-foreground">
               {tr(lang, "这里只看本篇引用的附件；全部附件与孤儿清理在附件管理页。", "Only attachments referenced by this note. See Attachments for the full list and orphan cleanup.")}
             </p>
-            <Button variant="outline" type="button" className="btn btn-outline w-full mb-2 h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto border-[color:var(--border-strong)] bg-card shadow-[var(--shadow-sm)] hover:bg-accent" onClick={onOpenAttachments}>
+            <Button variant="outline" type="button" className="btn btn-outline w-full mb-2 h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto border-[color:var(--border-strong)] bg-card shadow-[var(--shadow-sm)] hover:bg-accent" onClick={onOpenAttachments}>
               <Paperclip className="size-3.5" /> {tr(lang, "全库附件管理", "Manage all attachments")}
             </Button>
             <input
@@ -461,7 +461,7 @@ export function RightPanel({ note, onClose }: { note: NoteDetail | null; onClose
             />
             <Button variant="outline"
               type="button"
-              className="btn btn-outline w-full mb-3 h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto border-[color:var(--border-strong)] bg-card shadow-[var(--shadow-sm)] hover:bg-accent"
+              className="btn btn-outline w-full mb-3 h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto border-[color:var(--border-strong)] bg-card shadow-[var(--shadow-sm)] hover:bg-accent"
               disabled={attBusy}
               onClick={() => uploadRef.current?.click()}
             >
@@ -490,7 +490,7 @@ export function RightPanel({ note, onClose }: { note: NoteDetail | null; onClose
                 <div className="rp-attachment-actions">
                   <Button variant="ghost"
                     type="button"
-                    className="btn btn-ghost btn-xs h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto hover:bg-[var(--sidebar-hover)] [&.active]:bg-[var(--sidebar-hover)] h-[27px] px-2 text-xs"
+                    className="btn btn-ghost btn-xs h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto hover:bg-[var(--sidebar-hover)] [&.active]:bg-[var(--sidebar-hover)] h-[27px] px-2 text-xs"
                     title={tr(lang, "再插入一处引用", "Insert another reference")}
                     aria-label={tr(lang, "插入正文", "Insert into note")}
                     disabled={attBusy}
@@ -500,7 +500,7 @@ export function RightPanel({ note, onClose }: { note: NoteDetail | null; onClose
                   </Button>
                   <Button variant="ghost" asChild>
                   <a
-                    className="btn btn-ghost btn-xs h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto hover:bg-[var(--sidebar-hover)] [&.active]:bg-[var(--sidebar-hover)] h-[27px] px-2 text-xs"
+                    className="btn btn-ghost btn-xs h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto hover:bg-[var(--sidebar-hover)] [&.active]:bg-[var(--sidebar-hover)] h-[27px] px-2 text-xs"
                     href={assetUrl(item.path)}
                     download={item.path.split("/").pop()}
                     title={tr(lang, "下载", "Download")}
@@ -511,7 +511,7 @@ export function RightPanel({ note, onClose }: { note: NoteDetail | null; onClose
                   </Button>
                   <Button variant="ghost"
                     type="button"
-                    className="btn btn-ghost btn-xs h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto hover:bg-[var(--sidebar-hover)] [&.active]:bg-[var(--sidebar-hover)] h-[27px] px-2 text-xs"
+                    className="btn btn-ghost btn-xs h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto hover:bg-[var(--sidebar-hover)] [&.active]:bg-[var(--sidebar-hover)] h-[27px] px-2 text-xs"
                     title={tr(lang, "打开", "Open")}
                     onClick={() => window.open(assetUrl(item.path), "_blank", "noopener,noreferrer")}
                   >
@@ -519,7 +519,7 @@ export function RightPanel({ note, onClose }: { note: NoteDetail | null; onClose
                   </Button>
                   <Button variant="ghost"
                     type="button"
-                    className="btn btn-ghost btn-xs h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto hover:bg-[var(--sidebar-hover)] [&.active]:bg-[var(--sidebar-hover)] h-[27px] px-2 text-xs"
+                    className="btn btn-ghost btn-xs h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto hover:bg-[var(--sidebar-hover)] [&.active]:bg-[var(--sidebar-hover)] h-[27px] px-2 text-xs"
                     title={tr(lang, "从本篇移除（文件保留）", "Remove from this note (file kept)")}
                     aria-label={tr(lang, "从本篇移除", "Remove from this note")}
                     disabled={attBusy}

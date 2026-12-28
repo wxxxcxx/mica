@@ -2,7 +2,7 @@
 // B24/B26). Drag-selecting across cells is stock behaviour: the table
 // extension's `tableEditing` plugin (prosemirror-tables) already turns
 // a cross-cell drag into a CellSelection and marks the cells with
-// `.selectedCell` (highlighted in tiptap.scss). What stock does not do
+// `.selectedCell` (highlighted in tiptap.css). What stock does not do
 // is speak TSV: its copy payload is an HTML table slice / flattened
 // text, cut leaves the grid shape to deleteSelection, and pasting TSV
 // into a cell used to flatten to inline text. This module adds that

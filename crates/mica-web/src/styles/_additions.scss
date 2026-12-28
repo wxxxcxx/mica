@@ -1,8 +1,0 @@
-/* Later feature additions: MIGRATED (batch 5).
-   All rules are now @utility definitions in styles/utilities.css
-   (sb-favorites/fav classes, tree drag, callout, mermaid, source,
-   avatar-menu, files/file-row, mobile tabbar/topbar tiers,
-   search-page/search classes). Body-state rules (body.editing/body.focus
-   hiding the tab bar) nest under the mobile-tabbar utility.
-   Nothing is retained here; the @use in index.scss is kept so the
-   import list and cascade order stay stable across migration batches. */

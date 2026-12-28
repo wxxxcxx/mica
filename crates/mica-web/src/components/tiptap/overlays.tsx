@@ -157,7 +157,7 @@ export function FoldOverlay({
         // Headings at the column edge have no 22px lane inside the
         // mobile page padding; the clamped class shifts the button
         // into the gutter on small screens so it never covers the
-        // title's first character (tiptap.scss).
+        // title's first character (tiptap.css).
         clamped: laneLeft < 0,
         top: centre - wrapRect.top - 11,
       };

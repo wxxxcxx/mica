@@ -1,3 +1,8 @@
+/* Tiptap editor internals (plain CSS since batch 6; was tiptap.scss).
+   Retained as a stylesheet, not utilities: these selectors target
+   ProseMirror-generated DOM (headings, tables, task lists, code,
+   drag handle, suggestion popups) that has no React className to
+   attach utilities to. Only native CSS nesting is used. */
 /* Tiptap editor styles. Size-stability hard constraint (replication doc
    §1): every tool is an absolutely-positioned overlay; hover/selection/
    editing states never change block height, padding, or line-height. */
@@ -97,7 +102,7 @@
   color: var(--muted-foreground); pointer-events: none;
 }
 .tiptap-doc .ProseMirror-selectednode { outline: 2px solid var(--primary, var(--border-strong)); outline-offset: 2px; }
-/* Guard banner skin lives in index.scss: it renders in source mode,
+/* Guard banner skin lives in index.css: it renders in source mode,
    where this lazy chunk's CSS may not be loaded yet. */
 
 /* Batch 2: custom extension NodeViews + completion (all overlays). */

@@ -98,7 +98,7 @@ export function IconButton({
     <Tip label={title}>
       <Button variant="ghost" size="icon"
         type="button"
-        className={cn("icon-btn size-[30px] shrink-0 rounded-md text-muted-foreground transition-[background-color,color] duration-150 hover:bg-[var(--sidebar-hover)] hover:text-foreground disabled:opacity-40 [&.on]:text-[var(--brand3)] [&_svg:not([class*='size-'])]:size-auto", active && "on", className)}
+        className={cn("icon-btn size-[30px] shrink-0 rounded-md text-muted-foreground hover:bg-[var(--sidebar-hover)] hover:text-foreground disabled:opacity-40 [&.on]:text-[var(--brand3)] [&_svg:not([class*='size-'])]:size-auto", active && "on", className)}
         aria-label={title}
         aria-pressed={ariaPressed}
         aria-expanded={ariaExpanded}
@@ -138,7 +138,7 @@ export function Switch({
  * active item and springs a thumb under it (Animated Tabs language).
  * The official component still owns selection and keyboard behaviour;
  * this only paints the moving surface. Buttons must stay transparent
- * (see .has-seg-thumb in index.scss) so the thumb shows through.
+ * (see @utility has-seg-thumb in styles/utilities.css) so the thumb shows through.
  */
 export function useSlidingThumb(activeKey: unknown) {
   const ref = useRef<HTMLElement | null>(null);
@@ -321,12 +321,12 @@ export function ConfirmModal({
           </AlertDialogDescription>
         </div>
         <div className="modal-foot flex justify-end gap-2 border-t border-[color:var(--border)] px-[18px] pt-2.5 pb-3.5">
-          <AlertDialogCancel variant="outline" className="btn btn-outline h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto border-[color:var(--border-strong)] bg-card shadow-[var(--shadow-sm)] hover:bg-accent" disabled={busy}>
+          <AlertDialogCancel variant="outline" className="btn btn-outline h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto border-[color:var(--border-strong)] bg-card shadow-[var(--shadow-sm)] hover:bg-accent" disabled={busy}>
             {t("取消", "Cancel")}
           </AlertDialogCancel>
           <AlertDialogAction
             variant={danger ? "destructive" : "default"}
-            className={cn("btn h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto", danger ? "btn-danger border-[color:rgba(224,62,62,0.4)] bg-card text-destructive shadow-none hover:bg-[rgba(224,62,62,0.08)] hover:text-destructive" : "btn-primary bg-primary text-primary-foreground shadow-[var(--shadow-sm)] hover:opacity-[0.88]")}
+            className={cn("btn h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto", danger ? "btn-danger border-[color:rgba(224,62,62,0.4)] bg-card text-destructive shadow-none hover:bg-[rgba(224,62,62,0.08)] hover:text-destructive" : "btn-primary bg-primary text-primary-foreground shadow-[var(--shadow-sm)] hover:opacity-[0.88]")}
             disabled={busy}
             onClick={(event) => {
               if (onConfirm() instanceof Promise) event.preventDefault();

@@ -142,10 +142,10 @@ export function HomeView() {
             )}
           </p>
           <div className={emptyActionsClass}>
-            <RippleButton type="button" className="btn btn-primary ripple-btn h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto bg-primary text-primary-foreground shadow-[var(--shadow-sm)] hover:opacity-[0.88]" onClick={onNewNote}>
+            <RippleButton type="button" className="btn btn-primary ripple-btn h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto bg-primary text-primary-foreground shadow-[var(--shadow-sm)] hover:opacity-[0.88]" onClick={onNewNote}>
               <FilePlus2 className="size-4" /> {tr(lang, "新建第一篇", "New note")}
             </RippleButton>
-            <Button variant="outline" type="button" className="btn btn-outline h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto border-[color:var(--border-strong)] bg-card shadow-[var(--shadow-sm)] hover:bg-accent" onClick={() => onNavigate("inbox")}>
+            <Button variant="outline" type="button" className="btn btn-outline h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto border-[color:var(--border-strong)] bg-card shadow-[var(--shadow-sm)] hover:bg-accent" onClick={() => onNavigate("inbox")}>
               <Inbox className="size-4" /> {tr(lang, "去收件箱捕获", "Open inbox")}
             </Button>
           </div>
@@ -190,7 +190,7 @@ export function HomeView() {
             <span className="sp flex-1" />
             <Button variant="ghost"
               type="button"
-              className={cn("btn btn-ghost btn-xs h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto hover:bg-[var(--sidebar-hover)] [&.active]:bg-[var(--sidebar-hover)] h-[27px] px-2 text-xs", secHBtnClass)}
+              className={cn("btn btn-ghost btn-xs h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto hover:bg-[var(--sidebar-hover)] [&.active]:bg-[var(--sidebar-hover)] h-[27px] px-2 text-xs", secHBtnClass)}
               onClick={() => {
                 // Phone: all notes is the files page. Wider: the
                 // sidebar tree is resident, so jump via search.
@@ -305,7 +305,7 @@ export function HomeView() {
           </div>
           <div className={cn("index-card home-index-card mx-0.5 my-1.5 flex w-full flex-col gap-1.5 rounded-[9px] border border-[color:var(--border)] bg-card px-2.5 py-[9px] text-left text-xs shadow-[var(--shadow-sm)]", homeIndexCardClass)}>
             <div className={homeIndexRowClass}>
-              <span className="dot-live size-[7px] shrink-0 rounded-full bg-[#0f7b6c] [&.busy]:animate-[dot-pulse_1.2s_infinite] [&.busy]:bg-[var(--brand1)] [&.warn]:bg-[var(--brand3)]" />
+              <span className="dot-live size-[7px] shrink-0 rounded-full bg-[#0f7b6c] [&.busy]:bg-[var(--brand1)] [&.warn]:bg-[var(--brand3)]" />
               <span className="font-semibold">{tr(lang, "文件变化自动更新中", "Watching file changes")}</span>
             </div>
             <div className={healthCardSubClass}>

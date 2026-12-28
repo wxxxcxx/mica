@@ -146,7 +146,7 @@ export function mobileBarMode(state: EditorState, inTable: boolean): MobileBarMo
  *  short height + coarse pointer (a landscape phone is wider than
  *  the 767px breakpoint but still edits with an on-screen keyboard;
  *  a short desktop window has a fine pointer and keeps the bubble).
- *  Must match the .mica-mobile-toolbar media query in tiptap.scss. */
+ *  Must match the .mica-mobile-toolbar media query in tiptap.css. */
 export const MOBILE_TOOLBAR_QUERY =
   "(max-width: 767px), (max-height: 500px) and (pointer: coarse)";
 

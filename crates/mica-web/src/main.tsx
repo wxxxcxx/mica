@@ -1,11 +1,9 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { createRouter, RouterProvider } from "@tanstack/react-router";
-// Tailwind entry first (plain .css so @tailwindcss/vite processes it;
-// tw-animate-css is @imported from there), then the custom SCSS so its
-// unlayered rules keep overriding Tailwind layers as before.
+// Single stylesheet entry: Tailwind + @utility definitions +
+// retained unlayered globals (tokens/portal/keyframes) in index.css.
 import "./index.css";
-import "./index.scss";
 import { routeTree } from "./routeTree.gen";
 import { parseSearchParams, stringifySearchParams } from "./lib/searchParams";
 

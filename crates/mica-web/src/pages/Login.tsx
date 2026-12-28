@@ -84,7 +84,7 @@ export function Login({ onSuccess }: { onSuccess: (me: AuthMe) => void }) {
         />
         <ShimmerButton
           type="submit"
-          className="btn btn-primary login-submit h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto bg-primary text-primary-foreground shadow-[var(--shadow-sm)] hover:opacity-[0.88] mt-0.5 h-[42px] w-full border-transparent text-[15px]"
+          className="btn btn-primary login-submit h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto bg-primary text-primary-foreground shadow-[var(--shadow-sm)] hover:opacity-[0.88] mt-0.5 h-[42px] w-full border-transparent text-[15px]"
           background="var(--primary)"
           borderRadius="8px"
           disabled={pending}

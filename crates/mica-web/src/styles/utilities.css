@@ -1739,7 +1739,7 @@
 }
 @utility dot-live {
   animation: pulse-dot 2.2s infinite;
-  &.busy { animation: pulse 1.2s infinite, pulse-dot 2.2s infinite !important; }
+  &.busy { animation: dot-pulse 1.2s infinite, pulse-dot 2.2s infinite !important; }
   @media (prefers-reduced-motion: reduce) {
     animation: none;
     &.busy { animation: none !important; }

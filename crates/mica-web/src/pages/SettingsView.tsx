@@ -661,7 +661,7 @@ export function SettingsView() {
                 title={tr(lang, "模板管理", "Templates")}
                 desc={tr(lang, "新建笔记时可先选模板，模板在主导航「模板管理」里维护。", "Pick a template when creating a note; manage templates from the Templates page.")}
               >
-                <Button variant="outline" type="button" className="btn btn-outline h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto border-[color:var(--border-strong)] bg-card shadow-[var(--shadow-sm)] hover:bg-accent" onClick={() => onNavigate("templates")}>
+                <Button variant="outline" type="button" className="btn btn-outline h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto border-[color:var(--border-strong)] bg-card shadow-[var(--shadow-sm)] hover:bg-accent" onClick={() => onNavigate("templates")}>
                   <LayoutTemplate className="size-3.5" /> {tr(lang, "打开模板管理", "Open templates")}
                 </Button>
               </SettingRow>
@@ -689,7 +689,7 @@ export function SettingsView() {
                 </div>
                 <Button variant="outline"
                   type="button"
-                  className="btn btn-outline h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto border-[color:var(--border-strong)] bg-card shadow-[var(--shadow-sm)] hover:bg-accent"
+                  className="btn btn-outline h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto border-[color:var(--border-strong)] bg-card shadow-[var(--shadow-sm)] hover:bg-accent"
                   disabled={modifiedShortcutCount === 0}
                   onClick={() => setResetAllConfirm(true)}
                 >
@@ -715,7 +715,7 @@ export function SettingsView() {
                   {recordingConflict && (
                     <Button variant="outline"
                       type="button"
-                      className="btn btn-outline btn-xs h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto border-[color:var(--border-strong)] bg-card shadow-[var(--shadow-sm)] hover:bg-accent h-[27px] px-2 text-xs"
+                      className="btn btn-outline btn-xs h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto border-[color:var(--border-strong)] bg-card shadow-[var(--shadow-sm)] hover:bg-accent h-[27px] px-2 text-xs"
                       onClick={() => {
                         if (!recordingId) return;
                         const binding = recordingConflict.binding;
@@ -765,7 +765,7 @@ export function SettingsView() {
                               {modified && (
                                 <Button variant="ghost"
                                   type="button"
-                                  className="btn btn-ghost btn-xs h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto hover:bg-[var(--sidebar-hover)] [&.active]:bg-[var(--sidebar-hover)] h-[27px] px-2 text-xs"
+                                  className="btn btn-ghost btn-xs h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto hover:bg-[var(--sidebar-hover)] [&.active]:bg-[var(--sidebar-hover)] h-[27px] px-2 text-xs"
                                   title={tr(lang, "恢复这一项的默认键位", "Restore this shortcut's default")}
                                   onClick={() => {
                                     updateShortcut(def.id, def.def);
@@ -778,7 +778,7 @@ export function SettingsView() {
                               {binding && (
                                 <Button variant="ghost"
                                   type="button"
-                                  className="btn btn-ghost btn-xs h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto hover:bg-[var(--sidebar-hover)] [&.active]:bg-[var(--sidebar-hover)] h-[27px] px-2 text-xs"
+                                  className="btn btn-ghost btn-xs h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto hover:bg-[var(--sidebar-hover)] [&.active]:bg-[var(--sidebar-hover)] h-[27px] px-2 text-xs"
                                   title={tr(lang, "清除这一项的绑定", "Clear this binding")}
                                   onClick={() => updateShortcut(def.id, null)}
                                 >
@@ -863,7 +863,7 @@ export function SettingsView() {
                 title={tr(lang, "重新整理搜索", "Refresh search")}
                 desc={tr(lang, "重新整理全部笔记的搜索数据。不会修改笔记内容，整理时不影响阅读和编辑。", "Reorganizes search data for all notes without changing them. Reading and editing stay available meanwhile.")}
               >
-                <Button variant="outline" type="button" className="btn btn-outline h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto border-[color:var(--border-strong)] bg-card shadow-[var(--shadow-sm)] hover:bg-accent" onClick={onReindex} disabled={reindexing}>
+                <Button variant="outline" type="button" className="btn btn-outline h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto border-[color:var(--border-strong)] bg-card shadow-[var(--shadow-sm)] hover:bg-accent" onClick={onReindex} disabled={reindexing}>
                   <RefreshCw className={cn("size-3.5", reindexing && "animate-spin")} />
                   {reindexing ? tr(lang, "整理中…", "Refreshing…") : tr(lang, "重新整理", "Refresh")}
                 </Button>
@@ -939,7 +939,7 @@ export function SettingsView() {
                 title={tr(lang, "库健康", "Vault health")}
                 desc={tr(lang, "死链、孤儿、缺失附件与解析错误集中查看。", "Review broken links, orphans, missing attachments and parse errors in one place.")}
               >
-                <Button variant="outline" type="button" className="btn btn-outline h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto border-[color:var(--border-strong)] bg-card shadow-[var(--shadow-sm)] hover:bg-accent" onClick={() => onNavigate("health")}>
+                <Button variant="outline" type="button" className="btn btn-outline h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto border-[color:var(--border-strong)] bg-card shadow-[var(--shadow-sm)] hover:bg-accent" onClick={() => onNavigate("health")}>
                   <HeartPulse className="size-3.5" /> {tr(lang, "打开库健康", "Open vault health")}
                   {healthCount > 0 ? ` (${healthCount})` : ""}
                 </Button>
@@ -1046,7 +1046,7 @@ export function SettingsView() {
                 title={tr(lang, "附件管理", "Attachment manager")}
                 desc={tr(lang, "全库附件列表、引用关系、孤儿附件清理；孤儿只手动清理，不自动删除。", "Browse attachments, references and orphan cleanup. Orphans are only removed manually.")}
               >
-                <Button variant="outline" type="button" className="btn btn-outline h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto border-[color:var(--border-strong)] bg-card shadow-[var(--shadow-sm)] hover:bg-accent" onClick={() => onNavigate("attachments")}>
+                <Button variant="outline" type="button" className="btn btn-outline h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto border-[color:var(--border-strong)] bg-card shadow-[var(--shadow-sm)] hover:bg-accent" onClick={() => onNavigate("attachments")}>
                   <Paperclip className="size-3.5" /> {tr(lang, "打开附件管理", "Open attachments")}
                 </Button>
               </SettingRow>
@@ -1076,7 +1076,7 @@ export function SettingsView() {
                   {!historyStatus?.enabled && (
                     <Button variant="default"
                       type="button"
-                      className="btn btn-primary h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto bg-primary text-primary-foreground shadow-[var(--shadow-sm)] hover:opacity-[0.88]"
+                      className="btn btn-primary h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto bg-primary text-primary-foreground shadow-[var(--shadow-sm)] hover:opacity-[0.88]"
                       disabled={historyLoading || historyInitializing || historyStatus?.git_available === false}
                       onClick={() => {
                         setHistoryInitializing(true);
@@ -1182,7 +1182,7 @@ export function SettingsView() {
                 title={tr(lang, "登录状态", "Sign-in")}
                 desc={tr(lang, "登出后需要重新登录才能继续使用。", "After signing out you will need to sign in again.")}
               >
-                <Button variant="outline" type="button" className="btn btn-outline h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto border-[color:var(--border-strong)] bg-card shadow-[var(--shadow-sm)] hover:bg-accent" onClick={onLogout}>
+                <Button variant="outline" type="button" className="btn btn-outline h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto border-[color:var(--border-strong)] bg-card shadow-[var(--shadow-sm)] hover:bg-accent" onClick={onLogout}>
                   <LogOut className="size-3.5" /> {tr(lang, "登出", "Sign out")}
                 </Button>
               </SettingRow>
@@ -1191,7 +1191,7 @@ export function SettingsView() {
                 title={tr(lang, "清空回收站", "Empty trash")}
                 desc={tr(lang, "回收站不会自动清理；清空后里面的笔记无法恢复。", "Trash is never cleaned automatically; emptying it is permanent.")}
               >
-                <Button variant="outline" type="button" className="btn btn-danger h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto border-[color:rgba(224,62,62,0.4)] bg-card text-destructive shadow-none hover:bg-[rgba(224,62,62,0.08)] hover:text-destructive" disabled={trashCount === 0} onClick={() => setEmptyTrashConfirm(true)}>
+                <Button variant="outline" type="button" className="btn btn-danger h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto border-[color:rgba(224,62,62,0.4)] bg-card text-destructive shadow-none hover:bg-[rgba(224,62,62,0.08)] hover:text-destructive" disabled={trashCount === 0} onClick={() => setEmptyTrashConfirm(true)}>
                   <Trash2 className="size-3.5" /> {tr(lang, "清空回收站", "Empty trash")}
                   {trashCount > 0 ? ` (${trashCount})` : ""}
                 </Button>
@@ -1222,7 +1222,7 @@ export function SettingsView() {
               >
                 <Button variant="outline"
                   type="button"
-                  className="btn btn-outline h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto border-[color:var(--border-strong)] bg-card shadow-[var(--shadow-sm)] hover:bg-accent"
+                  className="btn btn-outline h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto border-[color:var(--border-strong)] bg-card shadow-[var(--shadow-sm)] hover:bg-accent"
                   onClick={() => {
                     setPrefs(structuredClone(DEFAULT_PREFS));
                     onToast(tr(lang, "偏好已恢复默认", "Preferences reset"), "success");
@@ -1250,7 +1250,7 @@ export function SettingsView() {
             </span>
             <Button variant="outline"
               type="button"
-              className="btn btn-outline h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto border-[color:var(--border-strong)] bg-card shadow-[var(--shadow-sm)] hover:bg-accent"
+              className="btn btn-outline h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto border-[color:var(--border-strong)] bg-card shadow-[var(--shadow-sm)] hover:bg-accent"
               disabled={dirtyKeys.length === 0 || saving}
               onClick={() => {
                 if (!config) return;
@@ -1271,7 +1271,7 @@ export function SettingsView() {
             >
               {tr(lang, "还原", "Reset")}
             </Button>
-            <Button variant="default" type="button" className="btn btn-primary h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto bg-primary text-primary-foreground shadow-[var(--shadow-sm)] hover:opacity-[0.88]" disabled={dirtyKeys.length === 0 || saving} onClick={() => void saveConfig()}>
+            <Button variant="default" type="button" className="btn btn-primary h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto bg-primary text-primary-foreground shadow-[var(--shadow-sm)] hover:opacity-[0.88]" disabled={dirtyKeys.length === 0 || saving} onClick={() => void saveConfig()}>
               {saving ? tr(lang, "保存中…", "Saving…") : tr(lang, "保存", "Save")}
             </Button>
           </div>

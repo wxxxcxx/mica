@@ -1,9 +1,0 @@
-/* Mobile/tablet layout: MIGRATED (batch 5).
-   All rules are now @utility definitions in styles/utilities.css,
-   including the max-width tiers (1024/900/767/760) nested inside
-   their owner utilities (sidebar drawer, settings, tag classes, history classes,
-   attachment classes, template/tpl classes, graph classes, mention classes, rp-attachment).
-   The global prefers-reduced-motion guard that lived here is retained
-   once, in its complete form, in _motion-foundations.scss.
-   Nothing else is retained here; the @use in index.scss is kept so
-   the import list and cascade order stay stable across batches. */

@@ -12,7 +12,6 @@ import { errorMessage } from "@/lib/errorMessage";
 import { Confetti, type ConfettiRef } from "@/components/ui/confetti";
 import { InboxSkeleton, useDelayedSkeleton } from "@/components/LoadingSkeleton";
 import { CaptureBar } from "@/components/CaptureBar";
-import "./InboxView.scss";
 import { Button } from "@/components/ui/button";
 
 // Inbox page, synced to docs/design/ui-design.html (utility view):
@@ -269,22 +268,22 @@ export function InboxView() {
                         height until the shared controls migrate. */}
                     <span className="flex shrink-0 flex-wrap justify-end gap-[5px] max-[767px]:w-full max-[767px]:justify-start">
                       {archivedView ? (
-                        <Button variant="outline" type="button" className="btn btn-outline h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto border-[color:var(--border-strong)] bg-card shadow-[var(--shadow-sm)] hover:bg-accent max-[767px]:h-10! max-[767px]:min-h-10 max-[767px]:flex-[1_1_0]" disabled={busy} onClick={() => void unarchive(item)}>
+                        <Button variant="outline" type="button" className="btn btn-outline h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto border-[color:var(--border-strong)] bg-card shadow-[var(--shadow-sm)] hover:bg-accent max-[767px]:h-10! max-[767px]:min-h-10 max-[767px]:flex-[1_1_0]" disabled={busy} onClick={() => void unarchive(item)}>
                           <ArchiveRestore className="size-3.5" /> {tr(lang, "取消归档", "Unarchive")}
                         </Button>
                       ) : (
                         <>
-                          <Button variant="default" type="button" className="btn btn-primary h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto bg-primary text-primary-foreground shadow-[var(--shadow-sm)] hover:opacity-[0.88] max-[767px]:h-10! max-[767px]:min-h-10 max-[767px]:flex-[1_1_0]" disabled={busy} onClick={() => void convert(item)}>
+                          <Button variant="default" type="button" className="btn btn-primary h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto bg-primary text-primary-foreground shadow-[var(--shadow-sm)] hover:opacity-[0.88] max-[767px]:h-10! max-[767px]:min-h-10 max-[767px]:flex-[1_1_0]" disabled={busy} onClick={() => void convert(item)}>
                             {tr(lang, "转成笔记", "Convert to note")}
                           </Button>
-                          <Button variant="outline" type="button" className="btn btn-outline h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto border-[color:var(--border-strong)] bg-card shadow-[var(--shadow-sm)] hover:bg-accent max-[767px]:h-10! max-[767px]:min-h-10 max-[767px]:flex-[1_1_0]" disabled={busy} onClick={() => void archive(item)}>
+                          <Button variant="outline" type="button" className="btn btn-outline h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto border-[color:var(--border-strong)] bg-card shadow-[var(--shadow-sm)] hover:bg-accent max-[767px]:h-10! max-[767px]:min-h-10 max-[767px]:flex-[1_1_0]" disabled={busy} onClick={() => void archive(item)}>
                             <Archive className="size-3.5" /> {tr(lang, "归档", "Archive")}
                           </Button>
                         </>
                       )}
                       <Button variant="ghost" size="icon"
                         type="button"
-                        className="icon-btn ib-delete size-[30px] shrink-0 rounded-md text-muted-foreground transition-[background-color,color] duration-150 hover:bg-[var(--sidebar-hover)] hover:text-foreground disabled:opacity-40 [&.on]:text-[var(--brand3)] [&_svg:not([class*='size-'])]:size-auto max-[767px]:size-10 max-[767px]:min-h-10"
+                        className="icon-btn ib-delete size-[30px] shrink-0 rounded-md text-muted-foreground hover:bg-[var(--sidebar-hover)] hover:text-foreground disabled:opacity-40 [&.on]:text-[var(--brand3)] [&_svg:not([class*='size-'])]:size-auto max-[767px]:size-10 max-[767px]:min-h-10"
                         disabled={busy}
                         aria-label={tr(lang, `删除「${item.title}」`, `Delete “${item.title}”`)}
                         title={tr(lang, "删除", "Delete")}

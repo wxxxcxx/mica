@@ -255,7 +255,7 @@ export const propAddClass =
 export const propsSepClass =
   "props-sep mt-3 mr-0 mb-1 ml-0 h-px bg-[var(--border)]";
 
-// tiptap.scss (.tiptap-doc .wikilink / .mica-tag) still overrides
+// tiptap.css (.tiptap-doc .wikilink / .mica-tag) still overrides
 // color/underline in the document, as it did over _editor.
 export const wikilinkClass =
   "wikilink cursor-pointer rounded-[2px] border-0 bg-transparent p-0 text-[var(--link)] no-underline " +

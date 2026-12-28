@@ -279,7 +279,7 @@ export function Sidebar({ mobileOpen, onCloseMobile, onCollapse }: { mobileOpen:
 
         <div className={cn("index-card relative mx-0.5 my-1.5 flex w-full flex-col gap-1.5 rounded-[9px] border border-[color:var(--border)] bg-card px-2.5 py-[9px] text-left text-xs shadow-[var(--shadow-sm)]", (reindexing || indexStatus?.rebuilding) && "syncing")}>
           <div className="index-card-head flex items-center gap-1.5">
-            <span className={cn("dot-live size-[7px] shrink-0 rounded-full bg-[#0f7b6c] [&.busy]:animate-[dot-pulse_1.2s_infinite] [&.busy]:bg-[var(--brand1)] [&.warn]:bg-[var(--brand3)]", reindexing && "busy", indexStatus?.needs_rebuild && "warn")} />
+            <span className={cn("dot-live size-[7px] shrink-0 rounded-full bg-[#0f7b6c] [&.busy]:bg-[var(--brand1)] [&.warn]:bg-[var(--brand3)]", reindexing && "busy", indexStatus?.needs_rebuild && "warn")} />
             <span className="font-semibold">
               {reindexing || indexStatus?.rebuilding
                 ? tr(lang, "正在重建索引…", "Rebuilding index…")

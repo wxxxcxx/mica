@@ -175,7 +175,7 @@ export function Topbar({
         <AnimatedThemeToggler
           duration={520}
           aria-label={tr(lang, theme === "dark" ? "切换到浅色" : "切换到深色", theme === "dark" ? "Switch to light" : "Switch to dark")}
-          className="icon-btn theme-btn [&_svg]:size-4 size-[30px] shrink-0 rounded-md text-muted-foreground transition-[background-color,color] duration-150 hover:bg-[var(--sidebar-hover)] hover:text-foreground disabled:opacity-40 [&.on]:text-[var(--brand3)] [&_svg:not([class*='size-'])]:size-auto"
+          className="icon-btn theme-btn [&_svg]:size-4 size-[30px] shrink-0 rounded-md text-muted-foreground hover:bg-[var(--sidebar-hover)] hover:text-foreground disabled:opacity-40 [&.on]:text-[var(--brand3)] [&_svg:not([class*='size-'])]:size-auto"
         />
       </Tip>
       {onToggleRight && (
@@ -255,7 +255,7 @@ export function Topbar({
           )}
           <div className="menu-sep" />
           <div className="avatar-menu-foot">
-            <span className={cn("dot-live size-[7px] shrink-0 rounded-full bg-[#0f7b6c] [&.busy]:animate-[dot-pulse_1.2s_infinite] [&.busy]:bg-[var(--brand1)] [&.warn]:bg-[var(--brand3)]", reindexing && "busy", indexStatus?.needs_rebuild && "warn")} />
+            <span className={cn("dot-live size-[7px] shrink-0 rounded-full bg-[#0f7b6c] [&.busy]:bg-[var(--brand1)] [&.warn]:bg-[var(--brand3)]", reindexing && "busy", indexStatus?.needs_rebuild && "warn")} />
             <span>
               {reindexing || indexStatus?.rebuilding
                 ? tr(lang, "正在重建索引…", "Rebuilding index…")
@@ -277,7 +277,7 @@ export function Topbar({
         <div className="topbar-banner ml-1.5 flex items-center gap-1.5 rounded-[7px] border border-[color:rgba(245,158,11,0.45)] bg-[rgba(245,158,11,0.1)] px-2 py-1 text-xs [&.error]:border-[color:rgba(224,62,62,0.4)] [&.error]:bg-[rgba(224,62,62,0.08)] [&.error]:text-destructive">
           <AlertTriangle className="size-3.5" />
           <span>{tr(lang, "文件变化较多，建议重建索引", "Many changes detected — rebuild recommended")}</span>
-          <Button variant="outline" type="button" className="btn btn-outline btn-xs h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto border-[color:var(--border-strong)] bg-card shadow-[var(--shadow-sm)] hover:bg-accent h-[27px] px-2 text-xs" onClick={onReindex}>
+          <Button variant="outline" type="button" className="btn btn-outline btn-xs h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto border-[color:var(--border-strong)] bg-card shadow-[var(--shadow-sm)] hover:bg-accent h-[27px] px-2 text-xs" onClick={onReindex}>
             {tr(lang, "重建", "Rebuild")}
           </Button>
         </div>

@@ -57,7 +57,6 @@ import {
   TemplatesSkeleton,
   useDelayedSkeleton,
 } from "@/components/LoadingSkeleton";
-import "./templates.scss";
 import { Button } from "@/components/ui/button";
 
 // Tailwind utilities migrated from templates.scss (SCSS batch 4).
@@ -643,7 +642,7 @@ export function TemplatesView() {
         }}
       >
         <div className="mb-4 flex flex-wrap items-center gap-3 max-md:gap-[9px]">
-          <Button variant="outline" type="button" className="btn btn-outline tple-back flex-none h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto border-[color:var(--border-strong)] bg-card shadow-[var(--shadow-sm)] hover:bg-accent" onClick={() => setEditing(null)}>
+          <Button variant="outline" type="button" className="btn btn-outline tple-back flex-none h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto border-[color:var(--border-strong)] bg-card shadow-[var(--shadow-sm)] hover:bg-accent" onClick={() => setEditing(null)}>
             <ChevronLeft className="size-3.5" />
             {tr(lang, "模板管理", "Templates")}
           </Button>
@@ -719,7 +718,7 @@ export function TemplatesView() {
             {dirty && (
               <Button variant="ghost"
                 type="button"
-                className={cn("btn btn-ghost h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto hover:bg-[var(--sidebar-hover)] [&.active]:bg-[var(--sidebar-hover)]", TOP_ACT_BTN)}
+                className={cn("btn btn-ghost h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto hover:bg-[var(--sidebar-hover)] [&.active]:bg-[var(--sidebar-hover)]", TOP_ACT_BTN)}
                 onClick={() =>
                   setEditing({
                     ...editing,
@@ -732,10 +731,10 @@ export function TemplatesView() {
                 {tr(lang, "放弃草稿", "Discard draft")}
               </Button>
             )}
-            <Button variant="ghost" type="button" className={cn("btn btn-ghost h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto hover:bg-[var(--sidebar-hover)] [&.active]:bg-[var(--sidebar-hover)]", TOP_ACT_BTN)} onClick={() => setEditing(null)}>
+            <Button variant="ghost" type="button" className={cn("btn btn-ghost h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto hover:bg-[var(--sidebar-hover)] [&.active]:bg-[var(--sidebar-hover)]", TOP_ACT_BTN)} onClick={() => setEditing(null)}>
               {tr(lang, "取消", "Cancel")}
             </Button>
-            <Button variant="default" type="button" className={cn("btn btn-primary h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto bg-primary text-primary-foreground shadow-[var(--shadow-sm)] hover:opacity-[0.88]", TOP_ACT_BTN)} disabled={saving} onClick={save}>
+            <Button variant="default" type="button" className={cn("btn btn-primary h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto bg-primary text-primary-foreground shadow-[var(--shadow-sm)] hover:opacity-[0.88]", TOP_ACT_BTN)} disabled={saving} onClick={save}>
               {saveLabel}
             </Button>
           </div>
@@ -1079,10 +1078,10 @@ export function TemplatesView() {
         </div>
 
         <div className="hidden max-md:sticky max-md:bottom-[10px] max-md:z-20 max-md:mt-[14px] max-md:flex max-md:gap-[10px] max-md:rounded-[14px] max-md:border max-md:border-[color:var(--border-strong)] max-md:bg-[color-mix(in_srgb,var(--card)_92%,transparent)] max-md:p-[10px] max-md:shadow-(--shadow-md) max-md:backdrop-blur-[10px]">
-          <Button variant="outline" type="button" className={cn("btn btn-outline h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto border-[color:var(--border-strong)] bg-card shadow-[var(--shadow-sm)] hover:bg-accent", "h-[46px]! flex-1 text-[15px]!")} onClick={() => setEditing(null)}>
+          <Button variant="outline" type="button" className={cn("btn btn-outline h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto border-[color:var(--border-strong)] bg-card shadow-[var(--shadow-sm)] hover:bg-accent", "h-[46px]! flex-1 text-[15px]!")} onClick={() => setEditing(null)}>
             {tr(lang, "取消", "Cancel")}
           </Button>
-          <Button variant="default" type="button" className={cn("btn btn-primary h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto bg-primary text-primary-foreground shadow-[var(--shadow-sm)] hover:opacity-[0.88]", "h-[46px]! flex-1 text-[15px]!")} disabled={saving} onClick={save}>
+          <Button variant="default" type="button" className={cn("btn btn-primary h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto bg-primary text-primary-foreground shadow-[var(--shadow-sm)] hover:opacity-[0.88]", "h-[46px]! flex-1 text-[15px]!")} disabled={saving} onClick={save}>
             {saveLabel}
           </Button>
         </div>
@@ -1131,7 +1130,7 @@ export function TemplatesView() {
             )}
           </p>
           <p className="tpl-empty-acts mt-[14px]!">
-            <Button variant="default" type="button" className="btn btn-primary h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto bg-primary text-primary-foreground shadow-[var(--shadow-sm)] hover:opacity-[0.88]" onClick={openNew}>
+            <Button variant="default" type="button" className="btn btn-primary h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto bg-primary text-primary-foreground shadow-[var(--shadow-sm)] hover:opacity-[0.88]" onClick={openNew}>
               {tr(lang, "新建模板", "New template")}
             </Button>
           </p>
@@ -1146,7 +1145,7 @@ export function TemplatesView() {
           <h3>{tr(lang, "没有符合条件的模板", "No templates match")}</h3>
           <p>{tr(lang, "换个关键词，或清除搜索试试。", "Try another keyword, or clear the search.")}</p>
           <p className="tpl-empty-acts mt-[14px]!">
-            <Button variant="outline" type="button" className="btn btn-outline h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto border-[color:var(--border-strong)] bg-card shadow-[var(--shadow-sm)] hover:bg-accent" onClick={() => setQuery("")}>
+            <Button variant="outline" type="button" className="btn btn-outline h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto border-[color:var(--border-strong)] bg-card shadow-[var(--shadow-sm)] hover:bg-accent" onClick={() => setQuery("")}>
               {tr(lang, "清除搜索", "Clear search")}
             </Button>
           </p>
@@ -1282,7 +1281,7 @@ function TemplateCard({
           <DropdownMenuTrigger asChild>
             <Button variant="ghost" size="icon"
               type="button"
-              className="icon-btn tpl-sc-more size-[30px] shrink-0 rounded-md text-muted-foreground transition-[background-color,color] duration-150 hover:bg-[var(--sidebar-hover)] hover:text-foreground disabled:opacity-40 [&.on]:text-[var(--brand3)] [&_svg:not([class*='size-'])]:size-auto -mt-1 -mr-1.5 mb-0 ml-0 flex-none"
+              className="icon-btn tpl-sc-more size-[30px] shrink-0 rounded-md text-muted-foreground hover:bg-[var(--sidebar-hover)] hover:text-foreground disabled:opacity-40 [&.on]:text-[var(--brand3)] [&_svg:not([class*='size-'])]:size-auto -mt-1 -mr-1.5 mb-0 ml-0 flex-none"
               aria-label={tr(lang, "更多操作", "More actions")}
               title={tr(lang, "更多操作", "More actions")}
               onClick={(event) => event.stopPropagation()}
@@ -1347,7 +1346,7 @@ function TemplateCard({
         </span>
         <Button variant="ghost"
           type="button"
-          className={cn("btn btn-ghost h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto hover:bg-[var(--sidebar-hover)] [&.active]:bg-[var(--sidebar-hover)]", FOOT_BTN)}
+          className={cn("btn btn-ghost h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto hover:bg-[var(--sidebar-hover)] [&.active]:bg-[var(--sidebar-hover)]", FOOT_BTN)}
           onClick={(event) => {
             event.stopPropagation();
             onEdit();
@@ -1357,7 +1356,7 @@ function TemplateCard({
         </Button>
         <Button variant="default"
           type="button"
-          className={cn("btn btn-primary h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto bg-primary text-primary-foreground shadow-[var(--shadow-sm)] hover:opacity-[0.88]", FOOT_BTN)}
+          className={cn("btn btn-primary h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto bg-primary text-primary-foreground shadow-[var(--shadow-sm)] hover:opacity-[0.88]", FOOT_BTN)}
           onClick={(event) => {
             event.stopPropagation();
             onUse();
