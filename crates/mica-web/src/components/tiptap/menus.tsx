@@ -105,6 +105,8 @@ import { Separator } from "../ui/separator";
 import { ToggleGroup, ToggleGroupItem } from "../ui/toggle-group";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip";
 import { MotionIn, SuggestionShell, TipButton, usePointerSelect } from "./official";
+import { BodyPortal } from "../ui";
+import { positionKeyboardBarNow, useKeyboardBar } from "@/lib/keyboardBar";
 
 export type BlockMenuActions = {
   onSourceEdit: (block: BlockRef) => void;
@@ -555,13 +557,21 @@ export function selectionAllowsInlineFormat(state: EditorState): boolean {
   return true;
 }
 
+/** Phones in either orientation: portrait by width, landscape by
+ *  short height + coarse pointer (a landscape phone is wider than
+ *  the 767px breakpoint but still edits with an on-screen keyboard;
+ *  a short desktop window has a fine pointer and keeps the bubble).
+ *  Must match the .mica-mobile-toolbar media query in tiptap.scss. */
+export const MOBILE_TOOLBAR_QUERY =
+  "(max-width: 767px), (max-height: 500px) and (pointer: coarse)";
+
 export function selectionMenuShouldShow(editor: Editor): boolean {
   // On phones the selection actions live in the bottom MobileToolbar
   // (replication doc §13); showing the bubble too would duplicate
   // the toolbar over the text.
   if (
     typeof window !== "undefined" &&
-    window.matchMedia?.("(max-width: 767px)").matches
+    window.matchMedia?.(MOBILE_TOOLBAR_QUERY).matches
   ) {
     return false;
   }
@@ -1288,20 +1298,25 @@ const MOBILE_SYMBOLS = ["|", "`", "$", "-", "[[", "]]", "/", "*", "#", ">"];
  * hover handles and add bars are unreachable on touch) and drops
  * the block actions that do not apply in a cell.
  * Fixed overlay: block layout (edit/read size) never changes.
+ * Rendered through a body portal and glued to the visual
+ * viewport's bottom edge by useKeyboardBar (see lib/keyboardBar
+ * for why bottom-inset math floated above the keyboard on a real
+ * Android device); an ancestor enter-transition would otherwise
+ * re-anchor the fixed bar to its own box.
  */
 export function MobileToolbar({ editor, ctx }: { editor: Editor; ctx: EditorCtx }) {
-  const [bottom, setBottom] = useState(0);
   const [focused, setFocused] = useState(false);
   const [, setTick] = useState(0);
   const [linkMode, setLinkMode] = useState(false);
   const [linkUrl, setLinkUrl] = useState("");
   const linkSelectionRef = useRef<string | null>(null);
+  const barRef = useRef<HTMLDivElement | null>(null);
+  const scrollCaretRef = useRef<() => void>(() => undefined);
+  const keyboardOpen = useKeyboardBar(barRef, {
+    onHeightChange: () => scrollCaretRef.current(),
+  });
   useEffect(() => {
     const vv = window.visualViewport;
-    const update = () => {
-      if (!vv) return;
-      setBottom(Math.max(0, window.innerHeight - vv.height - vv.offsetTop));
-    };
     // Keyboard opening shrinks the visual viewport; the caret can end
     // up under the keyboard/toolbar because the browser only scrolls
     // for its own focus handling, not for our fixed toolbar. Nudge
@@ -1316,7 +1331,7 @@ export function MobileToolbar({ editor, ctx }: { editor: Editor; ctx: EditorCtx 
       raf = window.requestAnimationFrame(() => {
         raf = 0;
         if (!vv || editor.isDestroyed || !editor.isFocused) return;
-        if (!window.matchMedia("(max-width: 767px)").matches) return;
+        if (!window.matchMedia(MOBILE_TOOLBAR_QUERY).matches) return;
         // No keyboard-open gate: with resizes-content the layout
         // viewport shrinks with the keyboard (inset stays ~0), and
         // without a keyboard the bar still covers the screen bottom.
@@ -1330,8 +1345,7 @@ export function MobileToolbar({ editor, ctx }: { editor: Editor; ctx: EditorCtx 
         }
         // Measure the real bar (link row / safe-area padding make it
         // taller than the single 44px row) instead of assuming 60px.
-        const bar = document.querySelector<HTMLElement>(".mica-mobile-toolbar");
-        const toolbarHeight = bar?.offsetHeight || 57;
+        const toolbarHeight = barRef.current?.offsetHeight || 57;
         const visibleTop = vv.offsetTop + 8;
         const visibleBottom = vv.offsetTop + vv.height - toolbarHeight - 8;
         // In a table cell the whole cell is the editing surface: a
@@ -1379,13 +1393,11 @@ export function MobileToolbar({ editor, ctx }: { editor: Editor; ctx: EditorCtx 
         else window.scrollBy(0, delta);
       });
     };
-    const onResize = () => {
-      update();
-      scrollCaretIntoView();
-    };
-    update();
-    vv?.addEventListener("resize", onResize);
-    vv?.addEventListener("scroll", update);
+    scrollCaretRef.current = scrollCaretIntoView;
+    // Bar positioning itself is useKeyboardBar's job (resize and
+    // scroll); here a resize additionally means the keyboard
+    // opened/closed or changed height, so re-check the caret.
+    vv?.addEventListener("resize", scrollCaretIntoView);
     const onFocus = () => setFocused(editor.isFocused);
     const onBlur = () => setFocused(false);
     const onTransaction = () => {
@@ -1398,8 +1410,7 @@ export function MobileToolbar({ editor, ctx }: { editor: Editor; ctx: EditorCtx 
     editor.on("selectionUpdate", scrollCaretIntoView);
     return () => {
       if (raf) window.cancelAnimationFrame(raf);
-      vv?.removeEventListener("resize", onResize);
-      vv?.removeEventListener("scroll", update);
+      vv?.removeEventListener("resize", scrollCaretIntoView);
       editor.off("focus", onFocus);
       editor.off("blur", onBlur);
       editor.off("transaction", onTransaction);
@@ -1496,12 +1507,18 @@ export function MobileToolbar({ editor, ctx }: { editor: Editor; ctx: EditorCtx 
   const inTable = tableAt(editor) !== null;
   const wikiMatches = linkMode ? wikiLinkMatches(ctx, linkUrl) : [];
   return (
+    <BodyPortal>
     <div
+      ref={(element) => {
+        barRef.current = element;
+        positionKeyboardBarNow(element, 0);
+      }}
       className="mica-mobile-toolbar"
-      // With the keyboard up (bottom inset > 0) it covers the home
-      // indicator area, so the safe-area padding would only float
-      // the bar above the keyboard; keep it for the no-keyboard case.
-      style={bottom > 0 ? { bottom, paddingBottom: 6 } : { bottom }}
+      // With the keyboard up it covers the home indicator area, so
+      // the safe-area padding would only lift the buttons off the
+      // keyboard; keep it for the no-keyboard case. Positioning
+      // (transform) is written by useKeyboardBar, not React state.
+      style={keyboardOpen ? { paddingBottom: 6 } : undefined}
       role="toolbar"
       aria-label={tr(ctx.lang, "编辑工具栏", "Editor toolbar")}
     >
@@ -1729,5 +1746,6 @@ export function MobileToolbar({ editor, ctx }: { editor: Editor; ctx: EditorCtx 
         )}
       </div>
     </div>
+    </BodyPortal>
   );
 }

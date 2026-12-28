@@ -268,9 +268,19 @@
 .mica-move-list { display: flex; flex-direction: column; max-height: 320px; overflow-y: auto; }
 .mica-move-list .mono { color: var(--muted-foreground); font-size: 12px; }
 .mica-mobile-toolbar { display: none; }
-@media (max-width: 767px) {
+/* Phones in either orientation (see MOBILE_TOOLBAR_QUERY in
+   menus.tsx): landscape phones exceed 767px wide but still edit
+   with an on-screen keyboard. */
+@media (max-width: 767px), (max-height: 500px) and (pointer: coarse) {
   .mica-mobile-toolbar {
-    position: fixed; left: 0; right: 0; z-index: 70;
+    /* Top-anchored and translated onto the visual viewport's
+       bottom edge by useKeyboardBar (lib/keyboardBar): bottom-inset
+       math floated the bar above the keyboard on Android Chrome
+       with the bottom omnibox shown. The calc is only the pre-JS
+       fallback (bottom edge on the dynamic viewport bottom). */
+    position: fixed; top: 0; left: 0; right: 0; z-index: 70;
+    transform: translate3d(0, calc(100dvh - 100%), 0);
+    will-change: transform;
     display: flex; flex-direction: column; gap: 2px; padding: 6px 8px;
     padding-right: max(8px, env(safe-area-inset-right, 0px));
     padding-left: max(8px, env(safe-area-inset-left, 0px));
