@@ -1566,7 +1566,13 @@ export function MobileToolbar({ editor, ctx }: { editor: Editor; ctx: EditorCtx 
   });
 
   const hideKeyboard = () => {
-    const dom = editor.view.dom;
+    if (editor.isDestroyed) return;
+    let dom: HTMLElement;
+    try {
+      dom = editor.view.dom;
+    } catch {
+      return;
+    }
     if (prevInputModeRef.current === null) {
       prevInputModeRef.current = dom.getAttribute("inputmode") ?? "";
     }
@@ -1576,8 +1582,18 @@ export function MobileToolbar({ editor, ctx }: { editor: Editor; ctx: EditorCtx 
     dom.dataset.micaKeyboardPanel = "1";
   };
   const restoreKeyboard = (refocus: boolean) => {
-    const dom = editor.view.dom;
     const prev = prevInputModeRef.current;
+    if (editor.isDestroyed) {
+      prevInputModeRef.current = null;
+      return;
+    }
+    let dom: HTMLElement;
+    try {
+      dom = editor.view.dom;
+    } catch {
+      prevInputModeRef.current = null;
+      return;
+    }
     prevInputModeRef.current = null;
     delete dom.dataset.micaKeyboardPanel;
     if (prev) dom.inputMode = prev;
@@ -1714,7 +1730,21 @@ export function MobileToolbar({ editor, ctx }: { editor: Editor; ctx: EditorCtx 
     const onEditorPointerDown = () => {
       if (panelRef.current) closePanelRef.current(true);
     };
-    editor.view.dom.addEventListener("pointerdown", onEditorPointerDown);
+    // This toolbar can mount before EditorContent creates the view
+    // (editor instance exists, view.dom throws until mount): bind
+    // on the mount event in that case instead of crashing the tree.
+    let editorDom: HTMLElement | null = null;
+    const bindEditorDom = () => {
+      if (editorDom) return;
+      try {
+        editorDom = editor.view.dom;
+      } catch {
+        return;
+      }
+      editorDom.addEventListener("pointerdown", onEditorPointerDown);
+    };
+    bindEditorDom();
+    if (!editorDom) editor.on("mount", bindEditorDom);
     editor.on("focus", onFocus);
     editor.on("blur", onBlur);
     editor.on("transaction", onTransaction);
@@ -1722,7 +1752,8 @@ export function MobileToolbar({ editor, ctx }: { editor: Editor; ctx: EditorCtx 
     return () => {
       if (raf) window.cancelAnimationFrame(raf);
       vv?.removeEventListener("resize", scrollCaretIntoView);
-      editor.view.dom.removeEventListener("pointerdown", onEditorPointerDown);
+      editor.off("mount", bindEditorDom);
+      editorDom?.removeEventListener("pointerdown", onEditorPointerDown);
       editor.off("focus", onFocus);
       editor.off("blur", onBlur);
       editor.off("transaction", onTransaction);
