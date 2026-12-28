@@ -1,3 +1,5 @@
+import type { Lang } from "@/lib/i18n";
+import { useAppContext } from "@/app/context";
 import {
   Suspense,
   lazy,
@@ -24,25 +26,23 @@ import {
 } from "lucide-react";
 import { apiClient, ApiError, encodePath } from "@/lib/api";
 import type { AttachmentInfo, NoteDetail, NoteSummary } from "@/lib/types";
-import type { Lang } from "@/lib/i18n";
 import { tr } from "@/lib/i18n";
-import type { Prefs } from "@/lib/prefs";
 import { matchesShortcut } from "@/lib/prefs";
 import { formatDate, formatDateTime, formatDisplay } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { positionKeyboardBarNow, useKeyboardBar } from "@/lib/keyboardBar";
-import { AnchoredPortal, BodyPortal, Modal } from "./ui";
-import { Alert, AlertDescription } from "./ui/alert";
-import { Button } from "./ui/button";
-import { Toggle } from "./ui/toggle";
+import { AnchoredPortal, BodyPortal, Modal } from "@/components/ui";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Toggle } from "@/components/ui/toggle";
 import { canToggleReading, resolvePageMode } from "@/lib/readingMode";
-import { EmojiPicker } from "./EmojiPicker";
+import { EmojiPicker } from "@/components/EmojiPicker";
 import { COVER_PRESETS, coverPresetOf, randomCoverPreset } from "@/lib/presets";
 const TiptapEditor = lazy(() =>
-  import("./tiptap/TiptapEditor").then((mod) => ({ default: mod.TiptapEditor })),
+  import("@/components/tiptap/TiptapEditor").then((mod) => ({ default: mod.TiptapEditor })),
 );
-import { noteBodyAndGuard } from "./tiptap/guard";
-import { sourceCompletionAt } from "./tiptap/completion";
+import { noteBodyAndGuard } from "@/components/tiptap/guard";
+import { sourceCompletionAt } from "@/components/tiptap/completion";
 import {
   applicableSourceRedo,
   applicableSourceUndo,
@@ -62,10 +62,10 @@ import {
   type SaveBaseline,
   type SaveFields,
 } from "@/lib/saveQueue";
-import type { SaveState } from "./Topbar";
-import { BlurFade } from "./ui/blur-fade";
-import { Skeleton } from "./ui/skeleton";
-import { DelayedSkeleton } from "./LoadingSkeleton";
+import type { SaveState } from "@/components/Topbar";
+import { BlurFade } from "@/components/ui/blur-fade";
+import { Skeleton } from "@/components/ui/skeleton";
+import { DelayedSkeleton } from "@/components/LoadingSkeleton";
 import { useReducedMotion } from "motion/react";
 
 type WikiCompletion = {
@@ -130,34 +130,20 @@ function NoteBodyFade({ children }: { children: ReactNode }) {
   );
 }
 
-export function EditorView({
-  lang,
-  prefs,
-  note,
-  allNotes,
-  attachments,
-  onSaved,
-  onWiki,
-  onOpenTag,
-  onToast,
-  onOpenHistory,
-  onSaveStateChange,
-  onRegisterFlush,
-}: {
-  lang: Lang;
-  prefs: Prefs;
-  note: NoteDetail;
-  allNotes: NoteSummary[];
-  attachments: AttachmentInfo[];
-  onSaved: (updated: NoteDetail) => void;
-  onOpenNote: (path: string) => void;
-  onWiki: (target: string, embed: boolean) => void;
-  onOpenTag: (tag: string) => void;
-  onToast: (text: string, tone?: "info" | "error" | "success") => void;
-  onOpenHistory: () => void;
-  onSaveStateChange: (state: SaveState) => void;
-  onRegisterFlush?: (flush: (() => Promise<boolean>) | null) => void;
-}) {
+export function EditorView({ note }: { note: NoteDetail }) {
+  const app = useAppContext();
+  const { lang, prefs, attachments } = app;
+  const allNotes = app.notes;
+  const onSaved = (updated: NoteDetail) => {
+    app.setNote(updated);
+    void app.refreshData();
+  };
+  const onWiki = (target: string, embed: boolean) => void app.handleWiki(target, embed);
+  const onOpenTag = app.openTagSearch;
+  const onToast = app.toast;
+  const onOpenHistory = () => app.setHistoryPath(note.path);
+  const onSaveStateChange = app.setSaveState;
+  const onRegisterFlush = app.registerEditorFlush;
   const initial = noteBodyAndGuard(note.content, note.frontmatter_format);
   const initialBody = initial.body;
   const [title, setTitle] = useState(note.title);

@@ -1,3 +1,4 @@
+import { useAppContext } from "@/app/context";
 import { useState } from "react";
 import { useReducedMotion } from "motion/react";
 import { Badge } from "@/components/ui/badge";
@@ -6,11 +7,9 @@ import { MagicCard } from "@/components/ui/magic-card";
 import { NumberTicker } from "@/components/ui/number-ticker";
 import { RippleButton } from "@/components/ui/ripple-button";
 import { ArrowRight, Clock, FilePlus2, FileText, Inbox, Link2, Star, Tag } from "lucide-react";
-import type { AuditReport, InboxItem, NoteSummary, TagMetadata } from "@/lib/types";
+import type { InboxItem } from "@/lib/types";
 import { healthIssueCount } from "@/lib/health";
-import type { Lang } from "@/lib/i18n";
 import { tr } from "@/lib/i18n";
-import type { Prefs } from "@/lib/prefs";
 import { formatDisplay } from "@/lib/format";
 import { apiClient, encodePath } from "@/lib/api";
 import { coverPresetOf } from "@/lib/presets";
@@ -18,39 +17,20 @@ import { cn } from "@/lib/utils";
 import { HomeDataSkeleton, useDelayedSkeleton } from "@/components/LoadingSkeleton";
 import { CaptureBar } from "@/components/CaptureBar";
 
-export function HomeView({
-  lang,
-  prefs,
-  nickname,
-  dataReady,
-  notes,
-  tags,
-  inboxCount,
-  audit,
-  onOpenNote,
-  onOpenTag,
-  onNavigate,
-  onOpenSearch,
-  onCaptured,
-  onToast,
-  onNewNote,
-}: {
-  lang: Lang;
-  prefs: Prefs;
-  nickname: string;
-  dataReady: boolean;
-  notes: NoteSummary[];
-  tags: TagMetadata[];
-  inboxCount: number;
-  audit: AuditReport | null;
-  onOpenNote: (path: string) => void;
-  onOpenTag: (tag: string) => void;
-  onNavigate: (view: "inbox" | "health" | "settings" | "files") => void;
-  onOpenSearch: () => void;
-  onCaptured: (item: InboxItem) => void;
-  onToast: (text: string, tone?: "info" | "error" | "success") => void;
-  onNewNote: () => void;
-}) {
+export function HomeView() {
+  const app = useAppContext();
+  const { lang, prefs, dataReady, notes, tags, inboxCount, audit } = app;
+  const nickname = app.auth?.nickname || app.auth?.username || "Mica";
+  const onOpenNote = app.openNote;
+  const onOpenTag = app.openTagSearch;
+  const onNavigate = app.navigate;
+  const onOpenSearch = () => app.openSearch("");
+  const onCaptured = (item: InboxItem) => {
+    void app.refreshData();
+    if (app.prefs.captureOpen) app.openNote(item.path);
+  };
+  const onToast = app.toast;
+  const onNewNote = app.openNewNote;
   const reducedMotion = useReducedMotion();
   const showSkeleton = useDelayedSkeleton(!dataReady);
   const [showAllTags, setShowAllTags] = useState(false);

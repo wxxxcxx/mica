@@ -1,8 +1,8 @@
+import { useAppContext } from "@/app/context";
 import { useEffect, useRef, useState } from "react";
 import { Download, Link2, Network, Paperclip, Plus, Trash2, Unlink, Upload } from "lucide-react";
 import { apiClient, encodePath } from "@/lib/api";
 import type { AttachmentInfo, NoteDetail, UnlinkedMention, VaultGraph } from "@/lib/types";
-import type { Lang } from "@/lib/i18n";
 import { tr } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { Tabs, TabsList, TabsTrigger } from "./ui/tabs";
@@ -17,31 +17,22 @@ import {
 
 type Tab = "outline" | "links" | "attachments";
 
-export function RightPanel({
-  lang,
-  note,
-  attachments,
-  onOpenNote,
-  onOpenTag,
-  onOpenGraphPage,
-  onOpenAttachments,
-  onRefreshNote,
-  onBeforeAction,
-  onToast,
-  onClose,
-}: {
-  lang: Lang;
-  note: NoteDetail | null;
-  attachments: AttachmentInfo[];
-  onOpenNote: (path: string) => void;
-  onOpenTag: (tag: string) => void;
-  onOpenGraphPage: () => void;
-  onOpenAttachments: () => void;
-  onRefreshNote: () => void;
-  onBeforeAction?: () => Promise<boolean>;
-  onToast: (text: string, tone?: "info" | "error" | "success") => void;
-  onClose: () => void;
-}) {
+export function RightPanel({ note, onClose }: { note: NoteDetail | null; onClose: () => void }) {
+  const app = useAppContext();
+  const { lang, attachments } = app;
+  const onOpenNote = app.openNote;
+  const onOpenTag = app.openTagSearch;
+  const onOpenGraphPage = () => app.navigate("graph");
+  const onOpenAttachments = () => app.navigate("attachments");
+  const onRefreshNote = () => {
+    void (async () => {
+      if (!(await app.flushEditor())) return;
+      app.reloadSelectedNote();
+      void app.refreshData();
+    })();
+  };
+  const onBeforeAction = app.flushEditor;
+  const onToast = app.toast;
   const [tab, setTab] = useState<Tab>("outline");
   const { ref: tabsRef, thumb: tabsThumb, hasThumb } = useSlidingThumb(tab);
   const [graph, setGraph] = useState<VaultGraph | null>(null);

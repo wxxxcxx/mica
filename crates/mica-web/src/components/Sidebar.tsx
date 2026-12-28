@@ -1,3 +1,4 @@
+import { useAppContext } from "@/app/context";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Home,
@@ -16,11 +17,8 @@ import {
   PanelLeftClose,
   SlidersHorizontal,
 } from "lucide-react";
-import type { AuthMe, IndexStatus, NoteSummary, TagMetadata } from "@/lib/types";
-import type { Lang } from "@/lib/i18n";
 import { tr } from "@/lib/i18n";
 import { formatDateTime } from "@/lib/format";
-import type { Prefs } from "@/lib/prefs";
 import { cn } from "@/lib/utils";
 import { Dropdown, IconButton } from "./ui";
 import { ProgressiveBlur } from "./ui/progressive-blur";
@@ -49,69 +47,18 @@ export type ViewName =
   | "tags"
   | "settings";
 
-export function Sidebar({
-  lang,
-  prefs,
-  auth,
-  view,
-  dataReady,
-  notes,
-  folders,
-  folderIcons,
-  tags,
-  selected,
-  indexStatus,
-  healthCount,
-  inboxCount,
-  templateCount,
-  attachmentCount,
-  trashCount,
-  activeTag,
-  reindexing,
-  mobileOpen,
-  onCloseMobile,
-  onCollapse,
-  onNavigate,
-  onOpenNote,
-  onOpenSearch,
-  onOpenTag,
-  onReindex,
-  onRefresh,
-  onOpenHistory,
-  onLogout,
-  onToast,
-}: {
-  lang: Lang;
-  prefs: Prefs;
-  auth: AuthMe;
-  view: ViewName;
-  dataReady: boolean;
-  notes: NoteSummary[];
-  folders: string[];
-  folderIcons: Record<string, string>;
-  tags: TagMetadata[];
-  selected: string | null;
-  indexStatus: IndexStatus | null;
-  healthCount: number;
-  inboxCount: number;
-  templateCount: number;
-  attachmentCount: number;
-  trashCount: number;
-  activeTag?: string | null;
-  reindexing: boolean;
-  mobileOpen: boolean;
-  onCloseMobile: () => void;
-  onCollapse: () => void;
-  onNavigate: (view: ViewName) => void;
-  onOpenNote: (path: string) => void;
-  onOpenSearch: () => void;
-  onOpenTag: (tag: string) => void;
-  onReindex: () => void;
-  onRefresh: () => void;
-  onOpenHistory: (path: string) => void;
-  onLogout: () => void;
-  onToast: (text: string, tone?: "info" | "error" | "success") => void;
-}) {
+export function Sidebar({ mobileOpen, onCloseMobile, onCollapse }: { mobileOpen: boolean; onCloseMobile: () => void; onCollapse: () => void }) {
+  const app = useAppContext();
+  const { lang, prefs, view, dataReady, notes, folders, tags, selected, indexStatus, healthCount, inboxCount, trashCount, activeTag, reindexing } = app;
+  const auth = app.auth ?? { auth_enabled: false, authenticated: true };
+  const templateCount = app.templates.length;
+  const attachmentCount = app.attachments.length;
+  const onNavigate = app.navigate;
+  const onOpenNote = app.openNote;
+  const onOpenSearch = () => app.openSearch("");
+  const onOpenTag = app.openTagSearch;
+  const onReindex = () => void app.reindex();
+  const onLogout = () => void app.logout();
   const [userMenu, setUserMenu] = useState(false);
   const sbPblurTopRef = useRef<HTMLDivElement>(null);
   const sbPblurBotRef = useRef<HTMLDivElement>(null);
@@ -247,19 +194,10 @@ export function Sidebar({
           <SidebarRowsSkeleton lang={lang} rows={7} />
         ) : (
         <FileTree
-          lang={lang}
-          templatePicker={prefs.newNoteTemplatePicker}
-          notes={notes}
-          folders={folders}
-          folderIcons={folderIcons}
-          selected={selected}
           onOpen={(path) => {
             onOpenNote(path);
             onCloseMobile();
           }}
-          onRefresh={onRefresh}
-          onOpenHistory={onOpenHistory}
-          onToast={onToast}
         />
         )}
 

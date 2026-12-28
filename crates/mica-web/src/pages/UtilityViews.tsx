@@ -1,3 +1,4 @@
+import { useAppContext } from "@/app/context";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Network,
@@ -14,16 +15,14 @@ import type {
   TrashEntry,
   VaultGraph,
 } from "@/lib/types";
-import type { Lang } from "@/lib/i18n";
 import { tr } from "@/lib/i18n";
-import type { Prefs } from "@/lib/prefs";
 import { formatBytes, formatDateTime } from "@/lib/format";
 import { healthIssueCount } from "@/lib/health";
 import { cn } from "@/lib/utils";
 import { useReducedMotion } from "motion/react";
-import { ConfirmModal, Lens, Modal, SettingSelect } from "./ui";
-import { Badge } from "./ui/badge";
-import { NumberTicker } from "./ui/number-ticker";
+import { ConfirmModal, Lens, Modal, SettingSelect } from "@/components/ui";
+import { Badge } from "@/components/ui/badge";
+import { NumberTicker } from "@/components/ui/number-ticker";
 import {
   AttachmentsSkeleton,
   GraphCanvasSkeleton,
@@ -33,17 +32,11 @@ import {
   useDelayedSkeleton,
 } from "@/components/LoadingSkeleton";
 
-export function TrashView({
-  lang,
-  prefs,
-  onRefresh,
-  onToast,
-}: {
-  lang: Lang;
-  prefs: Prefs;
-  onRefresh: () => void;
-  onToast: (text: string, tone?: "info" | "error" | "success") => void;
-}) {
+export function TrashView() {
+  const app = useAppContext();
+  const { lang, prefs } = app;
+  const onRefresh = () => void app.refreshData();
+  const onToast = app.toast;
   const [entries, setEntries] = useState<TrashEntry[]>([]);
   const [purgeId, setPurgeId] = useState<string | null>(null);
   const [emptyConfirm, setEmptyConfirm] = useState(false);
@@ -159,17 +152,12 @@ type RepairPrompt = {
   message: string;
 };
 
-export function HealthView({
-  lang,
-  onOpenNote,
-  onRefresh,
-  onToast,
-}: {
-  lang: Lang;
-  onOpenNote: (path: string) => void;
-  onRefresh: () => void;
-  onToast: (text: string, tone?: "info" | "error" | "success") => void;
-}) {
+export function HealthView() {
+  const app = useAppContext();
+  const { lang } = app;
+  const onOpenNote = app.openNote;
+  const onRefresh = () => void app.refreshData();
+  const onToast = app.toast;
   const [report, setReport] = useState<AuditReport | null>(null);
   const [loading, setLoading] = useState(true);
   const showSkeleton = useDelayedSkeleton(loading && !report);
@@ -398,19 +386,12 @@ function HealthSection({ title, count, children }: { title: string; count: numbe
   );
 }
 
-export function AttachmentsView({
-  lang,
-  prefs,
-  onOpenNote,
-  onRefresh,
-  onToast,
-}: {
-  lang: Lang;
-  prefs: Prefs;
-  onOpenNote: (path: string) => void;
-  onRefresh: () => void;
-  onToast: (text: string, tone?: "info" | "error" | "success") => void;
-}) {
+export function AttachmentsView() {
+  const app = useAppContext();
+  const { lang, prefs } = app;
+  const onRefresh = () => void app.refreshData();
+  const onToast = app.toast;
+  const onOpenNote = app.openNote;
   const [items, setItems] = useState<AttachmentInfo[]>([]);
   const [orphansOnly, setOrphansOnly] = useState(false);
   const [query, setQuery] = useState("");
@@ -647,17 +628,12 @@ export function AttachmentsView({
 }
 
 
-export function GraphView({
-  lang,
-  onOpenNote,
-  onOpenTag,
-  onToast,
-}: {
-  lang: Lang;
-  onOpenNote: (path: string) => void;
-  onOpenTag: (tag: string) => void;
-  onToast: (text: string, tone?: "info" | "error" | "success") => void;
-}) {
+export function GraphView() {
+  const app = useAppContext();
+  const { lang } = app;
+  const onOpenNote = app.openNote;
+  const onOpenTag = app.openTagSearch;
+  const onToast = app.toast;
   const reducedMotion = useReducedMotion();
   const [graph, setGraph] = useState<VaultGraph | null>(null);
   const [loading, setLoading] = useState(true);

@@ -1,13 +1,12 @@
+import { useAppContext } from "@/app/context";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { Archive, ArchiveRestore, Clock, Trash2 } from "lucide-react";
 import { apiClient } from "@/lib/api";
 import type { InboxGroup, InboxItem } from "@/lib/types";
-import type { Lang } from "@/lib/i18n";
 import { tr } from "@/lib/i18n";
-import type { Prefs } from "@/lib/prefs";
 import { formatCaptureTime, formatInboxDay } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { Confetti, type ConfettiRef } from "./ui/confetti";
+import { Confetti, type ConfettiRef } from "@/components/ui/confetti";
 import { InboxSkeleton, useDelayedSkeleton } from "@/components/LoadingSkeleton";
 import { CaptureBar } from "@/components/CaptureBar";
 import "./InboxView.scss";
@@ -18,19 +17,12 @@ import "./InboxView.scss";
 // design's stale "coming soon" badge is omitted and an
 // Active/Archived switch (absent from the design) is kept so archived
 // captures stay reachable.
-export function InboxView({
-  lang,
-  prefs,
-  onOpenNote,
-  onRefresh,
-  onToast,
-}: {
-  lang: Lang;
-  prefs: Prefs;
-  onOpenNote: (path: string) => void;
-  onRefresh: () => void;
-  onToast: (text: string, tone?: "info" | "error" | "success") => void;
-}) {
+export function InboxView() {
+  const app = useAppContext();
+  const { lang, prefs } = app;
+  const onOpenNote = app.openNote;
+  const onRefresh = () => void app.refreshData();
+  const onToast = app.toast;
   const [groups, setGroups] = useState<InboxGroup[]>([]);
   const [archivedView, setArchivedView] = useState(false);
   const [loading, setLoading] = useState(true);

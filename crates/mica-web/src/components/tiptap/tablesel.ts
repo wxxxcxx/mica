@@ -37,10 +37,6 @@ export type CellSelectionInfo = {
   rect: CellRect;
 };
 
-export function isCellSelection(state: EditorState): boolean {
-  return state.selection instanceof CellSelection;
-}
-
 /** The selected rectangle, or null when the selection is not cells. */
 export function cellSelectionInfo(state: EditorState): CellSelectionInfo | null {
   const { selection } = state;

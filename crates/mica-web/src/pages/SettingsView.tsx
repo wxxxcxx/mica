@@ -1,3 +1,4 @@
+import { useAppContext } from "@/app/context";
 import { useEffect, useMemo, useState } from "react";
 import {
   Sliders,
@@ -18,8 +19,7 @@ import {
   ArrowLeft,
 } from "lucide-react";
 import { apiClient } from "@/lib/api";
-import type { AuthMe, HistoryStatus, IndexStatus, ResolvedConfig } from "@/lib/types";
-import type { Lang } from "@/lib/i18n";
+import type { HistoryStatus, ResolvedConfig } from "@/lib/types";
 import { tr } from "@/lib/i18n";
 import {
   DEFAULT_PREFS,
@@ -32,11 +32,10 @@ import {
 } from "@/lib/prefs";
 import { formatDateTime, groupedTimeZones, systemTimeZone } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { ConfirmModal, Segmented, SettingSelect, Switch } from "./ui";
-import { Input } from "./ui/input";
-import { Badge } from "./ui/badge";
-import { Slider } from "./ui/slider";
-import type { ViewName } from "./Sidebar";
+import { ConfirmModal, Segmented, SettingSelect, Switch } from "@/components/ui";
+import { Input } from "@/components/ui/input";
+import { Badge } from "@/components/ui/badge";
+import { Slider } from "@/components/ui/slider";
 import { PillSkeleton, useDelayedSkeleton } from "@/components/LoadingSkeleton";
 
 const LINE_HEIGHTS = ["compact", "standard", "loose"] as const;
@@ -73,35 +72,15 @@ type VaultDraft = {
   historyAutoCommit: boolean;
 };
 
-export function SettingsView({
-  lang,
-  prefs,
-  setPrefs,
-  auth,
-  indexStatus,
-  reindexing,
-  trashCount,
-  healthCount,
-  onReindex,
-  onNavigate,
-  onRefresh,
-  onLogout,
-  onToast,
-}: {
-  lang: Lang;
-  prefs: Prefs;
-  setPrefs: (next: Prefs) => void;
-  auth: AuthMe;
-  indexStatus: IndexStatus | null;
-  reindexing: boolean;
-  trashCount: number;
-  healthCount: number;
-  onReindex: () => void;
-  onNavigate: (view: ViewName) => void;
-  onRefresh: () => void;
-  onLogout: () => void;
-  onToast: (text: string, tone?: "info" | "error" | "success") => void;
-}) {
+export function SettingsView() {
+  const app = useAppContext();
+  const { lang, prefs, setPrefs, indexStatus, reindexing, trashCount, healthCount } = app;
+  const auth = app.auth ?? { auth_enabled: false, authenticated: true };
+  const onReindex = () => void app.reindex();
+  const onNavigate = app.navigate;
+  const onRefresh = () => void app.refreshData();
+  const onLogout = () => void app.logout();
+  const onToast = app.toast;
   const [tab, setTab] = useState<Tab>("general");
   const [mobileDetail, setMobileDetail] = useState(false);
   const [config, setConfig] = useState<ResolvedConfig | null>(null);

@@ -1,16 +1,14 @@
+import { useAppContext } from "@/app/context";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Clock, FileText, Hash, Paperclip, Search, X } from "lucide-react";
 import { apiClient, encodePath } from "@/lib/api";
-import type { NoteSummary, SearchHit, TagMetadata } from "@/lib/types";
-import type { Lang } from "@/lib/i18n";
+import type { SearchHit, TagMetadata } from "@/lib/types";
 import { tr } from "@/lib/i18n";
-import type { Prefs } from "@/lib/prefs";
 import { formatDisplay } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { useDebounced } from "./ui";
+import { useDebounced } from "@/components/ui";
 import { loadRecentSearches, recordRecentSearch, saveRecentSearches } from "@/lib/recentSearches";
-import type { ViewName } from "./Sidebar";
-import { buildCommands, matchCommands, type AppCommand } from "./commands";
+import { buildCommands, matchCommands, type AppCommand } from "@/components/commands";
 import { SearchRowsSkeleton, useDelayedSkeleton } from "@/components/LoadingSkeleton";
 
 export type SearchScope = "all" | "title" | "body" | "tags" | "tagmode";
@@ -49,50 +47,23 @@ function parseTagQuery(raw: string): string | null {
   return trimmed.slice(1).trim().toLowerCase();
 }
 
-export function SearchPage({
-  lang,
-  prefs,
-  dataReady,
-  notes,
-  tags,
-  query,
-  onQueryChange,
-  scope,
-  onScopeChange,
-  autoFocus,
-  initialScroll,
-  onScrollChange,
-  onBack,
-  onOpenNote,
-  onNavigate,
-  onNewNote,
-  onReindex,
-  onToggleTheme,
-  onToggleSource,
-}: {
-  lang: Lang;
-  prefs: Prefs;
-  dataReady: boolean;
-  notes: NoteSummary[];
-  tags: TagMetadata[];
-  query: string;
-  onQueryChange: (next: string) => void;
-  // Scope lives in App so leaving and returning keeps the chosen chip.
-  scope: SearchScope;
-  onScopeChange: (next: SearchScope) => void;
-  // Only a fresh entry (tab bar / palette conversion) grabs focus;
-  // returning via Back must not pop the keyboard again.
-  autoFocus: boolean;
-  initialScroll: number;
-  onScrollChange: (scrollTop: number) => void;
-  onBack: () => void;
-  onOpenNote: (path: string) => void;
-  onNavigate: (view: ViewName) => void;
-  onNewNote: () => void;
-  onReindex: () => void;
-  onToggleTheme: () => void;
-  onToggleSource: () => void;
-}) {
+export function SearchPage({ query, onQueryChange }: { query: string; onQueryChange: (next: string) => void }) {
+  const app = useAppContext();
+  const { lang, prefs, dataReady, notes, tags } = app;
+  const scope = app.searchScope;
+  const onScopeChange = app.setSearchScope;
+  const autoFocus = app.searchAutoFocus;
+  const initialScroll = app.searchScrollRef.current;
+  const onScrollChange = (top: number) => {
+    app.searchScrollRef.current = top;
+  };
+  const onBack = app.goBack;
+  const onOpenNote = app.openNote;
+  const onNavigate = app.navigate;
+  const onNewNote = app.openNewNote;
+  const onReindex = () => void app.reindex();
+  const onToggleTheme = () => app.toggleTheme(app.resolvedTheme === "dark" ? "light" : "dark");
+  const onToggleSource = () => window.dispatchEvent(new Event("mica:toggle-source"));
   const [hits, setHits] = useState<SearchHit[]>([]);
   const [searching, setSearching] = useState(false);
   const [recent, setRecent] = useState<string[]>(() => loadRecentSearches());

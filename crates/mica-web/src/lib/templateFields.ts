@@ -208,7 +208,6 @@ export const TEMPLATE_VAR_GROUPS: { zh: string; en: string; vars: [string, strin
   },
 ];
 
-export const TEMPLATE_VARS = TEMPLATE_VAR_GROUPS.flatMap((group) => group.vars.map(([code]) => code));
 
 const KNOWN_VAR_NAMES = new Set([
   "date",

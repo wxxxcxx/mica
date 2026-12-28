@@ -17,7 +17,7 @@ import { healthIssueCount } from "@/lib/health";
 import { cn } from "@/lib/utils";
 import { useMotionValue, useReducedMotion } from "motion/react";
 import { toast as sonnerToast } from "sonner";
-import { Login } from "@/components/Login";
+import { Login } from "@/pages/Login";
 import { Sidebar, type ViewName } from "@/components/Sidebar";
 import { Topbar, type SaveState } from "@/components/Topbar";
 import { RightPanel } from "@/components/RightPanel";
@@ -30,7 +30,7 @@ import { BlurFade } from "@/components/ui/blur-fade";
 import { Skeleton } from "@/components/ui/skeleton";
 import { HistoryModal } from "@/components/HistoryModal";
 import { NewNoteModal } from "@/components/NewNoteModal";
-import type { SearchScope } from "@/components/SearchPage";
+import type { SearchScope } from "@/pages/SearchPage";
 import { Home, Inbox, Folder, Plus, Search } from "lucide-react";
 import {
   Outlet,
@@ -692,13 +692,6 @@ export function AppLayout() {
         ? `files:${filesDirParam ?? ""}`
         : view;
   const canGoBack = canGoBackInHistory || !isPrimaryView || (view === "files" && !!filesDirParam);
-  // Locally cached summary for the selected note: while its detail is
-  // in flight the shell shows this (title, favorite) instead of the
-  // previous note's, matching the editor's progressive preview.
-  const selectedSummary =
-    note && note.path === selected
-      ? note
-      : (notes.find((item) => item.path === selected) ?? null);
   const loadedEditorNote = note && note.path === editorSelected ? note : null;
 
   const healthCount = useMemo(() => healthIssueCount(audit), [audit]);
@@ -961,8 +954,15 @@ export function AppLayout() {
     setNewNoteOpen(true);
   }
 
+  const activeTag = (paletteOpen ? paletteQuery : searchQuery).trim().startsWith("#")
+    ? (paletteOpen ? paletteQuery : searchQuery).trim().slice(1).trim() || null
+    : null;
   const appContextValue: AppContextValue = {
     lang,
+    view,
+    saveState,
+    offline,
+    activeTag,
     prefs,
     setPrefs,
     auth,
@@ -1037,77 +1037,22 @@ export function AppLayout() {
     <TooltipProvider delayDuration={420}>
     <div data-view={view} className={cn("app", prefs.compact && "compact", !sidebarOpen && "sidebar-collapsed")}>
       <Sidebar
-        lang={lang}
-        prefs={prefs}
-        auth={auth ?? { auth_enabled: false, authenticated: true }}
-        view={view}
-        dataReady={dataReady}
-        notes={notes}
-        folders={folders}
-        folderIcons={folderIcons}
-        tags={tags}
-        selected={selected}
-        indexStatus={indexStatus}
-        healthCount={healthCount}
-        inboxCount={inboxCount}
-        templateCount={templates.length}
-        attachmentCount={attachments.length}
-        trashCount={trashCount}
-        activeTag={
-          (paletteOpen ? paletteQuery : searchQuery).trim().startsWith("#")
-            ? (paletteOpen ? paletteQuery : searchQuery).trim().slice(1).trim() || null
-            : null
-        }
-        reindexing={reindexing}
         mobileOpen={mobileSidebar}
         onCloseMobile={() => setMobileSidebar(false)}
         onCollapse={() => setSidebarOpen(false)}
-        onNavigate={navigate}
-        onOpenNote={openNote}
-        onOpenSearch={() => openSearch("")}
-        onOpenTag={openTagSearch}
-        onReindex={() => void reindex()}
-        onRefresh={() => void refreshData()}
-        onOpenHistory={setHistoryPath}
-        onLogout={() => void logout()}
-        onToast={toast}
       />
 
       <div className="center-col">
         <Topbar
-          lang={lang}
-          prefs={prefs}
-          theme={resolvedTheme}
-          view={view}
-          noteTitle={selectedSummary?.title}
-          notePath={selected}
-          favorite={selectedSummary?.favorite}
-          saveState={saveState}
           mobileNavOpen={mobileSidebar}
           sidebarHidden={!sidebarOpen}
-          indexNeedsRebuild={!!indexStatus?.needs_rebuild}
-          offline={offline}
           canBack={canGoBack}
           canForward={canForward}
-          onBack={goBack}
           onForward={goForward}
-          onOpenSearch={() => openSearch("")}
-          onToggleTheme={toggleTheme}
           onOpenMobileSidebar={() => {
             setSidebarOpen(true);
             setMobileSidebar(true);
           }}
-          onNavigate={navigate}
-          onReindex={() => void reindex()}
-          auth={auth ?? undefined}
-          healthCount={healthCount}
-          templateCount={templates.length}
-          tagCount={tags.length}
-          attachmentCount={attachments.length}
-          trashCount={trashCount}
-          indexStatus={indexStatus}
-          reindexing={reindexing}
-          onLogout={() => void logout()}
           rightOpen={rightOpen}
           onToggleRight={view === "editor" ? () => setRightOpen((value) => !value) : undefined}
           onToggleFavorite={
@@ -1195,25 +1140,7 @@ export function AppLayout() {
             </aside>
           )}
           {view === "editor" && loadedEditorNote && rightOpen && (
-            <RightPanel
-              lang={lang}
-              note={loadedEditorNote}
-              attachments={attachments}
-              onOpenNote={openNote}
-              onOpenTag={openTagSearch}
-              onOpenGraphPage={() => navigate("graph")}
-              onOpenAttachments={() => navigate("attachments")}
-              onRefreshNote={() => {
-                void (async () => {
-                  if (!(await flushEditor())) return;
-                  reloadSelectedNote();
-                  void refreshData();
-                })();
-              }}
-              onBeforeAction={flushEditor}
-              onToast={toast}
-              onClose={() => setRightOpen(false)}
-            />
+            <RightPanel note={loadedEditorNote} onClose={() => setRightOpen(false)} />
           )}
         </div>
       </div>
@@ -1222,15 +1149,7 @@ export function AppLayout() {
         open={paletteOpen}
         query={paletteQuery}
         onQueryChange={setPaletteQuery}
-        lang={lang}
-        prefs={prefs}
-        notes={notes}
-        tags={tags}
         onClose={() => setPaletteOpen(false)}
-        onOpenNote={openNote}
-        onOpenTag={openTagSearch}
-        onNavigate={navigate}
-        onNewNote={openNewNote}
         onCreateNote={(title) => {
           void apiClient
             .createNote({ title })
@@ -1244,9 +1163,6 @@ export function AppLayout() {
           setSearchAutoFocus(false);
           navigate("search", { query: q });
         }}
-        onReindex={() => void reindex()}
-        onToggleTheme={() => toggleTheme(resolvedTheme === "dark" ? "light" : "dark")}
-        onToggleSource={() => window.dispatchEvent(new Event("mica:toggle-source"))}
       />
 
       <NewNoteModal

@@ -1,20 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useAppContext } from "@/app/context";
-import { InboxView } from "@/components/InboxView";
-
-function InboxPage() {
-  const app = useAppContext();
-  return (
-    <InboxView
-      lang={app.lang}
-      prefs={app.prefs}
-      onOpenNote={app.openNote}
-      onRefresh={() => void app.refreshData()}
-      onToast={app.toast}
-    />
-  );
-}
+import { InboxView } from "@/pages/InboxView";
 
 export const Route = createFileRoute("/inbox")({
-  component: InboxPage,
+  component: InboxView,
 });

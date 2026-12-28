@@ -1,18 +1,11 @@
 import { createFileRoute, stripSearchParams, useNavigate } from "@tanstack/react-router";
-import { useAppContext } from "@/app/context";
-import { SearchPage as SearchPageView } from "@/components/SearchPage";
+import { SearchPage as SearchPageView } from "@/pages/SearchPage";
 
 function SearchPage() {
-  const app = useAppContext();
   const { q } = Route.useSearch();
   const navigateToRoute = useNavigate();
   return (
     <SearchPageView
-      lang={app.lang}
-      prefs={app.prefs}
-      dataReady={app.dataReady}
-      notes={app.notes}
-      tags={app.tags}
       query={q}
       onQueryChange={(nextQuery) => {
         // Typing updates ?q= in place (replace, no history entry per
@@ -24,20 +17,6 @@ function SearchPage() {
           resetScroll: false,
         });
       }}
-      scope={app.searchScope}
-      onScopeChange={app.setSearchScope}
-      autoFocus={app.searchAutoFocus}
-      initialScroll={app.searchScrollRef.current}
-      onScrollChange={(top) => {
-        app.searchScrollRef.current = top;
-      }}
-      onBack={app.goBack}
-      onOpenNote={app.openNote}
-      onNavigate={app.navigate}
-      onNewNote={app.openNewNote}
-      onReindex={() => void app.reindex()}
-      onToggleTheme={() => app.toggleTheme(app.resolvedTheme === "dark" ? "light" : "dark")}
-      onToggleSource={() => window.dispatchEvent(new Event("mica:toggle-source"))}
     />
   );
 }

@@ -1,3 +1,4 @@
+import { useAppContext } from "@/app/context";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ChevronRight,
@@ -17,16 +18,15 @@ import {
   Trash2,
 } from "lucide-react";
 import { apiClient } from "@/lib/api";
-import type { NoteSummary, TemplateInfo } from "@/lib/types";
-import type { Lang } from "@/lib/i18n";
+import { duplicateNote as duplicateNoteAction, moveToFolder as moveToFolderAction, toggleFavorite as toggleFavoriteAction } from "@/lib/fileActions";
+import type { NoteSummary } from "@/lib/types";
 import { tr } from "@/lib/i18n";
-import type { Prefs } from "@/lib/prefs";
 import { formatDisplay } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { Dropdown, Modal } from "./ui";
-import { NewNoteModal } from "./NewNoteModal";
-import { EmojiPicker } from "./EmojiPicker";
-import { Input } from "./ui/input";
+import { Dropdown, Modal } from "@/components/ui";
+import { NewNoteModal } from "@/components/NewNoteModal";
+import { EmojiPicker } from "@/components/EmojiPicker";
+import { Input } from "@/components/ui/input";
 import { FilesDataSkeleton, useDelayedSkeleton } from "@/components/LoadingSkeleton";
 
 type DirNode = { name: string; path: string; dirs: DirNode[]; notes: NoteSummary[] };
@@ -80,38 +80,14 @@ type DialogState =
   | { kind: "new-note-template"; parent: string; template: string };
 
 
-export function FilesView({
-  lang,
-  prefs,
-  dataReady,
-  notes,
-  folders,
-  folderIcons,
-  templates,
-  selected,
-  currentDir,
-  onCurrentDirChange,
-  onOpenNote,
-  onRefresh,
-  onOpenHistory,
-  onToast,
-}: {
-  lang: Lang;
-  prefs: Prefs;
-  dataReady: boolean;
-  notes: NoteSummary[];
-  folders: string[];
-  folderIcons: Record<string, string>;
-  templates: TemplateInfo[];
-  selected: string | null;
-  // Controlled by App so folder drilling lives on the navigation stack.
-  currentDir: string | null;
-  onCurrentDirChange: (dir: string | null, opts?: { replace?: boolean }) => void;
-  onOpenNote: (path: string) => void;
-  onRefresh: () => void;
-  onOpenHistory: (path: string) => void;
-  onToast: (text: string, tone?: "info" | "error" | "success") => void;
-}) {
+export function FilesView({ currentDir }: { currentDir: string | null }) {
+  const app = useAppContext();
+  const { lang, prefs, dataReady, notes, folders, folderIcons, templates, selected } = app;
+  const onCurrentDirChange = app.drillDir;
+  const onOpenNote = app.openNote;
+  const onRefresh = () => void app.refreshData();
+  const onOpenHistory = app.setHistoryPath;
+  const onToast = app.toast;
   const tree = useMemo(() => buildTree(notes, folders), [notes, folders]);
   const allFolders = useMemo(() => {
     const out: string[] = [];
@@ -292,45 +268,8 @@ export function FilesView({
     }
   }
 
-  async function moveToFolder(path: string, isFolder: boolean, targetFolder: string) {
-    const basename = path.split("/").pop() ?? path;
-    if (isFolder) {
-      if (path === targetFolder) return;
-      if (targetFolder.startsWith(`${path}/`)) {
-        onToast(tr(lang, "不能把目录移动到自己的子目录", "Cannot move a folder into itself"), "error");
-        return;
-      }
-      const destination = targetFolder ? `${targetFolder}/${basename}` : basename;
-      void run(() => apiClient.move(path, destination).then(() => undefined), tr(lang, "已移动", "Moved"));
-      return;
-    }
-    const destination = targetFolder || basename;
-    void run(() => apiClient.move(path, destination).then(() => undefined), tr(lang, "已移动", "Moved"));
-  }
 
-  async function toggleFavorite(note: NoteSummary) {
-    try {
-      await apiClient.favoriteNote(note.path, !note.favorite);
-      onRefresh();
-      onToast(
-        note.favorite ? tr(lang, "已取消收藏", "Removed from favorites") : tr(lang, "已加入收藏", "Added to favorites"),
-        "success",
-      );
-    } catch (err) {
-      onToast(err instanceof Error ? err.message : tr(lang, "收藏失败", "Favorite failed"), "error");
-    }
-  }
 
-  async function duplicateNote(path: string) {
-    try {
-      const created = await apiClient.duplicateNote(path);
-      onRefresh();
-      onOpenNote(created.path);
-      onToast(tr(lang, "已创建副本", "Duplicate created"), "success");
-    } catch (err) {
-      onToast(err instanceof Error ? err.message : tr(lang, "创建副本失败", "Duplicate failed"), "error");
-    }
-  }
 
   const dir = currentDirNode();
   const dirs = dir ? dir.dirs : tree.dirs;
@@ -461,12 +400,12 @@ export function FilesView({
               <Move className="size-3.5" /> {tr(lang, "移动到目录…", "Move to folder…")}
             </button>
             {note && (
-              <button type="button" className="menu-item" onClick={() => { setMenuPath(null); void toggleFavorite(note); }}>
+              <button type="button" className="menu-item" onClick={() => { setMenuPath(null); void toggleFavoriteAction(lang, note.path, !note.favorite, onRefresh, onToast); }}>
                 <Star className={cn("size-3.5", note.favorite && "fill-current text-[var(--brand3)]")} />
                 {note.favorite ? tr(lang, "取消收藏", "Remove favorite") : tr(lang, "加入收藏", "Add favorite")}
               </button>
             )}
-            <button type="button" className="menu-item" onClick={() => { setMenuPath(null); void duplicateNote(path); }}>
+            <button type="button" className="menu-item" onClick={() => { setMenuPath(null); void duplicateNoteAction(lang, path, onOpenNote, onRefresh, onToast); }}>
               <Copy className="size-3.5" /> {tr(lang, "创建副本", "Duplicate")}
             </button>
             <button type="button" className="menu-item" onClick={() => { setMenuPath(null); onOpenHistory(path); }}>
@@ -799,7 +738,7 @@ export function FilesView({
             disabled={busy}
             onClick={() => {
               if (dialog?.kind !== "move") return;
-              void moveToFolder(dialog.path, dialog.isFolder, "");
+              void moveToFolderAction(lang, dialog.path, dialog.isFolder, "", onRefresh, onToast).then(() => setDialog(null));
             }}
           >
             <Folder className="size-4" /> {tr(lang, "库根目录", "Vault root")}
@@ -818,7 +757,7 @@ export function FilesView({
                 disabled={busy}
                 onClick={() => {
                   if (dialog?.kind !== "move") return;
-                  void moveToFolder(dialog.path, dialog.isFolder, folder);
+                  void moveToFolderAction(lang, dialog.path, dialog.isFolder, folder, onRefresh, onToast).then(() => setDialog(null));
                 }}
               >
                 <span>{folderIcons[folder] ?? "📁"}</span> {folder}

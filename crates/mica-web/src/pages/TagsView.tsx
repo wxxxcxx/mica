@@ -1,3 +1,4 @@
+import { useAppContext } from "@/app/context";
 import { Fragment, useEffect, useMemo, useState, type CSSProperties } from "react";
 import {
   Check,
@@ -10,15 +11,13 @@ import {
   SlidersHorizontal,
 } from "lucide-react";
 import { apiClient } from "@/lib/api";
-import type { NoteSummary, TagMetadata, TagOpPlan } from "@/lib/types";
-import type { Lang } from "@/lib/i18n";
+import type { TagMetadata, TagOpPlan } from "@/lib/types";
 import { tr } from "@/lib/i18n";
-import type { Prefs } from "@/lib/prefs";
 import { formatDisplay } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { ConfirmModal, Modal, Segmented } from "./ui";
-import { Badge } from "./ui/badge";
-import { Input } from "./ui/input";
+import { ConfirmModal, Modal, Segmented } from "@/components/ui";
+import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
 import { TagRowsSkeleton, useDelayedSkeleton } from "@/components/LoadingSkeleton";
 
 type SortKey = "usage" | "name" | "recent" | "family";
@@ -113,23 +112,13 @@ function highlightName(name: string, query: string): React.ReactNode {
   );
 }
 
-export function TagsView({
-  lang,
-  prefs,
-  notes,
-  onOpenTag,
-  onOpenNote,
-  onRefresh,
-  onToast,
-}: {
-  lang: Lang;
-  prefs: Prefs;
-  notes: NoteSummary[];
-  onOpenTag: (tag: string) => void;
-  onOpenNote: (path: string) => void;
-  onRefresh: () => void;
-  onToast: (text: string, tone?: "info" | "error" | "success") => void;
-}) {
+export function TagsView() {
+  const app = useAppContext();
+  const { lang, prefs, notes } = app;
+  const onOpenTag = app.openTagSearch;
+  const onOpenNote = app.openNote;
+  const onRefresh = () => void app.refreshData();
+  const onToast = app.toast;
   const [tags, setTags] = useState<TagMetadata[]>([]);
   const [loading, setLoading] = useState(true);
   const showSkeleton = useDelayedSkeleton(loading && tags.length === 0);

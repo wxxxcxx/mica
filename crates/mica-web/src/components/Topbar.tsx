@@ -1,3 +1,4 @@
+import { useAppContext } from "@/app/context";
 import { useState } from "react";
 import {
   ArrowLeft,
@@ -20,10 +21,7 @@ import {
   RefreshCw,
   PanelRight,
 } from "lucide-react";
-import type { Lang } from "@/lib/i18n";
 import { tr } from "@/lib/i18n";
-import type { Prefs } from "@/lib/prefs";
-import type { AuthMe, IndexStatus } from "@/lib/types";
 import { Dropdown, IconButton, Tip } from "./ui";
 import { AnimatedThemeToggler } from "./ui/animated-theme-toggler";
 import type { ViewName } from "./Sidebar";
@@ -32,74 +30,45 @@ import { cn } from "@/lib/utils";
 export type SaveState = "saved" | "dirty" | "saving" | "error";
 
 export function Topbar({
-  lang,
-  prefs,
-  theme,
-  view,
-  noteTitle,
-  notePath,
-  favorite,
-  saveState,
   mobileNavOpen,
   sidebarHidden,
-  indexNeedsRebuild,
-  offline,
   canBack,
   canForward,
-  onBack,
   onForward,
-  onOpenSearch,
-  onToggleTheme,
   onOpenMobileSidebar,
-  onNavigate,
-  onReindex,
   onToggleFavorite,
   rightOpen,
   onToggleRight,
-  auth,
-  healthCount,
-  templateCount,
-  tagCount,
-  attachmentCount,
-  trashCount,
-  indexStatus,
-  reindexing,
-  onLogout,
 }: {
-  lang: Lang;
-  prefs: Prefs;
-  theme: "light" | "dark";
-  view: ViewName;
-  noteTitle?: string;
-  notePath?: string | null;
-  favorite?: boolean;
-  saveState: SaveState;
   mobileNavOpen: boolean;
   sidebarHidden: boolean;
-  indexNeedsRebuild: boolean;
-  offline: boolean;
   canBack: boolean;
   canForward: boolean;
-  onBack: () => void;
   onForward: () => void;
-  onOpenSearch: () => void;
-  onToggleTheme: (next: "light" | "dark") => void;
   onOpenMobileSidebar: () => void;
-  onNavigate: (view: ViewName) => void;
-  onReindex: () => void;
   onToggleFavorite?: () => void;
-  rightOpen?: boolean;
+  rightOpen: boolean;
   onToggleRight?: () => void;
-  auth?: AuthMe;
-  healthCount: number;
-  templateCount: number;
-  tagCount: number;
-  attachmentCount: number;
-  trashCount: number;
-  indexStatus: IndexStatus | null;
-  reindexing: boolean;
-  onLogout: () => void;
 }) {
+  const app = useAppContext();
+  const { lang, prefs, view, saveState, offline, indexStatus, reindexing, healthCount, trashCount } = app;
+  const theme = app.resolvedTheme;
+  const selectedSummary =
+    app.note && app.note.path === app.selected ? app.note : app.notes.find((note) => note.path === app.selected);
+  const noteTitle = selectedSummary?.title;
+  const notePath = app.selected;
+  const favorite = selectedSummary?.favorite;
+  const indexNeedsRebuild = !!indexStatus?.needs_rebuild;
+  const onBack = app.goBack;
+  const onOpenSearch = () => app.openSearch("");
+  const onToggleTheme = app.toggleTheme;
+  const onNavigate = app.navigate;
+  const onReindex = () => void app.reindex();
+  const auth = app.auth ?? undefined;
+  const templateCount = app.templates.length;
+  const tagCount = app.tags.length;
+  const attachmentCount = app.attachments.length;
+  const onLogout = () => void app.logout();
   const [avatarOpen, setAvatarOpen] = useState(false);
   const displayName = auth?.nickname || auth?.username || "Mica";
   const initial = (displayName[0] ?? "M").toUpperCase();

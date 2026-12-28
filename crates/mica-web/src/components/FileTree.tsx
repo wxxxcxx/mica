@@ -1,3 +1,4 @@
+import { useAppContext } from "@/app/context";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ChevronRight,
@@ -20,6 +21,7 @@ import {
   X,
 } from "lucide-react";
 import { apiClient } from "@/lib/api";
+import { duplicateNote as duplicateNoteAction, moveToFolder as moveToFolderAction, toggleFavorite as toggleFavoriteAction } from "@/lib/fileActions";
 import type { NoteSummary, TemplateInfo } from "@/lib/types";
 import type { Lang } from "@/lib/i18n";
 import { tr } from "@/lib/i18n";
@@ -106,30 +108,13 @@ type DragPreview = {
 
 const EMOJI_PRESETS = ["📁", "📂", "🚀", "📝", "💡", "⭐", "🔒", "🗂️", "📚", "🧪"];
 
-export function FileTree({
-  lang,
-  templatePicker,
-  notes,
-  folders,
-  folderIcons,
-  selected,
-  onOpen,
-  onRefresh,
-  onOpenHistory,
-  onToast,
-}: {
-  lang: Lang;
-  /** Same new-note template preference as the other creation entries. */
-  templatePicker: boolean;
-  notes: NoteSummary[];
-  folders: string[];
-  folderIcons: Record<string, string>;
-  selected: string | null;
-  onOpen: (path: string) => void;
-  onRefresh: () => void;
-  onOpenHistory: (path: string) => void;
-  onToast: (text: string, tone?: "info" | "error" | "success") => void;
-}) {
+export function FileTree({ onOpen }: { onOpen: (path: string) => void }) {
+  const app = useAppContext();
+  const { lang, notes, folders, folderIcons, selected } = app;
+  const templatePicker = app.prefs.newNoteTemplatePicker;
+  const onRefresh = () => void app.refreshData();
+  const onOpenHistory = app.setHistoryPath;
+  const onToast = app.toast;
   const tree = useMemo(() => buildTree(notes, folders), [notes, folders]);
   const allFolders = useMemo(() => {
     const out: string[] = [];
@@ -269,7 +254,7 @@ export function FileTree({
       dragTargetRef.current = null;
       if (target !== null && target !== undefined && target !== drag.path && !(drag.isFolder && target.startsWith(`${drag.path}/`))) {
         setDragPreview(null);
-        void moveToFolder(drag.path, drag.isFolder, target);
+        void moveToFolderAction(lang, drag.path, drag.isFolder, target, onRefresh, onToast);
       } else {
         if (drop && target !== null && target !== undefined && drag.isFolder && target.startsWith(`${drag.path}/`)) {
           onToast(tr(lang, "不能把目录移动到自己的子目录", "Cannot move a folder into itself"), "error");
@@ -395,43 +380,8 @@ export function FileTree({
     }
   }
 
-  async function moveToFolder(path: string, isFolder: boolean, targetFolder: string) {
-    if (path === targetFolder) return;
-    if (isFolder && targetFolder.startsWith(`${path}/`)) {
-      onToast(tr(lang, "不能把目录移动到自己的子目录", "Cannot move a folder into itself"), "error");
-      return;
-    }
-    const basename = path.split("/").pop() ?? path;
-    const destination = targetFolder || basename;
-    try {
-      await apiClient.move(path, destination);
-      onToast(tr(lang, "已移动", "Moved"), "success");
-      onRefresh();
-    } catch (err) {
-      onToast(err instanceof Error ? err.message : "Move failed", "error");
-    }
-  }
 
-  async function toggleFavorite(path: string, favorite: boolean) {
-    try {
-      await apiClient.favoriteNote(path, favorite);
-      onRefresh();
-      onToast(favorite ? tr(lang, "已加入收藏", "Added to favorites") : tr(lang, "已取消收藏", "Removed from favorites"), "success");
-    } catch (err) {
-      onToast(err instanceof Error ? err.message : "Favorite failed", "error");
-    }
-  }
 
-  async function duplicateNote(path: string) {
-    try {
-      const created = await apiClient.duplicateNote(path);
-      onRefresh();
-      onOpen(created.path);
-      onToast(tr(lang, "已创建副本", "Duplicate created"), "success");
-    } catch (err) {
-      onToast(err instanceof Error ? err.message : "Duplicate failed", "error");
-    }
-  }
 
   function openNewNote(folder: string) {
     setDialog({ kind: "new-note", folder });
@@ -605,8 +555,8 @@ export function FileTree({
             onSaveTemplate={(path) => setDialog({ kind: "save-template", path, value: path.split("/").pop()?.replace(/\.md$/i, "") ?? "" })}
             onSetFolderIcon={(path) => setDialog({ kind: "folder-icon", path, value: folderIcons[path] ?? "" })}
             onOpenHistory={onOpenHistory}
-            onToggleFavorite={(path, favorite) => void toggleFavorite(path, favorite)}
-            onDuplicate={(path) => void duplicateNote(path)}
+            onToggleFavorite={(path, favorite) => void toggleFavoriteAction(lang, path, favorite, onRefresh, onToast)}
+            onDuplicate={(path) => void duplicateNoteAction(lang, path, onOpen, onRefresh, onToast)}
             inlineParent={inline?.parent ?? null}
             renderInlineRow={renderInlineRow}
           />
@@ -628,8 +578,8 @@ export function FileTree({
             onDelete={(path) => setDialog({ kind: "delete", path, isFolder: false })}
             onSaveTemplate={(path) => setDialog({ kind: "save-template", path, value: path.split("/").pop()?.replace(/\.md$/i, "") ?? "" })}
             onHistory={onOpenHistory}
-            onToggleFavorite={(path, favorite) => void toggleFavorite(path, favorite)}
-            onDuplicate={(path) => void duplicateNote(path)}
+            onToggleFavorite={(path, favorite) => void toggleFavoriteAction(lang, path, favorite, onRefresh, onToast)}
+            onDuplicate={(path) => void duplicateNoteAction(lang, path, onOpen, onRefresh, onToast)}
           />
         ))}
         {tree.dirs.length === 0 && tree.notes.length === 0 && (

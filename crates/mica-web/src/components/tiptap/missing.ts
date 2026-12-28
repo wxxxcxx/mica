@@ -230,16 +230,6 @@ export function topLevelBlocks(doc: PMNode): { pos: number; node: PMNode }[] {
 }
 
 // ------------------------------------------------------------- misc pure
-/** Nearest top-level block boundary at or before `pos` (Alt-drag restore). */
-export function topLevelBoundary(doc: PMNode, pos: number): number {
-  let boundary = 0;
-  doc.forEach((node, offset) => {
-    if (offset <= pos) boundary = offset;
-    void node;
-  });
-  return boundary;
-}
-
 const EMOJI_RE =
   /^(\p{Extended_Pictographic}(?:\uFE0F|\u200D\p{Extended_Pictographic}\uFE0F?)*)\s+/u;
 

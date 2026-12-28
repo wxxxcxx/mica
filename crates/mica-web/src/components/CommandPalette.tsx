@@ -1,10 +1,9 @@
+import { useAppContext } from "@/app/context";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Clock, FileText, Hash, Paperclip, Plus, X } from "lucide-react";
 import { apiClient, encodePath } from "@/lib/api";
-import type { NoteSummary, SearchHit, TagMetadata } from "@/lib/types";
-import type { Lang } from "@/lib/i18n";
+import type { SearchHit } from "@/lib/types";
 import { tr } from "@/lib/i18n";
-import type { Prefs } from "@/lib/prefs";
 import {
   loadRecentSearches,
   recordRecentSearch,
@@ -19,7 +18,6 @@ import {
   CommandItem,
   CommandList,
 } from "./ui/command";
-import type { ViewName } from "./Sidebar";
 import { buildCommands, matchCommands } from "./commands";
 import { CommandRowsSkeleton, useDelayedSkeleton } from "@/components/LoadingSkeleton";
 
@@ -59,43 +57,30 @@ export function CommandPalette({
   open,
   query,
   onQueryChange,
-  lang,
-  prefs,
-  notes,
-  tags,
   onClose,
-  onOpenNote,
-  onOpenTag,
-  onNavigate,
-  onNewNote,
   onCreateNote,
   onOpenFullSearch,
-  onReindex,
-  onToggleTheme,
-  onToggleSource,
 }: {
   open: boolean;
   // Query lives in App so crossing the phone breakpoint can hand it
   // to the search page (and back) without losing what was typed.
   query: string;
   onQueryChange: (next: string) => void;
-  lang: Lang;
-  prefs: Prefs;
-  notes: NoteSummary[];
-  tags: TagMetadata[];
   onClose: () => void;
-  onOpenNote: (path: string) => void;
-  onOpenTag: (tag: string) => void;
-  onNavigate: (view: ViewName) => void;
-  onNewNote: () => void;
   /** Create a note titled with the unmatched query (design: Enter creates). */
   onCreateNote: (title: string) => void;
   /** Leave the palette for the full-text results page with this query. */
   onOpenFullSearch: (query: string) => void;
-  onReindex: () => void;
-  onToggleTheme: () => void;
-  onToggleSource: () => void;
 }) {
+  const app = useAppContext();
+  const { lang, prefs, notes, tags } = app;
+  const onOpenNote = app.openNote;
+  const onOpenTag = app.openTagSearch;
+  const onNavigate = app.navigate;
+  const onNewNote = app.openNewNote;
+  const onReindex = () => void app.reindex();
+  const onToggleTheme = () => app.toggleTheme(app.resolvedTheme === "dark" ? "light" : "dark");
+  const onToggleSource = () => window.dispatchEvent(new Event("mica:toggle-source"));
   const [hits, setHits] = useState<SearchHit[]>([]);
   const [searching, setSearching] = useState(false);
   const [recent, setRecent] = useState<string[]>(() => loadRecentSearches());

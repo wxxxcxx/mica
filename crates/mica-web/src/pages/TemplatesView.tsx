@@ -1,3 +1,4 @@
+import { useAppContext } from "@/app/context";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -37,16 +38,16 @@ import {
   type ParsedTemplate,
   type TemplateFields,
 } from "@/lib/templateFields";
-import { EmojiPicker } from "../EmojiPicker";
-import { NewNoteModal } from "../NewNoteModal";
-import { Segmented } from "../ui";
+import { EmojiPicker } from "@/components/EmojiPicker";
+import { NewNoteModal } from "@/components/NewNoteModal";
+import { Segmented } from "@/components/ui";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuTrigger,
-} from "../ui/dropdown-menu";
+} from "@/components/ui/dropdown-menu";
 import {
   DelayedSkeleton,
   SampleLinesSkeleton,
@@ -169,19 +170,12 @@ type CompletionState = {
 
 const ALL_VARS = TEMPLATE_VAR_GROUPS.flatMap((group) => group.vars);
 
-export function TemplatesView({
-  lang,
-  prefs,
-  onOpenNote,
-  onRefresh,
-  onToast,
-}: {
-  lang: Lang;
-  prefs: Prefs;
-  onOpenNote: (path: string) => void;
-  onRefresh: () => void;
-  onToast: (text: string, tone?: "info" | "error" | "success") => void;
-}) {
+export function TemplatesView() {
+  const app = useAppContext();
+  const { lang, prefs } = app;
+  const onOpenNote = app.openNote;
+  const onRefresh = () => void app.refreshData();
+  const onToast = app.toast;
   const [templates, setTemplates] = useState<TemplateInfo[]>([]);
   const [bodies, setBodies] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);

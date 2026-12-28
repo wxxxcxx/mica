@@ -1,7 +1,7 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { useAppContext } from "@/app/context";
-import { EditorEmpty, EditorView } from "@/components/EditorView";
-import { NoteLoadingPreview } from "@/components/NoteLoadingPreview";
+import { EditorEmpty, EditorView } from "@/pages/EditorView";
+import { NoteLoadingPreview } from "@/pages/NoteLoadingPreview";
 import { findNoteSummary, isNotePending } from "@/lib/noteLoading";
 
 function NotePage() {
@@ -35,26 +35,7 @@ function NotePage() {
     // home in the layout).
     return <EditorEmpty lang={app.lang} />;
   }
-  return (
-    <EditorView
-      lang={app.lang}
-      prefs={app.prefs}
-      note={note}
-      allNotes={app.notes}
-      attachments={app.attachments}
-      onSaved={(updated) => {
-        app.setNote(updated);
-        void app.refreshData();
-      }}
-      onOpenNote={app.openNote}
-      onWiki={(target, embed) => void app.handleWiki(target, embed)}
-      onOpenTag={app.openTagSearch}
-      onToast={app.toast}
-      onOpenHistory={() => app.setHistoryPath(note.path)}
-      onSaveStateChange={app.setSaveState}
-      onRegisterFlush={app.registerEditorFlush}
-    />
-  );
+  return <EditorView note={note} />;
 }
 
 export const Route = createFileRoute("/note/$")({

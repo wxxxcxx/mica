@@ -13,7 +13,7 @@ import type {
 } from "@/lib/types";
 import type { ViewName } from "@/components/Sidebar";
 import type { SaveState } from "@/components/Topbar";
-import type { SearchScope } from "@/components/SearchPage";
+import type { SearchScope } from "@/pages/SearchPage";
 
 // Shared application state and callbacks owned by the root layout and
 // consumed by the file-route page components. Routing state itself
@@ -22,6 +22,10 @@ import type { SearchScope } from "@/components/SearchPage";
 // layout's remembered values for when a page is not active.
 export type AppContextValue = {
   lang: Lang;
+  view: ViewName;
+  saveState: SaveState;
+  offline: boolean;
+  activeTag: string | null;
   prefs: Prefs;
   setPrefs: (next: Prefs) => void;
   auth: AuthMe | null;
