@@ -180,7 +180,9 @@ export function clearRenderedSelection(editor: Editor): boolean {
 /** Drop the keyboard suppression synchronously, before the browser
  *  decides whether this tap summons the keyboard. */
 export function allowKeyboard(editor: Editor): void {
-  (editor.view.dom as HTMLElement).removeAttribute("inputmode");
+  const dom = editor.view.dom as HTMLElement;
+  delete dom.dataset.micaKeyboardPanel;
+  dom.removeAttribute("inputmode");
 }
 
 /**
@@ -205,6 +207,13 @@ export function makeTapModel() {
       const syncInputMode = () => {
         if (editor.isDestroyed) return;
         const dom = editor.view.dom as HTMLElement;
+        // The mobile tool panel (menus.tsx) owns inputmode="none"
+        // while it swaps with the keyboard, whatever the selection
+        // is; this sync must not clear it on the next transaction.
+        if (dom.dataset.micaKeyboardPanel === "1") {
+          dom.setAttribute("inputmode", "none");
+          return;
+        }
         if (isMobileTapViewport() && selectionSuppressesKeyboard(editor.state.selection)) {
           dom.setAttribute("inputmode", "none");
         } else if (dom.getAttribute("inputmode") === "none") {

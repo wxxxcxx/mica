@@ -1571,11 +1571,15 @@ export function MobileToolbar({ editor, ctx }: { editor: Editor; ctx: EditorCtx 
       prevInputModeRef.current = dom.getAttribute("inputmode") ?? "";
     }
     dom.inputMode = "none";
+    // Claim ownership so the tap model's inputmode sync (which
+    // clears "none" for text selections) leaves the swap alone.
+    dom.dataset.micaKeyboardPanel = "1";
   };
   const restoreKeyboard = (refocus: boolean) => {
     const dom = editor.view.dom;
     const prev = prevInputModeRef.current;
     prevInputModeRef.current = null;
+    delete dom.dataset.micaKeyboardPanel;
     if (prev) dom.inputMode = prev;
     else dom.removeAttribute("inputmode");
     // view.focus() always calls dom.focus() and re-syncs the DOM
