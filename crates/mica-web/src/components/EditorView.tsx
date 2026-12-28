@@ -194,7 +194,7 @@ export function EditorView({
   // Source-mode symbol bar: glued to the visual viewport's bottom
   // edge like the mobile editor toolbar (lib/keyboardBar); with
   // the keyboard closed on a phone it rests above the tab bar.
-  const symbolBarKeyboardOpen = useKeyboardBar(symbolBarRef, {
+  const { keyboardOpen: symbolBarKeyboardOpen } = useKeyboardBar(symbolBarRef, {
     closedOffset: isPhone ? 58 : 0,
   });
 

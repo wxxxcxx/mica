@@ -82,6 +82,65 @@ export function isKeyboardOpen(
   return bottomInset(innerHeight, viewport) > 160;
 }
 
+/** Panel height before any keyboard was measured (AFFiNE's
+ *  staticHeight default). A measured keyboard replaces it. */
+export const DEFAULT_PANEL_HEIGHT = 330;
+
+/**
+ * Measured on-screen keyboard height, 0 when closed/unmeasurable.
+ * The shrink below the no-keyboard baseline is the keyboard alone;
+ * the bottom inset would also count a bottom omnibox, so it is
+ * only the fallback for a page that loaded with the keyboard
+ * already open (no taller baseline ever observed).
+ */
+export function keyboardHeight(
+  viewport: VisualViewportMetrics,
+  tallestHeightAtWidth: number,
+  innerHeight: number,
+): number {
+  if (!isKeyboardOpen(viewport, tallestHeightAtWidth, innerHeight)) return 0;
+  const shrink = tallestHeightAtWidth - viewport.height;
+  const height = shrink > 80 ? shrink : bottomInset(innerHeight, viewport);
+  // Sanity: a keyboard taller than the visible band is a stale
+  // baseline (rotation mid-animation), not a measurement.
+  if (height < 80 || height > viewport.height + 80) return 0;
+  return Math.round(height);
+}
+
+/**
+ * Height a tool panel takes when it swaps with the keyboard: the
+ * last measured keyboard height, so the toolbar row does not move
+ * when the panel replaces the keyboard; the AFFiNE default before
+ * any measurement. A very short landscape keyboard still swaps at
+ * its real height (the panel grid scrolls inside it).
+ */
+export function panelHeightFor(lastKeyboardHeight: number): number {
+  return lastKeyboardHeight >= 80 ? lastKeyboardHeight : DEFAULT_PANEL_HEIGHT;
+}
+
+/**
+ * translateY while a panel of `panelHeight` swaps with the
+ * keyboard. The bar's bottom edge pins to where the visual
+ * viewport's bottom edge rests with no keyboard (`fullBottom`),
+ * NOT to the shrinking/growing visual viewport: the panel first
+ * sits underneath the still-visible keyboard and is revealed as
+ * the keyboard slides away, so the toolbar row never moves.
+ * Following the visual viewport instead would yank the row up by
+ * the panel height the moment the panel opens, then ride it back
+ * down with the keyboard animation. `fullBottom <= 0` (keyboard
+ * never observed closed) falls back to visual bottom + panel.
+ */
+export function swapPanelTranslateY(
+  viewport: VisualViewportMetrics,
+  barHeight: number,
+  fullBottom: number,
+  panelHeight: number,
+): number {
+  const pinBottom =
+    fullBottom > 0 ? fullBottom : visualViewportBottom(viewport) + panelHeight;
+  return Math.max(0, pinBottom - barHeight);
+}
+
 /**
  * Position a bar synchronously (ref callback, before first paint)
  * so it never flashes at the CSS fallback position for a frame
@@ -102,9 +161,21 @@ export type KeyboardBarOptions = {
    *  closed (symbol bar above the tab bar); 0 for the editor bar,
    *  which replaces the tab bar while editing. */
   closedOffset?: number;
+  /** Height of the tool panel currently swapping with the
+   *  keyboard, 0 when no panel is open. While > 0 the bar pins to
+   *  the no-keyboard bottom edge (see swapPanelTranslateY). */
+  swapPanelHeight?: number;
   /** Bar height changed (link row opened, safe-area padding
    *  dropped): the caller may need to re-check caret visibility. */
   onHeightChange?: () => void;
+};
+
+export type KeyboardBarState = {
+  keyboardOpen: boolean;
+  /** Last measured keyboard height; survives the keyboard
+   *  closing so a panel can swap in at the same height. 0 until
+   *  a keyboard has been measured. */
+  keyboardHeight: number;
 };
 
 /**
@@ -121,10 +192,22 @@ export type KeyboardBarOptions = {
 export function useKeyboardBar(
   barRef: RefObject<HTMLElement | null>,
   options: KeyboardBarOptions = {},
-): boolean {
-  const [keyboardOpen, setKeyboardOpen] = useState(false);
+): KeyboardBarState {
+  const [state, setState] = useState<KeyboardBarState>({
+    keyboardOpen: false,
+    keyboardHeight: 0,
+  });
   const optionsRef = useRef(options);
   optionsRef.current = options;
+  // Opening/closing a panel changes no viewport metric, so no
+  // visual-viewport event fires to reposition the bar; nudge the
+  // effect's update through a DOM event it listens for. (The bar's
+  // own ResizeObserver also fires on the height change, but a
+  // panel that swaps at exactly the link row's height would not.)
+  const swapPanelHeight = options.swapPanelHeight ?? 0;
+  useEffect(() => {
+    window.dispatchEvent(new Event("mica:keyboard-bar-refresh"));
+  }, [swapPanelHeight]);
 
   useEffect(() => {
     const viewport = window.visualViewport;
@@ -132,6 +215,11 @@ export function useKeyboardBar(
     let tallestHeight = 0;
     let tallestWidth = 0;
     let lastBarHeight = -1;
+    // Visual-viewport bottom edge with no keyboard, for panel
+    // swaps. Only refreshed while no panel is open: during a swap
+    // the keyboard closing grows the visual viewport frame by
+    // frame, and chasing it would move the pinned row.
+    let fullBottom = 0;
 
     const update = () => {
       raf = 0;
@@ -144,16 +232,29 @@ export function useKeyboardBar(
       if (window.innerWidth !== tallestWidth) {
         tallestWidth = window.innerWidth;
         tallestHeight = metrics.height;
+        fullBottom = 0;
       } else if (metrics.height > tallestHeight) {
         tallestHeight = metrics.height;
       }
       const open = isKeyboardOpen(metrics, tallestHeight, window.innerHeight);
-      setKeyboardOpen((previous) => (previous === open ? previous : open));
+      const measured = keyboardHeight(metrics, tallestHeight, window.innerHeight);
+      setState((previous) => {
+        const height = measured > 0 ? measured : previous.keyboardHeight;
+        return previous.keyboardOpen === open && previous.keyboardHeight === height
+          ? previous
+          : { keyboardOpen: open, keyboardHeight: height };
+      });
+      const panelHeight = optionsRef.current.swapPanelHeight ?? 0;
+      if (!open && panelHeight <= 0) fullBottom = visualViewportBottom(metrics);
       const bar = barRef.current;
       if (!bar) return;
       const barHeight = bar.offsetHeight;
       const closedOffset = open ? 0 : (optionsRef.current.closedOffset ?? 0);
-      bar.style.transform = `translate3d(0, ${keyboardBarTranslateY(metrics, barHeight, closedOffset)}px, 0)`;
+      const translateY =
+        panelHeight > 0
+          ? swapPanelTranslateY(metrics, barHeight, fullBottom, panelHeight)
+          : keyboardBarTranslateY(metrics, barHeight, closedOffset);
+      bar.style.transform = `translate3d(0, ${translateY}px, 0)`;
       if (barHeight !== lastBarHeight) {
         const firstMeasure = lastBarHeight < 0;
         lastBarHeight = barHeight;
@@ -169,6 +270,7 @@ export function useKeyboardBar(
     viewport?.addEventListener("scroll", schedule);
     window.addEventListener("resize", schedule);
     window.addEventListener("orientationchange", schedule);
+    window.addEventListener("mica:keyboard-bar-refresh", schedule);
     // The bar mounts/unmounts with editor focus and grows with the
     // link row; observe whichever element the ref currently holds.
     // A MutationObserver on body catches the portal mount, since
@@ -196,10 +298,11 @@ export function useKeyboardBar(
       viewport?.removeEventListener("scroll", schedule);
       window.removeEventListener("resize", schedule);
       window.removeEventListener("orientationchange", schedule);
+      window.removeEventListener("mica:keyboard-bar-refresh", schedule);
       resizeObserver?.disconnect();
       mutationObserver.disconnect();
     };
   }, [barRef]);
 
-  return keyboardOpen;
+  return state;
 }
