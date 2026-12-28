@@ -69,7 +69,8 @@ export function makeBlockRangeExtension() {
             // drag stays a text selection (Notion behaviour), so copy
             // and typing act on the selected text, not whole blocks.
             // Block selection has explicit entries instead: the drag
-            // handle, Escape, and Shift+Arrow once a range is active.
+            // handle, Escape, Shift+Arrow once a range is active, and
+            // a marquee drag from blank surface (./dragselect).
             // (The old conversion also leaked its document mouseup
             // listener when the button was released outside the window.)
             handleDOMEvents: {
@@ -109,13 +110,17 @@ export function setBlockRangeSelection(
   editor: Editor,
   from: number,
   to: number,
-  options: { focus?: boolean } = {},
+  options: { focus?: boolean; backwards?: boolean } = {},
 ): boolean {
   const { doc } = editor.state;
   if (doc.childCount === 0) return false;
   const start = Math.max(0, Math.min(from, doc.content.size));
   const end = Math.max(start, Math.min(to, doc.content.size));
-  const selection = NodeRangeSelection.create(doc, start, end, 0);
+  // `backwards` anchors the range at its end (marquee dragged upward),
+  // so Shift+Arrow keeps extending from the head the user dragged to.
+  const selection = options.backwards
+    ? NodeRangeSelection.create(doc, end, start, 0)
+    : NodeRangeSelection.create(doc, start, end, 0);
   if (!selection.ranges.length) return false;
   editor.view.dispatch(editor.state.tr.setSelection(selection));
   if (options.focus === false) editor.view.dom?.blur?.();
