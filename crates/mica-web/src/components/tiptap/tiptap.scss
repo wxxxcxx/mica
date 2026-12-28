@@ -199,6 +199,17 @@
   background: var(--primary, #2383e2); border-radius: 1px;
   pointer-events: none;
 }
+/* Marquee block selection (dragselect.ts): the rubber-band rectangle
+   while dragging from blank surface. Fixed-position overlay in
+   viewport coordinates (the drag math lives in scroller-content
+   coordinates and is converted per paint, so edge auto-scroll keeps
+   it anchored to the document); pointer-events none, no layout. */
+.mica-marquee {
+  position: fixed; z-index: 30; border-radius: 2px;
+  border: 1px solid color-mix(in srgb, #2383e2 70%, transparent);
+  background: color-mix(in srgb, #2383e2 12%, transparent);
+  pointer-events: none;
+}
 /* Long-press lifted block: a clone overlay in the wrap (the real
    block DOM is ProseMirror-managed and must not be mutated) floats
    under the finger via inline transform (translateY + scale);

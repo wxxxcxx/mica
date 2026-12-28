@@ -2,7 +2,7 @@
 
 Status document for the AFFiNE-inspired interaction layer merged
 2026-12-28 (block selection, mobile tap model, long-press drag,
-mobile toolbar panel). Every transition below is evidenced in code;
+mobile toolbar panel, marquee block selection). Every transition below is evidenced in code;
 the Evidence column names the file and function that implements it.
 Anything not listed here is not claimed.
 
@@ -101,6 +101,10 @@ toggle is a viewing mode, not a task surface).
 | TextEdit | Tab in paragraph (incl. quote/callout paragraph, multi-paragraph selection) | not already indented, not empty/image-only | TextEdit | one indent level: 2 leading spaces per touched paragraph, caret/selection stays with its text; saved as `  text` and re-parses to the same paragraph | `keymap.ts` `handleTabFallback` |
 | TextEdit | Shift-Tab in indented paragraph | leading spaces present | TextEdit | removes up to 2 leading spaces per touched paragraph | `keymap.ts` `handleTabFallback` |
 | TextEdit / BlockSelected / RenderedSelected | Tab / Shift-Tab anywhere else (heading, empty or already-indented paragraph, block selection) | stock Tab owners declined | unchanged | key swallowed; focus never leaves the editor (AFFiNE fallback keymap). Paragraph indent is capped at one level because 4 leading spaces would re-parse as an indented code block; headings/table cells have no leading-space Markdown form | `keymap.ts` `TabFallbackKeys` (priority 10, after stock code/list/table/menu handlers) |
+| any | marquee drag from blank surface (gutter beside the column, gap between blocks, blank below the last block) | desktop viewport, mouse, primary button, no modifiers, travel > 4px | BlockSelected (every top-level block the rectangle passes over, contiguous span) | live `NodeRangeSelection` + rectangle overlay while dragging; upward drag anchors the range at its end so Shift+Arrow extends upward; edge auto-scroll extends the range past the viewport; trailing click swallowed; Delete/copy/grip-drag/floating toolbar then behave as for any block selection. A rectangle covering no block (dragged purely in a gutter) selects nothing and releasing clears | `dragselect.ts` `marqueeTransition`/`isBlankPoint`/`intersectedBlockRange`; `TiptapEditor.tsx` marquee effect; `selection.ts` `setBlockRangeSelection` `backwards` |
+| BlockSelected (marquee live) | Escape mid-drag | — | selection from before the drag restored | rectangle removed; the release click is swallowed so it cannot clear the restored selection | `dragselect.ts` `marqueeTransition` cancel; `TiptapEditor.tsx` marquee effect |
+| any | click blank surface (no drag) | desktop mouse | Cleared when a block/rendered selection was active; otherwise caret placed for a click in the column's blank (gap/tail), blur for a gutter click | the armed press swallows its mousedown (a native selection drag anchored in the gutter cannot be stopped later and would fight the block range), so the click meanings are replayed on release | `TiptapEditor.tsx` marquee effect click replay; `tapmodel.ts` `clearRenderedSelection` |
+| TextEdit | drag starting on a block (text or rendered) | — | TextEdit (native text selection / atom drag) | marquee only arms on blank surface, never on a block rectangle, so text drags do not convert to block selection | `dragselect.ts` `isBlankPoint` |
 
 ## Mobile transitions
 
@@ -126,6 +130,7 @@ opens on stationary long-press release.
 | RenderedSelected / BlockSelected | tap blank editor surface or outside document | target not interactive/overlay | Cleared | caret parked beside block, blur, no keyboard, no toolbar | `tapmodel.ts` `clearRenderedSelection`, plugin `mousedown` + document `click` |
 | BlockSelected / RenderedSelected | any transaction | phone viewport | (unchanged) | `inputmode="none"` re-synced; cleared when selection becomes text — unless the tool panel owns it (below) | `tapmodel.ts` plugin `syncInputMode` |
 | TextEdit | double-tap word | completes before 350ms hold | TextEdit (word selected) | native selection untouched; Aa sub-bar auto-shows | `longpress.ts` contract; `menus.tsx` `mobileBarMode` |
+| any | drag from blank surface | touch pointer, or mouse in a phone viewport | (no marquee) | marquee is desktop-mouse only; touch keeps the long-press model below unchanged | `TiptapEditor.tsx` marquee effect (`pointerType` + `isMobileTapViewport` guards) |
 
 ### Long-press drag
 
@@ -224,6 +229,10 @@ stateDiagram-v2
     Reading --> TextEdit: header toggle (caret restored, refocus)
     Reading --> Source: source toggle (reading cleared)
     Source --> TextEdit: source toggle (never back to Reading)
+    TextEdit --> BlockSelected: marquee drag from blank surface
+    Cleared --> BlockSelected: marquee drag from blank surface
+    BlockSelected --> BlockSelected: marquee drag re-selects range
+    BlockSelected --> Cleared: click blank surface
 ```
 
 Mobile:
@@ -306,6 +315,7 @@ was not re-verified for this document.
 |---|---|---|---|
 | Block selection model | AFFiNE's own block selection (`_onEsc`, note-keymap) | ProseMirror `NodeRangeSelection` from official `@tiptap/extension-node-range` | Composes with click/typing/undo/drag-handle semantics; no parallel selection state to keep in sync (`selection.ts` header) |
 | Grip click | selects block (`_clickHandler`); re-click clears | same | Menu moved to floating toolbar More + right-click; one less menu pop per selection |
+| Marquee drag | blank-surface drag selects blocks | same entry, blank starts only (gutters, gaps, tail); a drag starting on a block stays a text selection | One selection state: the marquee derives the same `NodeRangeSelection` as grip/Escape, so Delete/copy/grip-drag need no marquee-specific paths (`dragselect.ts`) |
 | `+` handle | inserts empty paragraph directly, never a menu | same (Alt+click inserts above) | Block type choice stays in slash menu |
 | Escape / Enter | two-stage Escape; Enter splits text vs non-text | same split, incl. image-only paragraph = non-text, table = non-text | Table has no AFFiNE note-Enter; Mica cell editing stays click/Tab (`selection.ts` `blockSelectionEnterKind`) |
 | Rendered-block tap | select first, edit on second tap | same on touch; desktop only block math is two-stage | Desktop mouse keeps direct manipulation (`tapmodel.ts` `decideTap`) |
@@ -343,6 +353,9 @@ was not re-verified for this document.
   (2026-12-28, P2 turn/link branch). Production build was
   OOM-killed in the shared VM during this branch's verification;
   headless checks ran against the Vite dev server instead.
+- Unit tests: 346 passing (`bun test tests` in
+  `crates/mica-web`, incl. 14 marquee machine/geometry/backwards-range
+  tests), typecheck clean, production build clean (2026-12-28).
 - Headless Chromium (mock API, production `dist`): desktop
   Escape→block-select→ArrowDown→Escape; mobile fresh-load image
   two-stage tap, long-press lift/drag/drop reorder, panel swap at
@@ -386,6 +399,17 @@ was not re-verified for this document.
   the block selection; both menus are now `modal={false}`, the
   triggers keep the selection on mousedown, and the turn menu
   does not steal focus back on close (Ctrl+Z reaches the editor).
+- Headless Chromium (mock API, production `dist`), marquee:
+  28/28 desktop checks — left/right-gutter and end-blank drags
+  select the covered blocks live with rectangle + toolbar, copy
+  yields the blocks' Markdown, Escape and gutter click clear,
+  Escape mid-drag restores the prior selection, text drag stays a
+  text selection, gutter-only drag selects nothing, Delete/undo,
+  grip-drag moves the marquee range, end-blank click places the
+  caret, touch pointer and phone viewport never arm a marquee —
+  plus edge auto-scroll on a 60-block note extending the range
+  past the viewport. Screenshots and `results.json` under
+  `~/workspace/your_files/mica-affine-test/drag-select/`.
 - Two merge-time defects found by that check and fixed:
   panel-owned `inputmode="none"` was cleared by tap-model sync;
   `MobileToolbar` effect accessed `editor.view.dom` before mount
