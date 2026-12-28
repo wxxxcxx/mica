@@ -27,6 +27,7 @@ import { Dropdown, Modal } from "./ui";
 import { NewNoteModal } from "./NewNoteModal";
 import { EmojiPicker } from "./EmojiPicker";
 import { Input } from "./ui/input";
+import { FilesDataSkeleton, useDelayedSkeleton } from "@/components/LoadingSkeleton";
 
 type DirNode = { name: string; path: string; dirs: DirNode[]; notes: NoteSummary[] };
 
@@ -82,6 +83,7 @@ type DialogState =
 export function FilesView({
   lang,
   prefs,
+  dataReady,
   notes,
   folders,
   folderIcons,
@@ -96,6 +98,7 @@ export function FilesView({
 }: {
   lang: Lang;
   prefs: Prefs;
+  dataReady: boolean;
   notes: NoteSummary[];
   folders: string[];
   folderIcons: Record<string, string>;
@@ -130,6 +133,7 @@ export function FilesView({
   const suppressClickRef = useRef(false);
   const renameDoneRef = useRef(false);
   const pageRef = useRef<HTMLDivElement>(null);
+  const showSkeleton = useDelayedSkeleton(!dataReady);
 
   // A directory that vanished (deleted/renamed elsewhere) resets to the
   // root by replacing the current stack entry, not by pushing a new one.
@@ -497,6 +501,10 @@ export function FilesView({
 
   return (
     <div className="files-page" ref={pageRef}>
+      {!dataReady ? (
+        showSkeleton && <FilesDataSkeleton lang={lang} root={!currentDir} />
+      ) : (
+        <>
       {!dir && (
         <>
           <h2 className="files-sec-h">
@@ -758,6 +766,8 @@ export function FilesView({
           </div>
         )}
       </div>
+        </>
+      )}
 
       <NewNoteModal
         open={dialog?.kind === "new-note-template"}

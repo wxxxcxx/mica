@@ -1404,6 +1404,14 @@ kbd {
 @media (prefers-reduced-motion: reduce) {
   .search-row mark, .search-group mark { animation: none; background-size: 100% 92%; }
 }
+
+/* Loading skeletons: official shadcn Skeleton, local skin. The stock
+   bg-accent is near-white here, so tint from the foreground instead;
+   reduced motion keeps a static placeholder (no pulse). */
+[data-slot="skeleton"] { background: color-mix(in srgb, var(--foreground) 11%, transparent); }
+@media (prefers-reduced-motion: reduce) {
+  [data-slot="skeleton"] { animation: none; }
+}
 .cmd-item mark {
   background: linear-gradient(100deg, rgba(245, 158, 11, .16), rgba(245, 158, 11, .42) 12%, rgba(245, 158, 11, .42) 88%, rgba(245, 158, 11, .16));
   color: inherit; border-radius: 3px; padding: 0 2px;

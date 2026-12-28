@@ -28,6 +28,12 @@ import { BorderBeam } from "./ui/border-beam";
 import { ShimmerButton } from "./ui/shimmer-button";
 import { Progress } from "./ui/progress";
 import { FileTree } from "./FileTree";
+import {
+  PillSkeleton,
+  SidebarRowsSkeleton,
+  SidebarTagsSkeleton,
+  useDelayedSkeleton,
+} from "@/components/LoadingSkeleton";
 
 export type ViewName =
   | "home"
@@ -48,6 +54,7 @@ export function Sidebar({
   prefs,
   auth,
   view,
+  dataReady,
   notes,
   folders,
   folderIcons,
@@ -78,6 +85,7 @@ export function Sidebar({
   prefs: Prefs;
   auth: AuthMe;
   view: ViewName;
+  dataReady: boolean;
   notes: NoteSummary[];
   folders: string[];
   folderIcons: Record<string, string>;
@@ -131,6 +139,7 @@ export function Sidebar({
     };
   }, [updateSbBlur, notes, tags, folders]);
   const [showAllTags, setShowAllTags] = useState(false);
+  const showSkeleton = useDelayedSkeleton(!dataReady);
   const displayName = auth.nickname || auth.username || "Mica";
   // Tag cloud: most-used first, top 6 by default, the rest behind a
   // "More +N" chip; the active search tag is never folded away.
@@ -200,6 +209,9 @@ export function Sidebar({
               {item.icon}
               <span className="nav-label">{item.label}</span>
               {!!item.count && <span className="nav-count">{item.count}</span>}
+              {!dataReady && item.count !== undefined && showSkeleton && (
+                <PillSkeleton className="ml-auto h-[16px] w-[22px]" />
+              )}
             </button>
           ))}
         </nav>
@@ -223,11 +235,17 @@ export function Sidebar({
               <span className="truncate">{note.title || note.path}</span>
             </button>
           ))}
-          {favorites.length === 0 && (
-            <span className="fav-empty">{tr(lang, "还没有收藏", "No favorites yet")}</span>
-          )}
+          {favorites.length === 0 &&
+            (!dataReady ? (
+              showSkeleton && <SidebarRowsSkeleton lang={lang} rows={2} />
+            ) : (
+              <span className="fav-empty">{tr(lang, "还没有收藏", "No favorites yet")}</span>
+            ))}
         </div>
 
+        {!dataReady && showSkeleton ? (
+          <SidebarRowsSkeleton lang={lang} rows={7} />
+        ) : (
         <FileTree
           lang={lang}
           templatePicker={prefs.newNoteTemplatePicker}
@@ -243,6 +261,7 @@ export function Sidebar({
           onOpenHistory={onOpenHistory}
           onToast={onToast}
         />
+        )}
 
         <div className="sb-tags">
           <div className="sb-section-label">
@@ -298,9 +317,12 @@ export function Sidebar({
                 {showAllTags ? tr(lang, "收起", "Less") : tr(lang, `更多 +${hiddenTagCount}`, `More +${hiddenTagCount}`)}
               </button>
             )}
-            {tags.length === 0 && (
-              <span className="muted-text">{tr(lang, "还没有标签", "No tags yet")}</span>
-            )}
+            {tags.length === 0 &&
+              (!dataReady ? (
+                showSkeleton && <SidebarTagsSkeleton lang={lang} />
+              ) : (
+                <span className="muted-text">{tr(lang, "还没有标签", "No tags yet")}</span>
+              ))}
           </div>
         </div>
 

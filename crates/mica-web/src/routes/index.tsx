@@ -10,6 +10,7 @@ function HomePage() {
       lang={app.lang}
       prefs={app.prefs}
       nickname={app.auth?.nickname || app.auth?.username || "Mica"}
+      dataReady={app.dataReady}
       notes={app.notes}
       tags={app.tags}
       inboxCount={app.inboxCount}

@@ -10,6 +10,7 @@ function SearchPage() {
     <SearchPageView
       lang={app.lang}
       prefs={app.prefs}
+      dataReady={app.dataReady}
       notes={app.notes}
       tags={app.tags}
       query={q}

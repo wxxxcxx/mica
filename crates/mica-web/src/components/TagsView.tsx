@@ -19,6 +19,7 @@ import { cn } from "@/lib/utils";
 import { ConfirmModal, Modal, Segmented } from "./ui";
 import { Badge } from "./ui/badge";
 import { Input } from "./ui/input";
+import { TagRowsSkeleton, useDelayedSkeleton } from "@/components/LoadingSkeleton";
 
 type SortKey = "usage" | "name" | "recent" | "family";
 type FilterKey = "all" | "tidy" | "nested" | "parent";
@@ -131,6 +132,7 @@ export function TagsView({
 }) {
   const [tags, setTags] = useState<TagMetadata[]>([]);
   const [loading, setLoading] = useState(true);
+  const showSkeleton = useDelayedSkeleton(loading && tags.length === 0);
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<SortKey>("usage");
   const [filter, setFilter] = useState<FilterKey>("all");
@@ -560,7 +562,7 @@ export function TagsView({
         </span>
       </div>
 
-      {loading && <p className="muted-text">{tr(lang, "加载中…", "Loading…")}</p>}
+      {showSkeleton && <TagRowsSkeleton lang={lang} />}
       {!loading && rows.length === 0 && (
         <div className="empty-state small">
           <div className="empty-icon"><Hash className="size-7" /></div>

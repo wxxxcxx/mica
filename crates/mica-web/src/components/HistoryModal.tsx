@@ -11,6 +11,7 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { stripFrontmatter } from "@/lib/markdown";
 import { diffLineCounts } from "@/lib/historyDiff";
+import { HistorySkeleton, useDelayedSkeleton } from "@/components/LoadingSkeleton";
 
 export function HistoryModal({
   path,
@@ -34,6 +35,7 @@ export function HistoryModal({
   const [selectedRev, setSelectedRev] = useState<string | null>(null);
   const [revision, setRevision] = useState<HistoryRevisionContent | null>(null);
   const [loading, setLoading] = useState(false);
+  const showSkeleton = useDelayedSkeleton(loading && !status);
   const [initializing, setInitializing] = useState(false);
   const [restoreRev, setRestoreRev] = useState<string | null>(null);
   const [restoring, setRestoring] = useState(false);
@@ -152,7 +154,7 @@ export function HistoryModal({
           </button>
         }
       >
-        {loading && !status && <p className="muted-text">{tr(lang, "正在读取历史…", "Loading history…")}</p>}
+        {showSkeleton && <HistorySkeleton lang={lang} />}
         {status && !status.enabled && (
           <div className="history-off">
             <div className="empty-icon"><History className="size-7" /></div>

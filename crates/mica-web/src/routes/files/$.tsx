@@ -9,6 +9,7 @@ function FilesDirectoryPage() {
     <FilesView
       lang={app.lang}
       prefs={app.prefs}
+      dataReady={app.dataReady}
       notes={app.notes}
       folders={app.folders}
       folderIcons={app.folderIcons}
