@@ -77,20 +77,33 @@ const LAST_NOTE_KEY = "mica.lastNote.v1";
  *
  * `h-full` keeps the height chain intact for views sized against the
  * scroller (`.editor-view`, `.search-page`, `.settings-layout`).
+ * Content-flow views pass `min-h-full` instead (files): a fixed-height
+ * wrapper forces the long list to scroll as overflow spilling out of
+ * a viewport-tall, filter-bearing box, which mobile compositors can
+ * clip or fail to hit-test below the wrapper's own bounds; growing
+ * with the content keeps the list inside the scroller's normal flow.
  *
- * Once the enter animation settles, the variant switches to
- * `filter: none`: a lingering `filter: blur(0px)` would make this
- * wrapper the containing block for `position: fixed` descendants
- * (editor selection toolbar, completion/slash menus, mobile editor
- * toolbar) and misplace them once the page is scrolled. Switching the
- * variant does not remount children, so editor focus/state survive.
+ * Once the enter animation settles, the `main-transition-settled`
+ * class removes the filter for real: motion cannot interpolate
+ * `blur(0px)` to `none`, so the variant switch alone left a lingering
+ * `filter: blur(0px)` inline. That made this wrapper the containing
+ * block for `position: fixed` descendants (editor selection toolbar,
+ * completion/slash menus, mobile editor toolbar) and kept a
+ * compositing layer over the whole list. The class does not remount
+ * children, so editor focus/state survive.
  */
-function MainTransition({ children }: { children: ReactNode }) {
+function MainTransition({
+  children,
+  className = "h-full",
+}: {
+  children: ReactNode;
+  className?: string;
+}) {
   const reducedMotion = useReducedMotion();
   const [settled, setSettled] = useState(false);
   return (
     <BlurFade
-      className="h-full"
+      className={cn(className, settled && "main-transition-settled")}
       duration={reducedMotion ? 0 : 0.36}
       offset={reducedMotion ? 0 : 6}
       blur={reducedMotion ? "0px" : "6px"}
@@ -1090,7 +1103,10 @@ export function AppLayout() {
               data-scroll-restoration-id="main-scroll"
               className={cn("main-scroll", isPrimaryView && "has-tabbar", view === "search" && "no-scroll")}
             >
-            <MainTransition key={mainTransitionKey}>
+            <MainTransition
+              key={mainTransitionKey}
+              className={view === "files" ? "min-h-full" : "h-full"}
+            >
               <Outlet />
             </MainTransition>
             </main>

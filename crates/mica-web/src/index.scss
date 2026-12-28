@@ -295,7 +295,11 @@ kbd {
 }
 .topbar-banner.error { border-color: rgba(224, 62, 62, 0.4); background: rgba(224, 62, 62, 0.08); color: var(--destructive); }
 .main-area { flex: 1; min-height: 0; display: flex; }
-.main-scroll { flex: 1; min-width: 0; overflow-y: auto; }
+.main-scroll { flex: 1; min-width: 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+/* Settled enter transition: motion leaves `filter: blur(0px)` inline
+   (it cannot interpolate to `none`); remove it so the wrapper stops
+   being a containing block / compositing layer over scrolled content. */
+.main-transition-settled { filter: none !important; }
 /* Search page owns the only scroller (its result body); the shell must
    not scroll underneath it or reserve tabbar padding for it. */
 .main-scroll.no-scroll { overflow: hidden; }
@@ -1110,6 +1114,9 @@ html[data-theme="dark"] .callout-danger { background: rgba(224, 62, 62, 0.12); }
 .file-row {
   position: relative; display: flex; align-items: center; gap: 12px; width: 100%; text-align: left;
   min-height: 60px; padding: 9px 8px 9px 14px; border-bottom: 1px solid var(--border); cursor: pointer;
+  /* Vertical pans belong to the scroller (same as .tree-row); the
+     long-press handler then gets pointercancel instead of fighting it. */
+  touch-action: pan-y;
 }
 .file-row:last-child { border-bottom: 0; }
 .file-row:active { background: var(--sidebar-hover); }
@@ -1173,6 +1180,10 @@ html[data-theme="dark"] .callout-danger { background: rgba(224, 62, 62, 0.12); }
     display: inline-flex; align-items: center; justify-content: center;
   }
   .main-scroll.has-tabbar { padding-bottom: calc(66px + max(env(safe-area-inset-bottom, 0px), 0px)); }
+  /* Files wrapper grows with the list (min-h-full), so the scroller's
+     own 66px would stack on the page's 84px clearance below; the page
+     clearance alone is the intended bottom gap. */
+  .app[data-view="files"] .main-scroll.has-tabbar { padding-bottom: 0; }
   /* Clearance lives on the page itself (tab bar 65px + safe-area +
      breathing room), matching the search page's 84px: home/inbox only
      passed by accident of their own large bottom padding. */
