@@ -11,7 +11,7 @@ import {
   Tag,
   X,
 } from "lucide-react";
-import { encodePath } from "@/lib/api";
+import { assetUrl } from "@/lib/api";
 import type { NoteSummary } from "@/lib/types";
 import type { Lang } from "@/lib/i18n";
 import { tr } from "@/lib/i18n";
@@ -106,7 +106,7 @@ export function NoteLoadingPreview({
   const coverSrc =
     cover.startsWith("http://") || cover.startsWith("https://")
       ? cover
-      : `/api/asset/${encodePath(cover)}`;
+      : assetUrl(cover);
 
   // Match EditorView's title sizing so a wrapped title keeps its
   // height across the swap.

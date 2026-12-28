@@ -11,7 +11,7 @@ import type { InboxItem } from "@/lib/types";
 import { healthIssueCount } from "@/lib/health";
 import { tr } from "@/lib/i18n";
 import { formatDisplay } from "@/lib/format";
-import { apiClient, encodePath } from "@/lib/api";
+import { apiClient, assetUrl } from "@/lib/api";
 import { coverPresetOf } from "@/lib/presets";
 import { cn } from "@/lib/utils";
 import { errorMessage } from "@/lib/errorMessage";
@@ -20,14 +20,15 @@ import { CaptureBar } from "@/components/CaptureBar";
 
 export function HomeView() {
   const app = useAppContext();
-  const { lang, prefs, dataReady, notes, tags, inboxCount, audit } = app;
+  const { lang, prefs, collectionReady, notes, tags, inboxCount, audit } = app;
+  const dataReady = collectionReady.notes && collectionReady.tags && collectionReady.audit && collectionReady.inbox;
   const nickname = app.auth?.nickname || app.auth?.username || "Mica";
   const onOpenNote = app.openNote;
   const onOpenTag = app.openTagSearch;
   const onNavigate = app.navigate;
   const onOpenSearch = () => app.openSearch("");
   const onCaptured = (item: InboxItem) => {
-    void app.refreshData();
+    void app.invalidateData();
     if (app.prefs.captureOpen) app.openNote(item.path);
   };
   const onToast = app.toast;
@@ -68,7 +69,7 @@ export function HomeView() {
     }
   }
 
-  if (dataReady && notes.length === 0) {
+  if (collectionReady.notes && notes.length === 0) {
     return (
       <div className="home">
         <BlurFade duration={reducedMotion ? 0 : 0.4} offset={8}>
@@ -172,7 +173,7 @@ export function HomeView() {
                 {note.cover && (coverPresetOf(note.cover) ? (
                   <div className="mc-cover" style={{ background: coverPresetOf(note.cover)?.background }} aria-hidden="true" />
                 ) : (
-                  <img className="mc-cover" src={note.cover.startsWith("http") ? note.cover : `/api/asset/${encodePath(note.cover)}`} alt="" loading="lazy" onError={(e) => ((e.target as HTMLImageElement).style.display = "none")} />
+                  <img className="mc-cover" src={note.cover.startsWith("http") ? note.cover : assetUrl(note.cover)} alt="" loading="lazy" onError={(e) => ((e.target as HTMLImageElement).style.display = "none")} />
                 ))}
                 <div className="mc-icon">{note.icon || "📄"}</div>
                 <div className="mc-title">{note.title || note.path}</div>

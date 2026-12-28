@@ -173,13 +173,11 @@ const ALL_VARS = TEMPLATE_VAR_GROUPS.flatMap((group) => group.vars);
 
 export function TemplatesView() {
   const app = useAppContext();
-  const { lang, prefs } = app;
+  const { lang, prefs, templates } = app;
   const onOpenNote = app.openNote;
-  const onRefresh = () => void app.refreshData();
   const onToast = app.toast;
-  const [templates, setTemplates] = useState<TemplateInfo[]>([]);
   const [bodies, setBodies] = useState<Record<string, string>>({});
-  const [loading, setLoading] = useState(true);
+  const loading = !app.collectionReady.templates;
   const showSkeleton = useDelayedSkeleton(loading && templates.length === 0);
   const [query, setQuery] = useState("");
   const [editing, setEditing] = useState<EditingTemplate | null>(null);
@@ -199,26 +197,38 @@ export function TemplatesView() {
   const bodyBackRef = useRef<HTMLPreElement>(null);
   const lastFieldRef = useRef<"body" | "pattern">("body");
 
-  const load = () => {
-    setLoading(true);
-    void apiClient
-      .templates()
-      .then((items) => {
-        setTemplates(items);
-        void Promise.allSettled(items.map((item) => apiClient.template(item.name))).then((results) => {
-          const next: Record<string, string> = {};
-          results.forEach((result, index) => {
-            if (result.status === "fulfilled") {
-              next[items[index].name] = parseTemplateContent(result.value.content).body;
-            }
-          });
-          setBodies(next);
-        });
-      })
-      .catch((err) => onToast(errorMessage(err, "Templates unavailable"), "error"))
-      .finally(() => setLoading(false));
-  };
-  useEffect(load, []);
+  // Card bodies are per-template detail, outside the vault
+  // collection; refetch them whenever the collection is replaced
+  // (a save keeps the same names, so identity, not names, is the key).
+  useEffect(() => {
+    if (templates.length === 0) {
+      setBodies({});
+      return;
+    }
+    let cancelled = false;
+    void Promise.allSettled(templates.map((item) => apiClient.template(item.name))).then((results) => {
+      if (cancelled) return;
+      const next: Record<string, string> = {};
+      results.forEach((result, index) => {
+        if (result.status === "fulfilled") {
+          next[templates[index].name] = parseTemplateContent(result.value.content).body;
+        }
+      });
+      setBodies(next);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [templates]);
+
+  const templatesError = app.collectionError.templates;
+  const reportedError = useRef<Error | null>(null);
+  useEffect(() => {
+    if (templatesError && reportedError.current !== templatesError) {
+      reportedError.current = templatesError;
+      onToast(errorMessage(templatesError, "Templates unavailable"), "error");
+    }
+  }, [templatesError, onToast]);
 
   // Draft persistence: leaving and coming back loses nothing. A draft
   // equal to the saved template is no draft at all.
@@ -303,8 +313,7 @@ export function TemplatesView() {
     void apiClient
       .copyTemplate(tpl.name, name)
       .then(() => {
-        load();
-        onRefresh();
+        void app.invalidateData(["templates"]);
         onToast(tr(lang, `已复制模板「${name}」`, `Duplicated template “${name}”`), "success");
       })
       .catch((err) => onToast(errorMessage(err, "Copy failed"), "error"));
@@ -314,8 +323,7 @@ export function TemplatesView() {
     void apiClient
       .deleteTemplate(tpl.name)
       .then(() => {
-        load();
-        onRefresh();
+        void app.invalidateData(["templates"]);
         onToast(
           tr(
             lang,
@@ -413,8 +421,7 @@ export function TemplatesView() {
           }
           const savedName = editing.name.trim();
           setEditing(null);
-          load();
-          onRefresh();
+          void app.invalidateData(["templates"]);
           onToast(
             editing.isNew
               ? tr(lang, `已创建模板「${savedName}」`, `Created template “${savedName}”`)
@@ -1120,7 +1127,7 @@ export function TemplatesView() {
             })
             .then((created) => {
               setPickerPreset(null);
-              onRefresh();
+              void app.invalidateData();
               onOpenNote(created.path);
               onToast(
                 template

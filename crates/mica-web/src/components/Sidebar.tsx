@@ -49,7 +49,7 @@ export type ViewName =
 
 export function Sidebar({ mobileOpen, onCloseMobile, onCollapse }: { mobileOpen: boolean; onCloseMobile: () => void; onCollapse: () => void }) {
   const app = useAppContext();
-  const { lang, prefs, view, dataReady, notes, folders, tags, selected, indexStatus, healthCount, inboxCount, trashCount, activeTag, reindexing } = app;
+  const { lang, prefs, view, collectionReady, notes, folders, tags, selected, indexStatus, healthCount, inboxCount, trashCount, activeTag, reindexing } = app;
   const auth = app.auth ?? { auth_enabled: false, authenticated: true };
   const templateCount = app.templates.length;
   const attachmentCount = app.attachments.length;
@@ -86,7 +86,7 @@ export function Sidebar({ mobileOpen, onCloseMobile, onCollapse }: { mobileOpen:
     };
   }, [updateSbBlur, notes, tags, folders]);
   const [showAllTags, setShowAllTags] = useState(false);
-  const showSkeleton = useDelayedSkeleton(!dataReady);
+  const showSkeleton = useDelayedSkeleton(!(collectionReady.notes && collectionReady.folders && collectionReady.tags));
   const displayName = auth.nickname || auth.username || "Mica";
   // Tag cloud: most-used first, top 6 by default, the rest behind a
   // "More +N" chip; the active search tag is never folded away.
@@ -104,15 +104,16 @@ export function Sidebar({ mobileOpen, onCloseMobile, onCollapse }: { mobileOpen:
   const maxCount = Math.max(1, ...tags.map((tag) => tag.count));
   const favorites = notes.filter((note) => note.favorite).slice(0, 6);
 
-  const navItems: { id: ViewName; label: string; icon: React.ReactNode; count?: number }[] = [
+  const navItems: { id: ViewName; label: string; icon: React.ReactNode; count?: number; countReady?: boolean }[] = [
     { id: "home", label: tr(lang, "主页", "Home"), icon: <Home className="size-4" /> },
-    { id: "inbox", label: tr(lang, "收件箱", "Inbox"), icon: <Inbox className="size-4" />, count: inboxCount },
+    { id: "inbox", label: tr(lang, "收件箱", "Inbox"), icon: <Inbox className="size-4" />, count: inboxCount, countReady: collectionReady.inbox },
     { id: "graph", label: tr(lang, "图谱", "Graph"), icon: <Network className="size-4" /> },
     {
       id: "templates",
       label: tr(lang, "模板管理", "Templates"),
       icon: <LayoutTemplate className="size-4" />,
       count: templateCount,
+      countReady: collectionReady.templates,
     },
   ];
 
@@ -156,7 +157,7 @@ export function Sidebar({ mobileOpen, onCloseMobile, onCollapse }: { mobileOpen:
               {item.icon}
               <span className="nav-label">{item.label}</span>
               {!!item.count && <span className="nav-count">{item.count}</span>}
-              {!dataReady && item.count !== undefined && showSkeleton && (
+              {item.countReady === false && item.count !== undefined && showSkeleton && (
                 <PillSkeleton className="ml-auto h-[16px] w-[22px]" />
               )}
             </button>
@@ -183,14 +184,14 @@ export function Sidebar({ mobileOpen, onCloseMobile, onCollapse }: { mobileOpen:
             </button>
           ))}
           {favorites.length === 0 &&
-            (!dataReady ? (
+            (!collectionReady.notes ? (
               showSkeleton && <SidebarRowsSkeleton lang={lang} rows={2} />
             ) : (
               <span className="fav-empty">{tr(lang, "还没有收藏", "No favorites yet")}</span>
             ))}
         </div>
 
-        {!dataReady && showSkeleton ? (
+        {!(collectionReady.notes && collectionReady.folders) && showSkeleton ? (
           <SidebarRowsSkeleton lang={lang} rows={7} />
         ) : (
         <FileTree
@@ -256,7 +257,7 @@ export function Sidebar({ mobileOpen, onCloseMobile, onCollapse }: { mobileOpen:
               </button>
             )}
             {tags.length === 0 &&
-              (!dataReady ? (
+              (!collectionReady.tags ? (
                 showSkeleton && <SidebarTagsSkeleton lang={lang} />
               ) : (
                 <span className="muted-text">{tr(lang, "还没有标签", "No tags yet")}</span>

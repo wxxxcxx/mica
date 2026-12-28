@@ -1,7 +1,7 @@
 import { useAppContext } from "@/app/context";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Clock, FileText, Hash, Paperclip, Plus, X } from "lucide-react";
-import { encodePath } from "@/lib/api";
+import { assetUrl } from "@/lib/api";
 import type { SearchHit } from "@/lib/types";
 import { tr } from "@/lib/i18n";
 import {
@@ -135,7 +135,7 @@ export function CommandPalette({
       icon: isAttachment ? <Paperclip className="size-4" /> : <FileText className="size-4" />,
       run: () => {
         if (isAttachment) {
-          window.open(`/api/asset/${encodePath(path)}`, "_blank", "noopener,noreferrer");
+          window.open(assetUrl(path), "_blank", "noopener,noreferrer");
         } else {
           onOpenNote(path);
         }

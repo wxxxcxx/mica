@@ -1,7 +1,7 @@
 import { useAppContext } from "@/app/context";
 import { useEffect, useRef, useState } from "react";
 import { Download, Link2, Network, Paperclip, Plus, Trash2, Unlink, Upload } from "lucide-react";
-import { apiClient, encodePath } from "@/lib/api";
+import { apiClient, assetUrl } from "@/lib/api";
 import type { AttachmentInfo, NoteDetail, UnlinkedMention, VaultGraph } from "@/lib/types";
 import { tr } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
@@ -30,7 +30,7 @@ export function RightPanel({ note, onClose }: { note: NoteDetail | null; onClose
     void (async () => {
       if (!(await app.flushEditor())) return;
       app.reloadSelectedNote();
-      void app.refreshData();
+      void app.invalidateData();
     })();
   };
   const onBeforeAction = app.flushEditor;
@@ -469,7 +469,7 @@ export function RightPanel({ note, onClose }: { note: NoteDetail | null; onClose
                 {item.kind === "image" ? (
                   <Lens
                     className="rp-attachment-lens"
-                    src={`/api/asset/${encodePath(item.path)}`}
+                    src={assetUrl(item.path)}
                     alt={item.path.split("/").pop() ?? item.path}
                   />
                 ) : (
@@ -494,7 +494,7 @@ export function RightPanel({ note, onClose }: { note: NoteDetail | null; onClose
                   </button>
                   <a
                     className="btn btn-ghost btn-xs"
-                    href={`/api/asset/${encodePath(item.path)}`}
+                    href={assetUrl(item.path)}
                     download={item.path.split("/").pop()}
                     title={tr(lang, "下载", "Download")}
                     aria-label={tr(lang, "下载附件", "Download attachment")}
@@ -505,7 +505,7 @@ export function RightPanel({ note, onClose }: { note: NoteDetail | null; onClose
                     type="button"
                     className="btn btn-ghost btn-xs"
                     title={tr(lang, "打开", "Open")}
-                    onClick={() => window.open(`/api/asset/${encodePath(item.path)}`, "_blank", "noopener,noreferrer")}
+                    onClick={() => window.open(assetUrl(item.path), "_blank", "noopener,noreferrer")}
                   >
                     {tr(lang, "打开", "Open")}
                   </button>

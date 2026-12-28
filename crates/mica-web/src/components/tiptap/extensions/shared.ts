@@ -1,7 +1,7 @@
 // Wiki target helpers shared by WikiLink / WikiEmbed / Markdown images:
 // asset URL resolution and [[target#heading|alias]] split/join.
 import type { EditorCtx } from "./ctx";
-import { encodePath } from "@/lib/api";
+import { assetUrl as apiAssetUrl } from "@/lib/api";
 import { normalizeAssetTarget, resolveAssetPath } from "@/lib/assetResolve";
 import { isRemoteUrl } from "@/lib/blockTools";
 
@@ -18,15 +18,15 @@ export const IMAGE_EXT = /\.(png|jpe?g|gif|webp|svg|bmp|ico|avif)$/i;
  */
 export function assetUrl(target: string, ctx?: EditorCtx): string {
   if (isRemoteUrl(target)) return target;
-  if (!ctx) return `/api/asset/${encodePath(target)}`;
+  if (!ctx) return apiAssetUrl(target);
   const normalized = normalizeAssetTarget(target, ctx.notePath);
   const resolved = resolveAssetPath(
     normalized,
     ctx.notePath,
     ctx.attachments.map((attachment) => attachment.path),
   );
-  if (resolved) return `/api/asset/${encodePath(resolved)}`;
-  return `/api/asset/${encodePath(normalized)}?from=${encodeURIComponent(ctx.notePath)}`;
+  if (resolved) return apiAssetUrl(resolved);
+  return apiAssetUrl(normalized, ctx.notePath);
 }
 
 export function splitWikiInner(inner: string) {

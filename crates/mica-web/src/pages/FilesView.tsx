@@ -50,10 +50,11 @@ type DialogState =
 
 export function FilesView({ currentDir }: { currentDir: string | null }) {
   const app = useAppContext();
-  const { lang, prefs, dataReady, notes, folders, folderIcons, templates, selected } = app;
+  const { lang, prefs, collectionReady, notes, folders, folderIcons, templates, selected } = app;
+  const dataReady = collectionReady.notes && collectionReady.folders;
   const onCurrentDirChange = app.drillDir;
   const onOpenNote = app.openNote;
-  const onRefresh = () => void app.refreshData();
+  const onRefresh = () => void app.invalidateData();
   const onOpenHistory = app.setHistoryPath;
   const onToast = app.toast;
   const tree = useMemo(() => buildTree(notes, folders), [notes, folders]);
@@ -358,7 +359,7 @@ export function FilesView({ currentDir }: { currentDir: string | null }) {
               <Move className="size-3.5" /> {tr(lang, "移动到目录…", "Move to folder…")}
             </button>
             {note && (
-              <button type="button" className="menu-item" onClick={() => { setMenuPath(null); void toggleFavoriteAction(lang, note.path, !note.favorite, onRefresh, onToast); }}>
+              <button type="button" className="menu-item" onClick={() => { setMenuPath(null); void toggleFavoriteAction(lang, note.path, !note.favorite, () => void app.invalidateData(["notes"]), onToast); }}>
                 <Star className={cn("size-3.5", note.favorite && "fill-current text-[var(--brand3)]")} />
                 {note.favorite ? tr(lang, "取消收藏", "Remove favorite") : tr(lang, "加入收藏", "Add favorite")}
               </button>
