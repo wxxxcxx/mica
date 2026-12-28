@@ -61,6 +61,7 @@ export type InboxItem = {
   created: string;
   tags: string[];
   excerpt?: string;
+  icon?: string | null;
 };
 
 export type InboxGroup = { date: string; items: InboxItem[] };

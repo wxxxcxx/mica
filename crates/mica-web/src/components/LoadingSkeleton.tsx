@@ -261,26 +261,31 @@ export function EditorSkeleton({
 }
 
 export function InboxSkeleton({ lang }: { lang: Lang }) {
+  // Mirrors the design-synced inbox list: day header, then horizontal
+  // capture cards (icon tile, title/body/meta, actions on the right).
   return (
-    <Shell lang={lang} className="mt-4">
-      <div className="inbox-day">
+    <Shell lang={lang} className="mt-1">
+      <div className="ib-day">
         <Bar w="92px" h={11} />
       </div>
-      <div className="inbox-grid">
-        {Array.from({ length: 4 }, (_, i) => (
-          <div key={i} className="inbox-card">
-            <div className="inbox-card-head">
-              <Bar w="58%" h={14} />
-              <Bar w="52px" h={10} />
+      <div className="ib-list">
+        {Array.from({ length: 3 }, (_, i) => (
+          <div key={i} className="ib-card" aria-hidden="true">
+            <Skeleton className="size-9 shrink-0 rounded-[9px]" />
+            <div className="min-w-0 flex-1">
+              <Bar w="42%" h={14} />
+              <div className="mt-2">
+                <Lines count={2} h={12} gap={8} />
+              </div>
+              <div className="mt-2.5 flex gap-1.5">
+                <Skeleton className="h-[18px] w-[150px] rounded-[5px]" />
+                <Skeleton className="h-[18px] w-[76px] rounded-full" />
+              </div>
             </div>
-            <Lines count={3} h={12} gap={8} />
-            <div className="inbox-tags">
-              <Skeleton className="h-[18px] w-[52px] rounded-full" />
-            </div>
-            <div className="inbox-actions">
-              <Skeleton className="h-[24px] w-[76px] rounded-[7px]" />
-              <Skeleton className="h-[24px] w-[52px] rounded-[7px]" />
-              <Skeleton className="h-[24px] w-[60px] rounded-[7px]" />
+            <div className="flex shrink-0 gap-[5px] max-[767px]:w-full">
+              <Skeleton className="h-8 w-[104px] rounded-md max-[767px]:flex-1" />
+              <Skeleton className="h-8 w-[84px] rounded-md max-[767px]:flex-1" />
+              <Skeleton className="size-8 rounded-md max-[767px]:size-10" />
             </div>
           </div>
         ))}

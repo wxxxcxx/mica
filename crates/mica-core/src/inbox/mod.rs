@@ -56,6 +56,9 @@ pub struct InboxItem {
     /// Plain-text body excerpt for inbox cards.
     #[serde(default)]
     pub excerpt: String,
+    /// Note icon (frontmatter `icon`), shown on inbox cards.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icon: Option<String>,
 }
 
 /// Inbox items sharing one calendar date, newest first.
@@ -138,6 +141,7 @@ pub fn capture_inbox_note_at(
                     created: summary.created.unwrap_or(created),
                     tags: summary.tags,
                     excerpt: summary.excerpt,
+                    icon: summary.icon,
                 });
             }
             Err(MicaError::NoteAlreadyExists(_)) => {
@@ -236,6 +240,7 @@ fn list_inbox_groups_in(index: &VaultIndex, folder: &str, timezone: &str) -> Vec
             created,
             tags: summary.tags.clone(),
             excerpt: summary.excerpt.clone(),
+            icon: summary.icon.clone(),
         };
         groups.entry(date).or_default().push(item);
     }

@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useAppContext } from "@/app/context";
-import { InboxView } from "@/components/UtilityViews";
+import { InboxView } from "@/components/InboxView";
 
 function InboxPage() {
   const app = useAppContext();

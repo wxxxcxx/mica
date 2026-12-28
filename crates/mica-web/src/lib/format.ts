@@ -160,3 +160,68 @@ export function groupedTimeZones(lang: "zh" | "en"): TimeZoneOption[] {
   groupedTimeZonesCache.set(lang, options);
   return options;
 }
+
+const MONTHS_EN = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/**
+ * Inbox day-group header (design dayPrefix + fmtDate): a relative day
+ * label ("Today" / "昨天" / "Dec 24" / "12月24日") plus the full date.
+ * `groupDate` is the backend's vault-time-zone `YYYY-MM-DD` key.
+ */
+export function formatInboxDay(groupDate: string, prefs: Prefs): { label: string; date: string } {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(groupDate);
+  if (!match) return { label: groupDate, date: groupDate };
+  const [, y, m, d] = match;
+  const year = Number(y);
+  const month = Number(m);
+  const day = Number(d);
+  const date =
+    prefs.language === "zh" ? groupDate : `${MONTHS_EN[month - 1]} ${day}, ${year}`;
+  // "Today" in the display time zone, compared as calendar days.
+  let diff: number | null = null;
+  try {
+    const parts = new Intl.DateTimeFormat("en-CA", {
+      timeZone: effectiveTimeZone(prefs),
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).formatToParts(new Date());
+    const get = (type: string) => Number(parts.find((part) => part.type === type)?.value);
+    diff = Math.round(
+      (Date.UTC(year, month - 1, day) - Date.UTC(get("year"), get("month") - 1, get("day"))) / 86400000,
+    );
+  } catch {
+    diff = null;
+  }
+  if (prefs.language === "zh") {
+    const label =
+      diff === 0 ? "今天" : diff === 1 ? "明天" : diff === -1 ? "昨天" : `${month}月${day}日`;
+    return { label, date };
+  }
+  const label =
+    diff === 0 ? "Today" : diff === 1 ? "Tomorrow" : diff === -1 ? "Yesterday" : `${MONTHS_EN[month - 1]} ${day}`;
+  return { label, date };
+}
+
+/**
+ * Inbox card timestamp (design): clock time plus relative age, or the
+ * full date-time when the absolute date format is selected.
+ */
+export function formatCaptureTime(value: string | null | undefined, prefs: Prefs): string {
+  if (!value) return "—";
+  if (prefs.dateFormat === "absolute") return formatDateTime(value, prefs);
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  let clock: string;
+  try {
+    clock = new Intl.DateTimeFormat("en-GB", {
+      timeZone: effectiveTimeZone(prefs),
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23",
+    }).format(date);
+  } catch {
+    return relativeAgo(value, prefs);
+  }
+  return `${clock} · ${relativeAgo(value, prefs)}`;
+}

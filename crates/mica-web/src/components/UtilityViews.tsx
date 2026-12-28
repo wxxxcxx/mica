@@ -15,11 +15,7 @@ import {
 } from "@/lib/templateFields";
 import { EmojiPicker } from "./EmojiPicker";
 import {
-  Archive,
-  ArchiveRestore,
   FileText,
-  FolderInput,
-  Inbox,
   Network,
   Plus,
   RefreshCw,
@@ -34,7 +30,6 @@ import { apiClient, encodePath } from "@/lib/api";
 import type {
   AttachmentInfo,
   AuditReport,
-  InboxGroup,
   TemplateDetail,
   TemplateInfo,
   TrashEntry,
@@ -43,319 +38,26 @@ import type {
 import type { Lang } from "@/lib/i18n";
 import { tr } from "@/lib/i18n";
 import type { Prefs } from "@/lib/prefs";
-import { formatBytes, formatDateTime, formatDisplay } from "@/lib/format";
+import { formatBytes, formatDateTime } from "@/lib/format";
 import { healthIssueCount } from "@/lib/health";
 import { cn } from "@/lib/utils";
 import { useReducedMotion } from "motion/react";
 import { ConfirmModal, Lens, Modal, Segmented, SettingSelect } from "./ui";
 import { Badge } from "./ui/badge";
-import { Confetti, type ConfettiRef } from "./ui/confetti";
 import { Input } from "./ui/input";
 import { NumberTicker } from "./ui/number-ticker";
-import { RippleButton } from "./ui/ripple-button";
 import { Textarea } from "./ui/textarea";
 import {
   AttachmentsSkeleton,
   DelayedSkeleton,
   GraphCanvasSkeleton,
   HealthSkeleton,
-  InboxSkeleton,
   PillSkeleton,
   SampleLinesSkeleton,
   TemplatesSkeleton,
   TrashSkeleton,
   useDelayedSkeleton,
 } from "@/components/LoadingSkeleton";
-
-export function InboxView({
-  lang,
-  prefs,
-  onOpenNote,
-  onRefresh,
-  onToast,
-}: {
-  lang: Lang;
-  prefs: Prefs;
-  onOpenNote: (path: string) => void;
-  onRefresh: () => void;
-  onToast: (text: string, tone?: "info" | "error" | "success") => void;
-}) {
-  const [groups, setGroups] = useState<InboxGroup[]>([]);
-  const [text, setText] = useState("");
-  const [promoteItem, setPromoteItem] = useState<{ id: string; title: string } | null>(null);
-  const [folder, setFolder] = useState("");
-  const [promoteTitle, setPromoteTitle] = useState("");
-  const [deleteItem, setDeleteItem] = useState<string | null>(null);
-  const [archivedView, setArchivedView] = useState(false);
-  const [loading, setLoading] = useState(true);
-  const showSkeleton = useDelayedSkeleton(loading && groups.length === 0);
-  const emptyRef = useRef<HTMLDivElement>(null);
-  const confettiRef = useRef<ConfettiRef>(null);
-  const prevTotalRef = useRef<number | null>(null);
-  // Armed only by archive/delete: promoting the last capture to a note
-  // must not celebrate (design: 转成笔记不撒，避免打断阅读).
-  const confettiArmedRef = useRef(false);
-
-  // Confetti once when archiving/deleting empties the inbox, never on
-  // an initially empty load and never after a promote.
-  useEffect(() => {
-    if (loading) return;
-    if (archivedView) {
-      prevTotalRef.current = null;
-      confettiArmedRef.current = false;
-      return;
-    }
-    const total = groups.reduce((sum, group) => sum + group.items.length, 0);
-    if (confettiArmedRef.current && prevTotalRef.current !== null && prevTotalRef.current > 0 && total === 0) {
-      const rect = emptyRef.current?.getBoundingClientRect();
-      void confettiRef.current?.fire({
-        particleCount: 90,
-        spread: 75,
-        startVelocity: 38,
-        // ~1.5s at 60fps, per design.
-        ticks: 90,
-        // Brand four: violet / teal / amber / green.
-        colors: ["#7c5cff", "#0ea5b7", "#f59e0b", "#0f9d7a"],
-        disableForReducedMotion: true,
-        origin: rect
-          ? {
-              x: (rect.left + rect.width / 2) / window.innerWidth,
-              y: (rect.top + Math.min(90, rect.height / 2)) / window.innerHeight,
-            }
-          : { x: 0.5, y: 0.33 },
-      });
-    }
-    // One shot: disarm after every settled load so a later promote
-    // of the last item cannot inherit an earlier archive's arm.
-    confettiArmedRef.current = false;
-    prevTotalRef.current = total;
-  }, [groups, loading, archivedView]);
-
-  const load = (archived = archivedView) => {
-    setLoading(true);
-    void apiClient
-      .inbox(archived)
-      .then(setGroups)
-      .catch((err) => onToast(err instanceof Error ? err.message : "Inbox unavailable", "error"))
-      .finally(() => setLoading(false));
-  };
-  useEffect(() => {
-    load(archivedView);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [archivedView]);
-
-  async function capture() {
-    if (!text.trim()) return;
-    try {
-      await apiClient.capture({ text: text.trim() });
-      setText("");
-      load();
-      onRefresh();
-      onToast(tr(lang, "已捕获到收件箱", "Captured to inbox"), "success");
-    } catch (err) {
-      onToast(err instanceof Error ? err.message : "Capture failed", "error");
-    }
-  }
-
-  return (
-    <div className="utility">
-      <Confetti ref={confettiRef} manualstart className="confetti-canvas" aria-hidden="true" />
-      <div className="utility-head">
-        <div>
-          <h1>{tr(lang, "收件箱", "Inbox")}</h1>
-          <p>{tr(lang, "先把想法放进来，之后再整理成笔记。", "Capture first, organize into notes later.")}</p>
-        </div>
-        <div className="filter-row mb-0">
-          <button type="button" className={cn("chip-btn", !archivedView && "active")} onClick={() => setArchivedView(false)}>
-            {tr(lang, "待整理", "Active")}
-          </button>
-          <button type="button" className={cn("chip-btn", archivedView && "active")} onClick={() => setArchivedView(true)}>
-            <Archive className="size-3.5" /> {tr(lang, "已归档", "Archived")}
-          </button>
-        </div>
-      </div>
-      {!archivedView && <div className="quick">
-        <Inbox className="size-4" />
-        <input
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") void capture();
-          }}
-          placeholder={tr(lang, "写一句话，回车放进收件箱…", "Jot a line and press Enter…")}
-          aria-label={tr(lang, "快速捕获", "Quick capture")}
-        />
-        <RippleButton type="button" className="btn btn-primary ripple-btn" onClick={() => void capture()} disabled={!text.trim()}>
-          {tr(lang, "捕获", "Capture")}
-        </RippleButton>
-      </div>}
-      {showSkeleton && <InboxSkeleton lang={lang} />}
-      {!loading && groups.length === 0 && (
-        <div ref={emptyRef} className="empty-state small">
-          <div className="empty-icon">📥</div>
-          <h3>{archivedView ? tr(lang, "没有已归档的捕获", "No archived captures") : tr(lang, "收件箱是空的", "Inbox is empty")}</h3>
-          <p>{archivedView ? tr(lang, "归档后的捕获会保留在这里，可随时移回收件箱。", "Archived captures stay here and can be moved back anytime.") : tr(lang, "快速捕获的想法会出现在这里。", "Quick captures will show up here.")}</p>
-        </div>
-      )}
-      {groups.map((group) => (
-        <div key={group.date} className="inbox-group">
-          <div className="inbox-day">
-            <span>{group.date}</span>
-            <span className="mono">{group.items.length}</span>
-          </div>
-          <div className="inbox-grid">
-            {group.items.map((item) => (
-              <div key={item.id} className="inbox-card">
-                <div className="inbox-card-head">
-                  <button type="button" className="link-btn font-semibold" onClick={() => onOpenNote(item.path)}>
-                    {item.title}
-                  </button>
-                  <span className="inbox-time">{formatDisplay(item.created, prefs)}</span>
-                </div>
-                {item.excerpt && item.excerpt !== item.title && (
-                  <p className="inbox-excerpt">{item.excerpt}</p>
-                )}
-                <div className="inbox-tags">
-                  {item.tags.map((tag) => (
-                    <span key={tag} className="tag-badge tier-sm">#{tag}</span>
-                  ))}
-                </div>
-                <div className="inbox-actions">
-                  {!archivedView && (
-                    <button
-                      type="button"
-                      className="btn btn-primary btn-xs"
-                      onClick={() => {
-                        setPromoteItem({ id: item.id, title: item.title });
-                        setPromoteTitle(item.title);
-                        setFolder("");
-                      }}
-                    >
-                      <FolderInput className="size-3.5" /> {tr(lang, "转为笔记", "Promote")}
-                    </button>
-                  )}
-                  <button type="button" className="btn btn-outline btn-xs" onClick={() => onOpenNote(item.path)}>
-                    {tr(lang, "打开", "Open")}
-                  </button>
-                  {archivedView ? (
-                    <button
-                      type="button"
-                      className="btn btn-outline btn-xs"
-                      onClick={() => {
-                        void apiClient
-                          .unarchiveInbox(item.id)
-                          .then(() => {
-                            load(true);
-                            onRefresh();
-                            onToast(tr(lang, "已移回收件箱", "Moved back to inbox"), "success");
-                          })
-                          .catch((err) => onToast(err instanceof Error ? err.message : "Unarchive failed", "error"));
-                      }}
-                    >
-                      <ArchiveRestore className="size-3.5" /> {tr(lang, "取消归档", "Unarchive")}
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      className="btn btn-outline btn-xs"
-                      onClick={() => {
-                        void apiClient
-                          .archiveInbox(item.id)
-                          .then(() => {
-                            confettiArmedRef.current = true;
-                            load(false);
-                            onRefresh();
-                            onToast(tr(lang, "已归档", "Archived"), "success");
-                          })
-                          .catch((err) => onToast(err instanceof Error ? err.message : "Archive failed", "error"));
-                      }}
-                    >
-                      <Archive className="size-3.5" /> {tr(lang, "归档", "Archive")}
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    className="btn btn-ghost btn-xs"
-                    aria-label={tr(lang, `删除「${item.title}」`, `Delete “${item.title}”`)}
-                    title={tr(lang, "删除", "Delete")}
-                    onClick={() => setDeleteItem(item.path)}
-                  >
-                    <Trash2 className="size-3.5" />
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      ))}
-
-      <Modal
-        open={!!promoteItem}
-        title={tr(lang, "转为笔记", "Promote to note")}
-        subtitle={promoteItem?.title}
-        onClose={() => setPromoteItem(null)}
-        footer={
-          <>
-            <button type="button" className="btn btn-outline" onClick={() => setPromoteItem(null)}>
-              {tr(lang, "取消", "Cancel")}
-            </button>
-            <button
-              type="button"
-              className="btn btn-primary"
-              onClick={() => {
-                if (!promoteItem) return;
-                void apiClient
-                  .promoteInbox(promoteItem.id, {
-                    folder: folder.trim() || undefined,
-                    title: promoteTitle.trim() || undefined,
-                  })
-                  .then(() => {
-                    setPromoteItem(null);
-                    load();
-                    onRefresh();
-                    onToast(tr(lang, "已转为笔记", "Promoted to note"), "success");
-                  })
-                  .catch((err) => onToast(err instanceof Error ? err.message : "Promote failed", "error"));
-              }}
-            >
-              {tr(lang, "转为笔记", "Promote")}
-            </button>
-          </>
-        }
-      >
-        <label className="field-label">{tr(lang, "标题", "Title")}</label>
-        <Input className="setting-input" value={promoteTitle} onChange={(e) => setPromoteTitle(e.target.value)} />
-        <label className="field-label mt-3">{tr(lang, "放在哪个文件夹（留空放在最外层）", "Folder (leave blank for the top level)")}</label>
-        <Input className="setting-input" value={folder} onChange={(e) => setFolder(e.target.value)} placeholder={tr(lang, "例如：随笔", "e.g. Essays")} />
-        <p className="muted-text mt-2">
-          {tr(lang, "转为笔记后会出现在文件列表里，之前指向它的链接不会断。", "After promoting, it appears in your files and existing links to it keep working.")}
-        </p>
-      </Modal>
-
-      <ConfirmModal
-        lang={lang}
-        open={!!deleteItem}
-        title={tr(lang, "移到回收站", "Move to trash")}
-        message={tr(lang, "这条收件箱内容会移到回收站，可随时恢复。", "This inbox item will move to the trash and can be restored anytime.")}
-        confirmLabel={tr(lang, "移到回收站", "Move to trash")}
-        danger
-        onClose={() => setDeleteItem(null)}
-        onConfirm={() => {
-          if (!deleteItem) return;
-          void apiClient
-            .deleteNote(deleteItem)
-            .then(() => {
-              confettiArmedRef.current = true;
-              load();
-              onRefresh();
-              onToast(tr(lang, "已移到回收站", "Moved to trash"), "success");
-            })
-            .catch((err) => onToast(err instanceof Error ? err.message : "Delete failed", "error"));
-        }}
-      />
-    </div>
-  );
-}
 
 export function TrashView({
   lang,
