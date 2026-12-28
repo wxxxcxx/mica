@@ -6,7 +6,8 @@
 // saving stays on EditorView's existing PATCH + expected_hash CAS path.
 // Whole-document canonicalisation on save is the accepted ADR 0019 trade-off.
 //
-// UI (batch 3): drag handle + block menu, right-click / long-press menu
+// UI (batch 3): drag handle + block menu, right-click menu,
+// mobile long-press drag (stationary release opens the block menu)
 // (same definition), selection bubble menu (§5.1 scope), slash menu, table
 // handles, code/image/Mermaid/math NodeViews, mobile keyboard toolbar.
 // Every tool is an overlay; block layout never changes on hover/selection.
@@ -37,6 +38,12 @@ import {
   type BlockMenuActions,
 } from "./menus";
 import { insertPaste } from "./paste";
+import {
+  IDLE as LONG_PRESS_IDLE,
+  LONG_PRESS_MS,
+  longPressTransition,
+  type LongPressState,
+} from "./longpress";
 import { TableOverlay } from "./tableui";
 import { FoldOverlay, ListItemOverlay } from "./overlays";
 import {
@@ -118,6 +125,7 @@ export function TiptapEditor(props: TiptapEditorProps) {
   const [handleMenuOpen, setHandleMenuOpen] = useState(false);
   const [handleOffset, setHandleOffset] = useState(0);
   const [contextBlock, setContextBlock] = useState<BlockRef | null>(null);
+  const [contextOpen, setContextOpen] = useState(false);
   const [contextPos, setContextPos] = useState<number | null>(null);
   const [sourceEdit, setSourceEdit] = useState<BlockRef | null>(null);
   const [moveTo, setMoveTo] = useState<BlockRef | null>(null);
@@ -142,7 +150,19 @@ export function TiptapEditor(props: TiptapEditorProps) {
   const gripDragRef = useRef(false);
   const gripPressRef = useRef<{ x: number; y: number; wasOpen: boolean } | null>(null);
   const convertBusyRef = useRef(false);
-  const longPressRef = useRef<{ timer: number; x: number; y: number } | null>(null);
+  // Long-press drag gesture (mobile): state machine in ./longpress,
+  // block captured at press time so the lift targets the pressed
+  // block even if the caret/selection moves during the hold.
+  const gestureRef = useRef<{
+    state: LongPressState;
+    timer: number | null;
+    block: BlockRef | null;
+    x: number;
+    y: number;
+  }>({ state: LONG_PRESS_IDLE, timer: null, block: null, x: 0, y: 0 });
+  // When a lifted gesture last ended: the trailing native touchend /
+  // contextmenu must not focus the editor or pop the browser menu.
+  const lastLiftEndRef = useRef(0);
   // The live editor instance. useEditor options are captured when the
   // editor is created, so callbacks inside them must reach the current
   // editor through this ref — closing over the render-scope `editor`
@@ -158,9 +178,12 @@ export function TiptapEditor(props: TiptapEditorProps) {
   // long-press timer, so the selection guard below can tell it apart
   // from a native contextmenu (double-tap / long-press word select).
   const syntheticContextRef = useRef(false);
-  // Touch drag on the grip (HTML5 drag never fires for touch):
-  // pointer capture + insertion-boundary tracking, drop indicator
-  // rendered as an overlay in the wrap.
+  // Touch drag (HTML5 drag never fires for touch): long-press lift on
+  // mobile, grip drag where the handle still shows (wide touch
+  // screens). Pointer capture + insertion-boundary tracking, drop
+  // indicator rendered as an overlay in the wrap; the long-press
+  // variant also floats the block DOM under the finger (transform
+  // only, layout never changes).
   const touchDragRef = useRef<{
     pointerId: number;
     block: BlockRef;
@@ -169,19 +192,34 @@ export function TiptapEditor(props: TiptapEditorProps) {
     active: boolean;
     boundary: number | null;
     scrollTimer: number | null;
+    dom: HTMLElement | null;
+    scrollOffset: number;
   } | null>(null);
   const [dropTop, setDropTop] = useState<number | null>(null);
   const handleMenuOpenRef = useRef(false);
   handleMenuOpenRef.current = handleMenuOpen;
   const contextTriggerRef = useRef<HTMLDivElement>(null);
+  // Tear down drag visuals without committing (cancel / Escape /
+  // unmount). Ref-only so effects above the editor can use it.
+  const clearTouchDrag = () => {
+    const drag = touchDragRef.current;
+    touchDragRef.current = null;
+    if (drag?.scrollTimer) window.clearInterval(drag.scrollTimer);
+    // The lifted visual is a clone overlay in the wrap (below);
+    // removing it is the whole teardown.
+    drag?.dom?.remove();
+    wrapRef.current?.classList.remove("mica-wrap-dragging");
+    setDropTop(null);
+    return drag;
+  };
+  const clearTouchDragRef = useRef(clearTouchDrag);
+  clearTouchDragRef.current = clearTouchDrag;
+
   useEffect(
     () => () => {
-      if (longPressRef.current) window.clearTimeout(longPressRef.current.timer);
-      longPressRef.current = null;
-      if (touchDragRef.current?.scrollTimer) {
-        window.clearInterval(touchDragRef.current.scrollTimer);
-      }
-      touchDragRef.current = null;
+      if (gestureRef.current.timer) window.clearTimeout(gestureRef.current.timer);
+      gestureRef.current = { state: LONG_PRESS_IDLE, timer: null, block: null, x: 0, y: 0 };
+      clearTouchDragRef.current();
     },
     [],
   );
@@ -355,6 +393,46 @@ export function TiptapEditor(props: TiptapEditorProps) {
     return () => {
       if (editorRef.current === editor) editorRef.current = null;
     };
+  }, [editor]);
+
+  // While a block is lifted the drag owns the gesture: a non-passive
+  // touchmove preventDefault stops the page scrolling out from under
+  // it (touch-action is fixed at touchstart, before the hold elapses,
+  // so CSS alone cannot claim the gesture), and the trailing touchend
+  // must not generate the click that would refocus the editor and
+  // reopen the keyboard. React's synthetic touch handlers are passive
+  // in some browsers, hence native listeners.
+  useEffect(() => {
+    const wrap = wrapRef.current;
+    if (!wrap || !editor) return;
+    const onTouchMove = (event: TouchEvent) => {
+      if (gestureRef.current.state.phase === "lifted") event.preventDefault();
+    };
+    const onTouchEnd = (event: TouchEvent) => {
+      if (performance.now() - lastLiftEndRef.current < 150) event.preventDefault();
+    };
+    wrap.addEventListener("touchmove", onTouchMove, { passive: false });
+    wrap.addEventListener("touchend", onTouchEnd, { passive: false });
+    return () => {
+      wrap.removeEventListener("touchmove", onTouchMove);
+      wrap.removeEventListener("touchend", onTouchEnd);
+    };
+  }, [editor]);
+
+  // Escape cancels a lifted/dragging block (and a grip touch drag)
+  // without committing.
+  useEffect(() => {
+    if (!editor) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      if (gestureRef.current.state.phase === "lifted" || touchDragRef.current) {
+        gestureRef.current.state = LONG_PRESS_IDLE;
+        lastLiftEndRef.current = performance.now();
+        clearTouchDragRef.current();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
   }, [editor]);
 
   // Flush pending serialisation before the editor is recreated for
@@ -661,13 +739,53 @@ export function TiptapEditor(props: TiptapEditorProps) {
   };
 
   const endTouchDrag = (commit: boolean) => {
-    const drag = touchDragRef.current;
-    touchDragRef.current = null;
-    if (drag?.scrollTimer) window.clearInterval(drag.scrollTimer);
-    setDropTop(null);
+    const drag = clearTouchDrag();
     if (commit && drag?.active && drag.boundary !== null) {
+      // One transaction, own-boundary no-op, single undo step
+      // (moveBlockToBoundary); Markdown order follows the doc.
       moveBlockToBoundary(editor, drag.block, drag.boundary);
     }
+  };
+
+  // Edge auto-scroll while the finger is held near the visual
+  // viewport's top/bottom (keyboard shrinks it from below). The
+  // lifted block tracks the finger through the scroll via
+  // scrollOffset, so it stays under the fingertip.
+  const startEdgeScroll = () => {
+    const drag = touchDragRef.current;
+    if (!drag || drag.scrollTimer) return;
+    drag.scrollTimer = window.setInterval(() => {
+      const current = touchDragRef.current;
+      if (!current?.active) return;
+      const vv = window.visualViewport;
+      const top = vv?.offsetTop ?? 0;
+      const bottom = top + (vv?.height ?? window.innerHeight);
+      let delta = 0;
+      if (current.lastY < top + 64) delta = -14;
+      else if (current.lastY > bottom - 64) delta = 14;
+      if (!delta) return;
+      let scroller: HTMLElement | null = editor.view.dom.parentElement;
+      while (scroller && scroller.scrollHeight <= scroller.clientHeight) {
+        scroller = scroller.parentElement;
+      }
+      const before = scroller ? scroller.scrollTop : window.scrollY;
+      if (scroller) scroller.scrollTop += delta;
+      else window.scrollBy(0, delta);
+      const after = scroller ? scroller.scrollTop : window.scrollY;
+      current.scrollOffset += after - before;
+      paintLifted(current);
+      const target = boundaryFromY(current.lastY);
+      if (target) {
+        current.boundary = target.boundary;
+        setDropTop(target.top);
+      }
+    }, 50);
+  };
+
+  const paintLifted = (drag: NonNullable<typeof touchDragRef.current>) => {
+    if (!drag.dom) return;
+    const dy = drag.lastY - drag.startY + drag.scrollOffset;
+    drag.dom.style.transform = `translateY(${dy}px) scale(1.02)`;
   };
 
   const updateTouchDrag = (clientY: number) => {
@@ -677,36 +795,157 @@ export function TiptapEditor(props: TiptapEditorProps) {
     if (!drag.active) {
       if (Math.abs(clientY - drag.startY) <= 8) return;
       drag.active = true;
-      // Edge auto-scroll while the finger is held near the visual
-      // viewport's top/bottom (keyboard shrinks it from below).
-      drag.scrollTimer = window.setInterval(() => {
-        const current = touchDragRef.current;
-        if (!current?.active) return;
-        const vv = window.visualViewport;
-        const top = vv?.offsetTop ?? 0;
-        const bottom = top + (vv?.height ?? window.innerHeight);
-        let delta = 0;
-        if (current.lastY < top + 64) delta = -14;
-        else if (current.lastY > bottom - 64) delta = 14;
-        if (!delta) return;
-        let scroller: HTMLElement | null = editor.view.dom.parentElement;
-        while (scroller && scroller.scrollHeight <= scroller.clientHeight) {
-          scroller = scroller.parentElement;
-        }
-        if (scroller) scroller.scrollTop += delta;
-        else window.scrollBy(0, delta);
-        const target = boundaryFromY(current.lastY);
-        if (target) {
-          current.boundary = target.boundary;
-          setDropTop(target.top);
-        }
-      }, 50);
+      startEdgeScroll();
     }
+    paintLifted(drag);
     const target = boundaryFromY(clientY);
     if (target) {
       drag.boundary = target.boundary;
       setDropTop(target.top);
     }
+  };
+
+  const openBlockMenuAt = (x: number, y: number, block: BlockRef) => {
+    suppressClickRef.current = true;
+    const found = editor.view.posAtCoords({ left: x, top: y });
+    if (found) ensureMenuSelection(editor, block, found.pos);
+    setContextBlock(block);
+    setContextPos(found?.pos ?? null);
+    // Dispatch on the ContextMenu trigger itself: Radix listens
+    // there, and an event on the wrapper only bubbles away from the
+    // trigger, never reaching it.
+    syntheticContextRef.current = true;
+    try {
+      contextTriggerRef.current?.dispatchEvent(
+        new MouseEvent("contextmenu", {
+          bubbles: true,
+          cancelable: true,
+          clientX: x,
+          clientY: y,
+        }),
+      );
+    } finally {
+      syntheticContextRef.current = false;
+    }
+  };
+
+  // Hold elapsed: lift the pressed block. Dragging wins over word
+  // selection and over editing — blur so the keyboard closes (Notion
+  // does the same), clear any selection the browser started, and
+  // suppress the click/contextmenu the gesture would otherwise make.
+  // Double-tap word selection is untouched: it completes well before
+  // the hold, and a press inside an existing selection never arms.
+  const liftBlock = (pointerId: number, y: number) => {
+    const captured = gestureRef.current.block;
+    const block = captured ? revalidateBlock(editor, captured) : null;
+    if (!block) {
+      gestureRef.current.state = LONG_PRESS_IDLE;
+      gestureRef.current.block = null;
+      return;
+    }
+    suppressClickRef.current = true;
+    window.getSelection()?.removeAllRanges();
+    if (editor.isFocused) editor.commands.blur();
+    // Float a clone overlay, never the block DOM itself: class/style
+    // mutations inside the contenteditable are reverted by
+    // ProseMirror's DOM observer (and churn re-renders mid-drag).
+    // The original block stays in place as the placeholder slot.
+    let clone: HTMLElement | null = null;
+    const dom = editor.view.nodeDOM(block.pos);
+    const wrap = wrapRef.current;
+    if (dom instanceof HTMLElement && wrap) {
+      const rect = dom.getBoundingClientRect();
+      const wrapRect = wrap.getBoundingClientRect();
+      clone = dom.cloneNode(true) as HTMLElement;
+      clone.removeAttribute("id");
+      clone.querySelectorAll("[id]").forEach((el) => el.removeAttribute("id"));
+      clone.setAttribute("aria-hidden", "true");
+      clone.setAttribute("contenteditable", "false");
+      clone.classList.add("mica-lift-clone");
+      // The clone lives outside .tiptap-doc, so editor typography
+      // rules no longer reach it; copy the computed text style so
+      // the floated block matches the original exactly.
+      const computed = getComputedStyle(dom);
+      clone.style.font = computed.font;
+      clone.style.lineHeight = computed.lineHeight;
+      clone.style.letterSpacing = computed.letterSpacing;
+      clone.style.color = computed.color;
+      clone.style.padding = computed.padding;
+      clone.style.left = `${rect.left - wrapRect.left}px`;
+      clone.style.top = `${rect.top - wrapRect.top}px`;
+      clone.style.width = `${rect.width}px`;
+      wrap.appendChild(clone);
+    }
+    touchDragRef.current = {
+      pointerId,
+      block,
+      startY: y,
+      lastY: y,
+      active: true,
+      boundary: block.pos,
+      scrollTimer: null,
+      dom: clone,
+      scrollOffset: 0,
+    };
+    paintLifted(touchDragRef.current);
+    wrapRef.current?.classList.add("mica-wrap-dragging");
+    // No explicit pointer capture: touch pointers are implicitly
+    // captured to their target, and retargeting moves to the wrap
+    // would starve the Radix context-menu trigger of the pointermove
+    // that cancels its built-in 700ms long-press timer.
+    startEdgeScroll();
+    navigator.vibrate?.(10);
+  };
+
+  // Feed one event into the long-press machine and act on its effect.
+  const feedGesture = (
+    event: Parameters<typeof longPressTransition>[1],
+    coords?: { x: number; y: number },
+  ) => {
+    const gesture = gestureRef.current;
+    const { state, effect } = longPressTransition(gesture.state, event);
+    gesture.state = state;
+    if (state.phase === "idle" && gesture.timer) {
+      window.clearTimeout(gesture.timer);
+      gesture.timer = null;
+    }
+    switch (effect) {
+      case "lift":
+        if (state.phase === "lifted") {
+          liftBlock(state.pointerId, gesture.y);
+        }
+        break;
+      case "drag":
+        if (coords) updateTouchDrag(coords.y);
+        break;
+      case "drop":
+        lastLiftEndRef.current = performance.now();
+        endTouchDrag(true);
+        gesture.block = null;
+        break;
+      case "menu": {
+        lastLiftEndRef.current = performance.now();
+        const block = gesture.block;
+        endTouchDrag(false);
+        gesture.block = null;
+        // Stationary long-press keeps its old meaning: block menu.
+        if (block) {
+          const fresh = revalidateBlock(editor, block);
+          if (fresh) openBlockMenuAt(gesture.x, gesture.y, fresh);
+        }
+        break;
+      }
+      case "cancel":
+        if (touchDragRef.current) {
+          lastLiftEndRef.current = performance.now();
+          endTouchDrag(false);
+        }
+        gesture.block = null;
+        break;
+      case "none":
+        break;
+    }
+    return effect;
   };
 
   return (
@@ -728,6 +967,18 @@ export function TiptapEditor(props: TiptapEditorProps) {
         // without preventDefault, so the native menu still shows.
         // The long-press timer's synthetic dispatch is exempt, and a
         // block-range selection keeps its block menu.
+        // A native contextmenu during/just after a long-press lift
+        // is the browser's word-select menu, not a menu request:
+        // the drag (or the stationary-release block menu) owns it.
+        if (
+          !syntheticContextRef.current &&
+          (gestureRef.current.state.phase === "lifted" ||
+            performance.now() - lastLiftEndRef.current < 500)
+        ) {
+          event.preventDefault();
+          event.stopPropagation();
+          return;
+        }
         if (
           !syntheticContextRef.current &&
           window.matchMedia("(max-width: 767px)").matches &&
@@ -757,61 +1008,55 @@ export function TiptapEditor(props: TiptapEditorProps) {
       }}
       onPointerDown={(event) => {
         if (event.pointerType !== "touch") return;
-        if ((event.target as HTMLElement).closest("input, textarea, select")) return;
+        // Second finger while a press/drag is live: cancel it.
+        if (gestureRef.current.state.phase !== "idle") {
+          feedGesture({ type: "down", pointerId: event.pointerId, x: event.clientX, y: event.clientY, now: performance.now() });
+          return;
+        }
+        if (!editor.isEditable || touchDragRef.current) return;
+        const target = event.target as HTMLElement;
+        // Only presses on document content arm the long-press:
+        // overlays (mobile toolbar, fold/code buttons) and
+        // interactive elements keep their own gestures.
+        if (!editor.view.dom.contains(target)) return;
+        if (target.closest("input, textarea, select, button, a, [role='button']")) return;
         // A press inside a selection that already existed at press
-        // time is adjusting/extending it; do not arm the block menu
-        // over it. A selection the browser creates during this press
-        // does not cancel the long-press menu (checked only here, at
-        // down), and a press outside the selection still arms it.
+        // time is adjusting/extending it; do not arm over it. A
+        // selection the browser creates during this press does not
+        // cancel the hold (checked only here, at down) — if the hold
+        // lifts, the selection is cleared and dragging wins.
         if (textSelectionContainsPoint(event.clientX, event.clientY)) return;
-        const { clientX: x, clientY: y } = event;
-        if (longPressRef.current) window.clearTimeout(longPressRef.current.timer);
-        longPressRef.current = {
-          x,
-          y,
-          timer: window.setTimeout(() => {
-            longPressRef.current = null;
-            const block = blockFromCoords(x, y);
-            if (block) {
-              suppressClickRef.current = true;
-              const found = editor.view.posAtCoords({ left: x, top: y });
-              if (found) ensureMenuSelection(editor, block, found.pos);
-              setContextBlock(block);
-              setContextPos(found?.pos ?? null);
-              // Dispatch on the ContextMenu trigger itself: Radix
-              // listens there, and an event on the wrapper only
-              // bubbles away from the trigger, never reaching it.
-              syntheticContextRef.current = true;
-              try {
-                contextTriggerRef.current?.dispatchEvent(
-                  new MouseEvent("contextmenu", {
-                    bubbles: true,
-                    cancelable: true,
-                    clientX: x,
-                    clientY: y,
-                  }),
-                );
-              } finally {
-                syntheticContextRef.current = false;
-              }
-            }
-          }, 550),
-        };
-      }}
-      onPointerLeave={() => {
-        if (longPressRef.current) window.clearTimeout(longPressRef.current.timer);
-        longPressRef.current = null;
+        const found = editor.view.posAtCoords({ left: event.clientX, top: event.clientY });
+        const block = found ? blockAt(editor, found.pos) : null;
+        if (!block) return;
+        const gesture = gestureRef.current;
+        gesture.block = block;
+        gesture.x = event.clientX;
+        gesture.y = event.clientY;
+        feedGesture({
+          type: "down",
+          pointerId: event.pointerId,
+          x: event.clientX,
+          y: event.clientY,
+          now: performance.now(),
+        });
+        gesture.timer = window.setTimeout(() => {
+          gesture.timer = null;
+          feedGesture({ type: "timer", now: performance.now() });
+        }, LONG_PRESS_MS);
       }}
       onPointerMove={(event) => {
-        const press = longPressRef.current;
-        if (press && Math.hypot(event.clientX - press.x, event.clientY - press.y) > 10) {
-          window.clearTimeout(press.timer);
-          longPressRef.current = null;
-        }
+        if (event.pointerType !== "touch") return;
+        const effect = feedGesture(
+          { type: "move", pointerId: event.pointerId, x: event.clientX, y: event.clientY },
+          { x: event.clientX, y: event.clientY },
+        );
+        if (effect === "drag") event.preventDefault();
       }}
-      onPointerUp={() => {
-        if (longPressRef.current) window.clearTimeout(longPressRef.current.timer);
-        longPressRef.current = null;
+      onPointerUp={(event) => {
+        if (event.pointerType === "touch") {
+          feedGesture({ type: "up", pointerId: event.pointerId });
+        }
         // If no click follows the long-press (pointercancel etc.),
         // don't let the suppression eat a later legitimate tap.
         if (suppressClickRef.current) {
@@ -820,9 +1065,10 @@ export function TiptapEditor(props: TiptapEditorProps) {
           }, 400);
         }
       }}
-      onPointerCancel={() => {
-        if (longPressRef.current) window.clearTimeout(longPressRef.current.timer);
-        longPressRef.current = null;
+      onPointerCancel={(event) => {
+        if (event.pointerType === "touch") {
+          feedGesture({ type: "cancel", pointerId: event.pointerId });
+        }
       }}
       onDragStart={(event) => {
         // Only a drag that started on the grip counts as a block
@@ -922,6 +1168,8 @@ export function TiptapEditor(props: TiptapEditorProps) {
                           active: false,
                           boundary: null,
                           scrollTimer: null,
+                          dom: null,
+                          scrollOffset: 0,
                         };
                         try {
                           event.currentTarget.setPointerCapture(event.pointerId);
@@ -1026,7 +1274,18 @@ export function TiptapEditor(props: TiptapEditorProps) {
         <SelectionToolbar editor={editor} ctx={ctx} />
       </BubbleMenu>
 
-      <ContextMenu>
+      {/* Controlled so a lifted long-press can veto Radix's own
+          700ms touch long-press timer: while a block is lifted the
+          drag owns the gesture, and the menu may only open from
+          the stationary-release path (gesture already idle) or a
+          desktop right-click. */}
+      <ContextMenu
+        open={contextOpen}
+        onOpenChange={(open) => {
+          if (open && gestureRef.current.state.phase === "lifted") return;
+          setContextOpen(open);
+        }}
+      >
         <ContextMenuTrigger asChild>
           <div ref={contextTriggerRef}>
             <EditorContent editor={editor} />
