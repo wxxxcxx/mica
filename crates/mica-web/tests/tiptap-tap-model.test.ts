@@ -76,7 +76,9 @@ function fakeEditor(markdown: string) {
 }
 
 describe("decideTap", () => {
-  const kinds: TapKind[] = ["image", "math", "mermaid", "linkCard", "attachment", "noteEmbed"];
+  const kinds: TapKind[] = [
+    "image", "math", "mermaid", "linkCard", "attachment", "noteEmbed", "mediaEmbed", "toc",
+  ];
   test("touch: first tap selects, second tap edits, for every rendered kind", () => {
     for (const kind of kinds) {
       expect(decideTap(kind, false, true)).toBe("select");
@@ -84,13 +86,17 @@ describe("decideTap", () => {
     }
   });
   test("desktop: unchanged except block math two-stage", () => {
-    for (const kind of kinds) {
+    for (const kind of [...kinds, "divider" as TapKind]) {
       if (kind === "math") continue;
       expect(decideTap(kind, false, false)).toBe("default");
       expect(decideTap(kind, true, false)).toBe("default");
     }
     expect(decideTap("math", false, false)).toBe("select");
     expect(decideTap("math", true, false)).toBe("edit");
+  });
+  test("divider: first tap selects, second tap explicitly re-selects (no edit UI)", () => {
+    expect(decideTap("divider", false, true)).toBe("select");
+    expect(decideTap("divider", true, true)).toBe("reselect");
   });
 });
 
