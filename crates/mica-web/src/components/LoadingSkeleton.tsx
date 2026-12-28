@@ -94,9 +94,8 @@ export function HomeDataSkeleton({ lang }: { lang: Lang }) {
       <div className="stat-grid">
         {Array.from({ length: 4 }, (_, i) => (
           <div key={i} className="stat-card">
-            <Skeleton className="size-[34px] shrink-0 rounded-[9px]" />
-            <div className="flex min-w-0 flex-1 flex-col gap-[7px]">
-              <Bar w="46%" h={18} />
+            <Bar w="46%" h={24} />
+            <div className="mt-[7px]">
               <Bar w="64%" h={10} />
             </div>
           </div>
@@ -111,9 +110,9 @@ export function HomeDataSkeleton({ lang }: { lang: Lang }) {
             {Array.from({ length: 6 }, (_, i) => (
               <div
                 key={i}
-                className="magic-card rounded-[11px] border border-[var(--border)] bg-[var(--card)] shadow-[var(--shadow-sm)]"
+                className="magic-card rounded-[13px] border border-[var(--border)] bg-[var(--card)] shadow-[var(--shadow-sm)]"
               >
-                <Skeleton className="mb-[9px] size-[22px] rounded-[6px]" />
+                <Skeleton className="mb-[11px] size-[26px] rounded-[6px]" />
                 <Bar w={i % 2 ? "58%" : "72%"} h={14} />
                 <div className="mt-[9px] w-full">
                   <Lines count={2} h={10} gap={7} />
@@ -125,7 +124,7 @@ export function HomeDataSkeleton({ lang }: { lang: Lang }) {
               </div>
             ))}
           </div>
-          <h2 className="sec-h mt-8">
+          <h2 className="sec-h sec-h-tags">
             <Bar w="84px" h={14} />
           </h2>
           <div className="tag-cloud">
@@ -138,10 +137,10 @@ export function HomeDataSkeleton({ lang }: { lang: Lang }) {
           <h2 className="sec-h">
             <Bar w="72px" h={14} />
           </h2>
-          <div className="activity-list">
+          <div className="act-list">
             {Array.from({ length: 8 }, (_, i) => (
-              <div key={i} className="activity-item">
-                <Skeleton className="mt-[2px] size-[8px] shrink-0 rounded-full" />
+              <div key={i} className="act-item">
+                <Skeleton className="size-[28px] shrink-0 rounded-[8px]" />
                 <div className="flex min-w-0 flex-1 flex-col gap-[6px]">
                   <Bar w={LINE_WIDTHS[i % LINE_WIDTHS.length]} h={11} />
                   <Bar w="38%" h={9} />
@@ -149,14 +148,11 @@ export function HomeDataSkeleton({ lang }: { lang: Lang }) {
               </div>
             ))}
           </div>
-          <div className="index-card mt-4">
+          <div className="index-card home-index-card">
             <Bar w="62%" h={13} />
             <Bar w="84%" h={10} className="mt-[8px]" />
           </div>
-          <h2 className="sec-h mt-6">
-            <Bar w="72px" h={14} />
-          </h2>
-          <div className="index-card health-card mt-3">
+          <div className="index-card health-card home-health-card">
             <Bar w="48%" h={13} />
             <Bar w="88%" h={10} className="mt-[8px]" />
             <Bar w="76%" h={10} className="mt-[7px]" />

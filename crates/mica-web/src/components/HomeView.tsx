@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useReducedMotion } from "motion/react";
 import { AnimatedListItem } from "@/components/ui/animated-list";
 import { Badge } from "@/components/ui/badge";
@@ -6,7 +6,7 @@ import { BlurFade } from "@/components/ui/blur-fade";
 import { MagicCard } from "@/components/ui/magic-card";
 import { NumberTicker } from "@/components/ui/number-ticker";
 import { RippleButton } from "@/components/ui/ripple-button";
-import { Activity, ArrowRight, Clock, Hash, HeartPulse, Inbox, Link2, PenLine, StickyNote, Tag, FilePlus2 } from "lucide-react";
+import { ArrowRight, Clock, FilePlus2, FileText, Inbox, Link2, PenLine, Tag, Zap } from "lucide-react";
 import type { ActivityEvent, AuditReport, InboxItem, NoteSummary, TagMetadata } from "@/lib/types";
 import { healthIssueCount } from "@/lib/health";
 import type { Lang } from "@/lib/i18n";
@@ -56,6 +56,7 @@ export function HomeView({
   const reducedMotion = useReducedMotion();
   const showSkeleton = useDelayedSkeleton(!dataReady);
   const [quick, setQuick] = useState("");
+  const quickInputRef = useRef<HTMLInputElement>(null);
   const [capturing, setCapturing] = useState(false);
   const [showAllTags, setShowAllTags] = useState(false);
   const hour = new Date().getHours();
@@ -78,7 +79,11 @@ export function HomeView({
 
   async function capture() {
     const text = quick.trim();
-    if (!text) return;
+    if (!text) {
+      // Design quickCreate: an empty capture click focuses the input.
+      quickInputRef.current?.focus();
+      return;
+    }
     setCapturing(true);
     try {
       const item = await apiClient.capture({ text });
@@ -95,14 +100,16 @@ export function HomeView({
   if (dataReady && notes.length === 0) {
     return (
       <div className="home">
-        <h1 className="greet">{tr(lang, "空库，先写第一篇", "Your vault is empty — start with a note")}</h1>
-        <p className="sub">
-          {tr(
-            lang,
-            "不用做任何设置就能开始，笔记就是普通 Markdown 文件，随时能带走。",
-            "No setup needed. Notes are plain Markdown files you can take with you anytime.",
-          )}
-        </p>
+        <BlurFade duration={reducedMotion ? 0 : 0.4} offset={8}>
+          <h1 className="greet">{tr(lang, "空库，先写第一篇", "Your vault is empty — start with a note")}</h1>
+          <p className="sub">
+            {tr(
+              lang,
+              "不用做任何设置就能开始，笔记就是普通 Markdown 文件，随时能带走。",
+              "No setup needed. Notes are plain Markdown files you can take with you anytime.",
+            )}
+          </p>
+        </BlurFade>
         <div className="empty-state">
           <div className="empty-icon">🪨</div>
           <h3>{tr(lang, "还没有笔记", "No notes yet")}</h3>
@@ -139,6 +146,7 @@ export function HomeView({
       <div className="quick">
         <PenLine className="size-4" />
         <input
+          ref={quickInputRef}
           value={quick}
           onChange={(e) => setQuick(e.target.value)}
           onKeyDown={(e) => {
@@ -147,7 +155,7 @@ export function HomeView({
           placeholder={tr(lang, "快速捕获：写一句话，回车放进收件箱…", "Quick capture: jot a line and press Enter for the inbox…")}
           aria-label={tr(lang, "快速捕获", "Quick capture")}
         />
-        <RippleButton type="button" className="btn btn-primary ripple-btn" onClick={() => void capture()} disabled={capturing || !quick.trim()} aria-busy={capturing || undefined}>
+        <RippleButton type="button" className="btn btn-primary ripple-btn" onClick={() => void capture()} disabled={capturing} aria-busy={capturing || undefined}>
           {capturing ? tr(lang, "捕获中…", "Capturing…") : tr(lang, "捕获", "Capture")}
         </RippleButton>
       </div>
@@ -156,14 +164,18 @@ export function HomeView({
         showSkeleton && <HomeDataSkeleton lang={lang} />
       ) : (
         <>
-      <BlurFade duration={reducedMotion ? 0 : 0.4} delay={0.06} offset={8}>
       <div className="stat-grid">
-        <StatCard icon={<StickyNote className="size-4" />} value={notes.length} label={tr(lang, "篇笔记", "Notes")} tone="green" delta={tr(lang, "全库", "Vault")} />
-        <StatCard icon={<Link2 className="size-4" />} value={linkCount} label={tr(lang, "条双链", "Links")} tone="teal" delta={tr(lang, "链接图", "Link graph")} />
-        <StatCard icon={<Tag className="size-4" />} value={tagCount} label={tr(lang, "个标签", "Tags")} tone="violet" delta={tr(lang, `${frequentTagCount} 个常用`, `${frequentTagCount} frequent`)} />
-        <StatCard icon={<Inbox className="size-4" />} value={inboxCount} label={tr(lang, "篇待整理", "In inbox")} tone="amber" delta={tr(lang, "收件箱", "Inbox")} />
+        {[
+          { icon: <FileText className="size-[13px]" />, value: notes.length, label: tr(lang, "篇笔记", "Notes"), tone: "green" as const, delta: tr(lang, "全库", "Vault") },
+          { icon: <Link2 className="size-[13px]" />, value: linkCount, label: tr(lang, "条双链", "Links"), tone: "teal" as const, delta: tr(lang, "链接图", "Link graph") },
+          { icon: <Tag className="size-[13px]" />, value: tagCount, label: tr(lang, "个标签", "Tags"), tone: "violet" as const, delta: tr(lang, `${frequentTagCount} 个常用`, `${frequentTagCount} frequent`) },
+          { icon: <Inbox className="size-[13px]" />, value: inboxCount, label: tr(lang, "篇待整理", "In inbox"), tone: "amber" as const, delta: tr(lang, "收件箱", "Inbox") },
+        ].map((stat, index) => (
+          <BlurFade key={stat.label} duration={reducedMotion ? 0 : 0.4} delay={reducedMotion ? 0 : index * 0.06} offset={8}>
+            <StatCard {...stat} />
+          </BlurFade>
+        ))}
       </div>
-      </BlurFade>
 
       <div className="home-cols">
         <div>
@@ -184,10 +196,16 @@ export function HomeView({
             </button>
           </h2>
           <div className="card-grid">
-            {recent.map((note) => (
-              <MagicCard
+            {recent.map((note, index) => (
+              <BlurFade
                 key={note.path}
-                className="recent-magic-card rounded-[11px]"
+                duration={reducedMotion ? 0 : 0.4}
+                delay={reducedMotion ? 0 : index * 0.06}
+                offset={8}
+                className="min-w-0"
+              >
+              <MagicCard
+                className="recent-magic-card rounded-[13px]"
                 gradientSize={240}
                 gradientFrom="var(--brand1)"
                 gradientTo="var(--brand2)"
@@ -220,11 +238,12 @@ export function HomeView({
                 </div>
               </button>
               </MagicCard>
+              </BlurFade>
             ))}
           </div>
 
-          <h2 className="sec-h mt-8">
-            <Hash className="size-4" /> {tr(lang, "热门标签", "Popular tags")}
+          <h2 className="sec-h sec-h-tags">
+            <Tag className="size-4" /> {tr(lang, "热门标签", "Popular tags")}
           </h2>
           <div className="tag-cloud">
             {(showAllTags ? sortedTags : sortedTags.slice(0, 6)).map((tag) => (
@@ -236,7 +255,7 @@ export function HomeView({
                 aria-label={`${tr(lang, "搜索标签", "Search tag")} #${tag.tag}，${tr(lang, `${tag.count} 篇`, `${tag.count} notes`)}`}
                 onClick={() => onOpenTag(tag.tag)}
               >
-                #{tag.tag}
+                #{tag.tag} <span className="t-cnt">{tag.count}</span>
               </button>
             ))}
             {sortedTags.length > 6 && (
@@ -257,9 +276,9 @@ export function HomeView({
 
         <div>
           <h2 className="sec-h">
-            <Activity className="size-4" /> {tr(lang, "库动态", "Activity")}
+            <Zap className="size-4" /> {tr(lang, "库动态", "Activity")}
           </h2>
-          <div className="activity-list">
+          <div className="act-list">
             {activity.length === 0 && (
               <span className="muted-text">{tr(lang, "还没有动态", "No activity yet")}</span>
             )}
@@ -267,23 +286,23 @@ export function HomeView({
               <AnimatedListItem key={`${event.note_id}-${event.kind}-${event.timestamp}-${index}`}>
               <button
                 type="button"
-                className="activity-item w-full"
+                className="act-item w-full"
                 onClick={() => onOpenNote(event.note_id)}
               >
-                <span className={cn("activity-dot", event.kind === "created" ? "created" : "updated")} />
+                <span className="a-ic" aria-hidden="true">
+                  {event.kind === "created" ? <FilePlus2 className="size-[13px]" /> : <PenLine className="size-[13px]" />}
+                </span>
                 <span className="min-w-0 flex-1 text-left">
-                  <span className="block truncate font-medium">
-                    {event.kind === "created" ? tr(lang, "新建", "Created") : tr(lang, "更新", "Updated")} · {event.title || event.note_id}
-                  </span>
-                  <span className="block truncate text-[10.5px] text-[var(--muted-foreground)]">
-                    {formatDisplay(event.timestamp, prefs)}
+                  <span className="a-title block truncate">{event.title || event.note_id}</span>
+                  <span className="a-t block truncate">
+                    {event.kind === "created" ? tr(lang, "新建", "Created") : tr(lang, "更新", "Updated")} · {formatDisplay(event.timestamp, prefs)}
                   </span>
                 </span>
               </button>
               </AnimatedListItem>
             ))}
           </div>
-          <div className="index-card mt-4">
+          <div className="index-card home-index-card">
             <div className="row">
               <span className="dot-live" />
               <span className="font-semibold">{tr(lang, "文件变化自动更新中", "Watching file changes")}</span>
@@ -292,12 +311,9 @@ export function HomeView({
               {tr(lang, "变化自动纳入 · 需要时手动重建", "Changes update automatically · rebuild when needed")}
             </div>
           </div>
-          <h2 className="sec-h mt-6">
-            <HeartPulse className="size-4" /> {tr(lang, "库健康", "Vault health")}
-          </h2>
-          <button type="button" className="index-card health-card mt-3" onClick={() => onNavigate("health")}>
+          <button type="button" className="index-card health-card home-health-card" onClick={() => onNavigate("health")}>
             <span className="row">
-              <span className="font-semibold">{tr(lang, "检查结果", "Checkup")}</span>
+              <span className="font-semibold">{tr(lang, "库健康", "Vault health")}</span>
               <Badge variant="secondary" className={cn("badge", healthTotal ? "amber" : "green")}>
                 {healthTotal ? tr(lang, `${healthTotal} 项待处理`, `${healthTotal} item(s)`) : tr(lang, "无问题", "All clear")}
               </Badge>
@@ -306,11 +322,14 @@ export function HomeView({
               {tr(lang, "死链 · 孤儿 · 缺失附件 · 解析错误", "Broken links · orphans · missing assets · parse errors")}
             </span>
             {audit && (
-              <span className="health-card-grid">
-                <span>{tr(lang, "死链", "Broken")} {audit.summary.broken_link_count}</span>
-                <span>{tr(lang, "孤儿", "Orphans")} {audit.summary.orphan_count}</span>
-                <span>{tr(lang, "缺失附件", "Missing")} {audit.summary.missing_asset_count}</span>
-                <span>{tr(lang, "解析错误", "Parse errors")} {audit.summary.diagnostic_count}</span>
+              <span className="health-card-detail">
+                {tr(lang, "死链", "Broken")} {audit.summary.broken_link_count}
+                {" · "}
+                {tr(lang, "孤儿", "Orphans")} {audit.summary.orphan_count}
+                {" · "}
+                {tr(lang, "缺失附件", "Missing")} {audit.summary.missing_asset_count}
+                {" · "}
+                {tr(lang, "解析错误", "Parse errors")} {audit.summary.diagnostic_count}
               </span>
             )}
           </button>
@@ -338,18 +357,18 @@ function StatCard({
   const reducedMotion = useReducedMotion();
   return (
     <div className="stat-card">
-      <span className={cn("badge stat-delta", tone)}>{delta}</span>
-      <div className={cn("stat-icon", tone)}>{icon}</div>
-      <div>
-        <div className="stat-num">
-          {reducedMotion ? (
-            value.toLocaleString()
-          ) : (
-            <NumberTicker value={value} className="tracking-normal text-inherit dark:text-inherit" />
-          )}
-        </div>
-        <div className="stat-label">{label}</div>
+      <div className="stat-num">
+        {reducedMotion ? (
+          value.toLocaleString()
+        ) : (
+          <NumberTicker value={value} className="tracking-normal text-inherit dark:text-inherit" />
+        )}
       </div>
+      <div className="stat-label">
+        {icon}
+        {label}
+      </div>
+      <span className={cn("badge stat-delta", tone)}>{delta}</span>
     </div>
   );
 }
