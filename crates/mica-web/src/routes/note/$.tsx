@@ -23,8 +23,6 @@ function NotePage() {
   if (pending) {
     return (
       <NoteLoadingPreview
-        lang={app.lang}
-        prefs={app.prefs}
         summary={findNoteSummary(app.notes, target)}
         targetPath={target}
       />
@@ -33,7 +31,7 @@ function NotePage() {
   if (!note) {
     // Settled without a note (fetch failed; 404 already redirects
     // home in the layout).
-    return <EditorEmpty lang={app.lang} />;
+    return <EditorEmpty />;
   }
   return <EditorView note={note} />;
 }

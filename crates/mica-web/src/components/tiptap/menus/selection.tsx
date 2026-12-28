@@ -16,6 +16,8 @@ import {
   Unlink,
 } from "lucide-react";
 import { tr } from "@/lib/i18n";
+import { useTranslation } from "@/app/preferences";
+import { useToast } from "@/lib/toast";
 import { normalizeLinkHref } from "@/lib/linkSafety";
 import { cellSelectionInfo } from "../tablesel";
 import { tableAt } from "../blockops";
@@ -173,6 +175,8 @@ export function wikiLinkMatches(host: EditorHost, query: string) {
 }
 
 export function SelectionToolbar({ editor, host }: { editor: Editor; host: EditorHost }) {
+  const { lang } = useTranslation();
+  const toast = useToast();
   const [linkMode, setLinkMode] = useState(false);
   const [linkUrl, setLinkUrl] = useState("");
   const linkSelectionRef = useRef<string | null>(null);
@@ -244,7 +248,7 @@ export function SelectionToolbar({ editor, host }: { editor: Editor; host: Edito
       </TooltipTrigger>
       <TooltipContent side="top" sideOffset={6}>
         {hasAtom
-          ? tr(host.session.lang, "选区含双链/图片等，格式无法保留", "Selection contains a link/image; formatting would be lost")
+          ? tr(lang, "选区含双链/图片等，格式无法保留", "Selection contains a link/image; formatting would be lost")
           : label}
       </TooltipContent>
     </Tooltip>
@@ -267,8 +271,8 @@ export function SelectionToolbar({ editor, host }: { editor: Editor; host: Edito
             autoFocus
             value={linkUrl}
             className="h-8 w-52"
-            placeholder={tr(host.session.lang, "链接 URL 或笔记名", "URL or note name")}
-            aria-label={tr(host.session.lang, "链接", "Link")}
+            placeholder={tr(lang, "链接 URL 或笔记名", "URL or note name")}
+            aria-label={tr(lang, "链接", "Link")}
             onChange={(event) => setLinkUrl(event.target.value)}
             onKeyDown={(event) => {
               if (event.key === "Enter") {
@@ -279,8 +283,8 @@ export function SelectionToolbar({ editor, host }: { editor: Editor; host: Edito
                 } else if (linkUrl.trim()) {
                   // Dangerous/unsupported scheme (javascript:, data:,
                   // ...): keep the input open, write nothing.
-                  host.ui.toast(
-                    tr(host.session.lang, "不支持的链接协议", "Unsupported link scheme"),
+                  toast(
+                    tr(lang, "不支持的链接协议", "Unsupported link scheme"),
                     "error",
                   );
                 } else {
@@ -308,7 +312,7 @@ export function SelectionToolbar({ editor, host }: { editor: Editor; host: Edito
                 setLinkMode(false);
               }}
             >
-              {tr(host.session.lang, "移除链接", "Remove link")}
+              {tr(lang, "移除链接", "Remove link")}
             </Button>
           )}
           {wikiMatches.length > 0 && <Separator orientation="vertical" className="h-5" />}
@@ -345,20 +349,20 @@ export function SelectionToolbar({ editor, host }: { editor: Editor; host: Edito
   }
   return (
     <MotionIn>
-      <div className="mica-sel-toolbar" role="toolbar" style={{ transform: toolbarShift }} aria-label={tr(host.session.lang, "行内格式", "Inline format")}>
+      <div className="mica-sel-toolbar" role="toolbar" style={{ transform: toolbarShift }} aria-label={tr(lang, "行内格式", "Inline format")}>
         <ToggleGroup
           type="multiple"
           value={active}
           onValueChange={() => undefined}
           spacing={2}
-          aria-label={tr(host.session.lang, "行内格式", "Inline format")}
+          aria-label={tr(lang, "行内格式", "Inline format")}
         >
-          {!inCode && toggle("bold", tr(host.session.lang, "加粗", "Bold"), () => editor.chain().focus().toggleBold().run(), <Bold className="size-4" />)}
-          {!inCode && toggle("italic", tr(host.session.lang, "斜体", "Italic"), () => editor.chain().focus().toggleItalic().run(), <Italic className="size-4" />)}
-          {!inCode && toggle("strike", tr(host.session.lang, "删除线", "Strikethrough"), () => editor.chain().focus().toggleStrike().run(), <Strikethrough className="size-4" />)}
-          {!inCode && toggle("highlight", tr(host.session.lang, "高亮", "Highlight"), () => editor.chain().focus().toggleHighlight().run(), <Highlighter className="size-4" />)}
-          {toggle("code", tr(host.session.lang, "行内代码", "Inline code"), () => editor.chain().focus().toggleCode().run(), <Code className="size-4" />)}
-          {!inCode && toggle("link", tr(host.session.lang, "链接 (Cmd/Ctrl+K)", "Link (Cmd/Ctrl+K)"), () => {
+          {!inCode && toggle("bold", tr(lang, "加粗", "Bold"), () => editor.chain().focus().toggleBold().run(), <Bold className="size-4" />)}
+          {!inCode && toggle("italic", tr(lang, "斜体", "Italic"), () => editor.chain().focus().toggleItalic().run(), <Italic className="size-4" />)}
+          {!inCode && toggle("strike", tr(lang, "删除线", "Strikethrough"), () => editor.chain().focus().toggleStrike().run(), <Strikethrough className="size-4" />)}
+          {!inCode && toggle("highlight", tr(lang, "高亮", "Highlight"), () => editor.chain().focus().toggleHighlight().run(), <Highlighter className="size-4" />)}
+          {toggle("code", tr(lang, "行内代码", "Inline code"), () => editor.chain().focus().toggleCode().run(), <Code className="size-4" />)}
+          {!inCode && toggle("link", tr(lang, "链接 (Cmd/Ctrl+K)", "Link (Cmd/Ctrl+K)"), () => {
             linkSelectionRef.current = selectionKey;
             setLinkUrl(state?.linkHref ?? "");
             setLinkMode(true);
@@ -369,7 +373,7 @@ export function SelectionToolbar({ editor, host }: { editor: Editor; host: Edito
             <Separator orientation="vertical" className="h-5" />
             {state?.link && (
               <TipButton
-                label={tr(host.session.lang, "移除链接", "Remove link")}
+                label={tr(lang, "移除链接", "Remove link")}
                 className="size-8 transition-transform motion-safe:active:scale-90"
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={() => editor.chain().focus().extendMarkRange("link").unsetLink().run()}
@@ -379,7 +383,7 @@ export function SelectionToolbar({ editor, host }: { editor: Editor; host: Edito
             )}
             <TipButton
               disabled={hasAtom}
-              label={tr(host.session.lang, "行内公式", "Inline math")}
+              label={tr(lang, "行内公式", "Inline math")}
               className="size-8 transition-transform motion-safe:active:scale-90"
               onMouseDown={(event) => event.preventDefault()}
               onClick={() => {
@@ -393,7 +397,7 @@ export function SelectionToolbar({ editor, host }: { editor: Editor; host: Edito
             </TipButton>
             <TipButton
               disabled={hasAtom}
-              label={tr(host.session.lang, "清除格式", "Clear format")}
+              label={tr(lang, "清除格式", "Clear format")}
               className="size-8 transition-transform motion-safe:active:scale-90"
               onMouseDown={(event) => event.preventDefault()}
               onClick={() => editor.chain().focus().unsetAllMarks().run()}

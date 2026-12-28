@@ -13,19 +13,21 @@
 // Extensions receive a ref to the host so callbacks always reach the
 // current note's host after a note switch, without rebuilding the
 // editor.
-import type { Lang } from "@/lib/i18n";
-import type { Prefs } from "@/lib/prefs";
+//
+// Language, preferences and toasts are ambient environment state and
+// deliberately not part of this interface: components read them via
+// useTranslation/usePreferences/useToast (app/preferences.tsx,
+// lib/toast.ts), non-React code via trCurrent/getPrefs/getLang/
+// showToast at call time.
 import type { AttachmentInfo, NoteSummary } from "@/lib/types";
 
 export type EditorHost = {
   /** Per-note session state, re-read on every render. */
   session: {
-    lang: Lang;
     /** Page-level reading mode: view-only, no document edits. */
     readOnly: boolean;
     /** Note path; changing it remounts the editor with the new body. */
     notePath: string;
-    prefs: Prefs;
   };
   /** The document binding: body Markdown in, edited Markdown out.
    *  onChange fires only after an actual document edit. */
@@ -60,7 +62,6 @@ export type EditorHost = {
   };
   /** Host UI the editor asks for; the editor owns no navigation. */
   ui: {
-    toast: (text: string, tone?: "info" | "error" | "success") => void;
     openWiki: (target: string, embed: boolean) => void;
     openTag: (tag: string) => void;
   };

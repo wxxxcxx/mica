@@ -1,4 +1,6 @@
 import { useAppContext } from "@/app/context";
+import { useTranslation } from "@/app/preferences";
+import { useToast } from "@/lib/toast";
 import { useEffect, useState } from "react";
 import { apiClient } from "@/lib/api";
 import type { AuditReport } from "@/lib/types";
@@ -20,10 +22,10 @@ type RepairPrompt = {
 
 export function HealthView() {
   const app = useAppContext();
-  const { lang } = app;
+  const { lang } = useTranslation();
   const onOpenNote = app.openNote;
   const onRefresh = () => void app.invalidateData();
-  const onToast = app.toast;
+  const onToast = useToast();
   const [report, setReport] = useState<AuditReport | null>(null);
   const [loading, setLoading] = useState(true);
   const showSkeleton = useDelayedSkeleton(loading && !report);
@@ -71,7 +73,7 @@ export function HealthView() {
           </p>
         </div>
       </div>
-      {showSkeleton && <HealthSkeleton lang={lang} />}
+      {showSkeleton && <HealthSkeleton />}
       {report && (
         <>
           <div className="stat-grid health-stats">
@@ -217,7 +219,6 @@ export function HealthView() {
         </>
       )}
       <ConfirmModal
-        lang={lang}
         open={!!repairPrompt}
         title={repairPrompt?.title ?? ""}
         message={repairPrompt?.message ?? ""}

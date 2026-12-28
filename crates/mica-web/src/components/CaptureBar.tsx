@@ -1,8 +1,7 @@
 import { useRef, useState } from "react";
 import { Inbox } from "lucide-react";
 import { RippleButton } from "./ui/ripple-button";
-import type { Lang } from "@/lib/i18n";
-import { tr } from "@/lib/i18n";
+import { useTranslation } from "@/app/preferences";
 import { cn } from "@/lib/utils";
 import "./CaptureBar.scss";
 
@@ -11,15 +10,14 @@ import "./CaptureBar.scss";
 // On mobile the input takes its own row and the button goes
 // full-width. Empty submit just focuses the input.
 export function CaptureBar({
-  lang,
   className,
   onCapture,
 }: {
-  lang: Lang;
   className?: string;
   /** Resolve to clear the input; reject to keep the text. */
   onCapture: (text: string) => Promise<void>;
 }) {
+  const { t } = useTranslation();
   const [text, setText] = useState("");
   const [capturing, setCapturing] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -51,12 +49,11 @@ export function CaptureBar({
         onKeyDown={(e) => {
           if (e.key === "Enter") void capture();
         }}
-        placeholder={tr(
-          lang,
+        placeholder={t(
           "捕获一个想法、链接标题或待整理摘录…",
           "Capture an idea, a link title, or an excerpt to sort later…",
         )}
-        aria-label={tr(lang, "快速捕获", "Quick capture")}
+        aria-label={t("快速捕获", "Quick capture")}
       />
       <RippleButton
         type="button"
@@ -65,7 +62,7 @@ export function CaptureBar({
         disabled={capturing}
         aria-busy={capturing || undefined}
       >
-        {capturing ? tr(lang, "加入中…", "Adding…") : tr(lang, "加入收件箱", "Add to inbox")}
+        {capturing ? t("加入中…", "Adding…") : t("加入收件箱", "Add to inbox")}
       </RippleButton>
     </div>
   );

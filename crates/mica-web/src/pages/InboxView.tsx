@@ -1,4 +1,6 @@
 import { useAppContext } from "@/app/context";
+import { usePreferences } from "@/app/preferences";
+import { useToast } from "@/lib/toast";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { Archive, ArchiveRestore, Clock, Trash2 } from "lucide-react";
 import { apiClient } from "@/lib/api";
@@ -20,10 +22,10 @@ import "./InboxView.scss";
 // captures stay reachable.
 export function InboxView() {
   const app = useAppContext();
-  const { lang, prefs } = app;
+  const { lang, prefs } = usePreferences();
   const onOpenNote = app.openNote;
   const onRefresh = () => void app.invalidateData();
-  const onToast = app.toast;
+  const onToast = useToast();
   const [groups, setGroups] = useState<InboxGroup[]>([]);
   const [archivedView, setArchivedView] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -186,7 +188,7 @@ export function InboxView() {
       </p>
       {!archivedView && (
         <>
-          <CaptureBar lang={lang} onCapture={capture} />
+          <CaptureBar onCapture={capture} />
           <div className="ib-naming">
             <Clock className="size-4" aria-hidden="true" />
             <span>
@@ -199,7 +201,7 @@ export function InboxView() {
           </div>
         </>
       )}
-      {showSkeleton && <InboxSkeleton lang={lang} />}
+      {showSkeleton && <InboxSkeleton />}
       {!loading && groups.length === 0 && (
         <div ref={emptyRef} className="ib-empty">
           <div className="ib-empty-ic" aria-hidden="true">📥</div>

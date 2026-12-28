@@ -5,6 +5,8 @@ import { type Editor } from "@tiptap/core";
 import type { EditorHost } from "../host";
 import { loadCodeWrap, saveCodeWrap } from "@/lib/blockTools";
 import { tr } from "@/lib/i18n";
+import { useTranslation } from "@/app/preferences";
+import { useToast } from "@/lib/toast";
 import { cellSelectionTsv, clearCellSelection } from "../tablesel";
 import {
   ContextMenuItem,
@@ -84,6 +86,8 @@ export function BlockMenuItems({
    * row/col and list item derive from here, not the stale caret. */
   atPos?: number;
 }) {
+  const { lang } = useTranslation();
+  const toast = useToast();
   const Item = variant === "dropdown" ? DropdownMenuItem : ContextMenuItem;
   const Sep = variant === "dropdown" ? DropdownMenuSeparator : ContextMenuSeparator;
   const Sub = variant === "dropdown" ? DropdownMenuSub : ContextMenuSub;
@@ -122,51 +126,51 @@ export function BlockMenuItems({
             // succeeded — a blocked clipboard would lose the content.
             const captured = [...rangeBlocks];
             void (async () => {
-              if (!(await copyText(selectedText ?? "", host))) return;
+              if (!(await copyText(selectedText ?? ""))) return;
               // Delete the captured blocks, not whatever selection is
               // active after the clipboard write resolves.
               if (!deleteCapturedBlocks(editor, captured)) {
-                host.ui.toast(
-                  tr(host.session.lang, "块已变化，未删除（已复制）", "Blocks changed; not deleted (copied)"),
+                toast(
+                  tr(lang, "块已变化，未删除（已复制）", "Blocks changed; not deleted (copied)"),
                   "error",
                 );
               }
             })();
           }}
         >
-          {tr(host.session.lang, `剪切 ${rangeBlocks.length} 个块`, `Cut ${rangeBlocks.length} blocks`)}
+          {tr(lang, `剪切 ${rangeBlocks.length} 个块`, `Cut ${rangeBlocks.length} blocks`)}
         </Item>
-        <Item onSelect={() => void copyText(selectedText ?? "", host)}>
-          {tr(host.session.lang, `复制 ${rangeBlocks.length} 个块`, `Copy ${rangeBlocks.length} blocks`)}
+        <Item onSelect={() => void copyText(selectedText ?? "")}>
+          {tr(lang, `复制 ${rangeBlocks.length} 个块`, `Copy ${rangeBlocks.length} blocks`)}
         </Item>
         <Item onSelect={() => duplicateSelectedBlocks(editor)}>
-          {tr(host.session.lang, "复制块", "Duplicate")}
+          {tr(lang, "复制块", "Duplicate")}
         </Item>
         <Item onSelect={() => moveSelectedBlocks(editor, -1)}>
-          {tr(host.session.lang, "上移块", "Move up")}
+          {tr(lang, "上移块", "Move up")}
         </Item>
         <Item onSelect={() => moveSelectedBlocks(editor, 1)}>
-          {tr(host.session.lang, "下移块", "Move down")}
+          {tr(lang, "下移块", "Move down")}
         </Item>
         <Sep />
         <Sub>
           <SubTrigger>
-            {tr(host.session.lang, `转换为（${rangeBlocks.length} 个块）`, `Turn into (${rangeBlocks.length} blocks)`)}
+            {tr(lang, `转换为（${rangeBlocks.length} 个块）`, `Turn into (${rangeBlocks.length} blocks)`)}
           </SubTrigger>
           <SubContent>
             {TURN_INTO.map((entry) => (
               <Item
                 key={entry.id}
                 disabled={!canTurnIntoBlocks(editor.schema, rangeBlocks, entry.id)}
-                onSelect={() => runTurnIntoBlocks({ editor, blocks: rangeBlocks, id: entry.id, host })}
+                onSelect={() => runTurnIntoBlocks({ editor, blocks: rangeBlocks, id: entry.id })}
               >
-                {tr(host.session.lang, entry.zh, entry.en)}
+                {tr(lang, entry.zh, entry.en)}
               </Item>
             ))}
           </SubContent>
         </Sub>
         <Item className="text-destructive" onSelect={() => deleteSelectedBlocks(editor)}>
-          {tr(host.session.lang, "删除选中块", "Delete selected blocks")}
+          {tr(lang, "删除选中块", "Delete selected blocks")}
         </Item>
       </>
     );
@@ -181,7 +185,7 @@ export function BlockMenuItems({
           void (async () => {
             if (selectedText !== null) {
               const { from, to } = selection;
-              if (!(await copyText(selectedText, host))) return;
+              if (!(await copyText(selectedText))) return;
               const now = editor.state.selection;
               if (now.from === from && now.to === to) {
                 // Cell rectangle: clear the cells, keep the grid.
@@ -197,21 +201,21 @@ export function BlockMenuItems({
                   editor.chain().focus().deleteSelection().run();
                 }
               }
-            } else if (await copyText(blockMarkdown(editor, block), host)) {
+            } else if (await copyText(blockMarkdown(editor, block))) {
               // deleteBlock revalidates the captured pos internally.
               deleteBlock(editor, block);
             }
           })();
         }}
       >
-        {tr(host.session.lang, "剪切", "Cut")}
+        {tr(lang, "剪切", "Cut")}
       </Item>
       <Item
         onSelect={() =>
-          void copyText(selectedText ?? blockMarkdown(editor, block), host)
+          void copyText(selectedText ?? blockMarkdown(editor, block))
         }
       >
-        {tr(host.session.lang, "复制", "Copy")}
+        {tr(lang, "复制", "Copy")}
       </Item>
       <Item
         onSelect={() =>
@@ -228,11 +232,11 @@ export function BlockMenuItems({
           })
         }
       >
-        {tr(host.session.lang, "粘贴", "Paste")}
+        {tr(lang, "粘贴", "Paste")}
       </Item>
       <Sep />
       <Sub>
-        <SubTrigger>{tr(host.session.lang, "转换为", "Turn into")}</SubTrigger>
+        <SubTrigger>{tr(lang, "转换为", "Turn into")}</SubTrigger>
         <SubContent>
           {TURN_INTO.map((entry) => (
             <Item
@@ -240,26 +244,26 @@ export function BlockMenuItems({
               disabled={!canTurnInto(editor.schema, block.node, entry.id)}
               onSelect={() => turnInto(editor, block, entry.id)}
             >
-              {tr(host.session.lang, entry.zh, entry.en)}
+              {tr(lang, entry.zh, entry.en)}
             </Item>
           ))}
         </SubContent>
       </Sub>
       <Item onSelect={() => actions.onConvertToPage(block)}>
-        {tr(host.session.lang, "转换为页面", "Turn into page")}
+        {tr(lang, "转换为页面", "Turn into page")}
       </Item>
       <Item onSelect={() => actions.onMoveTo(block)}>
-        {tr(host.session.lang, "移动到…", "Move to…")}
+        {tr(lang, "移动到…", "Move to…")}
       </Item>
       <Sep />
       <Item onSelect={() => insertParagraphAfter(editor, block)}>
-        {tr(host.session.lang, "在下方插入块", "Insert block below")}
+        {tr(lang, "在下方插入块", "Insert block below")}
       </Item>
-      <Item onSelect={() => moveBlock(editor, block, -1)}>{tr(host.session.lang, "上移块", "Move up")}</Item>
-      <Item onSelect={() => moveBlock(editor, block, 1)}>{tr(host.session.lang, "下移块", "Move down")}</Item>
-      <Item onSelect={() => duplicateBlock(editor, block)}>{tr(host.session.lang, "复制块", "Duplicate")}</Item>
-      <Item onSelect={() => void copyText(blockMarkdown(editor, block), host)}>
-        {tr(host.session.lang, "复制为 Markdown", "Copy as Markdown")}
+      <Item onSelect={() => moveBlock(editor, block, -1)}>{tr(lang, "上移块", "Move up")}</Item>
+      <Item onSelect={() => moveBlock(editor, block, 1)}>{tr(lang, "下移块", "Move down")}</Item>
+      <Item onSelect={() => duplicateBlock(editor, block)}>{tr(lang, "复制块", "Duplicate")}</Item>
+      <Item onSelect={() => void copyText(blockMarkdown(editor, block))}>
+        {tr(lang, "复制为 Markdown", "Copy as Markdown")}
       </Item>
       {block.node.type.name === "table" && (() => {
         const selectCell = (row: number, col: number) => {
@@ -282,28 +286,28 @@ export function BlockMenuItems({
           <>
             <Sep />
             <Item onSelect={() => { selectCell(row, col); editor.chain().focus().addRowAfter().run(); }}>
-              {tr(host.session.lang, "表格：在下方插入行", "Table: insert row below")}
+              {tr(lang, "表格：在下方插入行", "Table: insert row below")}
             </Item>
             <Item onSelect={() => { selectCell(row, col); editor.chain().focus().addColumnAfter().run(); }}>
-              {tr(host.session.lang, "表格：在右侧插入列", "Table: insert column right")}
+              {tr(lang, "表格：在右侧插入列", "Table: insert column right")}
             </Item>
-            <Item onSelect={() => duplicateTableRow(editor, tableRef, row)}>{tr(host.session.lang, "表格：复制行", "Table: duplicate row")}</Item>
-            <Item onSelect={() => duplicateTableColumn(editor, tableRef, col)}>{tr(host.session.lang, "表格：复制列", "Table: duplicate column")}</Item>
-            <Item onSelect={() => clearTableRow(editor, tableRef, row)}>{tr(host.session.lang, "表格：清空行", "Table: clear row")}</Item>
-            <Item onSelect={() => clearTableColumn(editor, tableRef, col)}>{tr(host.session.lang, "表格：清空列", "Table: clear column")}</Item>
+            <Item onSelect={() => duplicateTableRow(editor, tableRef, row)}>{tr(lang, "表格：复制行", "Table: duplicate row")}</Item>
+            <Item onSelect={() => duplicateTableColumn(editor, tableRef, col)}>{tr(lang, "表格：复制列", "Table: duplicate column")}</Item>
+            <Item onSelect={() => clearTableRow(editor, tableRef, row)}>{tr(lang, "表格：清空行", "Table: clear row")}</Item>
+            <Item onSelect={() => clearTableColumn(editor, tableRef, col)}>{tr(lang, "表格：清空列", "Table: clear column")}</Item>
             <Sub>
-              <SubTrigger>{tr(host.session.lang, "表格：列对齐", "Table: column alignment")}</SubTrigger>
+              <SubTrigger>{tr(lang, "表格：列对齐", "Table: column alignment")}</SubTrigger>
               <SubContent>
-                <Item onSelect={() => alignTableColumn(editor, tableRef, col, "left")}>{tr(host.session.lang, "左对齐", "Align left")}</Item>
-                <Item onSelect={() => alignTableColumn(editor, tableRef, col, "center")}>{tr(host.session.lang, "居中", "Align center")}</Item>
-                <Item onSelect={() => alignTableColumn(editor, tableRef, col, "right")}>{tr(host.session.lang, "右对齐", "Align right")}</Item>
+                <Item onSelect={() => alignTableColumn(editor, tableRef, col, "left")}>{tr(lang, "左对齐", "Align left")}</Item>
+                <Item onSelect={() => alignTableColumn(editor, tableRef, col, "center")}>{tr(lang, "居中", "Align center")}</Item>
+                <Item onSelect={() => alignTableColumn(editor, tableRef, col, "right")}>{tr(lang, "右对齐", "Align right")}</Item>
               </SubContent>
             </Sub>
             <Item className="text-destructive" onSelect={() => { selectCell(row, col); editor.chain().focus().deleteRow().run(); }}>
-              {tr(host.session.lang, "表格：删除行", "Table: delete row")}
+              {tr(lang, "表格：删除行", "Table: delete row")}
             </Item>
             <Item className="text-destructive" onSelect={() => { selectCell(row, col); editor.chain().focus().deleteColumn().run(); }}>
-              {tr(host.session.lang, "表格：删除列", "Table: delete column")}
+              {tr(lang, "表格：删除列", "Table: delete column")}
             </Item>
           </>
         );
@@ -311,14 +315,14 @@ export function BlockMenuItems({
       {block.node.type.name === "codeBlock" && (
         <>
           <Sep />
-          <Item onSelect={() => void copyText(block.node.textContent, host)}>
-            {tr(host.session.lang, "代码：复制代码", "Code: copy code")}
+          <Item onSelect={() => void copyText(block.node.textContent)}>
+            {tr(lang, "代码：复制代码", "Code: copy code")}
           </Item>
-          <Item onSelect={() => { saveCodeWrap(!loadCodeWrap()); host.ui.toast(tr(host.session.lang, "换行偏好已切换（重新打开生效）", "Wrap preference toggled (applies on reopen)")); }}>
-            {tr(host.session.lang, "代码：切换自动换行", "Code: toggle wrap")}
+          <Item onSelect={() => { saveCodeWrap(!loadCodeWrap()); toast(tr(lang, "换行偏好已切换（重新打开生效）", "Wrap preference toggled (applies on reopen)")); }}>
+            {tr(lang, "代码：切换自动换行", "Code: toggle wrap")}
           </Item>
           <Sub>
-            <SubTrigger>{tr(host.session.lang, "代码：语言", "Code: language")}</SubTrigger>
+            <SubTrigger>{tr(lang, "代码：语言", "Code: language")}</SubTrigger>
             <SubContent>
               {["text", "bash", "javascript", "typescript", "python", "rust", "go", "java", "json", "markdown", "mermaid", "sql", "yaml"].map((langId) => (
                 <Item
@@ -352,26 +356,26 @@ export function BlockMenuItems({
           <>
             <Sep />
             <Item onSelect={() => actions.onImageCaption(image.pos, image.kind, caption, image.node)}>
-              {tr(host.session.lang, "图片：图注", "Image: caption")}
+              {tr(lang, "图片：图注", "Image: caption")}
             </Item>
             <Item onSelect={() => actions.onReplaceImage(image.pos, image.kind, image.node)}>
-              {tr(host.session.lang, "图片：替换", "Image: replace")}
+              {tr(lang, "图片：替换", "Image: replace")}
             </Item>
             <Item onSelect={() => {
               const a = document.createElement("a");
               a.href = host.vault.resolveAssetUrl(src); a.download = ""; a.click();
             }}>
-              {tr(host.session.lang, "图片：下载", "Image: download")}
+              {tr(lang, "图片：下载", "Image: download")}
             </Item>
             <Item onSelect={() => window.open(host.vault.resolveAssetUrl(src), "_blank", "noopener,noreferrer")}>
-              {tr(host.session.lang, "图片：全屏", "Image: full screen")}
+              {tr(lang, "图片：全屏", "Image: full screen")}
             </Item>
             <Item onSelect={() =>
               editor.view.dispatch(
                 editor.state.tr.setNodeMarkup(image.pos, undefined, { ...image.node.attrs, width: null, height: null }),
               )
             }>
-              {tr(host.session.lang, "图片：恢复原始宽度", "Image: reset width")}
+              {tr(lang, "图片：恢复原始宽度", "Image: reset width")}
             </Item>
           </>
         );
@@ -397,37 +401,37 @@ export function BlockMenuItems({
           <>
             <Sep />
             <Item onSelect={() => { if (item) addListItemAfter(editor, item); }}>
-              {tr(host.session.lang, "添加列表项", "Add list item")}
+              {tr(lang, "添加列表项", "Add list item")}
             </Item>
             <Item
               className="text-destructive"
               onSelect={() => { if (item) deleteListItem(editor, item); }}
             >
-              {tr(host.session.lang, "删除当前列表项", "Delete current list item")}
+              {tr(lang, "删除当前列表项", "Delete current list item")}
             </Item>
             {block.node.type.name === "orderedList" && (
               <Item onSelect={() => actions.onOrderedStart(block)}>
-                {tr(host.session.lang, "有序列表起始编号…", "Ordered list start number…")}
+                {tr(lang, "有序列表起始编号…", "Ordered list start number…")}
               </Item>
             )}
             <Item onSelect={() => { focusItem(); editor.chain().focus().sinkListItem(itemType).run(); }}>
-              {tr(host.session.lang, "缩进列表项", "Indent item")}
+              {tr(lang, "缩进列表项", "Indent item")}
             </Item>
             <Item onSelect={() => { focusItem(); editor.chain().focus().liftListItem(itemType).run(); }}>
-              {tr(host.session.lang, "取消缩进", "Outdent item")}
+              {tr(lang, "取消缩进", "Outdent item")}
             </Item>
           </>
         );
       })()}
       <Sep />
       <Item onSelect={() => actions.onSourceEdit(block)}>
-        {tr(host.session.lang, "源码编辑此块", "Edit block source")}
+        {tr(lang, "源码编辑此块", "Edit block source")}
       </Item>
       <Item
         className="text-destructive"
         onSelect={() => deleteBlock(editor, block)}
       >
-        {tr(host.session.lang, "删除", "Delete")}
+        {tr(lang, "删除", "Delete")}
       </Item>
     </>
   );

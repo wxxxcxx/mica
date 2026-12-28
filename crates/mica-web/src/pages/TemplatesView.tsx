@@ -1,4 +1,6 @@
 import { useAppContext } from "@/app/context";
+import { usePreferences, useTranslation } from "@/app/preferences";
+import { useToast } from "@/lib/toast";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -19,8 +21,7 @@ import {
 } from "lucide-react";
 import { apiClient } from "@/lib/api";
 import type { TemplateDetail, TemplateInfo } from "@/lib/types";
-import { tr, type Lang } from "@/lib/i18n";
-import type { Prefs } from "@/lib/prefs";
+import { tr } from "@/lib/i18n";
 import { formatDisplay } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { errorMessage } from "@/lib/errorMessage";
@@ -84,7 +85,8 @@ function VarChips({ text }: { text: string }) {
 }
 
 /** Proof skeleton lines: first six non-empty lines, blanks as chips. */
-function TemplateSkeletonLines({ body, lang }: { body: string; lang: Lang }) {
+function TemplateSkeletonLines({ body }: { body: string }) {
+  const { lang } = useTranslation();
   const lines = body
     .split("\n")
     .filter((line) => line.trim().length > 0)
@@ -173,9 +175,10 @@ const ALL_VARS = TEMPLATE_VAR_GROUPS.flatMap((group) => group.vars);
 
 export function TemplatesView() {
   const app = useAppContext();
-  const { lang, prefs, templates } = app;
+  const { templates } = app;
+  const { lang, prefs } = usePreferences();
   const onOpenNote = app.openNote;
-  const onToast = app.toast;
+  const onToast = useToast();
   const [bodies, setBodies] = useState<Record<string, string>>({});
   const loading = !app.collectionReady.templates;
   const showSkeleton = useDelayedSkeleton(loading && templates.length === 0);
@@ -612,7 +615,6 @@ export function TemplatesView() {
               {iconPickerOpen && (
                 <div className="tpl-icon-pop">
                   <EmojiPicker
-                    lang={lang}
                     value={fields.icon}
                     onPick={(emoji) => {
                       patchFields({ icon: emoji });
@@ -1037,7 +1039,7 @@ export function TemplatesView() {
         </label>
       </div>
 
-      {showSkeleton && <TemplatesSkeleton lang={lang} />}
+      {showSkeleton && <TemplatesSkeleton />}
 
       {!loading && templates.length === 0 && (
         <div className="empty-state tpl-empty">
@@ -1097,8 +1099,6 @@ export function TemplatesView() {
               key={tpl.name}
               tpl={tpl}
               body={bodies[tpl.name]}
-              lang={lang}
-              prefs={prefs}
               onEdit={() => openEdit(tpl)}
               onUse={() => setPickerPreset(tpl.name)}
               onDuplicate={() => duplicate(tpl)}
@@ -1110,13 +1110,11 @@ export function TemplatesView() {
 
       <NewNoteModal
         open={pickerPreset !== null}
-        lang={lang}
         folder=""
         templates={templates}
         presetTemplate={pickerPreset ?? undefined}
         busy={creating}
         onClose={() => setPickerPreset(null)}
-        onToast={onToast}
         onCreate={(template, title, clipboard) => {
           setCreating(true);
           void apiClient
@@ -1147,8 +1145,6 @@ export function TemplatesView() {
 function TemplateCard({
   tpl,
   body,
-  lang,
-  prefs,
   onEdit,
   onUse,
   onDuplicate,
@@ -1156,13 +1152,12 @@ function TemplateCard({
 }: {
   tpl: TemplateInfo;
   body: string | undefined;
-  lang: Lang;
-  prefs: Prefs;
   onEdit: () => void;
   onUse: () => void;
   onDuplicate: () => void;
   onDelete: () => void;
 }) {
+  const { lang, prefs } = usePreferences();
   const [deleteArmed, setDeleteArmed] = useState(false);
   const generatedTitle =
     resolveTemplateVars(tpl.title_format ?? "", lang, tpl.name)
@@ -1245,10 +1240,10 @@ function TemplateCard({
           </div>
         )}
         {body !== undefined ? (
-          <TemplateSkeletonLines body={body} lang={lang} />
+          <TemplateSkeletonLines body={body} />
         ) : (
           <DelayedSkeleton>
-            <SampleLinesSkeleton lang={lang} />
+            <SampleLinesSkeleton />
           </DelayedSkeleton>
         )}
       </div>

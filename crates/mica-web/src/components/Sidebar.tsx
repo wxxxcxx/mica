@@ -1,4 +1,5 @@
 import { useAppContext } from "@/app/context";
+import { usePreferences } from "@/app/preferences";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Home,
@@ -49,7 +50,8 @@ export type ViewName =
 
 export function Sidebar({ mobileOpen, onCloseMobile, onCollapse }: { mobileOpen: boolean; onCloseMobile: () => void; onCollapse: () => void }) {
   const app = useAppContext();
-  const { lang, prefs, view, collectionReady, notes, folders, tags, selected, indexStatus, healthCount, inboxCount, trashCount, activeTag, reindexing } = app;
+  const { lang, prefs } = usePreferences();
+  const { view, collectionReady, notes, folders, tags, selected, indexStatus, healthCount, inboxCount, trashCount, activeTag, reindexing } = app;
   const auth = app.auth ?? { auth_enabled: false, authenticated: true };
   const templateCount = app.templates.length;
   const attachmentCount = app.attachments.length;
@@ -185,14 +187,14 @@ export function Sidebar({ mobileOpen, onCloseMobile, onCollapse }: { mobileOpen:
           ))}
           {favorites.length === 0 &&
             (!collectionReady.notes ? (
-              showSkeleton && <SidebarRowsSkeleton lang={lang} rows={2} />
+              showSkeleton && <SidebarRowsSkeleton rows={2} />
             ) : (
               <span className="fav-empty">{tr(lang, "还没有收藏", "No favorites yet")}</span>
             ))}
         </div>
 
         {!(collectionReady.notes && collectionReady.folders) && showSkeleton ? (
-          <SidebarRowsSkeleton lang={lang} rows={7} />
+          <SidebarRowsSkeleton rows={7} />
         ) : (
         <FileTree
           onOpen={(path) => {
@@ -258,7 +260,7 @@ export function Sidebar({ mobileOpen, onCloseMobile, onCollapse }: { mobileOpen:
             )}
             {tags.length === 0 &&
               (!collectionReady.tags ? (
-                showSkeleton && <SidebarTagsSkeleton lang={lang} />
+                showSkeleton && <SidebarTagsSkeleton />
               ) : (
                 <span className="muted-text">{tr(lang, "还没有标签", "No tags yet")}</span>
               ))}

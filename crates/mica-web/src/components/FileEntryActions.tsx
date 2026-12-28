@@ -19,9 +19,8 @@ import {
   type FileEntry,
   type FileEntryIntent,
   type FileEntryResult,
-  type Toast,
 } from "@/lib/fileActions";
-import { tr, type Lang } from "@/lib/i18n";
+import { useTranslation } from "@/app/preferences";
 import { cn } from "@/lib/utils";
 import { ConfirmModal, Modal } from "./ui";
 import { EmojiPicker } from "./EmojiPicker";
@@ -65,11 +64,9 @@ export type FileEntryActions = {
 };
 
 export function useFileEntryActions(options: {
-  lang: Lang;
   allFolders: string[];
   folderIcons: Record<string, string>;
   refresh: (scope?: readonly VaultCollection[]) => void;
-  toast: Toast;
   open: (path: string) => void;
   openHistory: (path: string) => void;
   /** Rename presentation: "modal" is handled here; "inline" hands the
@@ -78,7 +75,8 @@ export function useFileEntryActions(options: {
   renameMode: "modal" | "inline";
   onInlineRename?: (entry: FileEntry) => void;
 }): FileEntryActions {
-  const { lang, allFolders, folderIcons } = options;
+  const { t } = useTranslation();
+  const { allFolders, folderIcons } = options;
   const [dialog, setDialog] = useState<DialogState | null>(null);
   const [busy, setBusy] = useState(false);
   // Latest surface callbacks behind a ref so dispatch/handleMenuAction
@@ -93,10 +91,10 @@ export function useFileEntryActions(options: {
     ): Promise<FileEntryResult> => {
       if (dispatchOptions?.busy) setBusy(true);
       try {
-        const { lang, toast, refresh, open } = latest.current;
+        const { refresh, open } = latest.current;
         const result = await executeFileEntryIntent(
           intent,
-          { api: apiClient, lang, toast, refresh, open },
+          { api: apiClient, refresh, open },
           dispatchOptions?.closeDialog ? () => setDialog(null) : undefined,
         );
         // A guarded no-op (unchanged name) still dismisses its dialog.
@@ -168,12 +166,12 @@ export function useFileEntryActions(options: {
         open={textDialog !== null}
         title={
           textDialog?.kind === "rename-folder"
-            ? tr(lang, "重命名目录", "Rename folder")
+            ? t("重命名目录", "Rename folder")
             : textDialog?.kind === "rename-note"
-              ? tr(lang, "重命名笔记", "Rename note")
+              ? t("重命名笔记", "Rename note")
               : textDialog?.kind === "folder-icon"
-                ? tr(lang, "更换目录图标", "Change folder icon")
-                : tr(lang, "存为模板", "Save as template")
+                ? t("更换目录图标", "Change folder icon")
+                : t("存为模板", "Save as template")
         }
         subtitle={textDialog?.kind === "folder-icon" ? textDialog.path : undefined}
         onClose={() => setDialog(null)}
@@ -186,11 +184,11 @@ export function useFileEntryActions(options: {
                 disabled={busy}
                 onClick={() => void confirm({ type: "folder-icon", path: textDialog.path, icon: null })}
               >
-                <X className="size-3.5" /> {tr(lang, "清除图标", "Clear")}
+                <X className="size-3.5" /> {t("清除图标", "Clear")}
               </button>
             )}
             <button type="button" className="btn btn-outline" onClick={() => setDialog(null)}>
-              {tr(lang, "取消", "Cancel")}
+              {t("取消", "Cancel")}
             </button>
             <button
               type="button"
@@ -207,19 +205,19 @@ export function useFileEntryActions(options: {
                 else void confirm({ type: "folder-icon", path: textDialog.path, icon: textDialog.value });
               }}
             >
-              {tr(lang, "保存", "Save")}
+              {t("保存", "Save")}
             </button>
           </>
         }
       >
         <label className="field-label">
           {textDialog?.kind === "rename-folder"
-            ? tr(lang, "新目录名称", "New folder name")
+            ? t("新目录名称", "New folder name")
             : textDialog?.kind === "rename-note"
-              ? tr(lang, "新的标题（文件名保持不变）", "New title (file name stays the same)")
+              ? t("新的标题（文件名保持不变）", "New title (file name stays the same)")
               : textDialog?.kind === "folder-icon"
-                ? tr(lang, "图标（emoji 或短文本）", "Icon (emoji or short text)")
-                : tr(lang, "模板名称", "Template name")}
+                ? t("图标（emoji 或短文本）", "Icon (emoji or short text)")
+                : t("模板名称", "Template name")}
         </label>
         <Input
           className="setting-input"
@@ -233,14 +231,13 @@ export function useFileEntryActions(options: {
         />
         {textDialog?.kind === "folder-icon" && (
           <EmojiPicker
-            lang={lang}
             value={textDialog.value}
             onPick={(emoji) => setDialog({ ...textDialog, value: emoji })}
           />
         )}
       </Modal>
 
-      <Modal open={dialog?.kind === "move"} title={tr(lang, "移动到", "Move to")} onClose={() => setDialog(null)}>
+      <Modal open={dialog?.kind === "move"} title={t("移动到", "Move to")} onClose={() => setDialog(null)}>
         <div className="move-list">
           <button
             type="button"
@@ -251,7 +248,7 @@ export function useFileEntryActions(options: {
               void confirm({ type: "move", path: dialog.path, isFolder: dialog.isFolder, targetFolder: "" });
             }}
           >
-            <Folder className="size-4" /> {tr(lang, "库根目录", "Vault root")}
+            <Folder className="size-4" /> {t("库根目录", "Vault root")}
           </button>
           {dialog?.kind === "move" &&
             moveTargets(allFolders, dialog.path, dialog.isFolder).map((folder) => (
@@ -271,11 +268,10 @@ export function useFileEntryActions(options: {
       </Modal>
 
       <ConfirmModal
-        lang={lang}
         open={dialog?.kind === "delete"}
-        title={tr(lang, "移到回收站", "Move to trash")}
-        message={tr(lang, "移到回收站后可以随时恢复。", "You can restore it from the trash at any time.")}
-        confirmLabel={tr(lang, "移到回收站", "Move to trash")}
+        title={t("移到回收站", "Move to trash")}
+        message={t("移到回收站后可以随时恢复。", "You can restore it from the trash at any time.")}
+        confirmLabel={t("移到回收站", "Move to trash")}
         danger
         busy={busy}
         onClose={() => setDialog(null)}
@@ -296,16 +292,15 @@ export function useFileEntryActions(options: {
  * surface already had; the action set is identical.
  */
 export function FileEntryMenuItems({
-  lang,
   entry,
   variant,
   onSelect,
 }: {
-  lang: Lang;
   entry: FileEntry;
   variant: "tree" | "files";
   onSelect: (action: FileEntryMenuAction) => void;
 }) {
+  const { t } = useTranslation();
   const item = (action: FileEntryMenuAction, icon: ReactNode, label: string, danger?: boolean) => (
     <button
       type="button"
@@ -320,26 +315,26 @@ export function FileEntryMenuItems({
     <Pencil className="size-3.5" />,
     entry.isFolder
       ? variant === "tree"
-        ? tr(lang, "重命名", "Rename")
-        : tr(lang, "重命名目录", "Rename folder")
+        ? t("重命名", "Rename")
+        : t("重命名目录", "Rename folder")
       : variant === "tree"
-        ? tr(lang, "重命名标题", "Rename title")
-        : tr(lang, "重命名", "Rename"),
+        ? t("重命名标题", "Rename title")
+        : t("重命名", "Rename"),
   );
   const move = item(
     "move",
     <Move className="size-3.5" />,
     variant === "tree"
-      ? tr(lang, "移动", "Move")
+      ? t("移动", "Move")
       : entry.isFolder
-        ? tr(lang, "移动目录到…", "Move folder to…")
-        : tr(lang, "移动到目录…", "Move to folder…"),
+        ? t("移动目录到…", "Move folder to…")
+        : t("移动到目录…", "Move to folder…"),
   );
-  const icon = item("folder-icon", <Sparkles className="size-3.5" />, tr(lang, "更换图标", "Change icon"));
+  const icon = item("folder-icon", <Sparkles className="size-3.5" />, t("更换图标", "Change icon"));
   const remove = item(
     "delete",
     <Trash2 className="size-3.5" />,
-    entry.isFolder ? tr(lang, "删除目录", "Delete folder") : tr(lang, "移到回收站", "Move to trash"),
+    entry.isFolder ? t("删除目录", "Delete folder") : t("移到回收站", "Move to trash"),
     true,
   );
 
@@ -369,11 +364,11 @@ export function FileEntryMenuItems({
       {item(
         "favorite",
         <Star className={cn("size-3.5", entry.favorite && "fill-current text-[var(--brand3)]")} />,
-        entry.favorite ? tr(lang, "取消收藏", "Remove favorite") : tr(lang, "加入收藏", "Add favorite"),
+        entry.favorite ? t("取消收藏", "Remove favorite") : t("加入收藏", "Add favorite"),
       )}
-      {item("duplicate", <Copy className="size-3.5" />, tr(lang, "创建副本", "Duplicate"))}
-      {item("history", <History className="size-3.5" />, tr(lang, "版本历史", "Version history"))}
-      {item("save-template", <LayoutTemplate className="size-3.5" />, tr(lang, "存为模板", "Save as template"))}
+      {item("duplicate", <Copy className="size-3.5" />, t("创建副本", "Duplicate"))}
+      {item("history", <History className="size-3.5" />, t("版本历史", "Version history"))}
+      {item("save-template", <LayoutTemplate className="size-3.5" />, t("存为模板", "Save as template"))}
       <div className="menu-sep" />
       {remove}
     </>

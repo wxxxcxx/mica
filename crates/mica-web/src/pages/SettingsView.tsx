@@ -1,4 +1,6 @@
 import { useAppContext } from "@/app/context";
+import { usePreferences } from "@/app/preferences";
+import { useToast } from "@/lib/toast";
 import { useEffect, useMemo, useState } from "react";
 import {
   Sliders,
@@ -75,13 +77,14 @@ type VaultDraft = {
 
 export function SettingsView() {
   const app = useAppContext();
-  const { lang, prefs, setPrefs, indexStatus, reindexing, trashCount, healthCount } = app;
+  const { indexStatus, reindexing, trashCount, healthCount } = app;
+  const { lang, prefs, setPrefs } = usePreferences();
   const auth = app.auth ?? { auth_enabled: false, authenticated: true };
   const onReindex = () => void app.reindex();
   const onNavigate = app.navigate;
   const onRefresh = () => void app.invalidateData();
   const onLogout = () => void app.logout();
-  const onToast = app.toast;
+  const onToast = useToast();
   const [tab, setTab] = useState<Tab>("general");
   const [mobileDetail, setMobileDetail] = useState(false);
   const [config, setConfig] = useState<ResolvedConfig | null>(null);
@@ -806,7 +809,6 @@ export function SettingsView() {
                 )}
               </div>
               <ConfirmModal
-                lang={lang}
                 open={resetAllConfirm}
                 title={tr(lang, "恢复全部默认快捷键？", "Reset all shortcuts?")}
                 message={tr(
@@ -1274,7 +1276,6 @@ export function SettingsView() {
       </div>
 
       <ConfirmModal
-        lang={lang}
         open={emptyTrashConfirm}
         title={tr(lang, "清空回收站", "Empty trash")}
         message={tr(lang, "清空后无法恢复。确定要彻底删除回收站里的全部内容吗？", "This cannot be undone. Permanently delete everything in the trash?")}

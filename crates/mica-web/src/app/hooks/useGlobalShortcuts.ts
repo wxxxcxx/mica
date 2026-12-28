@@ -3,14 +3,14 @@
 // always closes over current shell state, exactly as it did inline
 // in the app layout.
 import { useEffect, type Dispatch, type SetStateAction } from "react";
-import { tr, type Lang } from "@/lib/i18n";
-import { matchesShortcut, type Prefs } from "@/lib/prefs";
+import { tr } from "@/lib/i18n";
+import { matchesShortcut } from "@/lib/prefs";
+import { usePreferences } from "@/app/preferences";
+import { useToast } from "@/lib/toast";
 import type { NoteDetail } from "@/lib/types";
 import type { ViewName } from "@/components/Sidebar";
 
 export type UseGlobalShortcutsOptions = {
-  prefs: Prefs;
-  lang: Lang;
   view: ViewName;
   note: NoteDetail | null;
   searchQuery: string;
@@ -20,22 +20,17 @@ export type UseGlobalShortcutsOptions = {
   setRightOpen: Dispatch<SetStateAction<boolean>>;
   setSidebarOpen: Dispatch<SetStateAction<boolean>>;
   focusMode: boolean;
-  resolvedTheme: "light" | "dark";
   openSearch: (seed?: string) => void;
   navigate: (view: ViewName, options?: { replace?: boolean; query?: string }) => void;
-  toggleTheme: (next: "light" | "dark") => void;
   toggleFocusMode: () => void;
   openNewNote: () => void;
   goBack: () => void;
   goForward: () => void;
   reindex: () => Promise<void>;
-  toast: (text: string, tone?: "info" | "error" | "success") => void;
 };
 
 export function useGlobalShortcuts(options: UseGlobalShortcutsOptions) {
   const {
-    prefs,
-    lang,
     view,
     note,
     searchQuery,
@@ -45,17 +40,16 @@ export function useGlobalShortcuts(options: UseGlobalShortcutsOptions) {
     setRightOpen,
     setSidebarOpen,
     focusMode,
-    resolvedTheme,
     openSearch,
     navigate,
-    toggleTheme,
     toggleFocusMode,
     openNewNote,
     goBack,
     goForward,
     reindex,
-    toast,
   } = options;
+  const { prefs, lang, resolvedTheme, toggleTheme } = usePreferences();
+  const toast = useToast();
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       // Inside the editor Mod-K is the link editor: ProseMirror

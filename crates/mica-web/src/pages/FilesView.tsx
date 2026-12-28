@@ -1,4 +1,5 @@
 import { useAppContext } from "@/app/context";
+import { usePreferences } from "@/app/preferences";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ChevronRight,
@@ -35,22 +36,20 @@ type DialogState = { kind: "new-note-template"; parent: string; template: string
 
 export function FilesView({ currentDir }: { currentDir: string | null }) {
   const app = useAppContext();
-  const { lang, prefs, collectionReady, notes, folders, folderIcons, templates, selected } = app;
+  const { collectionReady, notes, folders, folderIcons, templates, selected } = app;
+  const { lang, prefs } = usePreferences();
   const dataReady = collectionReady.notes && collectionReady.folders;
   const onCurrentDirChange = app.drillDir;
   const onOpenNote = app.openNote;
   const onRefresh = (scope?: readonly VaultCollection[]) =>
     void app.invalidateData(scope);
   const onOpenHistory = app.setHistoryPath;
-  const onToast = app.toast;
   const tree = useMemo(() => buildTree(notes, folders), [notes, folders]);
   const allFolders = useMemo(() => allFolderPaths(tree), [tree]);
   const actions = useFileEntryActions({
-    lang,
     allFolders,
     folderIcons,
     refresh: onRefresh,
-    toast: onToast,
     open: onOpenNote,
     openHistory: onOpenHistory,
     // This surface renames in place; the hook hands the entry back and
@@ -275,7 +274,6 @@ export function FilesView({ currentDir }: { currentDir: string | null }) {
     return (
       <Dropdown open={menuPath === key} onClose={() => setMenuPath(null)} className="context-menu files-menu">
         <FileEntryMenuItems
-          lang={lang}
           entry={entry}
           variant="files"
           onSelect={(action) => {
@@ -290,7 +288,7 @@ export function FilesView({ currentDir }: { currentDir: string | null }) {
   return (
     <div className="files-page" ref={pageRef}>
       {!dataReady ? (
-        showSkeleton && <FilesDataSkeleton lang={lang} root={!currentDir} />
+        showSkeleton && <FilesDataSkeleton root={!currentDir} />
       ) : (
         <>
       {!dir && (
@@ -559,7 +557,6 @@ export function FilesView({ currentDir }: { currentDir: string | null }) {
 
       <NewNoteModal
         open={dialog?.kind === "new-note-template"}
-        lang={lang}
         folder={dialog?.kind === "new-note-template" ? dialog.parent : ""}
         templates={templates}
         busy={actions.busy}

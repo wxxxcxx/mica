@@ -2,7 +2,6 @@
 // a complete, inert host so editor tests build the real extension set
 // with one fake object instead of hand-assembling props + ctx casts.
 // Override only the group fields a test actually exercises.
-import { DEFAULT_PREFS } from "../src/lib/prefs";
 import type { EditorHost, EditorHostRef } from "../src/components/tiptap/host";
 
 export type FakeHostOverrides = {
@@ -17,10 +16,8 @@ export function fakeHost(overrides: FakeHostOverrides = {}): EditorHost {
   let linkEditor: (() => void) | null = null;
   const base: EditorHost = {
     session: {
-      lang: "en",
       readOnly: false,
       notePath: "test.md",
-      prefs: { ...DEFAULT_PREFS },
     },
     document: {
       value: "",
@@ -41,7 +38,6 @@ export function fakeHost(overrides: FakeHostOverrides = {}): EditorHost {
       undoAppendToNote: async () => true,
     },
     ui: {
-      toast: () => undefined,
       openWiki: () => undefined,
       openTag: () => undefined,
     },

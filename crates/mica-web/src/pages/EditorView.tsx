@@ -1,5 +1,7 @@
-import type { Lang } from "@/lib/i18n";
 import { useAppContext } from "@/app/context";
+import { usePreferences, useTranslation } from "@/app/preferences";
+import { useToast } from "@/lib/toast";
+import { useIsMobile, useMediaQuery } from "@/lib/useMediaQuery";
 import {
   Suspense,
   lazy,
@@ -134,7 +136,8 @@ function NoteBodyFade({ children }: { children: ReactNode }) {
 
 export function EditorView({ note }: { note: NoteDetail }) {
   const app = useAppContext();
-  const { lang, prefs, attachments, templates } = app;
+  const { attachments, templates } = app;
+  const { lang, prefs } = usePreferences();
   const allNotes = app.notes;
   const onSaved = (updated: NoteDetail) => {
     app.setNote(updated);
@@ -142,7 +145,7 @@ export function EditorView({ note }: { note: NoteDetail }) {
   };
   const onWiki = (target: string, embed: boolean) => void app.handleWiki(target, embed);
   const onOpenTag = app.openTagSearch;
-  const onToast = app.toast;
+  const onToast = useToast();
   const onOpenHistory = () => app.setHistoryPath(note.path);
   const onSaveStateChange = app.setSaveState;
   const onRegisterFlush = app.registerEditorFlush;
@@ -229,15 +232,9 @@ export function EditorView({ note }: { note: NoteDetail }) {
   // completion). Tiptap owns undo/redo in block mode via StarterKit
   // history; this stack must never intercept it (see the key handler).
   const sourceUndoRef = useRef<SourceUndoStacks>({ undo: [], redo: [] });
-  const [propsOpen, setPropsOpen] = useState(() =>
-    typeof window === "undefined" ? true : !window.matchMedia("(max-width: 767px)").matches,
-  );
-  const [isNarrow, setIsNarrow] = useState(() =>
-    typeof window === "undefined" ? false : window.matchMedia("(max-width: 1024px)").matches,
-  );
-  const [isPhone, setIsPhone] = useState(() =>
-    typeof window === "undefined" ? false : window.matchMedia("(max-width: 767px)").matches,
-  );
+  const isPhone = useIsMobile();
+  const isNarrow = useMediaQuery("(max-width: 1024px)");
+  const [propsOpen, setPropsOpen] = useState(() => !isPhone);
   // Source-mode symbol bar: glued to the visual viewport's bottom
   // edge like the mobile editor toolbar (lib/keyboardBar); with
   // the keyboard closed on a phone it rests above the tab bar.
@@ -348,22 +345,6 @@ export function EditorView({ note }: { note: NoteDetail }) {
     retryDelayRef.current = 1000;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [note.path, note.content_hash]);
-
-  useEffect(() => {
-    const narrow = window.matchMedia("(max-width: 1024px)");
-    const phone = window.matchMedia("(max-width: 767px)");
-    const update = () => {
-      setIsNarrow(narrow.matches);
-      setIsPhone(phone.matches);
-    };
-    update();
-    narrow.addEventListener("change", update);
-    phone.addEventListener("change", update);
-    return () => {
-      narrow.removeEventListener("change", update);
-      phone.removeEventListener("change", update);
-    };
-  }, []);
 
   useEffect(() => {
     if (isPhone) setPropsOpen(false);
@@ -980,10 +961,8 @@ export function EditorView({ note }: { note: NoteDetail }) {
   // components/tiptap/host.ts). Rebuilt per render; the editor reads
   // it through a live ref.
   const editorHost = createEditorViewHost({
-    lang,
     readOnly: readingMode,
     notePath: note.path,
-    prefs,
     value: body,
     onChange: (next) => {
       // Synchronous ref update: a flush during unmount or note switch
@@ -995,7 +974,6 @@ export function EditorView({ note }: { note: NoteDetail }) {
     attachments,
     templates,
     isWikiResolved,
-    toast: onToast,
     openWiki: onWiki,
     openTag: onOpenTag,
     toggleSource: toggleSourceMode,
@@ -1221,7 +1199,6 @@ export function EditorView({ note }: { note: NoteDetail }) {
                   onAnchorLost={() => setIconEditOpen(false)}
                 >
                   <EmojiPicker
-                    lang={lang}
                     value={icon}
                     onPick={(emoji) => {
                       setIcon(emoji);
@@ -1593,7 +1570,8 @@ export function EditorView({ note }: { note: NoteDetail }) {
   );
 }
 
-export function EditorEmpty({ lang }: { lang: Lang }) {
+export function EditorEmpty() {
+  const { lang } = useTranslation();
   return (
     <div className="editor-empty">
       <h2>{tr(lang, "选择一篇笔记开始编辑", "Choose a note to start editing")}</h2>

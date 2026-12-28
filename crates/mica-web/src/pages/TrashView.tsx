@@ -1,4 +1,6 @@
 import { useAppContext } from "@/app/context";
+import { usePreferences } from "@/app/preferences";
+import { useToast } from "@/lib/toast";
 import { useEffect, useState } from "react";
 import { RotateCcw, Trash2 } from "lucide-react";
 import { apiClient } from "@/lib/api";
@@ -11,9 +13,9 @@ import { TrashSkeleton, useDelayedSkeleton } from "@/components/LoadingSkeleton"
 
 export function TrashView() {
   const app = useAppContext();
-  const { lang, prefs } = app;
+  const { lang, prefs } = usePreferences();
   const onRefresh = () => void app.invalidateData();
-  const onToast = app.toast;
+  const onToast = useToast();
   const [entries, setEntries] = useState<TrashEntry[]>([]);
   const [purgeId, setPurgeId] = useState<string | null>(null);
   const [emptyConfirm, setEmptyConfirm] = useState(false);
@@ -40,7 +42,7 @@ export function TrashView() {
           <Trash2 className="size-3.5" /> {tr(lang, "清空回收站", "Empty trash")}
         </button>
       </div>
-      {showSkeleton && <TrashSkeleton lang={lang} />}
+      {showSkeleton && <TrashSkeleton />}
       {!loading && entries.length === 0 && (
         <div className="empty-state small">
           <div className="empty-icon">🗑️</div>
@@ -80,7 +82,6 @@ export function TrashView() {
         ))}
       </div>
       <ConfirmModal
-        lang={lang}
         open={!!purgeId}
         title={tr(lang, "彻底删除", "Delete permanently")}
         message={tr(lang, "彻底删除后无法恢复。", "This cannot be undone.")}
@@ -100,7 +101,6 @@ export function TrashView() {
         }}
       />
       <ConfirmModal
-        lang={lang}
         open={emptyConfirm}
         title={tr(lang, "清空回收站", "Empty trash")}
         message={tr(lang, "清空后无法恢复。确定要彻底删除回收站里的全部内容吗？", "This cannot be undone. Permanently delete everything in the trash?")}

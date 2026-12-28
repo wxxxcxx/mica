@@ -1,4 +1,5 @@
-import { tr, type Lang } from "@/lib/i18n";
+import { trCurrent } from "@/lib/i18n";
+import { showToast } from "./toast";
 import { errorMessage } from "./errorMessage";
 import type { VaultCollection } from "./vaultStore";
 
@@ -8,8 +9,6 @@ import type { VaultCollection } from "./vaultStore";
  * this module owns the api mapping, guards, toast wording and the
  * toast/refresh ordering, so the two surfaces cannot drift apart again.
  */
-
-export type Toast = (text: string, tone?: "info" | "error" | "success") => void;
 
 /** A note or folder a menu/dialog acts on. */
 export type FileEntry = {
@@ -49,8 +48,6 @@ export type FileEntryApi = {
 
 export type FileEntryDeps = {
   api: FileEntryApi;
-  lang: Lang;
-  toast: Toast;
   /** Invalidate vault collections after a mutation; no scope = all. */
   refresh: (scope?: readonly VaultCollection[]) => void;
   /** Open a note (duplicate / create-note land on the new note). */
@@ -95,10 +92,10 @@ export async function executeFileEntryIntent(
   deps: FileEntryDeps,
   onCommitted?: () => void,
 ): Promise<FileEntryResult> {
-  const { api, lang, toast, refresh, open } = deps;
+  const { api, refresh, open } = deps;
   // Dialog-backed intents: toast -> close -> refresh (the old run()).
   const committed = (success: string, scope?: readonly VaultCollection[]) => {
-    toast(success, "success");
+    showToast(success, "success");
     onCommitted?.();
     refresh(scope);
   };
@@ -111,30 +108,30 @@ export async function executeFileEntryIntent(
         const target = parent ? `${parent}/${name}` : name;
         if (target === intent.path) return "noop";
         await api.renamePath(intent.path, target);
-        committed(tr(lang, "目录已重命名", "Folder renamed"));
+        committed(trCurrent("目录已重命名", "Folder renamed"));
         return "done";
       }
       case "rename-note": {
         const title = intent.title.trim();
         if (!title) return "noop";
         await api.renameTitle(intent.path, title);
-        committed(tr(lang, "标题已更新", "Title updated"));
+        committed(trCurrent("标题已更新", "Title updated"));
         return "done";
       }
       case "move": {
         if (intent.path === intent.targetFolder) return "noop";
         if (!isMoveTargetAllowed(intent.path, intent.isFolder, intent.targetFolder)) {
-          toast(tr(lang, "不能把目录移动到自己的子目录", "Cannot move a folder into itself"), "error");
+          showToast(trCurrent("不能把目录移动到自己的子目录", "Cannot move a folder into itself"), "error");
           return "failed";
         }
         await api.move(intent.path, moveDestination(intent.path, intent.isFolder, intent.targetFolder));
-        committed(tr(lang, "已移动", "Moved"));
+        committed(trCurrent("已移动", "Moved"));
         return "done";
       }
       case "delete": {
         if (intent.isFolder) await api.deleteFolder(intent.path);
         else await api.deleteNote(intent.path);
-        committed(tr(lang, "已移到回收站", "Moved to trash"));
+        committed(trCurrent("已移到回收站", "Moved to trash"));
         return "done";
       }
       case "folder-icon": {
@@ -142,8 +139,8 @@ export async function executeFileEntryIntent(
         await api.setFolderIcon(intent.path, icon);
         committed(
           icon
-            ? tr(lang, "目录图标已更新", "Folder icon updated")
-            : tr(lang, "已清除目录图标", "Folder icon cleared"),
+            ? trCurrent("目录图标已更新", "Folder icon updated")
+            : trCurrent("已清除目录图标", "Folder icon cleared"),
         );
         return "done";
       }
@@ -151,16 +148,16 @@ export async function executeFileEntryIntent(
         const name = intent.name.trim();
         if (!name) return "noop";
         await api.saveTemplate(intent.path, name);
-        committed(tr(lang, "已存为模板", "Saved as template"), ["templates"]);
+        committed(trCurrent("已存为模板", "Saved as template"), ["templates"]);
         return "done";
       }
       case "favorite": {
         await api.favoriteNote(intent.path, intent.favorite);
         refresh(["notes"]);
-        toast(
+        showToast(
           intent.favorite
-            ? tr(lang, "已加入收藏", "Added to favorites")
-            : tr(lang, "已取消收藏", "Removed from favorites"),
+            ? trCurrent("已加入收藏", "Added to favorites")
+            : trCurrent("已取消收藏", "Removed from favorites"),
           "success",
         );
         return "done";
@@ -169,12 +166,12 @@ export async function executeFileEntryIntent(
         const created = await api.duplicateNote(intent.path);
         refresh();
         open(created.path);
-        toast(tr(lang, "已创建副本", "Duplicate created"), "success");
+        showToast(trCurrent("已创建副本", "Duplicate created"), "success");
         return "done";
       }
       case "create-folder": {
         await api.createFolder(intent.path);
-        committed(tr(lang, "已创建目录", "Folder created"));
+        committed(trCurrent("已创建目录", "Folder created"));
         return "done";
       }
       case "create-note": {
@@ -184,17 +181,17 @@ export async function executeFileEntryIntent(
           template: intent.template || undefined,
         });
         open(created.path);
-        committed(tr(lang, "已创建笔记", "Note created"));
+        committed(trCurrent("已创建笔记", "Note created"));
         return "done";
       }
     }
   } catch (err) {
-    toast(errorMessage(err, fallbackFor(intent, lang)), "error");
+    showToast(errorMessage(err, fallbackFor(intent)), "error");
     return "failed";
   }
 }
 
-function fallbackFor(intent: FileEntryIntent, lang: Lang): string {
+function fallbackFor(intent: FileEntryIntent): string {
   switch (intent.type) {
     case "move":
       return "Move failed";
@@ -203,6 +200,6 @@ function fallbackFor(intent: FileEntryIntent, lang: Lang): string {
     case "duplicate":
       return "Duplicate failed";
     default:
-      return tr(lang, "操作失败", "Operation failed");
+      return trCurrent("操作失败", "Operation failed");
   }
 }

@@ -8,6 +8,7 @@ import { useEffect, useRef } from "react";
 import { useEditor, type Editor } from "@tiptap/react";
 import { TextSelection } from "@tiptap/pm/state";
 import { createDebounced } from "@/lib/debounce";
+import { usePreferences } from "@/app/preferences";
 import type { EditorHost } from "../host";
 import { readingLinkAction } from "@/lib/readingMode";
 import { buildExtensions } from "../build";
@@ -21,6 +22,7 @@ export type UseEditorInstanceOptions = {
 
 export function useEditorInstance(options: UseEditorInstanceOptions) {
   const { host, gripDragRef } = options;
+  const { prefs } = usePreferences();
   // Live host for extension closures: replaced on every render so a
   // note switch (or vault refresh) is visible without recreating the
   // editor.
@@ -68,11 +70,11 @@ export function useEditorInstance(options: UseEditorInstanceOptions) {
       extensions: buildExtensions(hostRef),
       content: host.document.value,
       contentType: "markdown",
-      enableInputRules: host.session.prefs.mdShortcuts,
+      enableInputRules: prefs.mdShortcuts,
       editorProps: {
         attributes: {
           class: "tiptap-doc",
-          spellcheck: String(host.session.prefs.spellcheck),
+          spellcheck: String(prefs.spellcheck),
         },
         handleClick: (_view, _pos, event) => {
           // Reading mode follows Markdown links with a plain click
@@ -149,7 +151,7 @@ export function useEditorInstance(options: UseEditorInstanceOptions) {
     // mdShortcuts is read once when input-rule plugins are built, so
     // toggling it recreates the editor (selection restored below;
     // undo history resets). Everything else reads live refs.
-    [host.session.notePath, host.session.prefs.mdShortcuts],
+    [host.session.notePath, prefs.mdShortcuts],
   );
 
   useEffect(() => {

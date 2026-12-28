@@ -5,6 +5,7 @@ import { Input } from "../../ui/input";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../../ui/tooltip";
 import type { EditorHost } from "../host";
 import { tr } from "@/lib/i18n";
+import { useTranslation } from "@/app/preferences";
 import type { Editor } from "@tiptap/core";
 import { useEffect, useRef } from "react";
 
@@ -23,19 +24,20 @@ export function ImageTools({
   onReplace: (path: string) => void;
   editor: Editor;
 }) {
+  const { lang } = useTranslation();
   const fileRef = useRef<HTMLInputElement>(null);
   const tools: [string, () => void][] = host.session.readOnly
     ? [
         [
-          tr(host.session.lang, "全屏", "Full screen"),
+          tr(lang, "全屏", "Full screen"),
           () => window.open(host.vault.resolveAssetUrl(src), "_blank", "noopener,noreferrer"),
         ],
       ]
     : [
-        [tr(host.session.lang, "图注", "Caption"), onCaption],
-        [tr(host.session.lang, "替换", "Replace"), () => fileRef.current?.click()],
+        [tr(lang, "图注", "Caption"), onCaption],
+        [tr(lang, "替换", "Replace"), () => fileRef.current?.click()],
         [
-          tr(host.session.lang, "全屏", "Full screen"),
+          tr(lang, "全屏", "Full screen"),
           () => window.open(host.vault.resolveAssetUrl(src), "_blank", "noopener,noreferrer"),
         ],
       ];
@@ -62,12 +64,12 @@ export function ImageTools({
         <TooltipTrigger asChild>
           <Button asChild variant="secondary" size="xs" className="h-7 shadow-xs transition-transform motion-safe:active:scale-95">
             <a href={host.vault.resolveAssetUrl(src)} download onMouseDown={(e) => e.stopPropagation()}>
-              {tr(host.session.lang, "下载", "Download")}
+              {tr(lang, "下载", "Download")}
             </a>
           </Button>
         </TooltipTrigger>
         <TooltipContent side="top" sideOffset={6}>
-          {tr(host.session.lang, "下载", "Download")}
+          {tr(lang, "下载", "Download")}
         </TooltipContent>
       </Tooltip>
       <input
@@ -75,7 +77,7 @@ export function ImageTools({
         type="file"
         accept="image/*"
         hidden
-        aria-label={tr(host.session.lang, "替换图片", "Replace image")}
+        aria-label={tr(lang, "替换图片", "Replace image")}
         onChange={(event) => {
           const file = event.target.files?.[0];
           event.target.value = "";
@@ -96,16 +98,15 @@ export function ImageTools({
 }
 
 export function CaptionInput({
-  host,
   value,
   onSave,
   onCancel,
 }: {
-  host: EditorHost;
   value: string;
   onSave: (caption: string) => void;
   onCancel: () => void;
 }) {
+  const { lang } = useTranslation();
   // Escape must truly cancel: cancelling unmounts the input, and the
   // blur fired by that unmount would otherwise save the edited value
   // anyway. The settled flag also stops Enter's blur + a later blur
@@ -116,7 +117,7 @@ export function CaptionInput({
       autoFocus
       className="mica-caption-input h-8 text-center"
       defaultValue={value}
-      aria-label={tr(host.session.lang, "图注", "Caption")}
+      aria-label={tr(lang, "图注", "Caption")}
       onBlur={(event) => {
         if (settledRef.current) return;
         settledRef.current = true;

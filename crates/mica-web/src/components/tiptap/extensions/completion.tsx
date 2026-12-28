@@ -2,7 +2,9 @@ import { CommandEmpty, CommandGroup, CommandItem, CommandList, CommandShortcut }
 import { completionTrailingSpace, matchCompletion, type CompletionTrigger } from "../completion";
 import { SuggestionShell, usePointerSelect } from "../official";
 import type { EditorHost, EditorHostRef } from "../host";
-import { tr, type Lang } from "@/lib/i18n";
+import { tr } from "@/lib/i18n";
+import { getPrefs } from "@/lib/prefs";
+import { useTranslation } from "@/app/preferences";
 import { Extension, type Editor } from "@tiptap/core";
 import { PluginKey } from "@tiptap/pm/state";
 import { ReactRenderer } from "@tiptap/react";
@@ -72,9 +74,9 @@ const SuggestionList = forwardRef<
     items: CompletionItem[];
     command: (item: CompletionItem) => void;
     dismiss: () => void;
-    lang: Lang;
   }
->(function SuggestionList({ items, command, dismiss, lang }, ref) {
+>(function SuggestionList({ items, command, dismiss }, ref) {
+  const { lang } = useTranslation();
   const [selected, setSelected] = useState(0);
   useEffect(() => setSelected(0), [items]);
   useImperativeHandle(ref, () => ({
@@ -135,7 +137,7 @@ const SuggestionList = forwardRef<
   );
 });
 
-function suggestionRender(hostRef: EditorHostRef, pluginKey: PluginKey) {
+function suggestionRender(pluginKey: PluginKey) {
   let renderer: ReactRenderer<SuggestionListHandle> | null = null;
   let unmount: (() => void) | null = null;
   return {
@@ -145,7 +147,6 @@ function suggestionRender(hostRef: EditorHostRef, pluginKey: PluginKey) {
           items: props.items,
           command: props.command,
           dismiss: () => exitSuggestion(props.editor.view, pluginKey),
-          lang: hostRef.current.session.lang,
         },
         editor: props.editor,
       });
@@ -156,7 +157,6 @@ function suggestionRender(hostRef: EditorHostRef, pluginKey: PluginKey) {
         items: props.items,
         command: props.command,
         dismiss: () => exitSuggestion(props.editor.view, pluginKey),
-        lang: hostRef.current.session.lang,
       });
     },
     onKeyDown({ event }: { event: KeyboardEvent }) {
@@ -253,7 +253,7 @@ export function makeCompletion(hostRef: EditorHostRef) {
     name: "micaCompletion",
     addProseMirrorPlugins() {
       const editor = this.editor as Editor;
-      const enabled = () => hostRef.current.session.prefs.wikiComplete;
+      const enabled = () => getPrefs().wikiComplete;
       const wikiKey = new PluginKey("micaWikiCompletion");
       const embedKey = new PluginKey("micaEmbedCompletion");
       const tagKey = new PluginKey("micaTagCompletion");
@@ -281,7 +281,7 @@ export function makeCompletion(hostRef: EditorHostRef) {
               ])
               .run();
           },
-          render: () => suggestionRender(hostRef, wikiKey),
+          render: () => suggestionRender(wikiKey),
         }),
         Suggestion<CompletionItem, CompletionItem>({
           editor,
@@ -309,7 +309,7 @@ export function makeCompletion(hostRef: EditorHostRef) {
               ])
               .run();
           },
-          render: () => suggestionRender(hostRef, embedKey),
+          render: () => suggestionRender(embedKey),
         }),
         Suggestion<CompletionItem, CompletionItem>({
           editor,
@@ -338,7 +338,7 @@ export function makeCompletion(hostRef: EditorHostRef) {
               .insertContent(space ? `${props.label} ` : props.label)
               .run();
           },
-          render: () => suggestionRender(hostRef, tagKey),
+          render: () => suggestionRender(tagKey),
         }),
       ];
     },

@@ -1,6 +1,4 @@
 import { createContext, useContext, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
-import type { Lang } from "@/lib/i18n";
-import type { Prefs } from "@/lib/prefs";
 import type {
   AttachmentInfo,
   AuditReport,
@@ -16,19 +14,19 @@ import type { SaveState } from "@/components/Topbar";
 import type { SearchScope } from "@/pages/SearchPage";
 import type { VaultCollection } from "@/lib/vaultStore";
 
-// Shared application state and callbacks owned by the root layout and
+// Shared application state. Ambient preferences (language, theme,
+// prefs) and toasts are NOT here: see app/preferences.tsx and
+// lib/toast.ts — components consume those directly, never via props.
+// and callbacks owned by the root layout and
 // consumed by the file-route page components. Routing state itself
 // (current view, note path, files directory, search query) lives in the
 // TanStack Router location; the fields below that mirror it are the
 // layout's remembered values for when a page is not active.
 export type AppContextValue = {
-  lang: Lang;
   view: ViewName;
   saveState: SaveState;
   offline: boolean;
   activeTag: string | null;
-  prefs: Prefs;
-  setPrefs: (next: Prefs) => void;
   auth: AuthMe | null;
   // Per-collection readiness: false until that collection first
   // settles (success or failure). Data surfaces gate their skeleton
@@ -79,9 +77,6 @@ export type AppContextValue = {
   // (default all), superseding any in-flight fetch.
   invalidateData: (scope?: readonly VaultCollection[]) => Promise<void>;
   reindex: () => Promise<void>;
-  toast: (text: string, tone?: "info" | "error" | "success") => void;
-  toggleTheme: (next: "light" | "dark") => void;
-  resolvedTheme: "light" | "dark";
   logout: () => Promise<void>;
   registerEditorFlush: (flush: (() => Promise<boolean>) | null) => void;
   flushEditor: () => Promise<boolean>;

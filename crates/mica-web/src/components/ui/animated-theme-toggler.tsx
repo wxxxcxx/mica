@@ -1,11 +1,12 @@
 // Official Magic UI component, vendored from https://magicui.design/r/animated-theme-toggler.json
 "use client"
 
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useRef } from "react"
 import { Moon, Sun } from "lucide-react"
 import { flushSync } from "react-dom"
 
 import { cn } from "@/lib/utils"
+import { useThemePreference } from "@/app/preferences"
 
 export type TransitionVariant =
   | "circle"
@@ -26,13 +27,6 @@ interface AnimatedThemeTogglerProps extends React.ComponentPropsWithoutRef<"butt
   variant?: TransitionVariant
   /** When true, the transition expands from the viewport center instead of the button center. */
   fromCenter?: boolean
-  /**
-   * Controlled theme value. When provided, the parent owns persistence
-   * (e.g. `next-themes`) and this component will not write to localStorage.
-   */
-  theme?: "light" | "dark"
-  /** Called on toggle. Pair with `theme` for controlled usage. */
-  onThemeChange?: (theme: "light" | "dark") => void
 }
 
 function polygonCollapsed(point: string, vertexCount: number): string {
@@ -161,15 +155,12 @@ export const AnimatedThemeToggler = ({
   duration = 400,
   variant,
   fromCenter = false,
-  theme,
-  onThemeChange,
   onClick,
   ...props
 }: AnimatedThemeTogglerProps) => {
   const shape = variant ?? "circle"
-  const isControlled = theme !== undefined
-  const [internalIsDark, setInternalIsDark] = useState(false)
-  const isDark = isControlled ? theme === "dark" : internalIsDark
+  const { resolvedTheme, toggleTheme: setThemePreference } = useThemePreference()
+  const isDark = resolvedTheme === "dark"
   const buttonRef = useRef<HTMLButtonElement>(null)
   const isTransitioningRef = useRef(false)
   const activeAnimRef = useRef<Animation | null>(null)
@@ -192,24 +183,6 @@ export const AnimatedThemeToggler = ({
     }
   }, [cancelAnim])
 
-  useEffect(() => {
-    if (isControlled) return
-
-    const updateTheme = () => {
-      setInternalIsDark(document.documentElement.classList.contains("dark"))
-    }
-
-    updateTheme()
-
-    const observer = new MutationObserver(updateTheme)
-    observer.observe(document.documentElement, {
-      attributes: true,
-      attributeFilter: ["class"],
-    })
-
-    return () => observer.disconnect()
-  }, [isControlled])
-
   const toggleTheme = useCallback(() => {
     const button = buttonRef.current
     if (
@@ -227,16 +200,7 @@ export const AnimatedThemeToggler = ({
       // Always sync the class synchronously so the View Transitions API
       // snapshots the new theme inside the startViewTransition callback.
       document.documentElement.classList.toggle("dark", newTheme)
-      if (isControlled) {
-        onThemeChange?.(newTheme ? "dark" : "light")
-      } else {
-        setInternalIsDark(newTheme)
-        try {
-          localStorage.setItem("theme", newTheme ? "dark" : "light")
-        } catch {
-          // Ignore storage access errors (e.g. private browsing or restricted iframes).
-        }
-      }
+      setThemePreference(newTheme ? "dark" : "light")
     }
 
     const prefersReducedMotion =
@@ -344,8 +308,7 @@ export const AnimatedThemeToggler = ({
     fromCenter,
     duration,
     isDark,
-    isControlled,
-    onThemeChange,
+    setThemePreference,
     cancelAnim,
   ])
 

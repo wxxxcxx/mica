@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import type { Editor } from "@tiptap/core";
 import { tr } from "@/lib/i18n";
-import type { EditorHost } from "../host";
+import { useTranslation } from "@/app/preferences";
 import { setOrderedStart, type BlockRef } from "../blockops";
 import { Button } from "../../ui/button";
 import {
@@ -17,16 +17,14 @@ import { Input } from "../../ui/input";
 
 export function OrderedStartDialog({
   editor,
-  host,
   block,
   onClose,
 }: {
   editor: Editor;
-  host: EditorHost;
   block: BlockRef | null;
   onClose: () => void;
 }) {
-  const lang = host.session.lang;
+  const { lang } = useTranslation();
   const [value, setValue] = useState("1");
 
   useEffect(() => {

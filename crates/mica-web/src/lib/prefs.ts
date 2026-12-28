@@ -248,3 +248,32 @@ export function matchesShortcut(
   if (event.defaultPrevented && !options?.ignoreDefaultPrevented) return false;
   return sameBinding(bindingFromEvent(event), binding);
 }
+
+// Ambient preferences store. Language, theme and the rest of Prefs
+// are environment state, not component parameters: React reads them
+// through usePreferences/useTranslation/useThemePreference
+// (app/preferences.tsx), non-React code (editor extensions, pure
+// helpers) reads getPrefs()/getLang() at call time. Nothing passes
+// lang/theme/prefs down through props or host interfaces.
+let currentPrefs: Prefs | null = null;
+const prefsListeners = new Set<() => void>();
+
+export function getPrefs(): Prefs {
+  if (!currentPrefs) currentPrefs = loadPrefs();
+  return currentPrefs;
+}
+
+export function getLang(): Lang {
+  return getPrefs().language;
+}
+
+export function setPrefs(next: Prefs): void {
+  currentPrefs = next;
+  savePrefs(next);
+  for (const listener of prefsListeners) listener();
+}
+
+export function subscribePrefs(listener: () => void): () => void {
+  prefsListeners.add(listener);
+  return () => prefsListeners.delete(listener);
+}

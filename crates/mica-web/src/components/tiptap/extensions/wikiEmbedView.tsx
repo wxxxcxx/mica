@@ -7,6 +7,7 @@ import { ImageTools, CaptionInput, EmbedResizeHandles } from "./imageTools";
 import { IMAGE_EXT } from "./shared";
 import { resolveAssetPath } from "@/lib/assetResolve";
 import { tr } from "@/lib/i18n";
+import { useTranslation } from "@/app/preferences";
 import type { Editor } from "@tiptap/core";
 import { NodeViewWrapper, type ReactNodeViewProps } from "@tiptap/react";
 import { useEffect, useRef, useState } from "react";
@@ -61,7 +62,6 @@ export function WikiEmbedView({ node, hostRef, updateAttributes, selected, edito
         </span>
         {editingCaption ? (
           <CaptionInput
-            host={host}
             value={caption}
             onSave={(next) => { updateAttributes({ caption: next }); setEditingCaption(false); }}
             onCancel={() => setEditingCaption(false)}
@@ -95,6 +95,7 @@ function WikiEmbedMedia({
 }) {
   useReadOnlyTick(editor);
   const host = hostRef.current;
+  const { lang } = useTranslation();
   const target = String(node.attrs.target ?? "");
   const label = String(node.attrs.alias || target);
   const [preview, setPreview] = useState<string | null>(null);
@@ -190,7 +191,7 @@ function WikiEmbedMedia({
               runMediaAction();
             }}
           >
-            {tr(host.session.lang, "打开", "Open")}
+            {tr(lang, "打开", "Open")}
           </button>
         )}
       </NodeViewWrapper>

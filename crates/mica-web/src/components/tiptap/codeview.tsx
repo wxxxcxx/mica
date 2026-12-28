@@ -14,7 +14,9 @@ import { NodeViewContent, NodeViewWrapper, ReactNodeViewRenderer, type ReactNode
 const CodeContent = NodeViewContent as React.ElementType;
 import { Type, Check, Copy, Eye, WrapText } from "lucide-react";
 import { isCaptionParagraph } from "./missing";
-import { tr, type Lang } from "@/lib/i18n";
+import { tr } from "@/lib/i18n";
+import { useThemePreference, useTranslation } from "@/app/preferences";
+import { useToast } from "@/lib/toast";
 import { CODE_LANGUAGES, loadCodeWrap, saveCodeWrap } from "@/lib/blockTools";
 import { errorMessage } from "@/lib/errorMessage";
 import { useReadOnlyTick } from "./extensions";
@@ -118,39 +120,25 @@ export function makeMermaidGuard() {
 function MermaidBlock({
   block,
   code,
-  lang,
   minHeight,
   onDoubleClick,
   onMeasuredHeight,
 }: {
   block: string;
   code: string;
-  lang: Lang;
   /** Reserved height so preview/source toggling does not jump. */
   minHeight: number;
   onDoubleClick: () => void;
   onMeasuredHeight: (height: number) => void;
 }) {
+  const { lang } = useTranslation();
   const [svg, setSvg] = useState<string>("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-  const [theme, setTheme] = useState(
-    () => document.documentElement.dataset.theme ?? "light",
-  );
+  const { resolvedTheme: theme } = useThemePreference();
   const previewHostRef = useRef<HTMLDivElement>(null);
 
-  // Re-render when the app theme flips (the SVG bakes in its palette).
-  useEffect(() => {
-    const observer = new MutationObserver(() => {
-      setTheme(document.documentElement.dataset.theme ?? "light");
-    });
-    observer.observe(document.documentElement, {
-      attributes: true,
-      attributeFilter: ["data-theme", "class"],
-    });
-    return () => observer.disconnect();
-  }, []);
-
+  // Theme flips re-render via useThemePreference (SVG bakes palette).
   // Report the rendered height so the source view can reserve the
   // same space (size stability across the preview/source toggle).
   useEffect(() => {
@@ -173,7 +161,7 @@ function MermaidBlock({
       try {
         const mod = await import("mermaid");
         const mermaid = mod.default;
-        const dark = document.documentElement.dataset.theme === "dark";
+        const dark = theme === "dark";
         mermaid.initialize({
           startOnLoad: false,
           securityLevel: "strict",
@@ -240,6 +228,8 @@ function MermaidBlock({
 function CodeBlockView({ node, updateAttributes, editor, getPos, selected, hostRef }: ReactNodeViewProps & { hostRef: EditorHostRef }) {
   useReadOnlyTick(editor);
   const host = hostRef.current;
+  const { lang } = useTranslation();
+  const toast = useToast();
   const rawLanguage = String(node.attrs.language ?? "");
   const [language, ...restParts] = rawLanguage.split(/\s+/);
   const infoRest = restParts.join(" ");
@@ -394,7 +384,7 @@ function CodeBlockView({ node, updateAttributes, editor, getPos, selected, hostR
               className="mica-code-lang-btn mono h-6 text-muted-foreground transition-transform motion-safe:active:scale-95"
               aria-expanded={langOpen}
               disabled={host.session.readOnly}
-              aria-label={tr(host.session.lang, "代码语言", "Code language")}
+              aria-label={tr(lang, "代码语言", "Code language")}
               onMouseDown={(event) => event.preventDefault()}
             >
               {language || "text"}
@@ -405,7 +395,7 @@ function CodeBlockView({ node, updateAttributes, editor, getPos, selected, hostR
             side="bottom"
             sideOffset={6}
             className="mica-command-popover w-52"
-            aria-label={tr(host.session.lang, "选择代码语言", "Choose code language")}
+            aria-label={tr(lang, "选择代码语言", "Choose code language")}
             onCloseAutoFocus={(event) => event.preventDefault()}
           >
             <MotionIn>
@@ -418,8 +408,8 @@ function CodeBlockView({ node, updateAttributes, editor, getPos, selected, hostR
                 <CommandInput
                   autoFocus
                   value={langQuery}
-                  placeholder={tr(host.session.lang, "搜索语言", "Search language")}
-                  aria-label={tr(host.session.lang, "搜索语言", "Search language")}
+                  placeholder={tr(lang, "搜索语言", "Search language")}
+                  aria-label={tr(lang, "搜索语言", "Search language")}
                   onValueChange={(value) => {
                     setLangQuery(value);
                     const first = CODE_LANGUAGES.find((entry) =>
@@ -430,7 +420,7 @@ function CodeBlockView({ node, updateAttributes, editor, getPos, selected, hostR
                   onKeyDown={(event) => event.stopPropagation()}
                 />
                 <CommandList className="max-h-[220px]">
-                  <CommandEmpty>{tr(host.session.lang, "没有匹配的语言", "No matching language")}</CommandEmpty>
+                  <CommandEmpty>{tr(lang, "没有匹配的语言", "No matching language")}</CommandEmpty>
                   <CommandGroup>
                     {languages.map((entry) => (
                       <CommandItem
@@ -465,7 +455,7 @@ function CodeBlockView({ node, updateAttributes, editor, getPos, selected, hostR
         <span className="mica-code-actions">
           {isMermaid && !host.session.readOnly && (
             <TipButton
-              label={preview ? tr(host.session.lang, "编辑源码", "Edit source") : tr(host.session.lang, "预览", "Preview")}
+              label={preview ? tr(lang, "编辑源码", "Edit source") : tr(lang, "预览", "Preview")}
               className="size-[26px] text-muted-foreground transition-transform motion-safe:active:scale-90"
               onMouseDown={(event) => event.preventDefault()}
               onClick={() => (preview ? enterSource() : setPreview(true))}
@@ -475,7 +465,7 @@ function CodeBlockView({ node, updateAttributes, editor, getPos, selected, hostR
           )}
           {!host.session.readOnly && (
           <TipButton
-            label={tr(host.session.lang, "说明文字", "Caption")}
+            label={tr(lang, "说明文字", "Caption")}
             aria-pressed={Boolean(captionNode)}
             className={`size-[26px] text-muted-foreground transition-transform motion-safe:active:scale-90 ${captionNode ? "bg-accent text-accent-foreground" : ""}`}
             onMouseDown={(event) => event.preventDefault()}
@@ -485,7 +475,7 @@ function CodeBlockView({ node, updateAttributes, editor, getPos, selected, hostR
           </TipButton>
           )}
           <TipButton
-            label={tr(host.session.lang, "自动换行", "Wrap code")}
+            label={tr(lang, "自动换行", "Wrap code")}
             aria-pressed={wrap}
             className={`size-[26px] text-muted-foreground transition-transform motion-safe:active:scale-90 ${wrap ? "bg-accent text-accent-foreground" : ""}`}
             onMouseDown={(event) => event.preventDefault()}
@@ -499,14 +489,14 @@ function CodeBlockView({ node, updateAttributes, editor, getPos, selected, hostR
             <WrapText className="size-3.5" />
           </TipButton>
           <TipButton
-            label={copied ? tr(host.session.lang, "已复制", "Copied") : tr(host.session.lang, "复制代码", "Copy code")}
+            label={copied ? tr(lang, "已复制", "Copied") : tr(lang, "复制代码", "Copy code")}
             className="size-[26px] text-muted-foreground transition-transform motion-safe:active:scale-90"
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => {
               void (async () => {
                 if (!navigator.clipboard?.writeText) {
-                  host.ui.toast(
-                    tr(host.session.lang, "无法访问剪贴板，请手动复制", "Clipboard unavailable; copy manually"),
+                  toast(
+                    tr(lang, "无法访问剪贴板，请手动复制", "Clipboard unavailable; copy manually"),
                     "error",
                   );
                   return;
@@ -519,8 +509,8 @@ function CodeBlockView({ node, updateAttributes, editor, getPos, selected, hostR
                   }
                   copiedTimerRef.current = window.setTimeout(() => setCopied(false), 1400);
                 } catch {
-                  host.ui.toast(
-                    tr(host.session.lang, "无法访问剪贴板，请手动复制", "Clipboard unavailable; copy manually"),
+                  toast(
+                    tr(lang, "无法访问剪贴板，请手动复制", "Clipboard unavailable; copy manually"),
                     "error",
                   );
                 }
@@ -536,8 +526,8 @@ function CodeBlockView({ node, updateAttributes, editor, getPos, selected, hostR
           <input
             autoFocus
             defaultValue={captionNode?.node.textContent ?? ""}
-            placeholder={tr(host.session.lang, "说明文字（块下斜体行）", "Caption (italic line below)")}
-            aria-label={tr(host.session.lang, "说明文字", "Caption")}
+            placeholder={tr(lang, "说明文字（块下斜体行）", "Caption (italic line below)")}
+            aria-label={tr(lang, "说明文字", "Caption")}
             onBlur={(event) => { if (!captionCancelledRef.current) saveCaption(event.target.value); }}
             onKeyDown={(event) => {
               if (event.key === "Enter") (event.target as HTMLInputElement).blur();
@@ -564,7 +554,6 @@ function CodeBlockView({ node, updateAttributes, editor, getPos, selected, hostR
           <MermaidBlock
             block={`\`\`\`mermaid\n${code}\n\`\`\``}
             code={code}
-            lang={host.session.lang}
             minHeight={stableHeight}
             onDoubleClick={() => { if (!host.session.readOnly) enterSource(); }}
             onMeasuredHeight={setPreviewHeight}

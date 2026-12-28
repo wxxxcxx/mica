@@ -1,18 +1,13 @@
 import { useState, type FormEvent } from "react";
 import { apiClient, ApiError } from "@/lib/api";
 import type { AuthMe } from "@/lib/types";
-import type { Lang } from "@/lib/i18n";
 import { tr } from "@/lib/i18n";
+import { useTranslation } from "@/app/preferences";
 import { Input } from "@/components/ui/input";
 import { ShimmerButton } from "@/components/ui/shimmer-button";
 
-export function Login({
-  lang,
-  onSuccess,
-}: {
-  lang: Lang;
-  onSuccess: (me: AuthMe) => void;
-}) {
+export function Login({ onSuccess }: { onSuccess: (me: AuthMe) => void }) {
+  const { lang } = useTranslation();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);

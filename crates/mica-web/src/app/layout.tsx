@@ -4,10 +4,10 @@
 // lives in the hooks; this file is composition and layout markup.
 import { useCallback, useRef, useState } from "react";
 import { Outlet } from "@tanstack/react-router";
-import { toast as sonnerToast } from "sonner";
 import { apiClient } from "@/lib/api";
-import { tr, type Lang } from "@/lib/i18n";
-import { loadPrefs, savePrefs, type Prefs } from "@/lib/prefs";
+import { tr } from "@/lib/i18n";
+import { PreferencesProvider, usePreferences } from "@/app/preferences";
+import { useToast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import { Login } from "@/pages/Login";
 import { Sidebar } from "@/components/Sidebar";
@@ -26,13 +26,20 @@ import { AppContext, type AppContextValue } from "@/app/context";
 import { MainTransition } from "@/app/MainTransition";
 import { MobileTabBar } from "@/app/MobileTabBar";
 import { PRIMARY_VIEWS, useRouteState } from "@/app/hooks/useRouteState";
-import { useTheme } from "@/app/hooks/useTheme";
 import { useScrollChrome } from "@/app/hooks/useScrollChrome";
 import { useNavigation } from "@/app/hooks/useNavigation";
 import { useVaultData } from "@/app/hooks/useVaultData";
 import { useGlobalShortcuts } from "@/app/hooks/useGlobalShortcuts";
 
 export function AppLayout() {
+  return (
+    <PreferencesProvider>
+      <AppShell />
+    </PreferencesProvider>
+  );
+}
+
+function AppShell() {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [paletteQuery, setPaletteQuery] = useState("");
   const [searchScope, setSearchScope] = useState<SearchScope>("all");
@@ -73,21 +80,8 @@ export function AppLayout() {
     },
   });
 
-  const [prefs, setPrefsState] = useState<Prefs>(() => loadPrefs());
-  const lang: Lang = prefs.language;
-
-  const setPrefs = useCallback((next: Prefs) => {
-    setPrefsState(next);
-    savePrefs(next);
-  }, []);
-  const toast = useCallback((text: string, tone: "info" | "error" | "success" = "info") => {
-    const options = { duration: 3600 };
-    if (tone === "error") sonnerToast.error(text, options);
-    else if (tone === "success") sonnerToast.success(text, options);
-    else sonnerToast(text, options);
-  }, []);
-
-  const { resolvedTheme, toggleTheme } = useTheme({ prefs, setPrefs });
+  const { prefs, lang } = usePreferences();
+  const toast = useToast();
   const {
     mainRef,
     pblurTopRef,
@@ -163,12 +157,9 @@ export function AppLayout() {
     selected,
     editorSelectedRef,
     initialPathname,
-    startup: prefs.startup,
     navigateToRoute,
     setLastSelected,
     setLastFilesDir,
-    lang,
-    toast,
     openNote,
     flushEditor,
   });
@@ -240,8 +231,6 @@ export function AppLayout() {
   }
 
   useGlobalShortcuts({
-    prefs,
-    lang,
     view,
     note,
     searchQuery,
@@ -251,29 +240,23 @@ export function AppLayout() {
     setRightOpen,
     setSidebarOpen,
     focusMode,
-    resolvedTheme,
     openSearch,
     navigate,
-    toggleTheme,
     toggleFocusMode,
     openNewNote,
     goBack,
     goForward,
     reindex,
-    toast,
   });
 
   const activeTag = (paletteOpen ? paletteQuery : searchQuery).trim().startsWith("#")
     ? (paletteOpen ? paletteQuery : searchQuery).trim().slice(1).trim() || null
     : null;
   const appContextValue: AppContextValue = {
-    lang,
     view,
     saveState,
     offline,
     activeTag,
-    prefs,
-    setPrefs,
     auth,
     collectionReady,
     collectionError,
@@ -310,9 +293,6 @@ export function AppLayout() {
     refreshData,
     invalidateData,
     reindex,
-    toast,
-    toggleTheme,
-    resolvedTheme,
     logout,
     registerEditorFlush,
     flushEditor,
@@ -336,7 +316,6 @@ export function AppLayout() {
   if (auth?.auth_enabled && !auth.authenticated) {
     return (
       <Login
-        lang={lang}
         onSuccess={(me) => {
           setAuth(me);
           setAuthLoading(false);
@@ -480,7 +459,6 @@ export function AppLayout() {
 
       <NewNoteModal
         open={newNoteOpen}
-        lang={lang}
         folder={newNoteFolder}
         templates={prefs.newNoteTemplatePicker ? templates : []}
         onClose={() => setNewNoteOpen(false)}
@@ -488,7 +466,6 @@ export function AppLayout() {
           setNewNoteOpen(false);
           navigate("templates");
         }}
-        onToast={toast}
         onCreate={(template, title, clipboard) => {
           void apiClient
             .createNote({
@@ -508,20 +485,17 @@ export function AppLayout() {
 
       <HistoryModal
         path={historyPath}
-        lang={lang}
-        prefs={prefs}
         onBeforeRestore={flushEditor}
         onClose={() => setHistoryPath(null)}
         onRestored={() => {
           void invalidateData();
           if (historyPath && historyPath === selected) reloadSelectedNote();
         }}
-        onToast={toast}
       />
 
       {isPrimaryView && <MobileTabBar />}
 
-      <Toaster theme={resolvedTheme} position="bottom-right" offset={16} closeButton />
+      <Toaster position="bottom-right" offset={16} closeButton />
     </div>
     </TooltipProvider>
     </AppContext.Provider>

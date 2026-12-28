@@ -1,4 +1,6 @@
 import { useAppContext } from "@/app/context";
+import { useTranslation } from "@/app/preferences";
+import { useToast } from "@/lib/toast";
 import { useEffect, useRef, useState } from "react";
 import { Download, Link2, Network, Paperclip, Plus, Trash2, Unlink, Upload } from "lucide-react";
 import { apiClient, assetUrl } from "@/lib/api";
@@ -21,7 +23,8 @@ type Tab = "outline" | "links" | "attachments";
 
 export function RightPanel({ note, onClose }: { note: NoteDetail | null; onClose: () => void }) {
   const app = useAppContext();
-  const { lang, attachments } = app;
+  const { attachments } = app;
+  const { lang } = useTranslation();
   const onOpenNote = app.openNote;
   const onOpenTag = app.openTagSearch;
   const onOpenGraphPage = () => app.navigate("graph");
@@ -34,7 +37,7 @@ export function RightPanel({ note, onClose }: { note: NoteDetail | null; onClose
     })();
   };
   const onBeforeAction = app.flushEditor;
-  const onToast = app.toast;
+  const onToast = useToast();
   const [tab, setTab] = useState<Tab>("outline");
   const { ref: tabsRef, thumb: tabsThumb, hasThumb } = useSlidingThumb(tab);
   const [graph, setGraph] = useState<VaultGraph | null>(null);
@@ -378,7 +381,7 @@ export function RightPanel({ note, onClose }: { note: NoteDetail | null; onClose
                 </svg>
               )}
               {!graph && !graphError && showGraphSkeleton && (
-                <GraphCanvasSkeleton lang={lang} compact />
+                <GraphCanvasSkeleton compact />
               )}
             </div>
             <button type="button" className="btn btn-outline w-full mt-3" onClick={onOpenGraphPage}>
@@ -400,7 +403,7 @@ export function RightPanel({ note, onClose }: { note: NoteDetail | null; onClose
             </div>
             {mentions.length === 0 &&
               (showMentionsSkeleton ? (
-                <PreviewLinesSkeleton lang={lang} />
+                <PreviewLinesSkeleton />
               ) : (
                 !mentionsLoading && (
                   <p className="rp-empty">{tr(lang, "没有未链接的提及。", "No unlinked mentions.")}</p>

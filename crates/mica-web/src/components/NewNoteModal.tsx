@@ -2,8 +2,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Check, FileText, LayoutTemplate, PenLine, Search, Tag } from "lucide-react";
 import { apiClient } from "@/lib/api";
 import type { TemplateInfo } from "@/lib/types";
-import type { Lang } from "@/lib/i18n";
-import { tr } from "@/lib/i18n";
+import { useTranslation } from "@/app/preferences";
+import { useToast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import { stripFrontmatter } from "@/lib/markdown";
 import { resolveTemplateVars } from "@/lib/templateFields";
@@ -18,7 +18,6 @@ import { DelayedSkeleton, PreviewLinesSkeleton } from "@/components/LoadingSkele
  */
 export function NewNoteModal({
   open,
-  lang,
   folder,
   templates,
   busy,
@@ -26,10 +25,8 @@ export function NewNoteModal({
   onClose,
   onCreate,
   onManageTemplates,
-  onToast,
 }: {
   open: boolean;
-  lang: Lang;
   folder: string;
   templates: TemplateInfo[];
   busy?: boolean;
@@ -39,8 +36,9 @@ export function NewNoteModal({
   /** title 为 undefined 时由模板 title_format 生成 */
   onCreate: (template: string, title: string | undefined, clipboard?: string) => void;
   onManageTemplates?: () => void;
-  onToast?: (text: string, tone?: "info" | "error" | "success") => void;
 }) {
+  const { lang, t } = useTranslation();
+  const toast = useToast();
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState("");
   const [readingClipboard, setReadingClipboard] = useState(false);
@@ -75,7 +73,7 @@ export function NewNoteModal({
   }, [templates, query]);
 
   const tpl = selected ? (templates.find((t) => t.name === selected) ?? null) : null;
-  const blankTitle = tr(lang, "无标题", "Untitled");
+  const blankTitle = t("无标题", "Untitled");
   const previewTitle = !tpl
     ? blankTitle
     : tpl.title_format
@@ -120,7 +118,7 @@ export function NewNoteModal({
     }
     if (!navigator.clipboard?.readText) {
       onCreate(tpl.name, title, "");
-      onToast?.(tr(lang, "没读到剪贴板，{{clipboard}} 已留空", "Could not read the clipboard — {{clipboard}} left empty"), "info");
+      toast(t("没读到剪贴板，{{clipboard}} 已留空", "Could not read the clipboard — {{clipboard}} left empty"), "info");
       return;
     }
     setReadingClipboard(true);
@@ -129,7 +127,7 @@ export function NewNoteModal({
       .then((text) => onCreate(tpl.name, title, text || ""))
       .catch(() => {
         onCreate(tpl.name, title, "");
-        onToast?.(tr(lang, "没读到剪贴板，{{clipboard}} 已留空", "Could not read the clipboard — {{clipboard}} left empty"), "info");
+        toast(t("没读到剪贴板，{{clipboard}} 已留空", "Could not read the clipboard — {{clipboard}} left empty"), "info");
       })
       .finally(() => setReadingClipboard(false));
   }
@@ -166,13 +164,11 @@ export function NewNoteModal({
   }
 
   const subtitle = folder
-    ? tr(
-        lang,
+    ? t(
         `将创建到「${folder}」· 先选模板，空白笔记是默认`,
         `Create in "${folder}" · Pick a template; blank is the default`,
       )
-    : tr(
-        lang,
+    : t(
         "将创建到库根目录 · 先选模板，空白笔记是默认",
         "Create at the vault root · Pick a template; blank is the default",
       );
@@ -181,7 +177,7 @@ export function NewNoteModal({
     <Modal
       open={open}
       wide
-      title={tr(lang, "新建笔记", "New note")}
+      title={t("新建笔记", "New note")}
       subtitle={subtitle}
       onClose={onClose}
       footer={
@@ -193,17 +189,17 @@ export function NewNoteModal({
               onClick={onManageTemplates}
             >
               <LayoutTemplate className="size-3.5" />
-              {tr(lang, "模板管理", "Templates")}
+              {t("模板管理", "Templates")}
             </button>
           )}
           <button type="button" className="btn btn-ghost" onClick={onClose}>
-            {tr(lang, "取消", "Cancel")}
+            {t("取消", "Cancel")}
           </button>
           <button type="button" className="btn btn-primary" disabled={busy || readingClipboard} onClick={confirm}>
             <PenLine className="size-3.5" />
             {readingClipboard
-              ? tr(lang, "读取剪贴板…", "Reading clipboard…")
-              : tr(lang, "创建笔记", "Create note")}
+              ? t("读取剪贴板…", "Reading clipboard…")
+              : t("创建笔记", "Create note")}
           </button>
         </>
       }
@@ -216,8 +212,8 @@ export function NewNoteModal({
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder={tr(lang, "搜索模板…", "Search templates…")}
-            aria-label={tr(lang, "搜索模板", "Search templates")}
+            placeholder={t("搜索模板…", "Search templates…")}
+            aria-label={t("搜索模板", "Search templates")}
             autoComplete="off"
           />
         </label>
@@ -226,19 +222,18 @@ export function NewNoteModal({
             ref={listRef}
             className="tpl-pick-list"
             role="listbox"
-            aria-label={tr(lang, "选择模板", "Choose a template")}
+            aria-label={t("选择模板", "Choose a template")}
           >
             <TemplateOption
               id=""
               icon="📝"
-              name={tr(lang, "空白笔记", "Blank note")}
-              desc={tr(
-                lang,
+              name={t("空白笔记", "Blank note")}
+              desc={t(
                 "不预置标签和正文，直接开始写。",
                 "No preset tags or body — just start writing.",
               )}
               isBlank
-              defaultLabel={tr(lang, "默认", "Default")}
+              defaultLabel={t("默认", "Default")}
               selected={selected === ""}
               onSelect={() => setSelected("")}
               onConfirm={confirmBlank}
@@ -260,10 +255,9 @@ export function NewNoteModal({
             ))}
             {visible.length === 0 && (
               <div className="tpl-pick-empty">
-                {tr(lang, "没有符合条件的模板", "No matching templates")}
+                {t("没有符合条件的模板", "No matching templates")}
                 <br />
-                {tr(
-                  lang,
+                {t(
                   "仍可创建空白笔记，或去模板管理新建。",
                   "You can still create a blank note, or add one in Templates.",
                 )}
@@ -278,8 +272,7 @@ export function NewNoteModal({
               <p className="tpl-pv-title">{previewTitle}</p>
               {!tpl ? (
                 <p className="tpl-pv-blank">
-                  {tr(
-                    lang,
+                  {t(
                     "空白笔记：没有预置标签和正文，创建后直接写。",
                     "Blank note: no preset tags or body. Create it and start writing.",
                   )}
@@ -291,7 +284,7 @@ export function NewNoteModal({
                       <div className="tpl-pv-prop">
                         <span className="k">
                           <Tag className="size-3.5" />
-                          {tr(lang, "标签", "Tags")}
+                          {t("标签", "Tags")}
                         </span>
                         <span className="v">
                           {tpl.tags.map((tag) => (
@@ -305,7 +298,7 @@ export function NewNoteModal({
                     <div className="tpl-pv-prop">
                       <span className="k">
                         <FileText className="size-3.5" />
-                        {tr(lang, "源文件", "File")}
+                        {t("源文件", "File")}
                       </span>
                       <span className="v mono">
                         {(folder ? `${folder}/` : "") + previewTitle}.md
@@ -315,7 +308,7 @@ export function NewNoteModal({
                   <div className="tpl-pv-body">
                     {previewBody === null ? (
                       <DelayedSkeleton>
-                        <PreviewLinesSkeleton lang={lang} />
+                        <PreviewLinesSkeleton />
                       </DelayedSkeleton>
                     ) : previewBody.trim() ? (
                       resolveTemplateVars(previewBody, lang, previewTitle)
@@ -344,7 +337,7 @@ export function NewNoteModal({
                         })
                     ) : (
                       <p className="tpl-pv-blank">
-                        {tr(lang, "这个模板没有正文骨架。", "This template has no body skeleton.")}
+                        {t("这个模板没有正文骨架。", "This template has no body skeleton.")}
                       </p>
                     )}
                   </div>

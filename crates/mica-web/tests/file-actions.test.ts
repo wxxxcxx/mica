@@ -1,4 +1,6 @@
-import { describe, expect, test } from "bun:test";
+import { afterAll, describe, expect, spyOn, test } from "bun:test";
+import { toast as sonnerToast } from "sonner";
+import { getPrefs, setPrefs } from "@/lib/prefs";
 import {
   executeFileEntryIntent,
   isMoveTargetAllowed,
@@ -38,10 +40,31 @@ describe("moveTargets", () => {
   });
 });
 
+// fileActions shows toasts through the lib/toast singleton (sonner);
+// spy on sonner so toast ordering lands in the same effect log.
+const originalPrefs = getPrefs();
+let toastLog: string[] | null = null;
+const successSpy = spyOn(sonnerToast, "success").mockImplementation(((text: string) => {
+  toastLog?.push(`toast:success:${text}`);
+  return "";
+}) as never);
+const errorSpy = spyOn(sonnerToast, "error").mockImplementation(((text: string) => {
+  toastLog?.push(`toast:error:${text}`);
+  return "";
+}) as never);
+afterAll(() => {
+  successSpy.mockRestore();
+  errorSpy.mockRestore();
+  toastLog = null;
+  setPrefs(originalPrefs);
+});
+
 /** Fake api + effect log, so intent -> api mapping and the
  *  toast/close/refresh ordering are asserted together. */
 function harness(failWith?: Error) {
+  setPrefs({ ...getPrefs(), language: "en" });
   const calls: string[] = [];
+  toastLog = calls;
   const record =
     (name: string, result: unknown = {}) =>
     async (...args: unknown[]) => {
@@ -64,8 +87,6 @@ function harness(failWith?: Error) {
   } as unknown as FileEntryApi;
   const deps: FileEntryDeps = {
     api,
-    lang: "en",
-    toast: (text, tone) => calls.push(`toast:${tone}:${text}`),
     refresh: () => calls.push("refresh"),
     open: (path) => calls.push(`open:${path}`),
   };

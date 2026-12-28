@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Editor } from "@tiptap/core";
 import { ChevronDown, ChevronRight, Plus, Trash2 } from "lucide-react";
 import { tr } from "@/lib/i18n";
+import { useTranslation } from "@/app/preferences";
 import { TextSelection } from "@tiptap/pm/state";
 import {
   foldPluginKey,
@@ -70,6 +71,7 @@ export function FoldOverlay({
   host: EditorHost;
   wrapRef: React.RefObject<HTMLDivElement | null>;
 }) {
+  const { lang } = useTranslation();
   useEditorTick(editor, "fold");
   const [folded, setFolded] = useState<Set<string>>(() => loadFolded(host.session.notePath));
   const foldedRef = useRef(folded);
@@ -175,13 +177,13 @@ export function FoldOverlay({
             aria-expanded={!isFolded}
             title={
               isFolded
-                ? tr(host.session.lang, "展开", "Expand")
-                : tr(host.session.lang, "折叠", "Collapse")
+                ? tr(lang, "展开", "Expand")
+                : tr(lang, "折叠", "Collapse")
             }
             aria-label={
               isFolded
-                ? tr(host.session.lang, "展开", "Expand")
-                : tr(host.session.lang, "折叠", "Collapse")
+                ? tr(lang, "展开", "Expand")
+                : tr(lang, "折叠", "Collapse")
             }
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => {
@@ -222,13 +224,12 @@ export function FoldOverlay({
 
 export function ListItemOverlay({
   editor,
-  host,
   wrapRef,
 }: {
   editor: Editor;
-  host: EditorHost;
   wrapRef: React.RefObject<HTMLDivElement | null>;
 }) {
+  const { lang } = useTranslation();
   useEditorTick(editor, "list");
   const wrap = wrapRef.current;
   if (!wrap) return null;
@@ -249,8 +250,8 @@ export function ListItemOverlay({
     >
       <button
         type="button"
-        title={tr(host.session.lang, "在下方添加列表项", "Add item below")}
-        aria-label={tr(host.session.lang, "添加列表项", "Add list item")}
+        title={tr(lang, "在下方添加列表项", "Add item below")}
+        aria-label={tr(lang, "添加列表项", "Add list item")}
         onMouseDown={(event) => event.preventDefault()}
         onClick={() => addListItemAfter(editor, item)}
       >
@@ -258,8 +259,8 @@ export function ListItemOverlay({
       </button>
       <button
         type="button"
-        title={tr(host.session.lang, "删除此列表项（含子项，可撤销）", "Delete item (with children, undoable)")}
-        aria-label={tr(host.session.lang, "删除列表项", "Delete list item")}
+        title={tr(lang, "删除此列表项（含子项，可撤销）", "Delete item (with children, undoable)")}
+        aria-label={tr(lang, "删除列表项", "Delete list item")}
         onMouseDown={(event) => event.preventDefault()}
         onClick={() => deleteListItem(editor, item)}
       >

@@ -2,17 +2,24 @@
 // text selection links the selection instead of replacing it, and
 // typing an opening bracket/quote/backtick over a selection wraps it
 // (`[[选中]]` converts to a wiki link). Code contexts never trigger.
-import { describe, expect, test } from "bun:test";
+import { afterAll, describe, expect, test } from "bun:test";
 import { getSchema, type Editor, type JSONContent } from "@tiptap/core";
 import { MarkdownManager } from "@tiptap/markdown";
 import { EditorState, TextSelection, type Transaction } from "@tiptap/pm/state";
 import { buildExtensions } from "../src/components/tiptap/build";
 import { fakeHostRef } from "./fakeHost";
+import { getPrefs, setPrefs } from "../src/lib/prefs";
 import { insertPaste, singlePastedUrl } from "../src/components/tiptap/paste";
 import { surroundTransaction } from "../src/components/tiptap/surround";
 
+// Language is ambient prefs, not a host field: set it before
+// building extensions, restore the default afterwards so other
+// test files in the same process see English again.
+setPrefs({ ...getPrefs(), language: "zh" });
+afterAll(() => setPrefs({ ...getPrefs(), language: "en" }));
+
 const hostRef = fakeHostRef({
-  session: { lang: "zh", notePath: "当前.md" },
+  session: { notePath: "当前.md" },
 });
 
 const extensions = buildExtensions(hostRef);

@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import type { Editor } from "@tiptap/core";
 import { tr } from "@/lib/i18n";
+import { useTranslation } from "@/app/preferences";
+import { useToast } from "@/lib/toast";
 import type { EditorHost } from "../host";
 import { errorMessage } from "@/lib/errorMessage";
 import { blockMarkdown, deleteBlock, revalidateBlock, type BlockRef } from "../blockops";
@@ -27,10 +29,10 @@ export function MoveBlockDialog({
   block: BlockRef | null;
   onClose: () => void;
 }) {
-  const lang = host.session.lang;
+  const { lang } = useTranslation();
   const allNotes = host.vault.notes;
   const notePath = host.session.notePath;
-  const onToast = host.ui.toast;
+  const onToast = useToast();
   const [query, setQuery] = useState("");
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);

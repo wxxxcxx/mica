@@ -2,7 +2,8 @@
 import { useEffect, useState } from "react";
 import type { Editor } from "@tiptap/core";
 import { tr } from "@/lib/i18n";
-import type { EditorHost } from "../host";
+import { useTranslation } from "@/app/preferences";
+import { useToast } from "@/lib/toast";
 import { blockMarkdown, replaceBlockWithMarkdown, type BlockRef } from "../blockops";
 import { Button } from "../../ui/button";
 import {
@@ -17,17 +18,15 @@ import { Textarea } from "../../ui/textarea";
 
 export function SourceEditDialog({
   editor,
-  host,
   block,
   onClose,
 }: {
   editor: Editor;
-  host: EditorHost;
   block: BlockRef | null;
   onClose: () => void;
 }) {
-  const lang = host.session.lang;
-  const onToast = host.ui.toast;
+  const { lang } = useTranslation();
+  const onToast = useToast();
   const [draft, setDraft] = useState("");
 
   useEffect(() => {

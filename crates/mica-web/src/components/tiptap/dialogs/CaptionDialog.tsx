@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import type { Editor } from "@tiptap/core";
 import { tr } from "@/lib/i18n";
-import type { EditorHost } from "../host";
+import { useTranslation } from "@/app/preferences";
 import { Button } from "../../ui/button";
 import {
   Dialog,
@@ -25,16 +25,14 @@ export type CaptionTarget = {
 
 export function CaptionDialog({
   editor,
-  host,
   target,
   onClose,
 }: {
   editor: Editor;
-  host: EditorHost;
   target: CaptionTarget | null;
   onClose: () => void;
 }) {
-  const lang = host.session.lang;
+  const { lang } = useTranslation();
   const [value, setValue] = useState("");
 
   useEffect(() => {

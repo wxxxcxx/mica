@@ -1,7 +1,8 @@
 // Helpers shared by the editor menu subsystems (block menu,
 // selection bubble, slash menu, mobile toolbar, link hover).
 import { type Editor } from "@tiptap/core";
-import { tr } from "@/lib/i18n";
+import { trCurrent } from "@/lib/i18n";
+import { showToast } from "@/lib/toast";
 import { turnIntoBlocks, type BlockRef, type TurnIntoId } from "../blockops";
 import type { EditorHost } from "../host";
 import { insertPaste } from "../paste";
@@ -26,17 +27,17 @@ export const TURN_INTO: { id: TurnIntoId; zh: string; en: string }[] = [
 ];
 
 /** Resolves true only when the text actually reached the clipboard. */
-export async function copyText(text: string, host: EditorHost): Promise<boolean> {
+export async function copyText(text: string): Promise<boolean> {
   if (!navigator.clipboard?.writeText) {
-    host.ui.toast(tr(host.session.lang, "无法访问剪贴板，请用快捷键", "Clipboard unavailable; use the shortcut"), "error");
+    showToast(trCurrent("无法访问剪贴板，请用快捷键", "Clipboard unavailable; use the shortcut"), "error");
     return false;
   }
   try {
     await navigator.clipboard.writeText(text);
-    host.ui.toast(tr(host.session.lang, "已复制", "Copied"), "success");
+    showToast(trCurrent("已复制", "Copied"), "success");
     return true;
   } catch {
-    host.ui.toast(tr(host.session.lang, "无法访问剪贴板，请用快捷键", "Clipboard unavailable; use the shortcut"), "error");
+    showToast(trCurrent("无法访问剪贴板，请用快捷键", "Clipboard unavailable; use the shortcut"), "error");
     return false;
   }
 }
@@ -46,25 +47,22 @@ export function runTurnIntoBlocks({
   editor,
   blocks,
   id,
-  host,
 }: {
   editor: Editor;
   blocks: BlockRef[];
   id: TurnIntoId;
-  host: EditorHost;
 }): void {
   const result = turnIntoBlocks(editor, blocks, id);
   if (!result) {
-    host.ui.toast(
-      tr(host.session.lang, "这些块无法转换为该类型", "These blocks cannot turn into that type"),
+    showToast(
+      trCurrent("这些块无法转换为该类型", "These blocks cannot turn into that type"),
       "error",
     );
     return;
   }
   if (result.skipped > 0) {
-    host.ui.toast(
-      tr(
-        host.session.lang,
+    showToast(
+      trCurrent(
         `已转换 ${result.converted} 个块，${result.skipped} 个无法转换已保留`,
         `Turned ${result.converted} blocks; ${result.skipped} could not convert and were kept`,
       ),
@@ -95,7 +93,7 @@ export function pasteFromClipboard({
   };
 }): void {
   if (!navigator.clipboard?.readText) {
-    host.ui.toast(tr(host.session.lang, ...messages.readBlocked), "error");
+    showToast(trCurrent(...messages.readBlocked), "error");
     return;
   }
   const { from, to } = editor.state.selection;
@@ -106,10 +104,10 @@ export function pasteFromClipboard({
       if (!text || editor.isDestroyed) return;
       const now = editor.state.selection;
       if (host.session.notePath !== notePath || now.from !== from || now.to !== to) {
-        host.ui.toast(tr(host.session.lang, ...messages.selectionMoved), "error");
+        showToast(trCurrent(...messages.selectionMoved), "error");
         return;
       }
       insertPaste(editor, text, undefined, { fromMenu: true });
     })
-    .catch(() => host.ui.toast(tr(host.session.lang, ...messages.readBlocked), "error"));
+    .catch(() => showToast(trCurrent(...messages.readBlocked), "error"));
 }

@@ -4,10 +4,11 @@ import { Folder, Home, Inbox, Plus, Search } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { tr } from "@/lib/i18n";
 import { useAppContext } from "@/app/context";
+import { useTranslation } from "@/app/preferences";
 
 export function MobileTabBar() {
+  const { lang } = useTranslation();
   const {
-    lang,
     view,
     inboxCount,
     navigate,

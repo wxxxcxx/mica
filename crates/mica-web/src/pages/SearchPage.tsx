@@ -1,4 +1,5 @@
 import { useAppContext } from "@/app/context";
+import { usePreferences, useThemePreference } from "@/app/preferences";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Clock, FileText, Hash, Paperclip, Search, X } from "lucide-react";
 import { assetUrl } from "@/lib/api";
@@ -25,7 +26,9 @@ function parseTagQuery(raw: string): string | null {
 
 export function SearchPage({ query, onQueryChange }: { query: string; onQueryChange: (next: string) => void }) {
   const app = useAppContext();
-  const { lang, prefs, collectionReady, notes, tags } = app;
+  const { collectionReady, notes, tags } = app;
+  const { lang, prefs } = usePreferences();
+  const { resolvedTheme, toggleTheme } = useThemePreference();
   const dataReady = collectionReady.notes && collectionReady.tags;
   const scope = app.searchScope;
   const onScopeChange = app.setSearchScope;
@@ -39,7 +42,7 @@ export function SearchPage({ query, onQueryChange }: { query: string; onQueryCha
   const onNavigate = app.navigate;
   const onNewNote = app.openNewNote;
   const onReindex = () => void app.reindex();
-  const onToggleTheme = () => app.toggleTheme(app.resolvedTheme === "dark" ? "light" : "dark");
+  const onToggleTheme = () => toggleTheme(resolvedTheme === "dark" ? "light" : "dark");
   const onToggleSource = app.toggleSource;
   const [recent, setRecent] = useState<string[]>(() => loadRecentSearches());
   const inputRef = useRef<HTMLInputElement>(null);
@@ -108,7 +111,7 @@ export function SearchPage({ query, onQueryChange }: { query: string; onQueryCha
 
   const commands: CommandItem[] = useMemo(
     () =>
-      buildCommands(lang, prefs.themeMode, query, {
+      buildCommands(query, {
         onNavigate,
         onNewNote,
         onReindex,
@@ -279,7 +282,7 @@ export function SearchPage({ query, onQueryChange }: { query: string; onQueryCha
 
       <div className="search-page-body" ref={bodyRef} onScroll={(event) => onScrollChange(event.currentTarget.scrollTop)}>
         {!dataReady && !trimmed ? (
-          showSkeleton && <SearchRowsSkeleton lang={lang} />
+          showSkeleton && <SearchRowsSkeleton />
         ) : !trimmed ? (
           <>
             {recent.length > 0 && (
@@ -391,7 +394,7 @@ export function SearchPage({ query, onQueryChange }: { query: string; onQueryCha
                 {hits.slice(0, 20).map((hit) => hitRow(hit, "tags"))}
               </section>
             )}
-            {searching && hits.length === 0 && showSkeleton && <SearchRowsSkeleton lang={lang} />}
+            {searching && hits.length === 0 && showSkeleton && <SearchRowsSkeleton />}
             {!hasResults && !searching && (
               <div className="search-empty">
                 {tr(lang, `没有匹配「#${tagQuery ?? ""}」的标签或笔记`, `No tags or notes match “#${tagQuery ?? ""}”`)}
@@ -400,7 +403,7 @@ export function SearchPage({ query, onQueryChange }: { query: string; onQueryCha
           </>
         ) : (
           <>
-            {searching && hits.length === 0 && showSkeleton && <SearchRowsSkeleton lang={lang} />}
+            {searching && hits.length === 0 && showSkeleton && <SearchRowsSkeleton />}
             {grouped.title.length > 0 && (
               <section className="search-group">
                 <div className="search-group-head">

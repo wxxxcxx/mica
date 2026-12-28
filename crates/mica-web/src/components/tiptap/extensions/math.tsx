@@ -6,6 +6,7 @@ import { useTapTracker } from "../tapmodel";
 import { useReadOnlyTick } from "./readOnlyGuard";
 import type { EditorHostRef } from "../host";
 import { tr } from "@/lib/i18n";
+import { useTranslation } from "@/app/preferences";
 import { InputRule } from "@tiptap/core";
 import { InlineMath, BlockMath } from "@tiptap/extension-mathematics";
 import { NodeViewWrapper, ReactNodeViewRenderer, type ReactNodeViewProps } from "@tiptap/react";
@@ -16,16 +17,15 @@ import { useEffect, useRef, useState } from "react";
 function MathEditor({
   latex,
   block,
-  hostRef,
   onSave,
   onCancel,
 }: {
   latex: string;
   block: boolean;
-  hostRef: EditorHostRef;
   onSave: (latex: string) => void;
   onCancel: () => void;
 }) {
+  const { lang } = useTranslation();
   const [draft, setDraft] = useState(latex);
   const previewRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -43,7 +43,7 @@ function MathEditor({
         value={draft}
         rows={block ? 3 : 1}
         className="mono min-h-0 resize-y text-[13.5px]"
-        aria-label={tr(hostRef.current.session.lang, "TeX 公式", "TeX formula")}
+        aria-label={tr(lang, "TeX 公式", "TeX formula")}
         onChange={(event) => setDraft(event.target.value)}
         onKeyDown={(event) => {
           if (event.key === "Enter" && (event.metaKey || event.ctrlKey || !block)) {
@@ -66,7 +66,7 @@ function MathEditor({
           onMouseDown={(e) => e.preventDefault()}
           onClick={() => onSave(draft.trim())}
         >
-          {tr(hostRef.current.session.lang, "确定", "Done")}
+          {tr(lang, "确定", "Done")}
         </Button>
         <Button
           type="button"
@@ -76,7 +76,7 @@ function MathEditor({
           onMouseDown={(e) => e.preventDefault()}
           onClick={onCancel}
         >
-          {tr(hostRef.current.session.lang, "取消", "Cancel")}
+          {tr(lang, "取消", "Cancel")}
         </Button>
       </span>
     </div>
@@ -86,6 +86,7 @@ function MathEditor({
 function makeMathView(block: boolean, hostRef: EditorHostRef) {
   return function MathView({ node, updateAttributes, editor, getPos, selected }: ReactNodeViewProps) {
     useReadOnlyTick(editor);
+    const { lang } = useTranslation();
     const [editing, setEditing] = useState(false);
     const ref = useRef<HTMLElement>(null);
     const latex = String(node.attrs.latex ?? "");
@@ -144,11 +145,11 @@ function makeMathView(block: boolean, hostRef: EditorHostRef) {
             <button
               type="button"
               className="mica-math-edit-btn"
-              aria-label={tr(hostRef.current.session.lang, "编辑公式", "Edit formula")}
+              aria-label={tr(lang, "编辑公式", "Edit formula")}
               onMouseDown={(event) => event.preventDefault()}
               onClick={() => setEditing(true)}
             >
-              {tr(hostRef.current.session.lang, "编辑", "Edit")}
+              {tr(lang, "编辑", "Edit")}
             </button>
           )}
           <PopoverContent
@@ -156,14 +157,13 @@ function makeMathView(block: boolean, hostRef: EditorHostRef) {
             side="bottom"
             sideOffset={8}
             className="mica-math-popover w-80"
-            aria-label={tr(hostRef.current.session.lang, "编辑公式", "Edit formula")}
+            aria-label={tr(lang, "编辑公式", "Edit formula")}
             onCloseAutoFocus={(event) => event.preventDefault()}
           >
             <MotionIn>
               <MathEditor
                 latex={latex}
                 block={block}
-                hostRef={hostRef}
                 onSave={(next) => {
                   updateAttributes({ latex: next });
                   closeEditor();

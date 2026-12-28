@@ -2,9 +2,8 @@ import { useEffect, useState } from "react";
 import { GitCommit, History, RefreshCw, RotateCcw, AlertTriangle, Check } from "lucide-react";
 import { apiClient } from "@/lib/api";
 import type { HistoryCommit, HistoryRevisionContent, HistoryStatus } from "@/lib/types";
-import type { Lang } from "@/lib/i18n";
-import { tr } from "@/lib/i18n";
-import type { Prefs } from "@/lib/prefs";
+import { usePreferences } from "@/app/preferences";
+import { useToast } from "@/lib/toast";
 import { formatDateTime } from "@/lib/format";
 import { ConfirmModal, Modal } from "./ui";
 import ReactMarkdown from "react-markdown";
@@ -15,21 +14,17 @@ import { HistorySkeleton, useDelayedSkeleton } from "@/components/LoadingSkeleto
 
 export function HistoryModal({
   path,
-  lang,
-  prefs,
   onBeforeRestore,
   onClose,
   onRestored,
-  onToast,
 }: {
   path: string | null;
-  lang: Lang;
-  prefs: Prefs;
   onBeforeRestore?: () => Promise<boolean>;
   onClose: () => void;
   onRestored: () => void;
-  onToast: (text: string, tone?: "info" | "error" | "success") => void;
 }) {
+  const { prefs, t } = usePreferences();
+  const toast = useToast();
   const [status, setStatus] = useState<HistoryStatus | null>(null);
   const [commits, setCommits] = useState<HistoryCommit[]>([]);
   const [selectedRev, setSelectedRev] = useState<string | null>(null);
@@ -59,7 +54,7 @@ export function HistoryModal({
           setSelectedRev((current) => current ?? items[0]?.rev ?? null);
         });
       })
-      .catch(() => onToast(tr(lang, "版本历史暂时读不到。", "History is unavailable right now."), "error"))
+      .catch(() => toast(t("版本历史暂时读不到。", "History is unavailable right now."), "error"))
       .finally(() => setLoading(false));
   };
 
@@ -97,12 +92,12 @@ export function HistoryModal({
         );
       })
       .catch(() => {
-        if (!cancelled) onToast(tr(lang, "这个旧版本暂时读不到。", "That version is unavailable right now."), "error");
+        if (!cancelled) toast(t("这个旧版本暂时读不到。", "That version is unavailable right now."), "error");
       });
     return () => {
       cancelled = true;
     };
-  }, [path, selectedRev, commits, lang, onToast]);
+  }, [path, selectedRev, commits, t, toast]);
 
   async function initHistory() {
     setInitializing(true);
@@ -111,9 +106,9 @@ export function HistoryModal({
       setStatus(next);
       load();
       onRestored();
-      onToast(tr(lang, "版本历史已开启", "Version history enabled"), "success");
+      toast(t("版本历史已开启", "Version history enabled"), "success");
     } catch (err) {
-      onToast(tr(lang, "开启版本历史失败，请稍后重试。", "Could not enable history; try again later."), "error");
+      toast(t("开启版本历史失败，请稍后重试。", "Could not enable history; try again later."), "error");
     } finally {
       setInitializing(false);
     }
@@ -128,14 +123,14 @@ export function HistoryModal({
       setRestoreRev(null);
       onRestored();
       load();
-      onToast(
+      toast(
         report.pre_restore_commit
-          ? tr(lang, "已恢复到旧版本（当前修改已先自动记录）", "Restored (current edits were saved first)")
-          : tr(lang, "已恢复到旧版本", "Restored to older version"),
+          ? t("已恢复到旧版本（当前修改已先自动记录）", "Restored (current edits were saved first)")
+          : t("已恢复到旧版本", "Restored to older version"),
         "success",
       );
     } catch (err) {
-      onToast(tr(lang, "恢复失败，请稍后重试。", "Restore failed; try again later."), "error");
+      toast(t("恢复失败，请稍后重试。", "Restore failed; try again later."), "error");
     } finally {
       setRestoring(false);
     }
@@ -145,29 +140,29 @@ export function HistoryModal({
     <>
       <Modal
         open={!!path}
-        title={tr(lang, "版本历史", "Version history")}
+        title={t("版本历史", "Version history")}
         onClose={onClose}
         wide
         footer={
           <button type="button" className="btn btn-outline" onClick={onClose}>
-            {tr(lang, "关闭", "Close")}
+            {t("关闭", "Close")}
           </button>
         }
       >
-        {showSkeleton && <HistorySkeleton lang={lang} />}
+        {showSkeleton && <HistorySkeleton />}
         {status && !status.enabled && (
           <div className="history-off">
             <div className="empty-icon"><History className="size-7" /></div>
-            <h3>{tr(lang, "版本历史尚未开启", "Version history is off")}</h3>
+            <h3>{t("版本历史尚未开启", "Version history is off")}</h3>
             <p>
               {status.git_available
-                ? tr(lang, "开启后，停止编辑 5 分钟会自动记录一个版本；也可以随时查看和恢复旧版本。", "Once enabled, a version is recorded 5 minutes after you stop editing, and older versions can be restored.")
-                : tr(lang, "当前环境不支持版本历史，无法开启。", "Version history is not supported in this environment.")}
+                ? t("开启后，停止编辑 5 分钟会自动记录一个版本；也可以随时查看和恢复旧版本。", "Once enabled, a version is recorded 5 minutes after you stop editing, and older versions can be restored.")
+                : t("当前环境不支持版本历史，无法开启。", "Version history is not supported in this environment.")}
             </p>
             {(status.warnings ?? []).length > 0 && (
               <p className="history-warning">
                 <AlertTriangle className="size-3.5" />{" "}
-                {tr(lang, "版本历史有需要注意的状态，请检查备份设置。", "Version history needs attention; check the backup settings.")}
+                {t("版本历史有需要注意的状态，请检查备份设置。", "Version history needs attention; check the backup settings.")}
               </p>
             )}
             <div className="flex gap-2 justify-center mt-3">
@@ -177,10 +172,10 @@ export function HistoryModal({
                 disabled={!status.git_available || initializing}
                 onClick={() => void initHistory()}
               >
-                {initializing ? tr(lang, "正在开启…", "Enabling…") : tr(lang, "开启版本历史", "Enable version history")}
+                {initializing ? t("正在开启…", "Enabling…") : t("开启版本历史", "Enable version history")}
               </button>
               <button type="button" className="btn btn-outline" onClick={load}>
-                <RefreshCw className="size-3.5" /> {tr(lang, "刷新", "Refresh")}
+                <RefreshCw className="size-3.5" /> {t("刷新", "Refresh")}
               </button>
             </div>
           </div>
@@ -189,25 +184,25 @@ export function HistoryModal({
           <div className="history-layout">
             <div className="history-status-grid">
               <div className="history-stat">
-                <span>{tr(lang, "最近记录", "Latest version")}</span>
-                <strong>{status.last_auto_commit_at ? formatDateTime(status.last_auto_commit_at, prefs) : tr(lang, "尚无记录", "Not yet")}</strong>
+                <span>{t("最近记录", "Latest version")}</span>
+                <strong>{status.last_auto_commit_at ? formatDateTime(status.last_auto_commit_at, prefs) : t("尚无记录", "Not yet")}</strong>
               </div>
               <div className="history-stat">
-                <span>{tr(lang, "未记录修改", "Unrecorded changes")}</span>
+                <span>{t("未记录修改", "Unrecorded changes")}</span>
                 <strong>{status.dirty_files}</strong>
               </div>
               <div className="history-stat">
-                <span>{tr(lang, "远程推送", "Remote push")}</span>
+                <span>{t("远程推送", "Remote push")}</span>
                 <strong className={status.last_push_error ? "text-[var(--destructive)]" : undefined}>
                   {status.last_push_error
-                    ? tr(lang, "上次备份失败", "Last backup failed")
-                    : tr(lang, "无错误", "No errors")}
+                    ? t("上次备份失败", "Last backup failed")
+                    : t("无错误", "No errors")}
                 </strong>
               </div>
               {status.in_progress_op && (
                 <div className="history-stat warn">
-                  <span>{tr(lang, "版本历史状态", "History state")}</span>
-                  <strong>{tr(lang, "有未完成的操作", "Operation in progress")}</strong>
+                  <span>{t("版本历史状态", "History state")}</span>
+                  <strong>{t("有未完成的操作", "Operation in progress")}</strong>
                 </div>
               )}
             </div>
@@ -215,20 +210,20 @@ export function HistoryModal({
               <div className="history-warnings">
                 <div className="history-warning">
                   <AlertTriangle className="size-3.5" />{" "}
-                  {tr(lang, "版本历史有需要注意的状态，请检查备份设置。", "Version history needs attention; check the backup settings.")}
+                  {t("版本历史有需要注意的状态，请检查备份设置。", "Version history needs attention; check the backup settings.")}
                 </div>
               </div>
             )}
             <div className="history-columns">
               <div className="history-commits">
                 <div className="history-col-head">
-                  <span>{tr(lang, "版本记录", "Versions")}</span>
+                  <span>{t("版本记录", "Versions")}</span>
                   <button type="button" className="btn btn-ghost btn-xs" onClick={load} disabled={loading}>
                     <RefreshCw className={loading ? "size-3.5 animate-spin" : "size-3.5"} />
                   </button>
                 </div>
                 {commits.length === 0 && (
-                  <p className="muted-text p-2">{tr(lang, "这篇笔记还没有历史记录。", "No history for this note yet.")}</p>
+                  <p className="muted-text p-2">{t("这篇笔记还没有历史记录。", "No history for this note yet.")}</p>
                 )}
                 {commits.map((commit) => (
                   <button
@@ -251,18 +246,18 @@ export function HistoryModal({
                 <div className="history-col-head">
                   <span>
                     {revision
-                      ? `${tr(lang, "旧版本预览", "Preview")} · ${revision.rev.slice(0, 8)}`
-                      : tr(lang, "旧版本预览", "Preview")}
+                      ? `${t("旧版本预览", "Preview")} · ${revision.rev.slice(0, 8)}`
+                      : t("旧版本预览", "Preview")}
                   </span>
                   {diff && (
-                    <span className="history-diff-counts" title={tr(lang, "与上一个版本相比", "Compared with the previous version")}>
+                    <span className="history-diff-counts" title={t("与上一个版本相比", "Compared with the previous version")}>
                       <span className="diff-added">+{diff.added}</span>{" "}
                       <span className="diff-removed">−{diff.removed}</span>
                     </span>
                   )}
                   {selectedRev && (
                     <button type="button" className="btn btn-outline btn-xs" onClick={() => setRestoreRev(selectedRev)}>
-                      <RotateCcw className="size-3.5" /> {tr(lang, "恢复到此版本", "Restore this version")}
+                      <RotateCcw className="size-3.5" /> {t("恢复到此版本", "Restore this version")}
                     </button>
                   )}
                 </div>
@@ -273,7 +268,7 @@ export function HistoryModal({
                     </ReactMarkdown>
                   </div>
                 ) : (
-                  <p className="muted-text p-2">{tr(lang, "选择一个版本查看当时的内容。", "Pick a version to view the note at that time.")}</p>
+                  <p className="muted-text p-2">{t("选择一个版本查看当时的内容。", "Pick a version to view the note at that time.")}</p>
                 )}
               </div>
             </div>
@@ -281,15 +276,13 @@ export function HistoryModal({
         )}
       </Modal>
       <ConfirmModal
-        lang={lang}
         open={!!restoreRev}
-        title={tr(lang, "恢复到旧版本", "Restore older version")}
-        message={tr(
-          lang,
+        title={t("恢复到旧版本", "Restore older version")}
+        message={t(
           "恢复会覆盖当前笔记内容；如果当前有未提交的修改，会先自动记录一个版本。确定继续吗？",
           "Restoring replaces the current note content. Uncommitted edits are recorded first. Continue?",
         )}
-        confirmLabel={restoring ? tr(lang, "恢复中…", "Restoring…") : tr(lang, "确认恢复", "Restore")}
+        confirmLabel={restoring ? t("恢复中…", "Restoring…") : t("确认恢复", "Restore")}
         onClose={() => setRestoreRev(null)}
         onConfirm={() => void restore()}
       />

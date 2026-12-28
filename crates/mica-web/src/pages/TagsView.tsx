@@ -1,4 +1,6 @@
 import { useAppContext } from "@/app/context";
+import { usePreferences } from "@/app/preferences";
+import { useToast } from "@/lib/toast";
 import { Fragment, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import {
   Check,
@@ -115,10 +117,11 @@ function highlightName(name: string, query: string): React.ReactNode {
 
 export function TagsView() {
   const app = useAppContext();
-  const { lang, prefs, notes, tags } = app;
+  const { notes, tags } = app;
+  const { lang, prefs } = usePreferences();
   const onOpenTag = app.openTagSearch;
   const onOpenNote = app.openNote;
-  const onToast = app.toast;
+  const onToast = useToast();
   const loading = !app.collectionReady.tags;
   const showSkeleton = useDelayedSkeleton(loading && tags.length === 0);
   const [query, setQuery] = useState("");
@@ -552,7 +555,7 @@ export function TagsView() {
         </span>
       </div>
 
-      {showSkeleton && <TagRowsSkeleton lang={lang} />}
+      {showSkeleton && <TagRowsSkeleton />}
       {!loading && rows.length === 0 && (
         <div className="empty-state small">
           <div className="empty-icon"><Hash className="size-7" /></div>
@@ -802,7 +805,6 @@ export function TagsView() {
       </Modal>
 
       <ConfirmModal
-        lang={lang}
         open={!!batchDelete}
         title={tr(lang, "批量删除标签", "Delete tags")}
         message={tr(lang, `将删除 ${batchDelete?.length ?? 0} 个标签，只从笔记中摘掉标签，不会删除任何笔记。`, `Remove ${batchDelete?.length ?? 0} tag(s) from notes. No notes are deleted.`)}

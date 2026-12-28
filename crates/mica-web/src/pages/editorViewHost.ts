@@ -6,24 +6,19 @@
 import { apiClient, assetUrl } from "@/lib/api";
 import { normalizeAssetTarget, resolveAssetPath } from "@/lib/assetResolve";
 import { isRemoteUrl } from "@/lib/blockTools";
-import type { Lang } from "@/lib/i18n";
 import { stripFrontmatter } from "@/lib/markdown";
-import type { Prefs } from "@/lib/prefs";
 import type { AttachmentInfo, NoteSummary, TemplateInfo } from "@/lib/types";
 import type { EditorHost } from "@/components/tiptap/host";
 
 export type EditorViewHostDeps = {
-  lang: Lang;
   readOnly: boolean;
   notePath: string;
-  prefs: Prefs;
   value: string;
   onChange: (markdown: string) => void;
   notes: NoteSummary[];
   attachments: AttachmentInfo[];
   templates: TemplateInfo[];
   isWikiResolved: (target: string) => boolean;
-  toast: EditorHost["ui"]["toast"];
   openWiki: EditorHost["ui"]["openWiki"];
   openTag: EditorHost["ui"]["openTag"];
   toggleSource: () => void;
@@ -36,10 +31,8 @@ export function createEditorViewHost(deps: EditorViewHostDeps): EditorHost {
   const { notePath, notes, attachments, linkEditorRef } = deps;
   return {
     session: {
-      lang: deps.lang,
       readOnly: deps.readOnly,
       notePath,
-      prefs: deps.prefs,
     },
     document: {
       value: deps.value,
@@ -131,7 +124,6 @@ export function createEditorViewHost(deps: EditorViewHostDeps): EditorHost {
       },
     },
     ui: {
-      toast: deps.toast,
       openWiki: deps.openWiki,
       openTag: deps.openTag,
     },

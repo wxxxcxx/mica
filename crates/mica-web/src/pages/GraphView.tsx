@@ -1,4 +1,6 @@
 import { useAppContext } from "@/app/context";
+import { useTranslation } from "@/app/preferences";
+import { useToast } from "@/lib/toast";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Network, RefreshCw } from "lucide-react";
 import { apiClient } from "@/lib/api";
@@ -13,10 +15,10 @@ import { errorMessage } from "@/lib/errorMessage";
 
 export function GraphView() {
   const app = useAppContext();
-  const { lang } = app;
+  const { lang } = useTranslation();
   const onOpenNote = app.openNote;
   const onOpenTag = app.openTagSearch;
-  const onToast = app.toast;
+  const onToast = useToast();
   const reducedMotion = useReducedMotion();
   const [graph, setGraph] = useState<VaultGraph | null>(null);
   const [loading, setLoading] = useState(true);
@@ -362,7 +364,7 @@ export function GraphView() {
         </div>
       </div>
       <div className="graph-canvas" ref={canvasRef}>
-        {showSkeleton && <GraphCanvasSkeleton lang={lang} />}
+        {showSkeleton && <GraphCanvasSkeleton />}
         {graph && (
           <svg
             ref={svgRef}

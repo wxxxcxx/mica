@@ -3,6 +3,7 @@ import { useReadOnlyTick } from "./readOnlyGuard";
 import type { EditorHostRef } from "../host";
 import { demoteBlockAtoms, stripBlankLineIndent } from "./lists";
 import { tr } from "@/lib/i18n";
+import { useTranslation } from "@/app/preferences";
 import type { MarkdownToken } from "@tiptap/core";
 import { TaskItem } from "@tiptap/extension-task-item";
 import { NodeViewContent, NodeViewWrapper, ReactNodeViewRenderer, type ReactNodeViewProps } from "@tiptap/react";
@@ -12,6 +13,7 @@ import { NodeViewContent, NodeViewWrapper, ReactNodeViewRenderer, type ReactNode
  *  strikethrough + muted colour (transition only, layout unchanged). */
 function TaskItemView({ node, updateAttributes, hostRef, editor }: ReactNodeViewProps & { hostRef: EditorHostRef }) {
   useReadOnlyTick(editor);
+  const { lang } = useTranslation();
   const checked = Boolean(node.attrs.checked);
   return (
     <NodeViewWrapper
@@ -24,7 +26,7 @@ function TaskItemView({ node, updateAttributes, hostRef, editor }: ReactNodeView
         <Checkbox
           checked={checked}
           disabled={hostRef.current.session.readOnly}
-          aria-label={tr(hostRef.current.session.lang, checked ? "标记为未完成" : "标记为已完成", checked ? "Mark as not done" : "Mark as done")}
+          aria-label={tr(lang, checked ? "标记为未完成" : "标记为已完成", checked ? "Mark as not done" : "Mark as done")}
           className="transition-transform motion-safe:active:scale-90"
           onMouseDown={(event) => event.preventDefault()}
           onCheckedChange={(value) => updateAttributes({ checked: value === true })}

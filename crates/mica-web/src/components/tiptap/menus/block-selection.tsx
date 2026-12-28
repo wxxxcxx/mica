@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { type Editor } from "@tiptap/core";
 import { Copy, MoreHorizontal, Repeat2, Trash2 } from "lucide-react";
 import { tr } from "@/lib/i18n";
+import { useTranslation } from "@/app/preferences";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -78,6 +79,7 @@ export function BlockSelectionToolbar({
   actions: BlockMenuActions;
   wrapRef: { current: HTMLDivElement | null };
 }) {
+  const { lang } = useTranslation();
   const [, setTick] = useState(0);
   useEffect(() => {
     const bump = () => setTick((tick) => tick + 1);
@@ -136,12 +138,12 @@ export function BlockSelectionToolbar({
     <div
       className="mica-block-selection-toolbar"
       role="toolbar"
-      aria-label={tr(host.session.lang, "块操作", "Block actions")}
+      aria-label={tr(lang, "块操作", "Block actions")}
       style={{ top, left }}
     >
       {blocks.length > 1 && (
         <span className="mica-block-selection-count">
-          {tr(host.session.lang, `${blocks.length} 个块`, `${blocks.length} blocks`)}
+          {tr(lang, `${blocks.length} 个块`, `${blocks.length} blocks`)}
         </span>
       )}
       {blocks.length >= 1 && (
@@ -152,11 +154,11 @@ export function BlockSelectionToolbar({
               variant="ghost"
               size="sm"
               className="h-8 gap-1 px-2"
-              aria-label={tr(host.session.lang, "转换为", "Turn into")}
+              aria-label={tr(lang, "转换为", "Turn into")}
               onMouseDown={keepSelection}
             >
               <Repeat2 className="size-4" />
-              {tr(host.session.lang, "转换", "Turn into")}
+              {tr(lang, "转换", "Turn into")}
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent
@@ -178,10 +180,10 @@ export function BlockSelectionToolbar({
                 onSelect={() =>
                   single
                     ? turnInto(editor, single, entry.id)
-                    : runTurnIntoBlocks({ editor, blocks: blocks, id: entry.id, host })
+                    : runTurnIntoBlocks({ editor, blocks: blocks, id: entry.id })
                 }
               >
-                {tr(host.session.lang, entry.zh, entry.en)}
+                {tr(lang, entry.zh, entry.en)}
               </DropdownMenuItem>
             ))}
           </DropdownMenuContent>
@@ -192,24 +194,24 @@ export function BlockSelectionToolbar({
         variant="ghost"
         size="sm"
         className="h-8 gap-1 px-2"
-        aria-label={tr(host.session.lang, "复制块", "Duplicate block")}
+        aria-label={tr(lang, "复制块", "Duplicate block")}
         onMouseDown={keepSelection}
         onClick={() => duplicateSelectedBlocks(editor)}
       >
         <Copy className="size-4" />
-        {tr(host.session.lang, "复制", "Duplicate")}
+        {tr(lang, "复制", "Duplicate")}
       </Button>
       <Button
         type="button"
         variant="ghost"
         size="sm"
         className="h-8 gap-1 px-2 text-destructive"
-        aria-label={tr(host.session.lang, "删除块", "Delete block")}
+        aria-label={tr(lang, "删除块", "Delete block")}
         onMouseDown={keepSelection}
         onClick={() => deleteSelectedBlocks(editor)}
       >
         <Trash2 className="size-4" />
-        {tr(host.session.lang, "删除", "Delete")}
+        {tr(lang, "删除", "Delete")}
       </Button>
       <DropdownMenu modal={false}>
         <DropdownMenuTrigger asChild>
@@ -218,7 +220,7 @@ export function BlockSelectionToolbar({
             variant="ghost"
             size="icon-sm"
             className="h-8 w-8"
-            aria-label={tr(host.session.lang, "更多块操作", "More block actions")}
+            aria-label={tr(lang, "更多块操作", "More block actions")}
             onMouseDown={keepSelection}
           >
             <MoreHorizontal className="size-4" />

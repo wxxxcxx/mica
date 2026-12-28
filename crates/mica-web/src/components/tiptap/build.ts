@@ -9,7 +9,8 @@ import { TableKit } from "@tiptap/extension-table";
 import { Highlight } from "@tiptap/extension-highlight";
 import { Placeholder } from "@tiptap/extension-placeholder";
 import { FileHandler } from "@tiptap/extension-file-handler";
-import { tr } from "@/lib/i18n";
+import { trCurrent } from "@/lib/i18n";
+import { showToast } from "@/lib/toast";
 import { errorMessage } from "@/lib/errorMessage";
 import {
   MicaHardBreak,
@@ -81,7 +82,7 @@ export function buildExtensions(hostRef: EditorHostRef) {
     Highlight,
     makeMicaImage(hostRef),
     Placeholder.configure({
-      placeholder: tr(hostRef.current.session.lang, "输入 / 插入块，或直接开始写…", "Type / for blocks, or just start writing…"),
+      placeholder: trCurrent("输入 / 插入块，或直接开始写…", "Type / for blocks, or just start writing…"),
     }),
     makeInlineMath(hostRef),
     makeBlockMath(hostRef),
@@ -155,9 +156,8 @@ async function insertUploaded(
     // editor would silently lose the embed, inserting into the new
     // note would corrupt it.
     if (editor.isDestroyed || hostRef.current.session.notePath !== notePath) {
-      hostRef.current.ui.toast(
-        tr(
-          hostRef.current.session.lang,
+      showToast(
+        trCurrent(
           "已切换笔记，上传的文件未插入（可在附件中查看）",
           "Note changed; uploaded file was not inserted (see Attachments)",
         ),
@@ -172,7 +172,7 @@ async function insertUploaded(
       .insertContentAt(at, content, { contentType: "markdown" })
       .run();
   } catch (err) {
-    hostRef.current.ui.toast(errorMessage(err, "Upload failed"), "error");
+    showToast(errorMessage(err, "Upload failed"), "error");
   } finally {
     editor.off("transaction", mapAnchor);
   }

@@ -26,7 +26,9 @@ import { DragHandle } from "@tiptap/extension-drag-handle-react";
 import { GripVertical, Plus } from "lucide-react";
 import "katex/dist/katex.min.css";
 import "./tiptap.scss";
-import { tr } from "@/lib/i18n";
+import { tr, trCurrent } from "@/lib/i18n";
+import { useTranslation } from "@/app/preferences";
+import { useToast } from "@/lib/toast";
 import type { EditorHost } from "./host";
 import {
   BlockMenuItems,
@@ -110,6 +112,8 @@ function firstLineBaselineOffset(editor: Editor, pos: number): number {
 }
 
 export function TiptapEditor({ host }: { host: EditorHost }) {
+  const { lang } = useTranslation();
+  const toast = useToast();
   const wrapRef = useRef<HTMLDivElement>(null);
   const [hoverBlock, setHoverBlock] = useState<BlockRef | null>(null);
   const [handleOffset, setHandleOffset] = useState(0);
@@ -189,7 +193,7 @@ export function TiptapEditor({ host }: { host: EditorHost }) {
           const markdown = blockMarkdown(editor, block);
           const firstLine = markdown.split("\n")[0].replace(/^#+\s*/, "").trim();
           const created = await hostRef.current.vault.createNote({
-            title: firstLine.slice(0, 60) || tr(host.session.lang, "未命名", "Untitled"),
+            title: firstLine.slice(0, 60) || trCurrent("未命名", "Untitled"),
             body: `${markdown}\n`,
           });
           createdPath = created.path;
@@ -199,9 +203,8 @@ export function TiptapEditor({ host }: { host: EditorHost }) {
           const fresh = revalidateBlock(editor, block);
           if (!fresh) {
             await hostRef.current.vault.deleteNote(created.path).catch(() => undefined);
-            host.ui.toast(
-              tr(
-                host.session.lang,
+            toast(
+              trCurrent(
                 "块已变化，已取消转换（新建页面已删除）",
                 "Block changed; conversion cancelled and the new page removed",
               ),
@@ -226,12 +229,11 @@ export function TiptapEditor({ host }: { host: EditorHost }) {
               ]),
             ),
           );
-          host.ui.toast(tr(host.session.lang, "已转换为页面", "Turned into page"), "success");
+          toast(trCurrent("已转换为页面", "Turned into page"), "success");
         } catch (err) {
-          host.ui.toast(
+          toast(
             createdPath
-              ? tr(
-                  host.session.lang,
+              ? trCurrent(
                   `转换失败，新建页面保留在 ${createdPath}`,
                   `Conversion failed; new page kept at ${createdPath}`,
                 )
@@ -379,7 +381,7 @@ export function TiptapEditor({ host }: { host: EditorHost }) {
                 variant="ghost"
                 size="icon-xs"
                 className="mica-handle-btn mica-handle-plus h-6 w-[22px] text-muted-foreground transition-[background-color,color,transform] motion-safe:active:scale-90"
-                aria-label={tr(host.session.lang, "插入块", "Insert block")}
+                aria-label={tr(lang, "插入块", "Insert block")}
                 onPointerDown={() => { gripPressRef.current = null; }}
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={(event) => {
@@ -394,7 +396,7 @@ export function TiptapEditor({ host }: { host: EditorHost }) {
               </Button>
             </TooltipTrigger>
             <TooltipContent side="top" sideOffset={6}>
-              {tr(host.session.lang, "在下方插入空段落（Alt+点击在上方）", "Insert empty paragraph below (Alt+click above)")}
+              {tr(lang, "在下方插入空段落（Alt+点击在上方）", "Insert empty paragraph below (Alt+click above)")}
             </TooltipContent>
           </Tooltip>
           {/* Grip click only selects the block (AFFiNE drag-handle
@@ -409,7 +411,7 @@ export function TiptapEditor({ host }: { host: EditorHost }) {
                 variant="ghost"
                 size="icon-xs"
                 className="mica-handle-btn mica-grip h-6 w-[22px] text-muted-foreground transition-[background-color,color,transform] motion-safe:active:scale-90"
-                aria-label={tr(host.session.lang, "选中块", "Select block")}
+                aria-label={tr(lang, "选中块", "Select block")}
                 onPointerDown={(event) => {
                   event.stopPropagation();
                   gripPressRef.current = {
@@ -491,7 +493,7 @@ export function TiptapEditor({ host }: { host: EditorHost }) {
               </Button>
             </TooltipTrigger>
             <TooltipContent side="top" sideOffset={6}>
-              {tr(host.session.lang, "拖拽排序，点击选中块", "Drag to reorder, click to select block")}
+              {tr(lang, "拖拽排序，点击选中块", "Drag to reorder, click to select block")}
             </TooltipContent>
           </Tooltip>
         </span>
@@ -505,7 +507,7 @@ export function TiptapEditor({ host }: { host: EditorHost }) {
               variant="ghost"
               size="icon-xs"
               className="mica-floating-plus-btn h-6 w-[22px] text-muted-foreground transition-[background-color,color,transform] motion-safe:active:scale-90"
-              aria-label={tr(host.session.lang, "插入块（点击选择块类型）", "Insert block (click to choose a type)")}
+              aria-label={tr(lang, "插入块（点击选择块类型）", "Insert block (click to choose a type)")}
               onMouseDown={(event) => event.preventDefault()}
               onClick={() => insertSlashBlock(editor)}
             >
@@ -513,7 +515,7 @@ export function TiptapEditor({ host }: { host: EditorHost }) {
             </Button>
           </TooltipTrigger>
           <TooltipContent side="top" sideOffset={6}>
-            {tr(host.session.lang, "插入块（点击选择块类型）", "Insert block (click to choose a type)")}
+            {tr(lang, "插入块（点击选择块类型）", "Insert block (click to choose a type)")}
           </TooltipContent>
         </Tooltip>
       </FloatingMenu>
@@ -570,16 +572,16 @@ export function TiptapEditor({ host }: { host: EditorHost }) {
         <BlockSelectionToolbar editor={editor} host={host} actions={actions} wrapRef={wrapRef} />
       )}
       {!readOnly && <LinkHoverToolbar editor={editor} host={host} wrapRef={wrapRef} />}
-      {!readOnly && <TableOverlay editor={editor} host={host} wrapRef={wrapRef} />}
+      {!readOnly && <TableOverlay editor={editor} wrapRef={wrapRef} />}
       <FoldOverlay key={host.session.notePath} editor={editor} host={host} wrapRef={wrapRef} />
-      {!readOnly && <ListItemOverlay editor={editor} host={host} wrapRef={wrapRef} />}
+      {!readOnly && <ListItemOverlay editor={editor} wrapRef={wrapRef} />}
       {!readOnly && <MobileToolbar editor={editor} host={host} />}
       <input
         ref={replaceFileRef}
         type="file"
         accept="image/*"
         hidden
-        aria-label={tr(host.session.lang, "替换图片", "Replace image")}
+        aria-label={tr(lang, "替换图片", "Replace image")}
         onChange={(event) => {
           const file = event.target.files?.[0];
           const target = replaceImageRef.current;
@@ -591,8 +593,8 @@ export function TiptapEditor({ host }: { host: EditorHost }) {
               if (editor.isDestroyed || hostRef.current.session.notePath !== target.notePath) return;
               const fresh = revalidateNode(editor, target.pos, target.node);
               if (!fresh || fresh.node.type.name !== target.kind) {
-                hostRef.current.ui.toast(
-                  tr(hostRef.current.session.lang, "图片已变化，未替换", "Image changed; not replaced"),
+                toast(
+                  trCurrent("图片已变化，未替换", "Image changed; not replaced"),
                   "error",
                 );
                 return;
@@ -605,14 +607,13 @@ export function TiptapEditor({ host }: { host: EditorHost }) {
               );
             })
             .catch((err: unknown) =>
-              hostRef.current.ui.toast(err instanceof Error ? err.message : "Upload failed", "error"),
+              toast(err instanceof Error ? err.message : "Upload failed", "error"),
             );
         }}
       />
 
       <SourceEditDialog
         editor={editor}
-        host={host}
         block={sourceEdit}
         onClose={() => setSourceEdit(null)}
       />
@@ -624,13 +625,11 @@ export function TiptapEditor({ host }: { host: EditorHost }) {
       />
       <OrderedStartDialog
         editor={editor}
-        host={host}
         block={orderedStart}
         onClose={() => setOrderedStartState(null)}
       />
       <CaptionDialog
         editor={editor}
-        host={host}
         target={captionEdit}
         onClose={() => setCaptionEdit(null)}
       />

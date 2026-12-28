@@ -64,7 +64,6 @@ function MdImageView({
       </span>
       {editingCaption ? (
         <CaptionInput
-          host={host}
           value={alt}
           onSave={(next) => { updateAttributes({ alt: next }); setEditingCaption(false); }}
           onCancel={() => setEditingCaption(false)}

@@ -8,6 +8,7 @@ import { useEffect, useRef, type Dispatch, type SetStateAction } from "react";
 import type { Editor } from "@tiptap/react";
 import { EditorState, TextSelection } from "@tiptap/pm/state";
 import { tr } from "@/lib/i18n";
+import { usePreferences } from "@/app/preferences";
 import type { createDebounced } from "@/lib/debounce";
 import { EXTERNAL_RELOAD_META, READONLY_TOGGLE_META } from "../extensions";
 import { clampSelection } from "@/lib/readingMode";
@@ -38,6 +39,7 @@ export function useEditorSync(options: UseEditorSyncOptions) {
     setContextOpen,
     setLinkEditOpen,
   } = options;
+  const { prefs, lang } = usePreferences();
   // Flush pending serialisation before the editor is recreated for
   // another note (child effects clean up before EditorView swaps the
   // body snapshot) and when the page hides.
@@ -95,8 +97,8 @@ export function useEditorSync(options: UseEditorSyncOptions) {
   // switch. (mdShortcuts recreates the editor, above.)
   useEffect(() => {
     if (!editor || editor.isDestroyed) return;
-    editor.view.dom.setAttribute("spellcheck", String(host.session.prefs.spellcheck));
-  }, [editor, host.session.prefs.spellcheck]);
+    editor.view.dom.setAttribute("spellcheck", String(prefs.spellcheck));
+  }, [editor, prefs.spellcheck]);
   useEffect(() => {
     if (!editor || editor.isDestroyed) return;
     const placeholder = editor.extensionManager.extensions.find(
@@ -104,14 +106,14 @@ export function useEditorSync(options: UseEditorSyncOptions) {
     );
     if (placeholder) {
       placeholder.options.placeholder = tr(
-        host.session.lang,
+        lang,
         "输入 / 插入块，或直接开始写…",
         "Type / for blocks, or just start writing…",
       );
     }
-    // Nudge decorations/menus/node views to re-read host.session.lang.
+    // Nudge decorations/menus/node views to re-read the language.
     editor.view.dispatch(editor.state.tr.setMeta("preventUpdate", true));
-  }, [editor, host.session.lang]);
+  }, [editor, lang]);
 
   // Reading mode: entering saves the caret/selection and blurs (the
   // mobile keyboard drops with it); leaving restores the selection

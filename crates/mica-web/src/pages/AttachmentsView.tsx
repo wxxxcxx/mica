@@ -1,4 +1,6 @@
 import { useAppContext } from "@/app/context";
+import { usePreferences } from "@/app/preferences";
+import { useToast } from "@/lib/toast";
 import { useEffect, useRef, useState } from "react";
 import { Trash2, Upload, Search } from "lucide-react";
 import { apiClient, assetUrl } from "@/lib/api";
@@ -12,9 +14,9 @@ import { AttachmentsSkeleton, useDelayedSkeleton } from "@/components/LoadingSke
 
 export function AttachmentsView() {
   const app = useAppContext();
-  const { lang, prefs } = app;
+  const { lang, prefs } = usePreferences();
   const onRefresh = () => void app.invalidateData();
-  const onToast = app.toast;
+  const onToast = useToast();
   const onOpenNote = app.openNote;
   const [items, setItems] = useState<AttachmentInfo[]>([]);
   const [orphansOnly, setOrphansOnly] = useState(false);
@@ -142,7 +144,7 @@ export function AttachmentsView() {
         </button>
         <span className="muted-text self-center">{tr(lang, `被引用 ${referencedCount}`, `${referencedCount} referenced`)}</span>
       </div>
-      {showSkeleton && <AttachmentsSkeleton lang={lang} />}
+      {showSkeleton && <AttachmentsSkeleton />}
       {!loading && visible.length === 0 && (
         <div className="empty-state small">
           <div className="empty-icon">📎</div>
@@ -188,7 +190,6 @@ export function AttachmentsView() {
         ))}
       </div>
       <ConfirmModal
-        lang={lang}
         open={!!deleteItem}
         title={tr(lang, "删除附件", "Delete attachment")}
         message={
@@ -229,7 +230,6 @@ export function AttachmentsView() {
         )}
       </Modal>
       <ConfirmModal
-        lang={lang}
         open={cleanupConfirm}
         title={tr(lang, "清理孤儿附件", "Clean orphan attachments")}
         message={tr(lang, `将删除 ${orphanCount} 个未被引用的附件，删除后无法恢复。`, `${orphanCount} unreferenced attachment(s) will be permanently deleted.`)}

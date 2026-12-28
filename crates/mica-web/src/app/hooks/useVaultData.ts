@@ -20,8 +20,9 @@ import {
   type VaultCollection,
   type VaultStore,
 } from "@/lib/vaultStore";
-import { tr, type Lang } from "@/lib/i18n";
-import type { Prefs } from "@/lib/prefs";
+import { tr } from "@/lib/i18n";
+import { usePreferences } from "@/app/preferences";
+import { useToast } from "@/lib/toast";
 import { healthIssueCount } from "@/lib/health";
 import { LAST_NOTE_KEY } from "./useRouteState";
 
@@ -30,12 +31,9 @@ export type UseVaultDataOptions = {
   selected: string | null;
   editorSelectedRef: { current: string | null };
   initialPathname: string;
-  startup: Prefs["startup"];
   navigateToRoute: ReturnType<typeof useNavigate>;
   setLastSelected: Dispatch<SetStateAction<string | null>>;
   setLastFilesDir: Dispatch<SetStateAction<string | null>>;
-  lang: Lang;
-  toast: (text: string, tone?: "info" | "error" | "success") => void;
   openNote: (path: string) => void;
   flushEditor: () => Promise<boolean>;
 };
@@ -46,15 +44,15 @@ export function useVaultData(options: UseVaultDataOptions, injectedStore?: Vault
     selected,
     editorSelectedRef,
     initialPathname,
-    startup,
     navigateToRoute,
     setLastSelected,
     setLastFilesDir,
-    lang,
-    toast,
     openNote,
     flushEditor,
   } = options;
+  const { prefs, lang } = usePreferences();
+  const startup = prefs.startup;
+  const toast = useToast();
   const [auth, setAuth] = useState<AuthMe | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
   // One store per layout mount; injectable so tests can drive the

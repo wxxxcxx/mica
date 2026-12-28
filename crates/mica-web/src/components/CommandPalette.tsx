@@ -1,4 +1,5 @@
 import { useAppContext } from "@/app/context";
+import { usePreferences, useThemePreference } from "@/app/preferences";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Clock, FileText, Hash, Paperclip, Plus, X } from "lucide-react";
 import { assetUrl } from "@/lib/api";
@@ -56,13 +57,15 @@ export function CommandPalette({
   onOpenFullSearch: (query: string) => void;
 }) {
   const app = useAppContext();
-  const { lang, prefs, notes, tags } = app;
+  const { notes, tags } = app;
+  const { lang, prefs } = usePreferences();
+  const { resolvedTheme, toggleTheme } = useThemePreference();
   const onOpenNote = app.openNote;
   const onOpenTag = app.openTagSearch;
   const onNavigate = app.navigate;
   const onNewNote = app.openNewNote;
   const onReindex = () => void app.reindex();
-  const onToggleTheme = () => app.toggleTheme(app.resolvedTheme === "dark" ? "light" : "dark");
+  const onToggleTheme = () => toggleTheme(resolvedTheme === "dark" ? "light" : "dark");
   const onToggleSource = app.toggleSource;
   const [recent, setRecent] = useState<string[]>(() => loadRecentSearches());
   const inputRef = useRef<HTMLInputElement>(null);
@@ -99,7 +102,7 @@ export function CommandPalette({
 
   const appCommands = useMemo(
     () =>
-      buildCommands(lang, prefs.themeMode, query, {
+      buildCommands(query, {
         onNavigate,
         onNewNote,
         onReindex,
@@ -277,7 +280,7 @@ export function CommandPalette({
             />
             <CommandList className="cmd-list">
               {itemCount === 0 && searching && showSkeleton && (
-                <CommandRowsSkeleton lang={lang} />
+                <CommandRowsSkeleton />
               )}
               {itemCount === 0 && !searching && (
                 <CommandEmpty className="cmd-empty">

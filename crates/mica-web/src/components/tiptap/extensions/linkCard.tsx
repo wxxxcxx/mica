@@ -2,6 +2,7 @@ import { useTapTracker } from "../tapmodel";
 import { useReadOnlyTick } from "./readOnlyGuard";
 import type { EditorHostRef } from "../host";
 import { tr } from "@/lib/i18n";
+import { useTranslation } from "@/app/preferences";
 import { Node, mergeAttributes } from "@tiptap/core";
 import { NodeViewWrapper, ReactNodeViewRenderer, type ReactNodeViewProps } from "@tiptap/react";
 import { ExternalLink } from "lucide-react";
@@ -11,6 +12,7 @@ import { useState } from "react";
 function LinkCardView({ node, updateAttributes, hostRef, editor, getPos, selected }: ReactNodeViewProps & { hostRef: EditorHostRef }) {
   useReadOnlyTick(editor);
   const host = hostRef.current;
+  const { lang } = useTranslation();
   const url = String(node.attrs.url ?? "");
   const title = String(node.attrs.title ?? "");
   const [editing, setEditing] = useState(!url);  let domain = url;
@@ -38,16 +40,16 @@ function LinkCardView({ node, updateAttributes, hostRef, editor, getPos, selecte
       <span className="link-card" contentEditable={false}>
         <span className="link-card-avatar" aria-hidden="true">{(domain || "?").slice(0, 1).toUpperCase()}</span>
         <span className="link-card-body">
-          <span className="link-card-title">{title || domain || tr(host.session.lang, "链接卡片", "Link card")}</span>
-          <span className="link-card-domain">{domain || tr(host.session.lang, "粘贴链接地址", "Paste a link URL")}</span>        </span>
+          <span className="link-card-title">{title || domain || tr(lang, "链接卡片", "Link card")}</span>
+          <span className="link-card-domain">{domain || tr(lang, "粘贴链接地址", "Paste a link URL")}</span>        </span>
         <span className="mica-link-card-tools">
           {!host.session.readOnly && (
             <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => setEditing((v) => !v)}>
-              {tr(host.session.lang, "编辑", "Edit")}
+              {tr(lang, "编辑", "Edit")}
             </button>
           )}
           {url && (
-            <a href={url} target="_blank" rel="noopener noreferrer" aria-label={tr(host.session.lang, "打开链接", "Open link")}>
+            <a href={url} target="_blank" rel="noopener noreferrer" aria-label={tr(lang, "打开链接", "Open link")}>
               <ExternalLink className="size-4 link-card-open" aria-hidden="true" />
             </a>
           )}
@@ -57,8 +59,8 @@ function LinkCardView({ node, updateAttributes, hostRef, editor, getPos, selecte
         <span className="mica-link-card-edit" contentEditable={false}>
           <input
             defaultValue={title}
-            placeholder={tr(host.session.lang, "标题", "Title")}
-            aria-label={tr(host.session.lang, "链接标题", "Link title")}
+            placeholder={tr(lang, "标题", "Title")}
+            aria-label={tr(lang, "链接标题", "Link title")}
             onBlur={(e) => updateAttributes({ title: e.target.value.trim(), bare: false })}
             onKeyDown={(e) => e.stopPropagation()}
             onMouseDown={(e) => e.stopPropagation()}
@@ -66,7 +68,7 @@ function LinkCardView({ node, updateAttributes, hostRef, editor, getPos, selecte
           <input
             defaultValue={url}
             autoFocus={!url}
-            placeholder={tr(host.session.lang, "粘贴链接地址 https://…", "Paste link URL https://…")}            aria-label="URL"
+            placeholder={tr(lang, "粘贴链接地址 https://…", "Paste link URL https://…")}            aria-label="URL"
             onBlur={(e) => { const v = e.target.value.trim(); if (/^https?:\/\//i.test(v)) { updateAttributes({ url: v }); setEditing(false); } }}
             onKeyDown={(e) => e.stopPropagation()}
             onMouseDown={(e) => e.stopPropagation()}

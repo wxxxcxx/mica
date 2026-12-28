@@ -1,7 +1,6 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
-import type { Lang } from "@/lib/i18n";
-import { tr } from "@/lib/i18n";
+import { usePreferences } from "@/app/preferences";
 import { cn } from "@/lib/utils";
 
 // Skeleton placeholders for data surfaces, built from the official
@@ -39,26 +38,23 @@ export function DelayedSkeleton({ children }: { children: ReactNode }) {
 }
 
 function Shell({
-  lang,
   className,
   style,
-  pageWidth,
   children,
 }: {
-  lang: Lang;
   className?: string;
   style?: CSSProperties;
-  pageWidth?: "narrow" | "standard" | "wide";
   children: ReactNode;
 }) {
+  const { prefs, t } = usePreferences();
   return (
     <div
       className={className}
-      data-page-width={pageWidth}
+      data-page-width={prefs.pageWidth}
       style={style}
       role="status"
       aria-busy="true"
-      aria-label={tr(lang, "加载中", "Loading")}
+      aria-label={t("加载中", "Loading")}
       data-skeleton="true"
     >
       <div aria-hidden="true" className="contents">
@@ -88,9 +84,9 @@ function Lines({ count, h = 12, gap = 9 }: { count: number; h?: number; gap?: nu
 
 /** Home data area (stat cards, recent cards, favorites); greeting and
  *  quick capture stay real above it. */
-export function HomeDataSkeleton({ lang }: { lang: Lang }) {
+export function HomeDataSkeleton() {
   return (
-    <Shell lang={lang}>
+    <Shell>
       <div className="stat-grid">
         {Array.from({ length: 4 }, (_, i) => (
           <div key={i} className="stat-card">
@@ -164,9 +160,9 @@ export function HomeDataSkeleton({ lang }: { lang: Lang }) {
 }
 
 /** Files rails (root only) plus the directory listing rows. */
-export function FilesDataSkeleton({ lang, root }: { lang: Lang; root: boolean }) {
+export function FilesDataSkeleton({ root }: { root: boolean }) {
   return (
-    <Shell lang={lang}>
+    <Shell>
       {root &&
         [0, 1].map((section) => (
           <div key={section}>
@@ -203,11 +199,11 @@ export function FilesDataSkeleton({ lang, root }: { lang: Lang; root: boolean })
   );
 }
 
-export function InboxSkeleton({ lang }: { lang: Lang }) {
+export function InboxSkeleton() {
   // Mirrors the design-synced inbox list: day header, then horizontal
   // capture cards (icon tile, title/body/meta, actions on the right).
   return (
-    <Shell lang={lang} className="mt-1">
+    <Shell className="mt-1">
       <div className="ib-day">
         <Bar w="92px" h={11} />
       </div>
@@ -238,20 +234,18 @@ export function InboxSkeleton({ lang }: { lang: Lang }) {
 }
 
 function RowListSkeleton({
-  lang,
   rowClass,
   listClass,
   rows = 5,
   lines = 3,
 }: {
-  lang: Lang;
   rowClass: string;
   listClass: string;
   rows?: number;
   lines?: number;
 }) {
   return (
-    <Shell lang={lang} className={listClass}>
+    <Shell className={listClass}>
       {Array.from({ length: rows }, (_, i) => (
         <div key={i} className={rowClass}>
           <Skeleton className="trash-icon" style={{ border: 0 }} />
@@ -267,19 +261,19 @@ function RowListSkeleton({
   );
 }
 
-export function TrashSkeleton({ lang }: { lang: Lang }) {
-  return <RowListSkeleton lang={lang} rowClass="trash-row" listClass="trash-list" rows={4} />;
+export function TrashSkeleton() {
+  return <RowListSkeleton rowClass="trash-row" listClass="trash-list" rows={4} />;
 }
 
-export function AttachmentsSkeleton({ lang }: { lang: Lang }) {
+export function AttachmentsSkeleton() {
   return (
-    <RowListSkeleton lang={lang} rowClass="attachment-row" listClass="attachment-list" />
+    <RowListSkeleton rowClass="attachment-row" listClass="attachment-list" />
   );
 }
 
-export function HealthSkeleton({ lang }: { lang: Lang }) {
+export function HealthSkeleton() {
   return (
-    <Shell lang={lang}>
+    <Shell>
       <div className="stat-grid health-stats">
         {Array.from({ length: 7 }, (_, i) => (
           <div key={i} className="stat-card">
@@ -310,9 +304,9 @@ export function HealthSkeleton({ lang }: { lang: Lang }) {
   );
 }
 
-export function TemplatesSkeleton({ lang }: { lang: Lang }) {
+export function TemplatesSkeleton() {
   return (
-    <Shell lang={lang} className="template-grid">
+    <Shell className="template-grid">
       {Array.from({ length: 5 }, (_, i) => (
         <div key={i} className="template-card">
           <div className="template-card-head">
@@ -343,17 +337,17 @@ export function TemplatesSkeleton({ lang }: { lang: Lang }) {
 }
 
 /** Template body sample lines inside a card / preview pane. */
-export function SampleLinesSkeleton({ lang }: { lang: Lang }) {
+export function SampleLinesSkeleton() {
   return (
-    <Shell lang={lang}>
+    <Shell>
       <Lines count={3} h={10} gap={7} />
     </Shell>
   );
 }
 
-export function TagRowsSkeleton({ lang }: { lang: Lang }) {
+export function TagRowsSkeleton() {
   return (
-    <Shell lang={lang} className="tag-list">
+    <Shell className="tag-list">
       {Array.from({ length: 5 }, (_, i) => (
         <div key={i} className="tag-row">
           <Skeleton className="size-[16px] shrink-0 rounded-[4px]" />
@@ -368,9 +362,9 @@ export function TagRowsSkeleton({ lang }: { lang: Lang }) {
   );
 }
 
-export function SearchRowsSkeleton({ lang, rows = 5 }: { lang: Lang; rows?: number }) {
+export function SearchRowsSkeleton({ rows = 5 }: { rows?: number }) {
   return (
-    <Shell lang={lang}>
+    <Shell>
       <section className="search-group">
         <div className="search-group-head">
           <Bar w="84px" h={11} />
@@ -389,9 +383,9 @@ export function SearchRowsSkeleton({ lang, rows = 5 }: { lang: Lang; rows?: numb
   );
 }
 
-export function CommandRowsSkeleton({ lang }: { lang: Lang }) {
+export function CommandRowsSkeleton() {
   return (
-    <Shell lang={lang} className="px-[9px] py-[6px]">
+    <Shell className="px-[9px] py-[6px]">
       {Array.from({ length: 4 }, (_, i) => (
         <div key={i} className="cmd-item">
           <Skeleton className="size-[16px] shrink-0 rounded-[4px]" />
@@ -411,10 +405,10 @@ const GRAPH_NODES = [
   [56, 86, 11], [30, 88, 10],
 ] as const;
 
-export function GraphCanvasSkeleton({ lang, compact = false }: { lang: Lang; compact?: boolean }) {
+export function GraphCanvasSkeleton({ compact = false }: { compact?: boolean }) {
   const nodes = compact ? GRAPH_NODES.slice(0, 8) : GRAPH_NODES;
   return (
-    <Shell lang={lang} className="absolute inset-0">
+    <Shell className="absolute inset-0">
       <svg className="h-full w-full" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
         {nodes.slice(1).map(([x, y], i) => (
           <line
@@ -446,9 +440,9 @@ export function GraphCanvasSkeleton({ lang, compact = false }: { lang: Lang; com
 }
 
 /** Sidebar favorites / file tree / tag cloud while the vault loads. */
-export function SidebarRowsSkeleton({ lang, rows = 5 }: { lang: Lang; rows?: number }) {
+export function SidebarRowsSkeleton({ rows = 5 }: { rows?: number }) {
   return (
-    <Shell lang={lang} className="flex flex-col gap-[3px] px-[10px] py-[4px]">
+    <Shell className="flex flex-col gap-[3px] px-[10px] py-[4px]">
       {Array.from({ length: rows }, (_, i) => (
         <div key={i} className="flex min-h-[27px] items-center gap-[8px]">
           <Skeleton className="size-[15px] shrink-0 rounded-[4px]" />
@@ -459,9 +453,9 @@ export function SidebarRowsSkeleton({ lang, rows = 5 }: { lang: Lang; rows?: num
   );
 }
 
-export function SidebarTagsSkeleton({ lang }: { lang: Lang }) {
+export function SidebarTagsSkeleton() {
   return (
-    <Shell lang={lang} className="sb-tag-cloud">
+    <Shell className="sb-tag-cloud">
       {[64, 84, 52, 96, 58, 76].map((w, i) => (
         <Skeleton key={i} className="h-[24px] rounded-full" style={{ width: w }} />
       ))}
@@ -469,9 +463,9 @@ export function SidebarTagsSkeleton({ lang }: { lang: Lang }) {
   );
 }
 
-export function HistorySkeleton({ lang }: { lang: Lang }) {
+export function HistorySkeleton() {
   return (
-    <Shell lang={lang}>
+    <Shell>
       <div className="history-columns">
         <div className="history-commits p-[10px]">
           <Lines count={6} h={11} gap={14} />
@@ -487,9 +481,9 @@ export function HistorySkeleton({ lang }: { lang: Lang }) {
   );
 }
 
-export function PreviewLinesSkeleton({ lang }: { lang: Lang }) {
+export function PreviewLinesSkeleton() {
   return (
-    <Shell lang={lang} className="py-[4px]">
+    <Shell className="py-[4px]">
       <Lines count={5} h={11} gap={11} />
     </Shell>
   );

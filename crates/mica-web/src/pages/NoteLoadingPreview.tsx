@@ -13,9 +13,9 @@ import {
 } from "lucide-react";
 import { assetUrl } from "@/lib/api";
 import type { NoteSummary } from "@/lib/types";
-import type { Lang } from "@/lib/i18n";
 import { tr } from "@/lib/i18n";
-import type { Prefs } from "@/lib/prefs";
+import { usePreferences, useTranslation } from "@/app/preferences";
+import { useIsMobile } from "@/lib/useMediaQuery";
 import { formatDate, formatDateTime, formatDisplay } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { coverPresetOf } from "@/lib/presets";
@@ -42,7 +42,8 @@ import { useDelayedSkeleton } from "@/components/LoadingSkeleton";
 
 const BODY_LINE_WIDTHS = ["92%", "78%", "86%", "64%", "88%", "72%", "95%", "58%"];
 
-function BodySkeleton({ lang, excerpt }: { lang: Lang; excerpt?: string }) {
+function BodySkeleton({ excerpt }: { excerpt?: string }) {
+  const { lang } = useTranslation();
   const shown = useDelayedSkeleton(true);
   return (
     <div
@@ -85,19 +86,15 @@ function BodySkeleton({ lang, excerpt }: { lang: Lang; excerpt?: string }) {
 }
 
 export function NoteLoadingPreview({
-  lang,
-  prefs,
   summary,
   targetPath,
 }: {
-  lang: Lang;
-  prefs: Prefs;
   summary: NoteSummary | null;
   targetPath: string;
 }) {
-  const [propsOpen, setPropsOpen] = useState(
-    () => typeof window === "undefined" || !window.matchMedia("(max-width: 767px)").matches,
-  );
+  const { lang, prefs } = usePreferences();
+  const isMobile = useIsMobile();
+  const [propsOpen, setPropsOpen] = useState(() => !isMobile);
   const titleRef = useRef<HTMLTextAreaElement>(null);
   const title = summary?.title ?? noteTitleFromPath(targetPath);
   const cover = summary?.cover ?? "";
@@ -315,7 +312,7 @@ export function NoteLoadingPreview({
             </fieldset>
           )}
           <div className="props-sep" aria-hidden="true" />
-          <BodySkeleton lang={lang} excerpt={summary?.excerpt} />
+          <BodySkeleton excerpt={summary?.excerpt} />
         </article>
       </div>
     </div>

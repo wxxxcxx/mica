@@ -1,6 +1,7 @@
 import { useTapTracker } from "../tapmodel";
 import type { EditorHostRef } from "../host";
 import { tr } from "@/lib/i18n";
+import { useTranslation } from "@/app/preferences";
 import { Node, mergeAttributes } from "@tiptap/core";
 import { NodeViewWrapper, ReactNodeViewRenderer, type ReactNodeViewProps } from "@tiptap/react";
 import { useEffect, useState } from "react";
@@ -8,6 +9,7 @@ import { useEffect, useState } from "react";
 // ---------------------------------------------------------------------- TOC
 function TocView({ editor, hostRef, getPos, selected }: ReactNodeViewProps & { hostRef: EditorHostRef }) {
   const host = hostRef.current;
+  const { lang } = useTranslation();
   const tap = useTapTracker(editor, getPos);
   const [, setTick] = useState(0);
   useEffect(() => {
@@ -40,9 +42,9 @@ function TocView({ editor, hostRef, getPos, selected }: ReactNodeViewProps & { h
       onMouseDown={tap.onMouseDown}
       onClick={onTocSurfaceClick}
     >
-      <div className="mica-toc-title">{tr(host.session.lang, "目录", "Table of contents")}</div>
+      <div className="mica-toc-title">{tr(lang, "目录", "Table of contents")}</div>
       {headings.length === 0 ? (
-        <div className="mica-toc-empty">{tr(host.session.lang, "暂无标题", "No headings yet")}</div>
+        <div className="mica-toc-empty">{tr(lang, "暂无标题", "No headings yet")}</div>
       ) : headings.map((heading) => (
         <button
           key={heading.pos}

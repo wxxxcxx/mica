@@ -1,4 +1,5 @@
 import { useAppContext } from "@/app/context";
+import { usePreferences } from "@/app/preferences";
 import { useState } from "react";
 import {
   ArrowLeft,
@@ -51,8 +52,8 @@ export function Topbar({
   onToggleRight?: () => void;
 }) {
   const app = useAppContext();
-  const { lang, prefs, view, saveState, offline, indexStatus, reindexing, healthCount, trashCount } = app;
-  const theme = app.resolvedTheme;
+  const { view, saveState, offline, indexStatus, reindexing, healthCount, trashCount } = app;
+  const { lang, prefs, resolvedTheme: theme } = usePreferences();
   const selectedSummary =
     app.note && app.note.path === app.selected ? app.note : app.notes.find((note) => note.path === app.selected);
   const noteTitle = selectedSummary?.title;
@@ -61,7 +62,6 @@ export function Topbar({
   const indexNeedsRebuild = !!indexStatus?.needs_rebuild;
   const onBack = app.goBack;
   const onOpenSearch = () => app.openSearch("");
-  const onToggleTheme = app.toggleTheme;
   const onNavigate = app.navigate;
   const onReindex = () => void app.reindex();
   const auth = app.auth ?? undefined;
@@ -167,8 +167,6 @@ export function Topbar({
       )}
       <Tip label={tr(lang, theme === "dark" ? "切换到浅色" : "切换到深色", theme === "dark" ? "Switch to light" : "Switch to dark")}>
         <AnimatedThemeToggler
-          theme={theme}
-          onThemeChange={onToggleTheme}
           duration={520}
           aria-label={tr(lang, theme === "dark" ? "切换到浅色" : "切换到深色", theme === "dark" ? "Switch to light" : "Switch to dark")}
           className="icon-btn theme-btn [&_svg]:size-4"

@@ -1,4 +1,7 @@
 import { useAppContext } from "@/app/context";
+import { usePreferences } from "@/app/preferences";
+import { useToast } from "@/lib/toast";
+import { useIsMobile } from "@/lib/useMediaQuery";
 import { useState } from "react";
 import { useReducedMotion } from "motion/react";
 import { Badge } from "@/components/ui/badge";
@@ -20,7 +23,9 @@ import { CaptureBar } from "@/components/CaptureBar";
 
 export function HomeView() {
   const app = useAppContext();
-  const { lang, prefs, collectionReady, notes, tags, inboxCount, audit } = app;
+  const { collectionReady, notes, tags, inboxCount, audit } = app;
+  const { lang, prefs } = usePreferences();
+  const isMobile = useIsMobile();
   const dataReady = collectionReady.notes && collectionReady.tags && collectionReady.audit && collectionReady.inbox;
   const nickname = app.auth?.nickname || app.auth?.username || "Mica";
   const onOpenNote = app.openNote;
@@ -29,9 +34,9 @@ export function HomeView() {
   const onOpenSearch = () => app.openSearch("");
   const onCaptured = (item: InboxItem) => {
     void app.invalidateData();
-    if (app.prefs.captureOpen) app.openNote(item.path);
+    if (prefs.captureOpen) app.openNote(item.path);
   };
-  const onToast = app.toast;
+  const onToast = useToast();
   const onNewNote = app.openNewNote;
   const reducedMotion = useReducedMotion();
   const showSkeleton = useDelayedSkeleton(!dataReady);
@@ -115,10 +120,10 @@ export function HomeView() {
         </h1>
         <p className="sub">{tr(lang, "今天想写点什么？", "What would you like to write today?")}</p>
       </BlurFade>
-      <CaptureBar lang={lang} onCapture={capture} />
+      <CaptureBar onCapture={capture} />
 
       {!dataReady ? (
-        showSkeleton && <HomeDataSkeleton lang={lang} />
+        showSkeleton && <HomeDataSkeleton />
       ) : (
         <>
       <div className="stat-grid">
@@ -145,7 +150,7 @@ export function HomeView() {
               onClick={() => {
                 // Phone: all notes is the files page. Wider: the
                 // sidebar tree is resident, so jump via search.
-                if (window.matchMedia("(max-width: 767px)").matches) onNavigate("files");
+                if (isMobile) onNavigate("files");
                 else onOpenSearch();
               }}
             >

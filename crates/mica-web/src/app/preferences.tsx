@@ -1,26 +1,50 @@
-// Appearance preferences applied to the document: resolved theme
-// (system/light/dark), document language, editor typography CSS
-// variables, and compact density. Extracted verbatim from the app
-// layout; prefs state itself stays in the layout.
-import { useCallback, useEffect, useState } from "react";
-import type { Prefs } from "@/lib/prefs";
+// Preferences provider: language, theme and every other ambient
+// preference live here, above the whole app (boot and login
+// included). Components consume them with usePreferences /
+// useTranslation / useThemePreference; they are never passed as
+// props. The backing store is lib/prefs.ts so non-React code can
+// read the same values at call time.
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
+import { getPrefs, setPrefs as setPrefsStore, subscribePrefs, type Prefs } from "@/lib/prefs";
+import { tr, type Lang } from "@/lib/i18n";
 
-export type UseThemeOptions = {
+export type ResolvedTheme = "light" | "dark";
+
+export type PreferencesValue = {
   prefs: Prefs;
   setPrefs: (next: Prefs) => void;
+  lang: Lang;
+  /** Translate with the current language: t("中文", "English"). */
+  t: (zh: string, en: string) => string;
+  resolvedTheme: ResolvedTheme;
+  toggleTheme: (next: ResolvedTheme) => void;
 };
 
-export function useTheme(options: UseThemeOptions) {
-  const { prefs, setPrefs } = options;
-  const [resolvedTheme, setResolvedTheme] = useState<"light" | "dark">("light");
+const PreferencesContext = createContext<PreferencesValue | null>(null);
+
+export function PreferencesProvider({ children }: { children: ReactNode }) {
+  const prefs = useSyncExternalStore(subscribePrefs, getPrefs, getPrefs);
+  const [resolvedTheme, setResolvedTheme] = useState<ResolvedTheme>("light");
+
+  const setPrefs = useCallback((next: Prefs) => setPrefsStore(next), []);
+
   const toggleTheme = useCallback(
-    (next: "light" | "dark") => {
-      setPrefs({ ...prefs, themeMode: next });
+    (next: ResolvedTheme) => {
+      setPrefsStore({ ...getPrefs(), themeMode: next });
       setResolvedTheme(next);
       document.documentElement.dataset.theme = next;
       document.documentElement.classList.toggle("dark", next === "dark");
     },
-    [prefs, setPrefs],
+    [],
   );
 
   useEffect(() => {
@@ -74,5 +98,38 @@ export function useTheme(options: UseThemeOptions) {
     document.body.classList.toggle("compact", prefs.compact);
   }, [prefs.editorFont, prefs.lineHeight, prefs.textFont, prefs.monoFont, prefs.compact]);
 
+  const value = useMemo<PreferencesValue>(
+    () => ({
+      prefs,
+      setPrefs,
+      lang: prefs.language,
+      t: (zh, en) => tr(prefs.language, zh, en),
+      resolvedTheme,
+      toggleTheme,
+    }),
+    [prefs, setPrefs, resolvedTheme, toggleTheme],
+  );
+
+  return <PreferencesContext.Provider value={value}>{children}</PreferencesContext.Provider>;
+}
+
+export function usePreferences(): PreferencesValue {
+  const value = useContext(PreferencesContext);
+  if (!value) throw new Error("usePreferences must be used within PreferencesProvider");
+  return value;
+}
+
+/** Language only: const { lang, t } = useTranslation(). */
+export function useTranslation(): { lang: Lang; t: (zh: string, en: string) => string } {
+  const { lang, t } = usePreferences();
+  return { lang, t };
+}
+
+/** Theme only: resolved light/dark plus the toggle. */
+export function useThemePreference(): {
+  resolvedTheme: ResolvedTheme;
+  toggleTheme: (next: ResolvedTheme) => void;
+} {
+  const { resolvedTheme, toggleTheme } = usePreferences();
   return { resolvedTheme, toggleTheme };
 }

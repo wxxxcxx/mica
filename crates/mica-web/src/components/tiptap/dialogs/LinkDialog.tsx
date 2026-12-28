@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import type { Editor } from "@tiptap/core";
 import { tr } from "@/lib/i18n";
+import { useTranslation } from "@/app/preferences";
 import type { EditorHost } from "../host";
 import { normalizeLinkHref } from "@/lib/linkSafety";
 import { Button } from "../../ui/button";
@@ -39,7 +40,7 @@ export function LinkDialog({
   open: boolean;
   onClose: () => void;
 }) {
-  const lang = host.session.lang;
+  const { lang } = useTranslation();
   const allNotes = host.vault.notes;
   const [value, setValue] = useState("");
   const [error, setError] = useState("");

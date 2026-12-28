@@ -5,7 +5,10 @@ import { type Editor, Extension } from "@tiptap/core";
 import { PluginKey } from "@tiptap/pm/state";
 import { Suggestion, exitSuggestion, type SuggestionProps } from "@tiptap/suggestion";
 import { ReactRenderer } from "@tiptap/react";
-import { tr, type Lang } from "@/lib/i18n";
+import { tr, trCurrent } from "@/lib/i18n";
+import { getLang } from "@/lib/prefs";
+import { showToast } from "@/lib/toast";
+import { useTranslation } from "@/app/preferences";
 import {
   filterSlashItems,
   slashAllowedInContext,
@@ -77,7 +80,7 @@ function runSlashUpload(
   input.multiple = true;
   input.setAttribute(
     "aria-label",
-    tr(hostRef.current.session.lang, "上传附件", "Upload attachment"),
+    trCurrent("上传附件", "Upload attachment"),
   );
   input.onchange = () => {
     const files = [...(input.files ?? [])];
@@ -96,9 +99,8 @@ function runSlashUpload(
       .then((paths) => {
         if (paths.length === 0) return;
         if (editor.isDestroyed || hostRef.current.session.notePath !== notePath) {
-          hostRef.current.ui.toast(
-            tr(
-              hostRef.current.session.lang,
+          showToast(
+            trCurrent(
               "已切换笔记，上传的文件未插入（可在附件中查看）",
               "Note changed; uploaded file was not inserted (see Attachments)",
             ),
@@ -118,7 +120,7 @@ function runSlashUpload(
           .run();
       })
       .catch((err: unknown) =>
-        hostRef.current.ui.toast(
+        showToast(
           err instanceof Error ? err.message : "Upload failed",
           "error",
         ),
@@ -143,8 +145,8 @@ export function runSlash({
   // Defence in depth: items are filtered by context, but a stale menu
   // must never insert a block the drop context cannot hold.
   if (!slashAllowedInContext(slashEntryId(entry), slashContextAt(editor, range.from))) {
-    host.ui.toast(
-      tr(host.session.lang, "此处不能插入该块", "That block cannot be inserted here"),
+    showToast(
+      trCurrent("此处不能插入该块", "That block cannot be inserted here"),
       "error",
     );
     return;
@@ -202,7 +204,7 @@ export function runSlash({
     void host.vault.loadTemplateContent(entry.template).then((content) => {
       const nowHost = hostRef.current;
       if (content === null) {
-        nowHost.ui.toast(tr(nowHost.session.lang, "模板读取失败", "Template failed to load"), "error");
+        showToast(trCurrent("模板读取失败", "Template failed to load"), "error");
         return;
       }
       const selection = editor.state.selection;
@@ -213,8 +215,8 @@ export function runSlash({
         selection.from >= range.from &&
         selection.to <= range.to;
       if (nowHost.session.notePath !== notePath || !rangeIntact) {
-        nowHost.ui.toast(
-          tr(nowHost.session.lang, "光标已移动，模板未插入", "Cursor moved; template not inserted"),
+        showToast(
+          trCurrent("光标已移动，模板未插入", "Cursor moved; template not inserted"),
           "error",
         );
         return;
@@ -225,9 +227,8 @@ export function runSlash({
         ? [{ zh: "无法解析的 Frontmatter", en: "unparseable frontmatter" }]
         : scanGuard(body);
       if (guardHits.length > 0) {
-        nowHost.ui.toast(
-          tr(
-            nowHost.session.lang,
+        showToast(
+          trCurrent(
             `模板含块编辑会损坏的构造（${guardHits.map((hit) => hit.zh).join("、")}），未插入`,
             `Template contains constructs block editing would corrupt (${guardHits.map((hit) => hit.en).join(", ")}); not inserted`,
           ),
@@ -236,7 +237,7 @@ export function runSlash({
         return;
       }
       if (!body) {
-        nowHost.ui.toast(tr(nowHost.session.lang, "模板为空，未插入", "Template is empty; not inserted"), "info");
+        showToast(trCurrent("模板为空，未插入", "Template is empty; not inserted"), "info");
         return;
       }
       editor
@@ -293,9 +294,9 @@ const SlashList = forwardRef<
     items: SlashEntry[];
     command: (entry: SlashEntry) => void;
     dismiss: () => void;
-    lang: Lang;
   }
->(function SlashList({ items, command, dismiss, lang }, ref) {
+>(function SlashList({ items, command, dismiss }, ref) {
+  const { lang } = useTranslation();
   const [selected, setSelected] = useState(0);
   useEffect(() => setSelected(0), [items]);
   useImperativeHandle(ref, () => ({
@@ -417,7 +418,7 @@ export function makeSlash(hostRef: EditorHostRef) {
             const host = hostRef.current;
             const context = slashContextAt(ed, ed.state.selection.from);
             const allowed = (id: string) => slashAllowedInContext(id, context);
-            const items: SlashEntry[] = filterSlashItems(query, host.session.lang)
+            const items: SlashEntry[] = filterSlashItems(query, getLang())
               .filter((item) => allowed(item.id))
               .map((item) => ({ item }));
             const q = query.toLowerCase();
@@ -450,7 +451,6 @@ export function makeSlash(hostRef: EditorHostRef) {
                   items: props.items,
                   command: props.command,
                   dismiss: () => exitSuggestion(props.editor.view, slashKey),
-                  lang: hostRef.current.session.lang,
                 },
                 editor: props.editor,
               });
@@ -461,7 +461,6 @@ export function makeSlash(hostRef: EditorHostRef) {
                 items: props.items,
                 command: props.command,
                 dismiss: () => exitSuggestion(props.editor.view, slashKey),
-                lang: hostRef.current.session.lang,
               });
             },
             onKeyDown({ event }) {

@@ -16,8 +16,8 @@ import { apiClient } from "@/lib/api";
 import type { FileEntry } from "@/lib/fileActions";
 import type { VaultCollection } from "@/lib/vaultStore";
 import type { NoteSummary, TemplateInfo } from "@/lib/types";
-import type { Lang } from "@/lib/i18n";
-import { tr } from "@/lib/i18n";
+import { usePreferences, useTranslation } from "@/app/preferences";
+import { useToast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import { allFolderPaths, buildTree, type DirNode } from "@/lib/fileTree";
 import { BodyPortal, Dropdown, IconButton, Tip } from "./ui";
@@ -59,20 +59,19 @@ type DragPreview = {
 
 export function FileTree({ onOpen }: { onOpen: (path: string) => void }) {
   const app = useAppContext();
-  const { lang, notes, folders, folderIcons, selected } = app;
-  const templatePicker = app.prefs.newNoteTemplatePicker;
+  const { prefs, t } = usePreferences();
+  const toast = useToast();
+  const { notes, folders, folderIcons, selected } = app;
+  const templatePicker = prefs.newNoteTemplatePicker;
   const onRefresh = (scope?: readonly VaultCollection[]) =>
     void app.invalidateData(scope);
   const onOpenHistory = app.setHistoryPath;
-  const onToast = app.toast;
   const tree = useMemo(() => buildTree(notes, folders), [notes, folders]);
   const allFolders = useMemo(() => allFolderPaths(tree), [tree]);
   const actions = useFileEntryActions({
-    lang,
     allFolders,
     folderIcons,
     refresh: onRefresh,
-    toast: onToast,
     open: onOpen,
     openHistory: onOpenHistory,
     renameMode: "modal",
@@ -206,7 +205,7 @@ export function FileTree({ onOpen }: { onOpen: (path: string) => void }) {
         void actions.dispatch({ type: "move", path: drag.path, isFolder: drag.isFolder, targetFolder: target });
       } else {
         if (drop && target !== null && target !== undefined && drag.isFolder && target.startsWith(`${drag.path}/`)) {
-          onToast(tr(lang, "不能把目录移动到自己的子目录", "Cannot move a folder into itself"), "error");
+          toast(t("不能把目录移动到自己的子目录", "Cannot move a folder into itself"), "error");
         }
         setDragPreview((current) =>
           current ? { ...current, canceling: true, x: current.originX, y: current.originY } : null,
@@ -260,7 +259,7 @@ export function FileTree({ onOpen }: { onOpen: (path: string) => void }) {
       if (dragTimer.current !== null) window.clearTimeout(dragTimer.current);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [lang, onToast, actions.dispatch]);
+  }, [t, toast, actions.dispatch]);
 
   function startPointerDrag(event: React.PointerEvent, path: string, isFolder: boolean) {
     if (event.pointerType === "mouse" && event.button !== 0) return;
@@ -332,7 +331,7 @@ export function FileTree({ onOpen }: { onOpen: (path: string) => void }) {
   function startInlineFolder(parent: string) {
     inlineDoneRef.current = false;
     expandAncestors(parent);
-    setInline({ kind: "new-folder", parent, value: tr(lang, "新建目录", "New folder") });
+    setInline({ kind: "new-folder", parent, value: t("新建目录", "New folder") });
   }
 
   function commitInline() {
@@ -368,13 +367,13 @@ export function FileTree({ onOpen }: { onOpen: (path: string) => void }) {
           value={inline.value}
           aria-label={
             inline.kind === "new-folder"
-              ? tr(lang, "目录名称", "Folder name")
-              : tr(lang, "笔记标题", "Note title")
+              ? t("目录名称", "Folder name")
+              : t("笔记标题", "Note title")
           }
           placeholder={
             inline.kind === "new-folder"
-              ? tr(lang, "目录名称", "Folder name")
-              : tr(lang, "笔记标题（留空按模板生成）", "Note title (blank uses the template title)")
+              ? t("目录名称", "Folder name")
+              : t("笔记标题（留空按模板生成）", "Note title (blank uses the template title)")
           }
           autoComplete="off"
           spellCheck={false}
@@ -406,7 +405,6 @@ export function FileTree({ onOpen }: { onOpen: (path: string) => void }) {
   // Rows read shared tree state from context; recursion forwards only
   // node/depth instead of the old 25-prop bundle.
   const treeContext: TreeContextValue = {
-    lang,
     selected,
     expanded,
     menuPath,
@@ -429,25 +427,25 @@ export function FileTree({ onOpen }: { onOpen: (path: string) => void }) {
         className={cn("tree-head", dragTarget === "" && "drag-over")}
         data-folder-drop=""
       >
-        <span>{tr(lang, "笔记", "Notes")}</span>
+        <span>{t("笔记", "Notes")}</span>
         <div className="tree-actions">
-          <IconButton title={tr(lang, "在根目录新建笔记", "New note in root")} onClick={() => openNewNote("")}>
+          <IconButton title={t("在根目录新建笔记", "New note in root")} onClick={() => openNewNote("")}>
             <FilePlus2 className="size-3.5" />
           </IconButton>
           <IconButton
-            title={tr(lang, "在根目录新建目录", "New folder in root")}
+            title={t("在根目录新建目录", "New folder in root")}
             onClick={() => startInlineFolder("")}
           >
             <FolderPlus className="size-3.5" />
           </IconButton>
           <IconButton
-            title={tr(lang, "展开全部", "Expand all")}
+            title={t("展开全部", "Expand all")}
             onClick={() => setExpanded(new Set(allFolders))}
           >
             <ListTree className="size-3.5" />
           </IconButton>
           <IconButton
-            title={tr(lang, "收起全部", "Collapse all")}
+            title={t("收起全部", "Collapse all")}
             onClick={() => setExpanded(new Set())}
           >
             <ListCollapse className="size-3.5" />
@@ -468,7 +466,7 @@ export function FileTree({ onOpen }: { onOpen: (path: string) => void }) {
             <NoteRow key={note.path} note={note} depth={0} />
           ))}
           {tree.dirs.length === 0 && tree.notes.length === 0 && (
-            <p className="tree-empty">{tr(lang, "还没有笔记", "No notes yet")}</p>
+            <p className="tree-empty">{t("还没有笔记", "No notes yet")}</p>
           )}
         </TreeContext.Provider>
       </div>
@@ -487,7 +485,6 @@ export function FileTree({ onOpen }: { onOpen: (path: string) => void }) {
 
       <NewNoteModal
         open={dialog?.kind === "new-note"}
-        lang={lang}
         folder={dialog?.kind === "new-note" ? dialog.folder : ""}
         templates={templatePicker ? templates : []}
         busy={actions.busy}
@@ -513,7 +510,6 @@ type StartDragProps = {
 };
 
 type TreeContextValue = {
-  lang: Lang;
   selected: string | null;
   expanded: Set<string>;
   menuPath: string | null;
@@ -539,8 +535,8 @@ function useTreeContext(): TreeContextValue {
 }
 
 function TreeDir({ node, depth }: { node: DirNode; depth: number }) {
+  const { t } = useTranslation();
   const {
-    lang,
     expanded,
     menuPath,
     folderIcons,
@@ -590,25 +586,24 @@ function TreeDir({ node, depth }: { node: DirNode; depth: number }) {
           <span className="truncate">{node.name}</span>
         </button>
         <div className="tree-row-actions">
-          <Tip label={tr(lang, "新建笔记", "New note")}>
-            <button type="button" className="mini-btn" aria-label={tr(lang, "新建笔记", "New note")} onClick={() => onNewNote(node.path)}>
+          <Tip label={t("新建笔记", "New note")}>
+            <button type="button" className="mini-btn" aria-label={t("新建笔记", "New note")} onClick={() => onNewNote(node.path)}>
               <FilePlus2 className="size-3.5" />
             </button>
           </Tip>
-          <Tip label={tr(lang, "新建子目录", "New subfolder")}>
-            <button type="button" className="mini-btn" aria-label={tr(lang, "新建子目录", "New subfolder")} onClick={() => onNewFolder(node.path)}>
+          <Tip label={t("新建子目录", "New subfolder")}>
+            <button type="button" className="mini-btn" aria-label={t("新建子目录", "New subfolder")} onClick={() => onNewFolder(node.path)}>
               <FolderPlus className="size-3.5" />
             </button>
           </Tip>
           <div className="relative">
-            <Tip label={tr(lang, "更多", "More")}>
-              <button type="button" className="mini-btn" data-dropdown-trigger aria-label={tr(lang, "更多", "More")} aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => onMenu(menuOpen ? null : `dir:${node.path}`)}>
+            <Tip label={t("更多", "More")}>
+              <button type="button" className="mini-btn" data-dropdown-trigger aria-label={t("更多", "More")} aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => onMenu(menuOpen ? null : `dir:${node.path}`)}>
                 <MoreHorizontal className="size-3.5" />
               </button>
             </Tip>
             <Dropdown open={menuOpen} onClose={() => onMenu(null)} className="context-menu">
               <FileEntryMenuItems
-                lang={lang}
                 entry={entry}
                 variant="tree"
                 onSelect={(action) => {
@@ -638,7 +633,8 @@ function TreeDir({ node, depth }: { node: DirNode; depth: number }) {
 }
 
 function NoteRow({ note, depth }: { note: NoteSummary; depth: number }) {
-  const { lang, selected, menuPath, startDragProps, onMenu, onOpen, onMenuAction } = useTreeContext();
+  const { t } = useTranslation();
+  const { selected, menuPath, startDragProps, onMenu, onOpen, onMenuAction } = useTreeContext();
   const path = note.path || note.id;
   const menuOpen = menuPath === path;
   const entry: FileEntry = { path, isFolder: false, title: note.title, favorite: note.favorite };
@@ -657,14 +653,13 @@ function NoteRow({ note, depth }: { note: NoteSummary; depth: number }) {
       </button>
       <div className="tree-row-actions">
         <div className="relative">
-          <Tip label={tr(lang, "更多", "More")}>
-            <button type="button" className="mini-btn" data-dropdown-trigger aria-label={tr(lang, "更多", "More")} aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => onMenu(menuOpen ? null : path)}>
+          <Tip label={t("更多", "More")}>
+            <button type="button" className="mini-btn" data-dropdown-trigger aria-label={t("更多", "More")} aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => onMenu(menuOpen ? null : path)}>
               <MoreHorizontal className="size-3.5" />
             </button>
           </Tip>
           <Dropdown open={menuOpen} onClose={() => onMenu(null)} className="context-menu right">
             <FileEntryMenuItems
-              lang={lang}
               entry={entry}
               variant="tree"
               onSelect={(action) => {

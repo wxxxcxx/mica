@@ -2,7 +2,6 @@
 // the EditorView adapter's pure capabilities (asset URL resolution,
 // note-preview misses) without a server.
 import { describe, expect, test } from "bun:test";
-import { DEFAULT_PREFS } from "../src/lib/prefs";
 import { createEditorViewHost } from "../src/pages/editorViewHost";
 import { fakeHost, fakeHostRef } from "./fakeHost";
 
@@ -22,10 +21,9 @@ describe("fakeHost", () => {
 
   test("group overrides replace only their fields", () => {
     const hostRef = fakeHostRef({
-      session: { lang: "zh", readOnly: true },
+      session: { readOnly: true },
       commands: { toggleSource: () => undefined },
     });
-    expect(hostRef.current.session.lang).toBe("zh");
     expect(hostRef.current.session.readOnly).toBe(true);
     expect(hostRef.current.session.notePath).toBe("test.md");
     expect(hostRef.current.vault.notes).toEqual([]);
@@ -34,10 +32,8 @@ describe("fakeHost", () => {
 
 describe("createEditorViewHost", () => {
   const host = createEditorViewHost({
-    lang: "en",
     readOnly: false,
     notePath: "notes/current.md",
-    prefs: { ...DEFAULT_PREFS },
     value: "",
     onChange: () => undefined,
     notes: [
@@ -62,7 +58,6 @@ describe("createEditorViewHost", () => {
     ],
     templates: [],
     isWikiResolved: () => false,
-    toast: () => undefined,
     openWiki: () => undefined,
     openTag: () => undefined,
     toggleSource: () => undefined,
@@ -87,17 +82,14 @@ describe("createEditorViewHost", () => {
   test("link-editor slot is shared through the ref across host rebuilds", () => {
     const linkEditorRef: { current: (() => void) | null } = { current: null };
     const deps = {
-      lang: "en" as const,
       readOnly: false,
       notePath: "a.md",
-      prefs: { ...DEFAULT_PREFS },
       value: "",
       onChange: () => undefined,
       notes: [],
       attachments: [],
       templates: [],
       isWikiResolved: () => false,
-      toast: () => undefined,
       openWiki: () => undefined,
       openTag: () => undefined,
       toggleSource: () => undefined,

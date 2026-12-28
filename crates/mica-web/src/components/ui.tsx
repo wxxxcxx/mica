@@ -13,8 +13,7 @@ import {
 import { createPortal } from "react-dom";
 import { useReducedMotion } from "motion/react";
 import { cn } from "@/lib/utils";
-import type { Lang } from "@/lib/i18n";
-import { tr } from "@/lib/i18n";
+import { useTranslation } from "@/app/preferences";
 import { Lens as MagicLens } from "@/components/ui/lens";
 import { Switch as ShadcnSwitch } from "@/components/ui/switch";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
@@ -283,7 +282,6 @@ export function Modal({
  * `busy` disables both buttons while that promise is in flight.
  */
 export function ConfirmModal({
-  lang = "en",
   open,
   title,
   message,
@@ -293,7 +291,6 @@ export function ConfirmModal({
   onConfirm,
   onClose,
 }: {
-  lang?: Lang;
   open: boolean;
   title: string;
   message: string;
@@ -303,6 +300,7 @@ export function ConfirmModal({
   onConfirm: () => void | Promise<unknown>;
   onClose: () => void;
 }) {
+  const { t } = useTranslation();
   return (
     <AlertDialog
       open={open}
@@ -323,7 +321,7 @@ export function ConfirmModal({
         </div>
         <div className="modal-foot">
           <AlertDialogCancel variant="outline" className="btn btn-outline" disabled={busy}>
-            {tr(lang, "取消", "Cancel")}
+            {t("取消", "Cancel")}
           </AlertDialogCancel>
           <AlertDialogAction
             variant={danger ? "destructive" : "default"}
