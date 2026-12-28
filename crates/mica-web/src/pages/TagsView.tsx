@@ -15,6 +15,7 @@ import type { TagMetadata, TagOpPlan } from "@/lib/types";
 import { tr } from "@/lib/i18n";
 import { formatDisplay } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { errorMessage } from "@/lib/errorMessage";
 import { ConfirmModal, Modal, Segmented } from "@/components/ui";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -142,7 +143,7 @@ export function TagsView() {
         setTags(items);
         setSelected((current) => new Set([...current].filter((tag) => items.some((item) => item.tag === tag))));
       })
-      .catch((err) => onToast(err instanceof Error ? err.message : "Tags unavailable", "error"))
+      .catch((err) => onToast(errorMessage(err, "Tags unavailable"), "error"))
       .finally(() => setLoading(false));
   };
   useEffect(load, []);
@@ -233,7 +234,7 @@ export function TagsView() {
       const plan = (await planPromise) as TagOpPlan;
       setPreview({ title, plan, execute });
     } catch (err) {
-      onToast(err instanceof Error ? err.message : "Preview failed", "error");
+      onToast(errorMessage(err, "Preview failed"), "error");
     }
   }
 
@@ -294,7 +295,7 @@ export function TagsView() {
       onRefresh();
       onToast(tr(lang, "标签整理已完成", "Tag changes applied"), "success");
     } catch (err) {
-      onToast(err instanceof Error ? err.message : "Operation failed", "error");
+      onToast(errorMessage(err, "Operation failed"), "error");
     } finally {
       setBusy(false);
     }
@@ -313,7 +314,7 @@ export function TagsView() {
       onRefresh();
       onToast(tr(lang, `已删除 ${batchDelete.length} 个标签`, `Removed ${batchDelete.length} tag(s)`), "success");
     } catch (err) {
-      onToast(err instanceof Error ? err.message : "Delete failed", "error");
+      onToast(errorMessage(err, "Delete failed"), "error");
     } finally {
       setBusy(false);
     }

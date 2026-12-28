@@ -6,6 +6,7 @@ import type { InboxGroup, InboxItem } from "@/lib/types";
 import { tr } from "@/lib/i18n";
 import { formatCaptureTime, formatInboxDay } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { errorMessage } from "@/lib/errorMessage";
 import { Confetti, type ConfettiRef } from "@/components/ui/confetti";
 import { InboxSkeleton, useDelayedSkeleton } from "@/components/LoadingSkeleton";
 import { CaptureBar } from "@/components/CaptureBar";
@@ -75,7 +76,7 @@ export function InboxView() {
     void apiClient
       .inbox(archived)
       .then(setGroups)
-      .catch((err) => onToast(err instanceof Error ? err.message : "Inbox unavailable", "error"))
+      .catch((err) => onToast(errorMessage(err, "Inbox unavailable"), "error"))
       .finally(() => setLoading(false));
   };
   useEffect(() => {
@@ -93,7 +94,7 @@ export function InboxView() {
       if (prefs.captureOpen) onOpenNote(item.path);
       else load();
     } catch (err) {
-      onToast(err instanceof Error ? err.message : "Capture failed", "error");
+      onToast(errorMessage(err, "Capture failed"), "error");
       throw err;
     }
   }
@@ -109,7 +110,7 @@ export function InboxView() {
       onToast(tr(lang, "已转成笔记", "Converted to note"), "success");
       onOpenNote(report.to);
     } catch (err) {
-      onToast(err instanceof Error ? err.message : "Convert failed", "error");
+      onToast(errorMessage(err, "Convert failed"), "error");
       setBusyId(null);
     }
   }
@@ -123,7 +124,7 @@ export function InboxView() {
       onRefresh();
       onToast(tr(lang, "已归档", "Archived"), "success");
     } catch (err) {
-      onToast(err instanceof Error ? err.message : "Archive failed", "error");
+      onToast(errorMessage(err, "Archive failed"), "error");
     } finally {
       setBusyId(null);
     }
@@ -137,7 +138,7 @@ export function InboxView() {
       onRefresh();
       onToast(tr(lang, "已移回收件箱", "Moved back to inbox"), "success");
     } catch (err) {
-      onToast(err instanceof Error ? err.message : "Unarchive failed", "error");
+      onToast(errorMessage(err, "Unarchive failed"), "error");
     } finally {
       setBusyId(null);
     }
@@ -154,7 +155,7 @@ export function InboxView() {
       onRefresh();
       onToast(tr(lang, "已删除这条", "Deleted"), "success");
     } catch (err) {
-      onToast(err instanceof Error ? err.message : "Delete failed", "error");
+      onToast(errorMessage(err, "Delete failed"), "error");
     } finally {
       setBusyId(null);
     }

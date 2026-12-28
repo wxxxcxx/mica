@@ -1,7 +1,7 @@
 import { useAppContext } from "@/app/context";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Clock, FileText, Hash, Paperclip, Plus, X } from "lucide-react";
-import { apiClient, encodePath } from "@/lib/api";
+import { encodePath } from "@/lib/api";
 import type { SearchHit } from "@/lib/types";
 import { tr } from "@/lib/i18n";
 import {
@@ -9,7 +9,9 @@ import {
   recordRecentSearch,
   saveRecentSearches,
 } from "@/lib/recentSearches";
-import { BodyPortal, useDebounced } from "./ui";
+import { BodyPortal } from "./ui";
+import { highlightMatches } from "@/lib/highlight";
+import { useNoteSearch } from "@/lib/useNoteSearch";
 import {
   Command,
   CommandEmpty,
@@ -33,25 +35,6 @@ type PaletteItem = {
   recentIndex?: number;
   run: () => void;
 };
-
-function highlight(text: string, query: string): React.ReactNode {
-  const q = query.trim().replace(/^#/, "");
-  if (!q) return text;
-  const lower = text.toLowerCase();
-  const needle = q.toLowerCase();
-  const parts: React.ReactNode[] = [];
-  let start = 0;
-  let index = lower.indexOf(needle, start);
-  let key = 0;
-  while (index !== -1) {
-    if (index > start) parts.push(text.slice(start, index));
-    parts.push(<mark key={key++}>{text.slice(index, index + q.length)}</mark>);
-    start = index + q.length;
-    index = lower.indexOf(needle, start);
-  }
-  if (start < text.length) parts.push(text.slice(start));
-  return parts.length ? parts : text;
-}
 
 export function CommandPalette({
   open,
@@ -81,11 +64,9 @@ export function CommandPalette({
   const onReindex = () => void app.reindex();
   const onToggleTheme = () => app.toggleTheme(app.resolvedTheme === "dark" ? "light" : "dark");
   const onToggleSource = () => window.dispatchEvent(new Event("mica:toggle-source"));
-  const [hits, setHits] = useState<SearchHit[]>([]);
-  const [searching, setSearching] = useState(false);
   const [recent, setRecent] = useState<string[]>(() => loadRecentSearches());
   const inputRef = useRef<HTMLInputElement>(null);
-  const debounced = useDebounced(query, 180);
+  const { hits, searching, trimmed } = useNoteSearch({ query, limit: 30, enabled: open });
 
   useEffect(() => {
     if (!open) return;
@@ -93,33 +74,7 @@ export function CommandPalette({
     requestAnimationFrame(() => inputRef.current?.focus());
   }, [open]);
 
-  const trimmed = debounced.trim();
   const tagMode = query.trim().startsWith("#");
-
-  useEffect(() => {
-    if (!open) return;
-    if (!trimmed) {
-      setHits([]);
-      setSearching(false);
-      return;
-    }
-    let cancelled = false;
-    setSearching(true);
-    void apiClient
-      .search(trimmed, { limit: 30 })
-      .then((result) => {
-        if (!cancelled) setHits(result);
-      })
-      .catch(() => {
-        if (!cancelled) setHits([]);
-      })
-      .finally(() => {
-        if (!cancelled) setSearching(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [open, trimmed]);
 
   function remember(q: string) {
     setRecent((current) => {
@@ -368,9 +323,9 @@ export function CommandPalette({
                       onSelect={() => execute(item)}
                     >
                       <span className="cmd-icon">{item.icon}</span>
-                      <span className="cmd-label">{highlight(item.label, query)}</span>
+                      <span className="cmd-label">{highlightMatches(item.label, query, { stripHashPrefix: true })}</span>
                       {item.hint && (
-                        <span className="cmd-hint">{highlight(item.hint, query)}</span>
+                        <span className="cmd-hint">{highlightMatches(item.hint, query, { stripHashPrefix: true })}</span>
                       )}
                       {item.recentIndex !== undefined && (
                         <button

@@ -1,12 +1,13 @@
 import { useAppContext } from "@/app/context";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Clock, FileText, Hash, Paperclip, Search, X } from "lucide-react";
-import { apiClient, encodePath } from "@/lib/api";
+import { encodePath } from "@/lib/api";
 import type { SearchHit, TagMetadata } from "@/lib/types";
 import { tr } from "@/lib/i18n";
 import { formatDisplay } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { useDebounced } from "@/components/ui";
+import { highlightMatches } from "@/lib/highlight";
+import { useNoteSearch } from "@/lib/useNoteSearch";
 import { loadRecentSearches, recordRecentSearch, saveRecentSearches } from "@/lib/recentSearches";
 import { buildCommands, matchCommands, type AppCommand } from "@/components/commands";
 import { SearchRowsSkeleton, useDelayedSkeleton } from "@/components/LoadingSkeleton";
@@ -15,31 +16,6 @@ export type SearchScope = "all" | "title" | "body" | "tags" | "tagmode";
 type Scope = SearchScope;
 
 type CommandItem = AppCommand;
-
-function highlightText(text: string, query: string): React.ReactNode {
-  const q = query.trim();
-  if (!q) return text;
-  const lower = text.toLowerCase();
-  const needle = q.toLowerCase();
-  const parts: React.ReactNode[] = [];
-  let start = 0;
-  let index = lower.indexOf(needle, start);
-  let key = 0;
-  while (index !== -1) {
-    if (index > start) parts.push(text.slice(start, index));
-    // Stagger the CSS wipe-in (hl-wipe) across matches in one row.
-    parts.push(
-      <mark key={key} style={{ animationDelay: `${80 + Math.min(key, 8) * 40}ms` }}>
-        {text.slice(index, index + q.length)}
-      </mark>,
-    );
-    key++;
-    start = index + q.length;
-    index = lower.indexOf(needle, start);
-  }
-  if (start < text.length) parts.push(text.slice(start));
-  return parts.length > 0 ? parts : text;
-}
 
 function parseTagQuery(raw: string): string | null {
   const trimmed = raw.trim();
@@ -64,13 +40,10 @@ export function SearchPage({ query, onQueryChange }: { query: string; onQueryCha
   const onReindex = () => void app.reindex();
   const onToggleTheme = () => app.toggleTheme(app.resolvedTheme === "dark" ? "light" : "dark");
   const onToggleSource = () => window.dispatchEvent(new Event("mica:toggle-source"));
-  const [hits, setHits] = useState<SearchHit[]>([]);
-  const [searching, setSearching] = useState(false);
   const [recent, setRecent] = useState<string[]>(() => loadRecentSearches());
   const inputRef = useRef<HTMLInputElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
-  const debounced = useDebounced(query, 180);
-  const trimmed = debounced.trim();
+  const { hits, searching, trimmed } = useNoteSearch({ query, limit: 50 });
   const tagQuery = parseTagQuery(query);
   const tagMode = tagQuery !== null;
   const effectiveScope: Scope = tagMode ? "tagmode" : scope;
@@ -81,30 +54,6 @@ export function SearchPage({ query, onQueryChange }: { query: string; onQueryCha
     // Mount-only: focus/scroll are entry conditions, not reactive props.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
-  useEffect(() => {
-    if (!trimmed) {
-      setHits([]);
-      setSearching(false);
-      return;
-    }
-    let cancelled = false;
-    setSearching(true);
-    void apiClient
-      .search(trimmed, { limit: 50 })
-      .then((result) => {
-        if (!cancelled) setHits(result);
-      })
-      .catch(() => {
-        if (!cancelled) setHits([]);
-      })
-      .finally(() => {
-        if (!cancelled) setSearching(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [trimmed]);
 
   function recordRecent(value: string) {
     const q = value.trim();
@@ -250,8 +199,8 @@ export function SearchPage({ query, onQueryChange }: { query: string; onQueryCha
       <button key={`${group}-${isAttachment ? "att" : "note"}-${path}`} type="button" className="search-row" onClick={() => openResult(hit)}>
         <span className="search-row-icon">{isAttachment ? <Paperclip className="size-4" /> : <FileText className="size-4" />}</span>
         <span className="search-row-main">
-          <span className="search-row-title">{highlightText(hit.title || path, trimmed.replace(/^#/, ""))}</span>
-          <span className="search-row-meta">{highlightText(meta, trimmed.replace(/^#/, ""))}</span>
+          <span className="search-row-title">{highlightMatches(hit.title || path, trimmed.replace(/^#/, ""), { stagger: true })}</span>
+          <span className="search-row-meta">{highlightMatches(meta, trimmed.replace(/^#/, ""), { stagger: true })}</span>
         </span>
       </button>
     );
@@ -270,8 +219,8 @@ export function SearchPage({ query, onQueryChange }: { query: string; onQueryCha
       >
         <span className="search-row-icon">{command.icon}</span>
         <span className="search-row-main">
-          <span className="search-row-title">{highlightText(command.label, trimmed)}</span>
-          <span className="search-row-meta">{highlightText(command.hint, trimmed)}</span>
+          <span className="search-row-title">{highlightMatches(command.label, trimmed, { stagger: true })}</span>
+          <span className="search-row-meta">{highlightMatches(command.hint, trimmed, { stagger: true })}</span>
         </span>
       </button>
     );
@@ -422,7 +371,7 @@ export function SearchPage({ query, onQueryChange }: { query: string; onQueryCha
                   >
                     <span className="search-row-icon"><Hash className="size-4" /></span>
                     <span className="search-row-main">
-                      <span className="search-row-title">{highlightText(`#${tag.tag}`, tagQuery ?? "")}</span>
+                      <span className="search-row-title">{highlightMatches(`#${tag.tag}`, tagQuery ?? "", { stagger: true })}</span>
                       <span className="search-row-meta">
                         {tr(lang, `${tag.count} 篇笔记`, `${tag.count} notes`)}
                         {tag.family_total > tag.count ? tr(lang, ` · 含子标签 ${tag.family_total} 篇`, ` · ${tag.family_total} incl. nested`) : ""}

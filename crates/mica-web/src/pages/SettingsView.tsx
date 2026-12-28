@@ -32,6 +32,7 @@ import {
 } from "@/lib/prefs";
 import { formatDateTime, groupedTimeZones, systemTimeZone } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { errorMessage } from "@/lib/errorMessage";
 import { ConfirmModal, Segmented, SettingSelect, Switch } from "@/components/ui";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -286,7 +287,7 @@ export function SettingsView() {
       });
       onToast(tr(lang, "设置已保存", "Settings saved"), "success");
     } catch (err) {
-      onToast(err instanceof Error ? err.message : "Save failed", "error");
+      onToast(errorMessage(err, "Save failed"), "error");
     } finally {
       setSaving(false);
     }
@@ -1081,7 +1082,7 @@ export function SettingsView() {
                             onRefresh();
                             onToast(tr(lang, "版本历史已开启", "Version history enabled"), "success");
                           })
-                          .catch((err) => onToast(err instanceof Error ? err.message : "Could not enable version history", "error"))
+                          .catch((err) => onToast(errorMessage(err, "Could not enable version history"), "error"))
                           .finally(() => setHistoryInitializing(false));
                       }}
                     >
@@ -1287,7 +1288,7 @@ export function SettingsView() {
               onToast(tr(lang, "回收站已清空", "Trash emptied"), "success");
               onRefresh();
             })
-            .catch((err) => onToast(err instanceof Error ? err.message : "Failed to empty trash", "error"));
+            .catch((err) => onToast(errorMessage(err, "Failed to empty trash"), "error"));
         }}
       />
     </div>

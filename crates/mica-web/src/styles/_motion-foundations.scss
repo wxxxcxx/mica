@@ -1,0 +1,294 @@
+/* Motion foundations: easing tokens, control skins, skeletons, editor/responsive fixes.
+   Part of index.scss; @use order there is the cascade order. */
+
+/* ============================================================
+   Motion foundations. Component motion comes from the official
+   Magic UI / shadcn/ui components; this block keeps local skin and
+   the reduced-motion guard. Motion only reports state.
+   ============================================================ */
+:root {
+  --ease-spring: cubic-bezier(.34, 1.35, .64, 1);
+  --ease-spring-soft: cubic-bezier(.34, 1.18, .64, 1);
+  --ease-out: cubic-bezier(.22, .61, .36, 1);
+  --ctl-radius: 8px;
+  --ctl-radius-lg: 9px;
+}
+:where(button, a, [tabindex]):focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
+
+.stat-num, .health-section .cnt { font-variant-numeric: tabular-nums; }
+
+/* Segmented (ToggleGroup) / Tabs: official components, local skin */
+.seg-control, .rp-tabs { position: relative; border-radius: 10px; }
+.rp-tabs { background: var(--secondary); margin: 10px 12px 4px; padding: 3px; border-bottom: 0; }
+.seg-control > button, .rp-tabs > button {
+  position: relative; z-index: 1; border-radius: 7px;
+  transition: color .16s, transform .14s var(--ease-out);
+}
+.seg-control > button:active, .rp-tabs > button:active { transform: scale(.95); }
+/* Sliding indicator (Animated Tabs): thumb springs under the active
+   item; the active button itself goes transparent so it shows. */
+.seg-thumb {
+  position: absolute; left: 0; top: 0; z-index: 0; border-radius: 7px;
+  background: var(--card); box-shadow: var(--shadow-sm); pointer-events: none;
+  transition: transform .32s var(--ease-spring-soft), width .32s var(--ease-spring-soft), height .2s var(--ease-out);
+}
+.has-seg-thumb > button.active,
+.has-seg-thumb > button[data-state="active"],
+.has-seg-thumb > button[data-state="on"] { background: transparent; box-shadow: none; }
+.rp-tabs > button.rp-close { flex: none; margin-left: auto; }
+
+/* Reduced motion, complete: zero durations AND iteration counts so
+   infinite animations (shimmer, pulse) stop instead of strobing. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .001s !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .001s !important;
+  }
+}
+
+/* Controls: official RippleButton/ShimmerButton/BorderBeam/MagicCard
+   carry their own motion; this section keeps the local button skin. */
+
+/* Button skin; ripple/shimmer come from the official components */
+.btn, .sync-btn, .chip-btn, button.badge { position: relative; overflow: hidden; isolation: isolate; }
+.ripple-btn > div { display: inline-flex; align-items: center; gap: 6px; }
+.btn { border-radius: var(--ctl-radius); transition: background .16s, color .16s, border-color .16s, box-shadow .18s, transform .14s var(--ease-out), opacity .15s; }
+.btn:active:not(:disabled) { transform: translateY(0) scale(.97); box-shadow: var(--shadow-sm); }
+.btn:disabled { transform: none; box-shadow: none; }
+.btn-primary {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--primary) 92%, #fff), var(--primary));
+  box-shadow: 0 1px 2px rgba(15, 15, 15, .14), inset 0 1px 0 rgba(255, 255, 255, .14);
+}
+html[data-theme="dark"] .btn-primary { background: linear-gradient(180deg, #f2f2f0, var(--primary)); }
+.btn-primary:hover:not(:disabled) { opacity: 1; transform: translateY(-1px); box-shadow: 0 5px 14px rgba(15, 15, 15, .16), inset 0 1px 0 rgba(255, 255, 255, .14); }
+.sync-btn { border-radius: var(--ctl-radius); transition: background .15s, transform .14s var(--ease-out), box-shadow .18s; }
+.sync-btn:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 4px 12px rgba(15, 15, 15, .09); }
+.sync-btn:active:not(:disabled) { transform: scale(.97); }
+button.badge, .chip-btn { transition: background .15s, color .15s, border-color .15s, transform .16s var(--ease-out), box-shadow .18s; }
+button.badge:hover, .chip-btn:hover { transform: translateY(-1px); box-shadow: 0 3px 9px rgba(15, 15, 15, .10); }
+button.badge:active, .chip-btn:active { transform: scale(.94); }
+@media (hover: none) {
+  .btn-primary:hover:not(:disabled), .btn-outline:hover:not(:disabled), .sync-btn:hover:not(:disabled), button.badge:hover, .chip-btn:hover { transform: none; }
+}
+
+/* Progress: shimmer sweep only while loading */
+.progress { height: 6px; }
+.progress [data-slot="progress-indicator"] { position: relative; overflow: hidden; }
+.index-card.syncing .progress [data-slot="progress-indicator"]::after, .progress[data-loading="true"] [data-slot="progress-indicator"]::after {
+  content: ""; position: absolute; inset: 0;
+  background: linear-gradient(100deg, transparent 20%, rgba(255, 255, 255, .5) 50%, transparent 80%);
+  background-size: 200% 100%; animation: ctl-progress-shimmer 1.1s linear infinite;
+}
+@keyframes ctl-progress-shimmer { from { background-position: 180% 0; } to { background-position: -80% 0; } }
+
+/* Search focus: static brand-gradient border */
+.search-input-row { border-radius: 11px; transition: border-color .16s, box-shadow .22s var(--ease-out), background .16s; }
+.search-input-row > svg { transition: color .16s, transform .2s var(--ease-spring-soft); flex: none; }
+.search-input-row:focus-within {
+  border-color: transparent;
+  background:
+    linear-gradient(var(--card), var(--card)) padding-box,
+    linear-gradient(100deg, var(--brand1), var(--brand2) 55%, var(--brand3)) border-box;
+  box-shadow: 0 0 0 3px var(--ring), var(--shadow-md);
+}
+.search-input-row:focus-within > svg { color: var(--brand1); transform: scale(1.14) rotate(-6deg); }
+.sb-search { border-radius: 10px; transition: border-color .16s, box-shadow .2s, transform .14s var(--ease-out), color .16s; }
+.sb-search:hover { box-shadow: 0 4px 14px rgba(15, 15, 15, .08); }
+.sb-search:active { transform: scale(.985); }
+.sb-search > svg { transition: transform .2s var(--ease-spring-soft), color .16s; }
+.sb-search:hover > svg { transform: scale(1.14) rotate(-6deg); color: var(--brand1); }
+
+/* Outline buttons keep a plain hover lift (no spotlight clone) */
+.btn-outline:hover:not(:disabled) { transform: translateY(-1px); border-color: var(--border-strong); box-shadow: 0 4px 12px rgba(15, 15, 15, .09); }
+@media (hover: none) { .recent-magic-card:hover { transform: none; } }
+
+/* Keycap: physical thickness, lifts on hover, presses down on active */
+kbd {
+  background: linear-gradient(180deg, var(--kbd-bg), color-mix(in srgb, var(--kbd-bg) 82%, var(--secondary)));
+  box-shadow: 0 1.5px 0 var(--border-strong), inset 0 1px 0 rgba(255, 255, 255, .35);
+  transition: transform .12s var(--ease-out), box-shadow .12s;
+}
+.sb-search:hover kbd { transform: translateY(-.5px); box-shadow: 0 2px 0 var(--border-strong), inset 0 1px 0 rgba(255, 255, 255, .35); }
+.sb-search:active kbd { transform: translateY(1px); box-shadow: 0 0 0 var(--border-strong); }
+
+/* Tree height, progressive blur, text highlighter */
+.scroll-wrap { flex: 1; min-width: 0; min-height: 0; position: relative; display: flex; }
+.sb-scroll-wrap { flex: 1; min-height: 0; position: relative; display: flex; }
+.sb-scroll { flex: 1; min-width: 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-bottom: 4px; }
+/* Progressive Blur container (Magic UI component): visibility only.
+   No backdrop-filter/mask/opacity/background here -- any of those makes
+   the container a backdrop root and the stacked layers inside would
+   blur only the transparent container instead of the scrolled content.
+   That was the old bug: parent blur+mask+opacity killed the pseudo
+   layers, leaving one weak masked 6px blur washed out by a bg tint. */
+.progressive-blur { visibility: hidden; }
+.progressive-blur.on { visibility: visible; }
+.app[data-view="search"] .progressive-blur { display: none; }
+
+/* File tree: grid-rows height animation + rotating twist arrow */
+.tree-children {
+  display: grid; grid-template-rows: 0fr;
+  transition: grid-template-rows .26s var(--ease-out), opacity .2s;
+  opacity: 0; visibility: hidden;
+}
+.tree-children.open { grid-template-rows: 1fr; opacity: 1; visibility: visible; }
+.tree-children-inner { overflow: hidden; min-height: 0; }
+.tree-twist svg { transition: transform .24s var(--ease-spring-soft); }
+.tree-twist.open svg { transform: rotate(90deg); }
+
+/* Text Highlighter: gradient marker wipes in on search results;
+   command palette marks stay static (typing should not re-wipe) */
+.search-row mark, .search-group mark {
+  background: linear-gradient(100deg, rgba(245, 158, 11, .16), rgba(245, 158, 11, .42) 12%, rgba(245, 158, 11, .42) 88%, rgba(245, 158, 11, .16));
+  background-repeat: no-repeat; background-size: 0% 92%; background-position: left center;
+  color: inherit; border-radius: 3px; padding: 0 2px;
+  -webkit-box-decoration-break: clone; box-decoration-break: clone;
+  animation: hl-wipe .45s .08s var(--ease-out) forwards;
+}
+@keyframes hl-wipe { to { background-size: 100% 92%; } }
+@media (prefers-reduced-motion: reduce) {
+  .search-row mark, .search-group mark { animation: none; background-size: 100% 92%; }
+}
+
+/* Loading skeletons: official shadcn Skeleton, local skin. The stock
+   bg-accent is near-white here, so tint from the foreground instead;
+   reduced motion keeps a static placeholder (no pulse). */
+[data-slot="skeleton"] { background: color-mix(in srgb, var(--foreground) 11%, transparent); }
+@media (prefers-reduced-motion: reduce) {
+  [data-slot="skeleton"] { animation: none; }
+}
+.cmd-item mark {
+  background: linear-gradient(100deg, rgba(245, 158, 11, .16), rgba(245, 158, 11, .42) 12%, rgba(245, 158, 11, .42) 88%, rgba(245, 158, 11, .16));
+  color: inherit; border-radius: 3px; padding: 0 2px;
+  -webkit-box-decoration-break: clone; box-decoration-break: clone;
+}
+
+/* Animated Theme Toggler (Magic UI): registry view-transition CSS */
+::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+::view-transition-old(root) { z-index: 1; }
+::view-transition-new(root) { z-index: 9999; }
+html[data-magicui-theme-vt="active"]::view-transition-group(root) { animation-duration: var(--magicui-theme-toggle-vt-duration); }
+html[data-magicui-theme-vt="active"]::view-transition-new(root) { clip-path: var(--magicui-theme-vt-clip-from); }
+
+/* Lens: Magic UI Lens (hover zoom) in a local frame */
+.lens {
+  display: block; overflow: hidden; border-radius: 10px; border: 1px solid var(--border);
+  margin: 0; cursor: zoom-in; background: var(--muted);
+}
+.lens > div { height: 100%; border-radius: inherit; }
+.lens img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.preview-lens > div { height: auto; }
+.preview-lens img { height: auto; max-height: 60dvh; object-fit: contain; }
+
+/* Confetti canvas (inbox cleared) */
+.confetti-canvas { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 140; pointer-events: none; }
+
+/* C1: editor skeleton responsive */
+@media (max-width: 1024px) {
+  .cover { height: 132px; }
+  .cover-actions { opacity: 1; }
+  .editor-page { padding: 0 32px 72px; }
+}
+@media (max-width: 767px) {
+  .cover { height: 104px; }
+  .cover-actions { left: 10px; right: 10px; top: 10px; bottom: auto; flex-wrap: wrap; justify-content: flex-end; }
+  .cover-actions .btn { height: 32px; padding: 0 9px; font-size: 12px; }
+  .cover .cover-edit { top: 50px; bottom: auto; right: 10px; }
+  .editor-page { padding: 0 max(20px, env(safe-area-inset-right, 0px)) 210px max(20px, env(safe-area-inset-left, 0px)); }
+  .page-icon { width: 62px; height: 62px; margin-top: 22px; border-radius: 14px; }
+  .editor-page.has-cover .page-icon { margin-top: -31px; }
+  .page-icon-input { font-size: 36px; border-radius: 14px; }
+  .title-input { font-size: 29px; margin-top: 14px; }
+  /* In-flow row above the scroll area: the absolute bar spanned
+     most of a phone's width and covered Add cover / cover actions. */
+  .page-actions {
+    position: static; align-self: flex-end; margin: 8px 8px 0;
+    max-width: calc(100vw - 16px); overflow-x: auto; opacity: 1;
+  }
+  .page-actions .btn { padding: 0 7px; }
+}
+
+/* Block-handle lane floor: the +/grip group sits 52px left of the
+   text edge (tiptap.scss .mica-handle-tools), so the text needs a
+   >=56px gutter inside .editor-scroll or the group slides under the
+   sidebar (286px) / past the viewport edge and stops being clickable
+   (1280px with both panels open left only 24px). Floor the page's
+   left padding at 56px while the viewport is narrow enough that the
+   centred page margin plus the 24px base padding cannot guarantee
+   the lane. Worst case is both panels open (286 + 288): the lane is
+   self-sufficient once viewport >= pageWidth + 64 + 574, i.e. 1418
+   (standard 780), 1558 (wide 920), 1318 (narrow 680); above that the
+   layout is untouched. Narrow needs no floor at <=1024 (sidebar is
+   a drawer there and the 32px padding plus centring already clears
+   56px), only the restore back to 24px above 1317. Phones (<=767)
+   hide the handle and keep their padding. */
+@media (min-width: 768px) and (max-width: 1417px) {
+  .editor-page { padding-left: 56px; }
+}
+@media (min-width: 1025px) and (max-width: 1417px) {
+  .editor-page[data-page-width="narrow"] { padding-left: 24px; }
+}
+@media (min-width: 1025px) and (max-width: 1317px) {
+  .editor-page[data-page-width="narrow"] { padding-left: 56px; }
+}
+@media (min-width: 768px) and (max-width: 1557px) {
+  .editor-page[data-page-width="wide"] { padding-left: 56px; }
+}
+
+/* C2: props responsive */
+@media (max-width: 1024px) {
+  .prop-row { grid-template-columns: 140px 1fr; min-height: 36px; }
+}
+@media (max-width: 767px) {
+  .props-toggle {
+    display: flex; align-items: center; gap: 7px; width: 100%; min-height: 40px; margin-top: 8px;
+    padding: 8px 10px; border: 1px solid var(--border); border-radius: 9px; background: var(--muted);
+    font-size: 13px; font-weight: 550; color: var(--muted-foreground); text-align: left;
+  }
+  .props-toggle-chev { margin-left: auto; transition: transform 0.18s; }
+  .props-toggle[aria-expanded="true"] .props-toggle-chev { transform: rotate(90deg); }
+  .prop-row { grid-template-columns: 104px 1fr; gap: 6px; padding: 6px 4px; margin: 0 -4px; min-height: 38px; }
+}
+
+/* C3: right panel drawer (<=1279) and bottom sheet (<=767) */
+.rp-scrim { display: none; }
+.rp-grab { display: none; }
+@media (max-width: 1279px) {
+  .right-panel {
+    position: fixed; top: 0; right: 0; bottom: 0; width: min(340px, 88vw); z-index: 90;
+    box-shadow: var(--shadow-lg); background: var(--background);
+  }
+  .rp-scrim {
+    display: block; position: fixed; inset: 0; z-index: 89;
+    background: rgba(15, 15, 15, 0.38);
+  }
+}
+@media (max-width: 767px) {
+  .right-panel {
+    top: auto; left: 0; right: 0; bottom: 0; width: auto; height: min(78dvh, 640px);
+    border-left: 0; border-top: 1px solid var(--border); border-radius: 18px 18px 0 0;
+  }
+  .rp-grab {
+    display: block; width: 40px; height: 5px; border-radius: 99px;
+    background: var(--border-strong); margin: 9px auto 2px; flex: none;
+  }
+  .right-panel .rp-scroll {
+    padding-bottom: calc(24px + max(env(safe-area-inset-bottom, 0px), 0px));
+  }
+}
+@media (max-width: 767px) {
+  .callout { padding: 13px 14px; font-size: 15px; }
+  .rp-tabs { margin: 8px 12px 4px; }
+  .rp-tabs button { height: 36px; min-height: 36px; font-size: 13.5px; }
+  .outline-item { min-height: 40px; padding: 8px; }
+  .outline-item.l2 { padding-left: 15px; }
+  .outline-item.l3 { padding-left: 22px; }
+}
+@media (max-width: 767px) {
+  .title-input { font-size: 29px; }
+  .page-icon-input { width: 62px; height: 62px; font-size: 36px; border-radius: 14px; }
+}
+@media (max-width: 430px) {
+  .title-input { font-size: 27px; }
+}

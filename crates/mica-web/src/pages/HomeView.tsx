@@ -14,6 +14,7 @@ import { formatDisplay } from "@/lib/format";
 import { apiClient, encodePath } from "@/lib/api";
 import { coverPresetOf } from "@/lib/presets";
 import { cn } from "@/lib/utils";
+import { errorMessage } from "@/lib/errorMessage";
 import { HomeDataSkeleton, useDelayedSkeleton } from "@/components/LoadingSkeleton";
 import { CaptureBar } from "@/components/CaptureBar";
 
@@ -62,7 +63,7 @@ export function HomeView() {
       onCaptured(item);
       onToast(tr(lang, "已捕获到收件箱", "Captured to inbox"), "success");
     } catch (err) {
-      onToast(err instanceof Error ? err.message : "Capture failed", "error");
+      onToast(errorMessage(err, "Capture failed"), "error");
       throw err;
     }
   }

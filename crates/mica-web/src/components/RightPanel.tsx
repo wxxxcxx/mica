@@ -8,6 +8,8 @@ import { cn } from "@/lib/utils";
 import { Tabs, TabsList, TabsTrigger } from "./ui/tabs";
 import { Lens, useSlidingThumb } from "./ui";
 import { formatBytes } from "@/lib/format";
+import { stepForceLayout, type ForceNodeState } from "@/lib/forceLayout";
+import { errorMessage } from "@/lib/errorMessage";
 import { useReducedMotion } from "motion/react";
 import {
   GraphCanvasSkeleton,
@@ -75,7 +77,7 @@ export function RightPanel({ note, onClose }: { note: NoteDetail | null; onClose
       onRefreshNote();
       loadMentions();
     } catch (err) {
-      onToast(err instanceof Error ? err.message : "Could not link mention", "error");
+      onToast(errorMessage(err, "Could not link mention"), "error");
     } finally {
       setLinking(null);
     }
@@ -98,7 +100,7 @@ export function RightPanel({ note, onClose }: { note: NoteDetail | null; onClose
         if (!cancelled) setGraph(result);
       })
       .catch((err) => {
-        if (!cancelled) setGraphError(err instanceof Error ? err.message : "Graph unavailable");
+        if (!cancelled) setGraphError(errorMessage(err, "Graph unavailable"));
       });
     return () => {
       cancelled = true;
@@ -108,7 +110,7 @@ export function RightPanel({ note, onClose }: { note: NoteDetail | null; onClose
   // Local graph (depth 1, in the Links tab): force-directed like the
   // global graph, centre pinned. Reduced motion settles synchronously.
   const [positions, setPositions] = useState<Map<string, { x: number; y: number }>>(new Map());
-  const posRef = useRef(new Map<string, { x: number; y: number; vx: number; vy: number }>());
+  const posRef = useRef(new Map<string, ForceNodeState>());
   const dragNodeRef = useRef<string | null>(null);
   const alphaRef = useRef(1);
 
@@ -120,7 +122,7 @@ export function RightPanel({ note, onClose }: { note: NoteDetail | null; onClose
     const width = 220;
     const height = 200;
     const center = { x: width / 2, y: height / 2 };
-    const map = new Map<string, { x: number; y: number; vx: number; vy: number }>();
+    const map = new Map<string, ForceNodeState>();
     graph.nodes.forEach((node, index) => {
       if (node.id === note.path) {
         map.set(node.id, { ...center, vx: 0, vy: 0 });
@@ -136,64 +138,20 @@ export function RightPanel({ note, onClose }: { note: NoteDetail | null; onClose
     });
     posRef.current = map;
     alphaRef.current = 1;
-    const tick = (alpha: number) => {
-      const nodes = graph.nodes;
-      const force = new Map(nodes.map((node) => [node.id, { x: 0, y: 0 }]));
-      for (let i = 0; i < nodes.length; i += 1) {
-        for (let j = i + 1; j < nodes.length; j += 1) {
-          const a = map.get(nodes[i].id);
-          const b = map.get(nodes[j].id);
-          if (!a || !b) continue;
-          let dx = a.x - b.x;
-          let dy = a.y - b.y;
-          let dist2 = dx * dx + dy * dy;
-          if (dist2 < 1) {
-            dx = (Math.random() - 0.5) * 2;
-            dy = (Math.random() - 0.5) * 2;
-            dist2 = dx * dx + dy * dy;
-          }
-          const dist = Math.sqrt(dist2);
-          const rep = 2600 / Math.max(60, dist2);
-          const fa = force.get(nodes[i].id)!;
-          const fb = force.get(nodes[j].id)!;
-          fa.x += (dx / dist) * rep;
-          fa.y += (dy / dist) * rep;
-          fb.x -= (dx / dist) * rep;
-          fb.y -= (dy / dist) * rep;
-        }
-      }
-      for (const edge of graph.edges) {
-        const a = map.get(edge.source);
-        const b = map.get(edge.target);
-        if (!a || !b) continue;
-        const dx = b.x - a.x;
-        const dy = b.y - a.y;
-        const dist = Math.max(1, Math.hypot(dx, dy));
-        const pull = (dist - 74) * 0.03;
-        const fa = force.get(edge.source)!;
-        const fb = force.get(edge.target)!;
-        fa.x += (dx / dist) * pull;
-        fa.y += (dy / dist) * pull;
-        fb.x -= (dx / dist) * pull;
-        fb.y -= (dy / dist) * pull;
-      }
-      for (const node of nodes) {
-        const pos = map.get(node.id);
-        const f = force.get(node.id);
-        if (!pos || !f) continue;
-        if (node.id === note.path || dragNodeRef.current === node.id) {
-          pos.vx = 0;
-          pos.vy = 0;
-          continue;
-        }
-        f.x += (center.x - pos.x) * 0.01;
-        f.y += (center.y - pos.y) * 0.01;
-        pos.vx = (pos.vx + f.x * alpha) * 0.82;
-        pos.vy = (pos.vy + f.y * alpha) * 0.82;
-        pos.x = Math.max(16, Math.min(width - 16, pos.x + pos.vx));
-        pos.y = Math.max(14, Math.min(height - 18, pos.y + pos.vy));
-      }
-    };
+    const tick = (alpha: number) =>
+      stepForceLayout(graph, map, {
+        width,
+        height,
+        alpha,
+        repulsion: 2600,
+        minDist2: 60,
+        springLength: 74,
+        springStrength: 0.03,
+        centerStrength: 0.01,
+        damping: 0.82,
+        pinned: (id) => id === note.path || dragNodeRef.current === id,
+        bounds: { minX: 16, maxX: width - 16, minY: 14, maxY: height - 18 },
+      });
     const snapshot = () =>
       setPositions(new Map([...map.entries()].map(([id, pos]) => [id, { x: pos.x, y: pos.y }])));
     if (reducedMotion) {
@@ -226,7 +184,7 @@ export function RightPanel({ note, onClose }: { note: NoteDetail | null; onClose
       onToast(tr(lang, "附件已插入正文", "Attachment inserted"), "success");
       onRefreshNote();
     } catch (err) {
-      onToast(err instanceof Error ? err.message : tr(lang, "插入失败", "Insert failed"), "error");
+      onToast(errorMessage(err, tr(lang, "插入失败", "Insert failed")), "error");
     } finally {
       setAttBusy(false);
     }
@@ -244,7 +202,7 @@ export function RightPanel({ note, onClose }: { note: NoteDetail | null; onClose
       }
     } catch (err) {
       setAttBusy(false);
-      onToast(err instanceof Error ? err.message : tr(lang, "上传失败", "Upload failed"), "error");
+      onToast(errorMessage(err, tr(lang, "上传失败", "Upload failed")), "error");
     }
   }
 
@@ -269,7 +227,7 @@ export function RightPanel({ note, onClose }: { note: NoteDetail | null; onClose
       onToast(tr(lang, "已从本篇移除（文件保留）", "Removed from this note (file kept)"), "success");
       onRefreshNote();
     } catch (err) {
-      onToast(err instanceof Error ? err.message : tr(lang, "移除失败", "Remove failed"), "error");
+      onToast(errorMessage(err, tr(lang, "移除失败", "Remove failed")), "error");
     } finally {
       setAttBusy(false);
     }

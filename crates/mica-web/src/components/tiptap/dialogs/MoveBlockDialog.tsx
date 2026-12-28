@@ -6,6 +6,7 @@ import { apiClient } from "@/lib/api";
 import { tr, type Lang } from "@/lib/i18n";
 import { stripFrontmatter } from "@/lib/markdown";
 import type { NoteSummary } from "@/lib/types";
+import { errorMessage } from "@/lib/errorMessage";
 import { blockMarkdown, deleteBlock, revalidateBlock, type BlockRef } from "../blockops";
 import { Button } from "../../ui/button";
 import {
@@ -100,7 +101,7 @@ export function MoveBlockDialog({
                     try {
                       await apiClient.patchNote(note.path, { append: appended });
                     } catch (err) {
-                      onToast(err instanceof Error ? err.message : "Failed", "error");
+                      onToast(errorMessage(err, "Failed"), "error");
                       return;
                     }
                     // Re-check after the await: if the block changed
