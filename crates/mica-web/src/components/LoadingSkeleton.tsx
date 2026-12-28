@@ -207,59 +207,6 @@ export function FilesDataSkeleton({ lang, root }: { lang: Lang; root: boolean })
   );
 }
 
-/** Note editor: page icon, title, property rows, body lines, at the
- *  reader's configured page width. */
-export function EditorSkeleton({
-  lang,
-  pageWidth,
-}: {
-  lang: Lang;
-  pageWidth: "narrow" | "standard" | "wide";
-}) {
-  return (
-    <div className="editor-view">
-      <div className="editor-scroll">
-        <Shell
-          lang={lang}
-          className="editor-page"
-          pageWidth={pageWidth}
-          style={{ maxWidth: pageWidth === "narrow" ? 680 : pageWidth === "wide" ? 920 : 780 }}
-        >
-          <div className="editor-head">
-            <Skeleton className="page-icon" style={{ border: 0 }} />
-            <div style={{ margin: "18px 0 6px" }}>
-              <Bar w="min(420px, 72%)" h={38} className="rounded-[8px]" />
-            </div>
-          </div>
-          {/* Phones collapse properties behind a toggle row. */}
-          <Skeleton className="mt-[8px] h-[40px] w-full rounded-[9px] md:hidden" />
-          <div className="props max-md:hidden">
-            {[0, 1, 2, 3, 4].map((i) => (
-              <div key={i} className="prop-row">
-                <Bar w="72px" h={12} />
-                <Bar w={i === 1 ? "180px" : "120px"} h={12} />
-              </div>
-            ))}
-          </div>
-          <div className="props-sep" />
-          <div className="mt-[18px] flex flex-col gap-[26px]">
-            <Lines count={4} h={13} gap={14} />
-            <Lines count={4} h={13} gap={14} />
-            <Lines count={6} h={13} gap={14} />
-            <Lines count={3} h={13} gap={14} />
-          </div>
-          <div className="backlinks-inline">
-            <Bar w="72px" h={11} />
-            <div className="mt-[12px]">
-              <Lines count={2} h={11} gap={10} />
-            </div>
-          </div>
-        </Shell>
-      </div>
-    </div>
-  );
-}
-
 export function InboxSkeleton({ lang }: { lang: Lang }) {
   // Mirrors the design-synced inbox list: day header, then horizontal
   // capture cards (icon tile, title/body/meta, actions on the right).

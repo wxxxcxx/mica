@@ -23,7 +23,6 @@ import { cn } from "@/lib/utils";
 import { useReducedMotion } from "motion/react";
 import { ConfirmModal, Lens, Modal, SettingSelect } from "./ui";
 import { Badge } from "./ui/badge";
-import { Input } from "./ui/input";
 import { NumberTicker } from "./ui/number-ticker";
 import {
   AttachmentsSkeleton,
