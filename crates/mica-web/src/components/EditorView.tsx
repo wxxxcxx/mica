@@ -1,4 +1,13 @@
-import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  Suspense,
+  lazy,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import {
   AtSign,
   BookOpen,
@@ -54,6 +63,10 @@ import {
   type SaveFields,
 } from "@/lib/saveQueue";
 import type { SaveState } from "./Topbar";
+import { BlurFade } from "./ui/blur-fade";
+import { Skeleton } from "./ui/skeleton";
+import { DelayedSkeleton } from "./LoadingSkeleton";
+import { useReducedMotion } from "motion/react";
 
 type WikiCompletion = {
   start: number;
@@ -79,6 +92,42 @@ function snapshotFromNote(note: NoteDetail): SavedSnapshot {
     body: split.body,
     hash: note.content_hash ?? "",
   };
+}
+
+/**
+ * Body enter transition (design `.bf` block fade): the properties
+ * head is already on screen from the progressive preview, so only
+ * the body BlurFades in when the detail lands and the editor mounts.
+ * Keyed by note path at the call site — saving, typing, and
+ * reading/source toggles never replay it. Once settled, the filter
+ * is removed for real (same `main-transition-settled` treatment as
+ * the layout transition) so the wrapper never stays a containing
+ * block for the editor's fixed toolbars and menus.
+ */
+function NoteBodyFade({ children }: { children: ReactNode }) {
+  const reducedMotion = useReducedMotion();
+  const [settled, setSettled] = useState(false);
+  return (
+    <BlurFade
+      className={settled ? "main-transition-settled" : undefined}
+      duration={reducedMotion ? 0 : 0.4}
+      offset={reducedMotion ? 0 : 6}
+      blur={reducedMotion ? "0px" : "6px"}
+      variant={
+        settled
+          ? ({
+              hidden: { y: 0, opacity: 1, filter: "none" },
+              visible: { y: 0, opacity: 1, filter: "none" },
+            } as { hidden: { y: number }; visible: { y: number } })
+          : undefined
+      }
+      onAnimationComplete={() => {
+        if (!settled) setSettled(true);
+      }}
+    >
+      {children}
+    </BlurFade>
+  );
 }
 
 export function EditorView({
@@ -1326,6 +1375,7 @@ export function EditorView({
               </Button>
             </Alert>
           )}
+          <NoteBodyFade key={note.path}>
           {effectiveSource ? (
             <textarea
               ref={sourceRef}
@@ -1341,7 +1391,19 @@ export function EditorView({
               aria-label={tr(lang, "Markdown 源码", "Markdown source")}
             />
           ) : (
-            <Suspense fallback={<div className="tiptap-wrap" style={{ minHeight: 240 }} />}>
+            <Suspense
+              fallback={
+                <div className="tiptap-wrap" style={{ minHeight: 240 }} aria-busy="true">
+                  <DelayedSkeleton>
+                    <div aria-hidden="true" className="flex flex-col gap-[14px] pt-[6px]">
+                      {["92%", "78%", "86%", "64%"].map((w) => (
+                        <Skeleton key={w} style={{ width: w, height: 13 }} />
+                      ))}
+                    </div>
+                  </DelayedSkeleton>
+                </div>
+              }
+            >
             <TiptapEditor
               lang={lang}
               readOnly={readingMode}
@@ -1367,6 +1429,7 @@ export function EditorView({
             />
             </Suspense>
           )}
+          </NoteBodyFade>
 
         </article>
       </div>

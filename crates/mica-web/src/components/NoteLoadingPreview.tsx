@@ -1,0 +1,323 @@
+import { useEffect, useRef, useState } from "react";
+import {
+  AtSign,
+  BookOpen,
+  ChevronRight,
+  Clock,
+  FileCode2,
+  History,
+  ImagePlus,
+  SlidersHorizontal,
+  Tag,
+  X,
+} from "lucide-react";
+import { encodePath } from "@/lib/api";
+import type { NoteSummary } from "@/lib/types";
+import type { Lang } from "@/lib/i18n";
+import { tr } from "@/lib/i18n";
+import type { Prefs } from "@/lib/prefs";
+import { formatDate, formatDateTime, formatDisplay } from "@/lib/format";
+import { cn } from "@/lib/utils";
+import { coverPresetOf } from "@/lib/presets";
+import { noteTitleFromPath } from "@/lib/noteLoading";
+import { Skeleton } from "@/components/ui/skeleton";
+import { useDelayedSkeleton } from "@/components/LoadingSkeleton";
+
+// Progressive note-open preview (design renderNote): the properties
+// head — cover, icon, title, aliases, tags, updated time — appears
+// immediately from the cached note summary while the detail request
+// (the body) is still in flight, instead of the whole page waiting
+// behind a full-page skeleton or a blank frame. Only the body area
+// carries a skeleton, and only after the usual anti-flash delay, so
+// fast loads swap straight to the editor.
+//
+// The markup mirrors EditorView's head structure and classes exactly
+// (same cover, page-actions bar, icon, title textarea, property rows)
+// so the preview -> editor swap does not shift layout or change
+// edit/reading sizes. Controls are disabled: nothing here is
+// editable until the real editor mounts with the saved baseline.
+// Without a summary yet (cold deep link, list still loading) the
+// title comes from the file stem and property values are skeleton
+// bars — the head is present, never a blank page.
+
+const BODY_LINE_WIDTHS = ["92%", "78%", "86%", "64%", "88%", "72%", "95%", "58%"];
+
+function BodySkeleton({ lang, excerpt }: { lang: Lang; excerpt?: string }) {
+  const shown = useDelayedSkeleton(true);
+  return (
+    <div
+      data-note-body-skeleton="true"
+      role="status"
+      aria-busy="true"
+      aria-label={tr(lang, "加载中", "Loading")}
+      style={{ minHeight: 240, marginTop: 14 }}
+    >
+      {/* Locally cached body excerpt placeholders the body at once;
+          the real body replaces it whole when the detail lands. */}
+      {excerpt && (
+        <p data-note-excerpt="true" style={{ margin: 0 }}>
+          {excerpt}
+        </p>
+      )}
+      {shown && (
+        <div
+          aria-hidden="true"
+          className="flex flex-col gap-[26px] pt-[6px]"
+          style={excerpt ? { marginTop: 18 } : undefined}
+        >
+          {[4, 4, 6].map((count, group) => (
+            <div key={group} className="flex flex-col gap-[14px]">
+              {Array.from({ length: count }, (_, i) => (
+                <Skeleton
+                  key={i}
+                  style={{
+                    width: BODY_LINE_WIDTHS[(group * 3 + i) % BODY_LINE_WIDTHS.length],
+                    height: 13,
+                  }}
+                />
+              ))}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function NoteLoadingPreview({
+  lang,
+  prefs,
+  summary,
+  targetPath,
+}: {
+  lang: Lang;
+  prefs: Prefs;
+  summary: NoteSummary | null;
+  targetPath: string;
+}) {
+  const [propsOpen, setPropsOpen] = useState(
+    () => typeof window === "undefined" || !window.matchMedia("(max-width: 767px)").matches,
+  );
+  const titleRef = useRef<HTMLTextAreaElement>(null);
+  const title = summary?.title ?? noteTitleFromPath(targetPath);
+  const cover = summary?.cover ?? "";
+  const hasCover = prefs.showCover && cover.trim() !== "";
+  const coverPreset = coverPresetOf(cover);
+  const coverSrc =
+    cover.startsWith("http://") || cover.startsWith("https://")
+      ? cover
+      : `/api/asset/${encodePath(cover)}`;
+
+  // Match EditorView's title sizing so a wrapped title keeps its
+  // height across the swap.
+  useEffect(() => {
+    const el = titleRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${el.scrollHeight}px`;
+  }, [title]);
+
+  return (
+    <div className="editor-view" data-note-preview={targetPath} aria-busy="true">
+      <div className="page-actions" aria-hidden="true">
+        <button type="button" className="btn btn-ghost btn-xs" disabled style={{ opacity: 1 }} tabIndex={-1}>
+          <BookOpen className="size-3.5" />
+          {tr(lang, "阅读", "Reading")}
+        </button>
+        <button
+          type="button"
+          className={cn("btn btn-ghost btn-xs", propsOpen && "active")}
+          onClick={() => setPropsOpen((v) => !v)}
+          aria-expanded={propsOpen}
+        >
+          <SlidersHorizontal className="size-3.5" />
+          {tr(lang, "属性", "Properties")}
+        </button>
+        <button type="button" className="btn btn-ghost btn-xs" disabled style={{ opacity: 1 }} tabIndex={-1}>
+          <History className="size-3.5" />
+          {tr(lang, "历史", "History")}
+        </button>
+        <button type="button" className="btn btn-ghost btn-xs" disabled style={{ opacity: 1 }} tabIndex={-1}>
+          <FileCode2 className="size-3.5" />
+          {tr(lang, "源码模式", "Source")}
+        </button>
+      </div>
+
+      <div className="editor-scroll">
+        {hasCover && (
+          <div className="cover">
+            {coverPreset ? (
+              <div
+                className="cover-preset-bg"
+                style={{ background: coverPreset.background }}
+                aria-hidden="true"
+              />
+            ) : (
+              <img
+                src={coverSrc}
+                alt=""
+                onError={(e) => ((e.target as HTMLImageElement).style.display = "none")}
+              />
+            )}
+            <div className="cover-actions" aria-hidden="true">
+              <button type="button" className="btn btn-xs" disabled style={{ opacity: 1 }} tabIndex={-1}>
+                {tr(lang, "更换封面", "Change cover")}
+              </button>
+              <button type="button" className="btn btn-xs" disabled style={{ opacity: 1 }} tabIndex={-1}>
+                {tr(lang, "移除", "Remove")}
+              </button>
+            </div>
+          </div>
+        )}
+        <article
+          className={cn("editor-page", hasCover && "has-cover")}
+          data-page-width={prefs.pageWidth}
+          style={{
+            maxWidth: prefs.pageWidth === "narrow" ? 680 : prefs.pageWidth === "wide" ? 920 : 780,
+          }}
+        >
+          {!hasCover && prefs.showCover && (
+            <div className="cover-add-wrap" aria-hidden="true">
+              <button
+                type="button"
+                className="btn btn-ghost btn-xs cover-add"
+                disabled
+                style={{ opacity: 0 }}
+                tabIndex={-1}
+              >
+                <ImagePlus className="size-3.5" />
+                {tr(lang, "添加封面", "Add cover")}
+              </button>
+            </div>
+          )}
+
+          <div className="editor-head" data-note-head="true">
+            <div className="page-icon">
+              <button
+                type="button"
+                className="page-icon-input page-icon-button"
+                aria-label={tr(lang, "页面图标", "Page icon")}
+                disabled
+              >
+                {summary?.icon || "🪨"}
+              </button>
+            </div>
+            <textarea
+              ref={titleRef}
+              className="title-input"
+              value={title}
+              rows={1}
+              readOnly
+              placeholder={tr(lang, "无标题", "Untitled")}
+              aria-label={tr(lang, "标题", "Title")}
+            />
+          </div>
+          <button
+            type="button"
+            className="props-toggle"
+            aria-expanded={propsOpen}
+            aria-controls="page-props"
+            onClick={() => setPropsOpen((v) => !v)}
+          >
+            <SlidersHorizontal className="size-3.5" />
+            <span>{tr(lang, "属性 · 别名 / 标签", "Properties · aliases / tags")}</span>
+            <ChevronRight className="size-3.5 props-toggle-chev" />
+          </button>
+          {/* Not a disabled fieldset: that grays the whole head out.
+              Individual controls are disabled/read-only instead, so
+              locally known values render at full strength. */}
+          {propsOpen && (
+            <fieldset className="props" id="page-props" aria-disabled="true" data-note-props="true">
+              <div className="prop-row">
+                <span className="prop-label">
+                  <AtSign className="size-3.5" />
+                  {tr(lang, "别名", "Aliases")}
+                </span>
+                <div className="prop-values">
+                  {summary === null ? (
+                    <Skeleton style={{ width: 120, height: 12 }} aria-hidden="true" />
+                  ) : (
+                    <>
+                      {(summary.aliases ?? []).length === 0 && (
+                        <span className="prop-empty">{tr(lang, "暂无别名", "No aliases")}</span>
+                      )}
+                      {(summary.aliases ?? []).map((alias) => (
+                        <span key={alias} className="tag-chip alias-chip">
+                          <button type="button" className="alias-copy" disabled>
+                            {alias}
+                          </button>
+                          <button type="button" disabled aria-label={tr(lang, "移除别名", "Remove alias")}>
+                            <X className="size-3" />
+                          </button>
+                        </span>
+                      ))}
+                      <input
+                        className="prop-input prop-add"
+                        placeholder={tr(lang, "+ 添加别名", "+ Add alias")}
+                        aria-label={tr(lang, "添加别名", "Add alias")}
+                        readOnly
+                      />
+                    </>
+                  )}
+                </div>
+              </div>
+              <div className="prop-row">
+                <span className="prop-label">
+                  <Tag className="size-3.5" />
+                  {tr(lang, "标签", "Tags")}
+                </span>
+                <div className="prop-values">
+                  {summary === null ? (
+                    <Skeleton style={{ width: 180, height: 12 }} aria-hidden="true" />
+                  ) : (
+                    <>
+                      {summary.tags.map((tag) => (
+                        <span key={tag} className="tag-chip">
+                          <button type="button" className="alias-copy" disabled>
+                            #{tag}
+                          </button>
+                          <button type="button" disabled aria-label={tr(lang, "移除标签", "Remove tag")}>
+                            <X className="size-3" />
+                          </button>
+                        </span>
+                      ))}
+                      <input
+                        className="prop-input prop-add"
+                        placeholder={tr(lang, "+ 添加", "+ Add")}
+                        aria-label={tr(lang, "添加标签", "Add tag")}
+                        readOnly
+                      />
+                    </>
+                  )}
+                </div>
+              </div>
+              <div className="prop-row">
+                <span className="prop-label">
+                  <Clock className="size-3.5" />
+                  {tr(lang, "更新时间", "Updated")}
+                </span>
+                <div className="prop-values">
+                  {summary === null ? (
+                    <Skeleton style={{ width: 200, height: 12 }} aria-hidden="true" />
+                  ) : (
+                    <span
+                      className="prop-time"
+                      title={`created ${summary.created ?? ""} · updated ${summary.updated ?? ""}`}
+                    >
+                      {formatDisplay(summary.updated, prefs)}（
+                      {formatDateTime(summary.updated, prefs)}）
+                      {" · "}
+                      {tr(lang, "创建于", "Created")} {formatDate(summary.created, prefs)}
+                    </span>
+                  )}
+                </div>
+              </div>
+            </fieldset>
+          )}
+          <div className="props-sep" aria-hidden="true" />
+          <BodySkeleton lang={lang} excerpt={summary?.excerpt} />
+        </article>
+      </div>
+    </div>
+  );
+}
