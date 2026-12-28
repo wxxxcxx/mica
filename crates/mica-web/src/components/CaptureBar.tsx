@@ -40,9 +40,20 @@ export function CaptureBar({
   }
 
   return (
-    <div className={cn("capture-bar", className)}>
-      <Inbox className="size-[18px]" aria-hidden="true" />
+    <div
+      className={cn(
+        // Migrated from CaptureBar.scss. The [.home_&] variant keeps
+        // Home's wider gap below the card (was `.home .capture-bar`).
+        "group mb-[18px] flex w-full items-center gap-2 rounded-xl border border-[var(--border)] bg-card py-1.5 pr-1.5 pl-[15px] shadow-[var(--shadow-sm)] [transition:border-color_.16s,box-shadow_.22s_var(--ease-out),background_.16s] focus-within:border-transparent focus-within:bg-[linear-gradient(var(--card),var(--card))_padding-box,linear-gradient(100deg,var(--brand1),var(--brand2)_55%,var(--brand3))_border-box] focus-within:shadow-[0_0_0_3px_var(--ring),var(--shadow-md)] [.home_&]:mb-[26px] max-[767px]:flex-wrap max-[767px]:p-2.5",
+        className,
+      )}
+    >
+      <Inbox
+        className="size-[18px] shrink-0 [transition:color_.16s,transform_.2s_var(--ease-spring-soft)] group-focus-within:text-[var(--brand1)] group-focus-within:[transform:scale(1.14)_rotate(-6deg)]"
+        aria-hidden="true"
+      />
       <input
+        className="min-h-9 min-w-0 flex-1 border-0 bg-transparent text-[14.5px] text-foreground outline-none placeholder:text-muted-foreground max-[767px]:basis-[calc(100%-30px)] max-[767px]:text-base"
         ref={inputRef}
         value={text}
         onChange={(e) => setText(e.target.value)}
@@ -57,7 +68,9 @@ export function CaptureBar({
       />
       <RippleButton
         type="button"
-        className="btn btn-primary ripple-btn"
+        // h-10! : the unlayered shared .btn height (32px) would
+        // otherwise beat the layered utility on mobile.
+        className="btn btn-primary ripple-btn max-[767px]:h-10! max-[767px]:flex-[1_1_100%]"
         onClick={() => void capture()}
         disabled={capturing}
         aria-busy={capturing || undefined}

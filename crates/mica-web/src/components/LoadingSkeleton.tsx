@@ -202,14 +202,20 @@ export function FilesDataSkeleton({ root }: { root: boolean }) {
 export function InboxSkeleton() {
   // Mirrors the design-synced inbox list: day header, then horizontal
   // capture cards (icon tile, title/body/meta, actions on the right).
+  // Day/list/card utilities duplicate InboxView's (importing them
+  // from the page would cycle: the page imports this skeleton).
   return (
     <Shell className="mt-1">
-      <div className="ib-day">
+      <div className="mt-5 mb-0.5 flex items-center gap-[9px] text-[12.5px] font-[650] text-muted-foreground after:h-px after:flex-1 after:bg-[var(--border)] after:content-['']">
         <Bar w="92px" h={11} />
       </div>
-      <div className="ib-list">
+      <div className="mt-2.5 flex flex-col gap-2.5">
         {Array.from({ length: 3 }, (_, i) => (
-          <div key={i} className="ib-card" aria-hidden="true">
+          <div
+            key={i}
+            className="flex items-start gap-[13px] rounded-xl border border-[var(--border)] bg-card px-4 py-[15px] shadow-[var(--shadow-sm)] animate-[act-in_.5s_cubic-bezier(0.22,0.61,0.36,1)_both] [animation-delay:calc(var(--i,0)*45ms)] max-[767px]:flex-wrap max-[767px]:p-3.5"
+            aria-hidden="true"
+          >
             <Skeleton className="size-9 shrink-0 rounded-[9px]" />
             <div className="min-w-0 flex-1">
               <Bar w="42%" h={14} />

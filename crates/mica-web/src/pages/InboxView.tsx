@@ -167,10 +167,18 @@ export function InboxView() {
   let itemIndex = 0;
 
   return (
-    <div className="utility inbox-page">
+    // Migrated from InboxView.scss. The shared .utility class is
+    // dropped on purpose: its unlayered max-width/padding would beat
+    // these layered utilities, so its margin is replicated here along
+    // with the two effects other partials keyed off .utility — the
+    // page-enter blur-fade (_motion-details) and the mobile tab-bar
+    // bottom clearance (_additions).
+    <div className="mx-auto max-w-[880px] px-7 pt-[42px] pb-[72px] animate-[blur-fade_.36s_var(--ease-out)_backwards] max-[1024px]:pt-9 max-[1024px]:pb-16 max-[767px]:px-4 max-[767px]:pt-[26px] max-[767px]:pb-12 max-[767px]:[.main-scroll.has-tabbar_&]:pb-[calc(84px+max(env(safe-area-inset-bottom,0px),0px))]">
       <Confetti ref={confettiRef} manualstart className="confetti-canvas" aria-hidden="true" />
-      <div className="ib-head">
-        <h1>{tr(lang, "收件箱", "Inbox")}</h1>
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <h1 className="mb-[7px] text-[31px] font-[720] tracking-[-0.015em] max-[767px]:text-[26px]">
+          {tr(lang, "收件箱", "Inbox")}
+        </h1>
         <div className="filter-row mb-0">
           <button type="button" className={cn("chip-btn", !archivedView && "active")} onClick={() => setArchivedView(false)}>
             {tr(lang, "待整理", "Active")}
@@ -180,7 +188,7 @@ export function InboxView() {
           </button>
         </div>
       </div>
-      <p className="lead">
+      <p className="mb-6 text-[15px] leading-[1.65] text-muted-foreground max-[767px]:text-[14.5px]">
         {tr(
           lang,
           "随手记下的想法先放这里。整理好就转成笔记；现在不要的直接删除。",
@@ -190,8 +198,8 @@ export function InboxView() {
       {!archivedView && (
         <>
           <CaptureBar onCapture={capture} />
-          <div className="ib-naming">
-            <Clock className="size-4" aria-hidden="true" />
+          <div className="mt-[-6px] mb-[18px] flex items-start gap-2 rounded-[11px] border border-[var(--border)] bg-muted px-3.5 py-3 text-[13px] leading-[1.65] text-muted-foreground">
+            <Clock className="mt-[3px] size-4 shrink-0" aria-hidden="true" />
             <span>
               {tr(
                 lang,
@@ -204,10 +212,13 @@ export function InboxView() {
       )}
       {showSkeleton && <InboxSkeleton />}
       {!loading && groups.length === 0 && (
-        <div ref={emptyRef} className="ib-empty">
-          <div className="ib-empty-ic" aria-hidden="true">📥</div>
-          <h3>{archivedView ? tr(lang, "没有已归档的捕获", "No archived captures") : tr(lang, "收件箱已清空", "Inbox zero")}</h3>
-          <p>
+        <div
+          ref={emptyRef}
+          className="rounded-[14px] border border-dashed border-[var(--border-strong)] bg-muted px-[22px] py-[42px] text-center text-muted-foreground"
+        >
+          <div className="mb-[9px] text-[34px]" aria-hidden="true">📥</div>
+          <h3 className="mb-[5px] text-base text-foreground">{archivedView ? tr(lang, "没有已归档的捕获", "No archived captures") : tr(lang, "收件箱已清空", "Inbox zero")}</h3>
+          <p className="leading-[1.65]">
             {archivedView
               ? tr(lang, "归档后的捕获会保留在这里，可随时移回收件箱。", "Archived captures stay here and can be moved back anytime.")
               : tr(lang, "新的随手记会出现在这里。", "New captures will show up here.")}
@@ -218,49 +229,61 @@ export function InboxView() {
         const day = formatInboxDay(group.date, prefs);
         return (
           <section key={group.date} aria-label={day.date}>
-            <div className="ib-day">
-              {day.label} <span className="mono">{day.date}</span>
+            <div className="mt-5 mb-0.5 flex items-center gap-[9px] text-[12.5px] font-[650] text-muted-foreground after:h-px after:flex-1 after:bg-[var(--border)] after:content-[''] [section:first-of-type_&]:mt-1">
+              {day.label} <span className="mono text-[11.5px] font-medium">{day.date}</span>
             </div>
-            <div className="ib-list">
+            <div className="mt-2.5 flex flex-col gap-2.5">
               {group.items.map((item) => {
                 const i = Math.min(itemIndex++, 8);
                 const busy = busyId === item.id;
                 return (
-                  <article key={item.id} className="ib-card" style={{ "--i": i } as CSSProperties}>
-                    <span className="ib-ic" aria-hidden="true">{item.icon || "💡"}</span>
-                    <span className="ib-body">
-                      <h3>
-                        <button type="button" className="ib-title" onClick={() => onOpenNote(item.path)}>
+                  <article
+                    key={item.id}
+                    className="flex items-start gap-[13px] rounded-xl border border-[var(--border)] bg-card px-4 py-[15px] shadow-[var(--shadow-sm)] animate-[act-in_.5s_cubic-bezier(0.22,0.61,0.36,1)_both] [animation-delay:calc(var(--i,0)*45ms)] max-[767px]:flex-wrap max-[767px]:p-3.5"
+                    style={{ "--i": i } as CSSProperties}
+                  >
+                    <span className="grid size-9 shrink-0 place-items-center rounded-[9px] bg-secondary text-lg" aria-hidden="true">{item.icon || "💡"}</span>
+                    <span className="min-w-0 flex-1">
+                      <h3 className="mb-[3px] text-[15px] leading-[1.4] font-[650]">
+                        <button
+                          type="button"
+                          className="text-left text-inherit [font:inherit] [overflow-wrap:anywhere] hover:underline hover:underline-offset-[3px] max-[767px]:inline-flex max-[767px]:min-h-10 max-[767px]:items-center"
+                          onClick={() => onOpenNote(item.path)}
+                        >
                           {item.title}
                         </button>
                       </h3>
-                      {item.excerpt && item.excerpt !== item.title && <p>{item.excerpt}</p>}
-                      <span className="ib-meta">
-                        <span className="ib-file">{item.path}</span>
+                      {item.excerpt && item.excerpt !== item.title && (
+                        <p className="text-[13.5px] leading-[1.6] text-muted-foreground [overflow-wrap:anywhere]">{item.excerpt}</p>
+                      )}
+                      <span className="mt-[7px] flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                        <span className="rounded-[5px] bg-secondary px-1.5 py-0.5 text-[11.5px] text-muted-foreground [font-family:var(--mono-font-family)] [word-break:break-all]">{item.path}</span>
                         {item.tags.map((tag) => (
                           <span key={tag} className="badge">#{tag}</span>
                         ))}
                         <span title={`created: ${item.created}`}>{formatCaptureTime(item.created, prefs)}</span>
                       </span>
                     </span>
-                    <span className="ib-acts">
+                    {/* Mobile h-10! beats the unlayered shared .btn
+                        height until the shared controls migrate. */}
+                    <span className="flex shrink-0 flex-wrap justify-end gap-[5px] max-[767px]:w-full max-[767px]:justify-start">
                       {archivedView ? (
-                        <button type="button" className="btn btn-outline" disabled={busy} onClick={() => void unarchive(item)}>
+                        <button type="button" className="btn btn-outline max-[767px]:h-10! max-[767px]:min-h-10 max-[767px]:flex-[1_1_0]" disabled={busy} onClick={() => void unarchive(item)}>
                           <ArchiveRestore className="size-3.5" /> {tr(lang, "取消归档", "Unarchive")}
                         </button>
                       ) : (
                         <>
-                          <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void convert(item)}>
+                          <button type="button" className="btn btn-primary max-[767px]:h-10! max-[767px]:min-h-10 max-[767px]:flex-[1_1_0]" disabled={busy} onClick={() => void convert(item)}>
                             {tr(lang, "转成笔记", "Convert to note")}
                           </button>
-                          <button type="button" className="btn btn-outline" disabled={busy} onClick={() => void archive(item)}>
+                          <button type="button" className="btn btn-outline max-[767px]:h-10! max-[767px]:min-h-10 max-[767px]:flex-[1_1_0]" disabled={busy} onClick={() => void archive(item)}>
                             <Archive className="size-3.5" /> {tr(lang, "归档", "Archive")}
                           </button>
                         </>
                       )}
                       <button
                         type="button"
-                        className="icon-btn ib-delete"
+                        className="icon-btn max-[767px]:size-10 max-[767px]:min-h-10"
                         disabled={busy}
                         aria-label={tr(lang, `删除「${item.title}」`, `Delete “${item.title}”`)}
                         title={tr(lang, "删除", "Delete")}
