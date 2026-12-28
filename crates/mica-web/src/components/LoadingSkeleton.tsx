@@ -86,7 +86,7 @@ function Lines({ count, h = 12, gap = 9 }: { count: number; h?: number; gap?: nu
   );
 }
 
-/** Home data area (stat cards, recent cards, activity); greeting and
+/** Home data area (stat cards, recent cards, favorites); greeting and
  *  quick capture stay real above it. */
 export function HomeDataSkeleton({ lang }: { lang: Lang }) {
   return (
@@ -137,9 +137,9 @@ export function HomeDataSkeleton({ lang }: { lang: Lang }) {
           <h2 className="sec-h">
             <Bar w="72px" h={14} />
           </h2>
-          <div className="act-list">
+          <div className="fav-list">
             {Array.from({ length: 8 }, (_, i) => (
-              <div key={i} className="act-item">
+              <div key={i} className="fav-item">
                 <Skeleton className="size-[28px] shrink-0 rounded-[8px]" />
                 <div className="flex min-w-0 flex-1 flex-col gap-[6px]">
                   <Bar w={LINE_WIDTHS[i % LINE_WIDTHS.length]} h={11} />

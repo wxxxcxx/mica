@@ -1,13 +1,12 @@
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { useReducedMotion } from "motion/react";
-import { AnimatedListItem } from "@/components/ui/animated-list";
 import { Badge } from "@/components/ui/badge";
 import { BlurFade } from "@/components/ui/blur-fade";
 import { MagicCard } from "@/components/ui/magic-card";
 import { NumberTicker } from "@/components/ui/number-ticker";
 import { RippleButton } from "@/components/ui/ripple-button";
-import { ArrowRight, Clock, FilePlus2, FileText, Inbox, Link2, PenLine, Tag, Zap } from "lucide-react";
-import type { ActivityEvent, AuditReport, InboxItem, NoteSummary, TagMetadata } from "@/lib/types";
+import { ArrowRight, Clock, FilePlus2, FileText, Inbox, Link2, Star, Tag } from "lucide-react";
+import type { AuditReport, InboxItem, NoteSummary, TagMetadata } from "@/lib/types";
 import { healthIssueCount } from "@/lib/health";
 import type { Lang } from "@/lib/i18n";
 import { tr } from "@/lib/i18n";
@@ -17,6 +16,7 @@ import { apiClient, encodePath } from "@/lib/api";
 import { coverPresetOf } from "@/lib/presets";
 import { cn } from "@/lib/utils";
 import { HomeDataSkeleton, useDelayedSkeleton } from "@/components/LoadingSkeleton";
+import { CaptureBar } from "@/components/CaptureBar";
 
 export function HomeView({
   lang,
@@ -27,7 +27,6 @@ export function HomeView({
   tags,
   inboxCount,
   audit,
-  activity,
   onOpenNote,
   onOpenTag,
   onNavigate,
@@ -44,7 +43,6 @@ export function HomeView({
   tags: TagMetadata[];
   inboxCount: number;
   audit: AuditReport | null;
-  activity: ActivityEvent[];
   onOpenNote: (path: string) => void;
   onOpenTag: (tag: string) => void;
   onNavigate: (view: "inbox" | "health" | "settings" | "files") => void;
@@ -55,9 +53,6 @@ export function HomeView({
 }) {
   const reducedMotion = useReducedMotion();
   const showSkeleton = useDelayedSkeleton(!dataReady);
-  const [quick, setQuick] = useState("");
-  const quickInputRef = useRef<HTMLInputElement>(null);
-  const [capturing, setCapturing] = useState(false);
   const [showAllTags, setShowAllTags] = useState(false);
   const hour = new Date().getHours();
   const greeting =
@@ -76,24 +71,19 @@ export function HomeView({
   const frequentTagCount = tags.filter((tag) => tag.count >= 3).length;
   const sortedTags = [...tags].sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag));
   const healthTotal = healthIssueCount(audit);
+  const favorites = notes
+    .filter((note) => note.favorite)
+    .sort((a, b) => (b.updated ?? b.created ?? "").localeCompare(a.updated ?? a.created ?? ""))
+    .slice(0, 8);
 
-  async function capture() {
-    const text = quick.trim();
-    if (!text) {
-      // Design quickCreate: an empty capture click focuses the input.
-      quickInputRef.current?.focus();
-      return;
-    }
-    setCapturing(true);
+  async function capture(text: string) {
     try {
       const item = await apiClient.capture({ text });
-      setQuick("");
       onCaptured(item);
       onToast(tr(lang, "已捕获到收件箱", "Captured to inbox"), "success");
     } catch (err) {
       onToast(err instanceof Error ? err.message : "Capture failed", "error");
-    } finally {
-      setCapturing(false);
+      throw err;
     }
   }
 
@@ -143,22 +133,7 @@ export function HomeView({
         </h1>
         <p className="sub">{tr(lang, "今天想写点什么？", "What would you like to write today?")}</p>
       </BlurFade>
-      <div className="quick">
-        <PenLine className="size-4" />
-        <input
-          ref={quickInputRef}
-          value={quick}
-          onChange={(e) => setQuick(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") void capture();
-          }}
-          placeholder={tr(lang, "快速捕获：写一句话，回车放进收件箱…", "Quick capture: jot a line and press Enter for the inbox…")}
-          aria-label={tr(lang, "快速捕获", "Quick capture")}
-        />
-        <RippleButton type="button" className="btn btn-primary ripple-btn" onClick={() => void capture()} disabled={capturing} aria-busy={capturing || undefined}>
-          {capturing ? tr(lang, "捕获中…", "Capturing…") : tr(lang, "捕获", "Capture")}
-        </RippleButton>
-      </div>
+      <CaptureBar lang={lang} onCapture={capture} />
 
       {!dataReady ? (
         showSkeleton && <HomeDataSkeleton lang={lang} />
@@ -276,30 +251,25 @@ export function HomeView({
 
         <div>
           <h2 className="sec-h">
-            <Zap className="size-4" /> {tr(lang, "库动态", "Activity")}
+            <Star className="size-4" /> {tr(lang, "收藏", "Favorites")}
           </h2>
-          <div className="act-list">
-            {activity.length === 0 && (
-              <span className="muted-text">{tr(lang, "还没有动态", "No activity yet")}</span>
+          <div className="fav-list">
+            {favorites.length === 0 && (
+              <span className="muted-text">{tr(lang, "还没有收藏，点笔记右上角的星标收藏", "No favorites yet — star a note to pin it here")}</span>
             )}
-            {activity.slice(0, 8).map((event, index) => (
-              <AnimatedListItem key={`${event.note_id}-${event.kind}-${event.timestamp}-${index}`}>
+            {favorites.map((note) => (
               <button
+                key={note.path}
                 type="button"
-                className="act-item w-full"
-                onClick={() => onOpenNote(event.note_id)}
+                className="fav-item w-full"
+                onClick={() => onOpenNote(note.path)}
               >
-                <span className="a-ic" aria-hidden="true">
-                  {event.kind === "created" ? <FilePlus2 className="size-[13px]" /> : <PenLine className="size-[13px]" />}
-                </span>
+                <span className="f-ic" aria-hidden="true">{note.icon || "📄"}</span>
                 <span className="min-w-0 flex-1 text-left">
-                  <span className="a-title block truncate">{event.title || event.note_id}</span>
-                  <span className="a-t block truncate">
-                    {event.kind === "created" ? tr(lang, "新建", "Created") : tr(lang, "更新", "Updated")} · {formatDisplay(event.timestamp, prefs)}
-                  </span>
+                  <span className="f-title block truncate">{note.title || note.path}</span>
+                  <span className="f-t block truncate">{formatDisplay(note.updated ?? note.created, prefs)}</span>
                 </span>
               </button>
-              </AnimatedListItem>
             ))}
           </div>
           <div className="index-card home-index-card">

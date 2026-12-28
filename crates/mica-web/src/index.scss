@@ -414,9 +414,6 @@ html[data-theme="dark"] .badge.amber { color: #fbbf24; }
 .home { max-width: 1060px; margin: 0 auto; padding: 44px 28px 72px; }
 .greet { font-size: 32px; font-weight: 750; letter-spacing: -0.015em; margin: 0; }
 .sub { color: var(--muted-foreground); font-size: 15.5px; margin: 8px 0 26px; }
-.quick { display: flex; align-items: center; gap: 10px; border: 1px solid var(--border); background: var(--card); border-radius: 12px; padding: 6px 6px 6px 16px; box-shadow: var(--shadow-sm); margin-bottom: 26px; }
-.quick input { flex: 1; min-width: 0; border: 0; outline: none; background: transparent; min-height: 36px; font-size: 15px; }
-.quick input::placeholder { color: var(--muted-foreground); }
 .stat-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 30px; }
 .stat-grid > * { min-width: 0; }
 .stat-card { position: relative; overflow: hidden; height: 100%; border: 1px solid var(--border); background: var(--card); border-radius: 12px; padding: 15px 17px; box-shadow: var(--shadow-sm); }
@@ -448,13 +445,13 @@ html[data-theme="dark"] .badge.teal { color: #45c4d6; }
 .mc-path { font-size: 10.5px; color: var(--muted-foreground); margin-top: 2px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mc-meta { display: flex; align-items: center; gap: 6px; margin-top: auto; padding-top: 12px; width: 100%; font-size: 12px; color: var(--muted-foreground); }
 .mc-time { margin-left: auto; font-size: 12px; color: var(--muted-foreground); }
-/* Activity: independent cards (design .act-list) */
-.act-list { display: flex; flex-direction: column; gap: 8px; }
-.act-item { display: flex; gap: 10px; align-items: flex-start; border: 1px solid var(--border); border-radius: 11px; padding: 10px 12px; background: var(--card); font-size: 13px; line-height: 1.5; text-align: left; }
-.act-item:hover { background: var(--sidebar-hover); }
-.act-item .a-ic { width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; flex: none; background: var(--secondary); color: var(--secondary-foreground); }
-.act-item .a-title { font-weight: 600; }
-.act-item .a-t { color: var(--muted-foreground); font-size: 12px; }
+/* Favorites: independent cards in the right rail */
+.fav-list { display: flex; flex-direction: column; gap: 8px; }
+.fav-item { display: flex; gap: 10px; align-items: flex-start; border: 1px solid var(--border); border-radius: 11px; padding: 10px 12px; background: var(--card); font-size: 13px; line-height: 1.5; text-align: left; }
+.fav-item:hover { background: var(--sidebar-hover); }
+.fav-item .f-ic { font-size: 15px; width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; flex: none; background: var(--secondary); color: var(--secondary-foreground); }
+.fav-item .f-title { font-weight: 600; }
+.fav-item .f-t { color: var(--muted-foreground); font-size: 12px; }
 /* Right rail cards: design .index-card, margins from renderHome */
 .home .index-card { margin: 0; border-radius: 10px; padding: 9px 11px; }
 .home .index-card .row { display: flex; align-items: center; gap: 6px; font-size: 12.5px; }
@@ -486,8 +483,7 @@ html[data-theme="dark"] .badge.teal { color: #45c4d6; }
   .home { padding: 26px max(18px, env(safe-area-inset-right, 0px)) 48px max(18px, env(safe-area-inset-left, 0px)); }
   .greet { font-size: 26px; }
   .sub { font-size: 15px; margin-bottom: 20px; }
-  .quick { padding: 6px 6px 6px 13px; }
-  .stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 24px; }
+    .stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 24px; }
   .stat-card { padding: 13px 14px; }
   .stat-num { font-size: 24px; }
   /* Delta drops below the label instead of overlaying the number */
@@ -498,7 +494,6 @@ html[data-theme="dark"] .badge.teal { color: #45c4d6; }
 @media (max-width: 430px) {
   .home { padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
   .stat-num { font-size: 22px; }
-  .quick .btn { padding: 0 10px; }
 }
 
 /* Editor */
@@ -1365,18 +1360,17 @@ button.badge:active, .chip-btn:active { transform: scale(.94); }
 }
 @keyframes ctl-progress-shimmer { from { background-position: 180% 0; } to { background-position: -80% 0; } }
 
-/* Search / quick capture focus: static brand-gradient border */
-.quick { border-radius: 12px; transition: border-color .16s, box-shadow .22s var(--ease-out), background .16s; }
+/* Search focus: static brand-gradient border */
 .search-input-row { border-radius: 11px; transition: border-color .16s, box-shadow .22s var(--ease-out), background .16s; }
-.quick > svg, .search-input-row > svg { transition: color .16s, transform .2s var(--ease-spring-soft); flex: none; }
-.quick:focus-within, .search-input-row:focus-within {
+.search-input-row > svg { transition: color .16s, transform .2s var(--ease-spring-soft); flex: none; }
+.search-input-row:focus-within {
   border-color: transparent;
   background:
     linear-gradient(var(--card), var(--card)) padding-box,
     linear-gradient(100deg, var(--brand1), var(--brand2) 55%, var(--brand3)) border-box;
   box-shadow: 0 0 0 3px var(--ring), var(--shadow-md);
 }
-.quick:focus-within > svg, .search-input-row:focus-within > svg { color: var(--brand1); transform: scale(1.14) rotate(-6deg); }
+.search-input-row:focus-within > svg { color: var(--brand1); transform: scale(1.14) rotate(-6deg); }
 .cmd-input-row > svg { transition: color .16s, transform .2s var(--ease-spring-soft); }
 .cmd-input-row:focus-within > svg { color: var(--brand1); transform: scale(1.12) rotate(-6deg); }
 .sb-search { border-radius: 10px; transition: border-color .16s, box-shadow .2s, transform .14s var(--ease-out), color .16s; }
@@ -1966,7 +1960,6 @@ fieldset.props:disabled { opacity: 0.55; }
 @media (max-width: 767px) {
   /* Inputs under 16px make iOS Safari zoom the page on focus. */
   .login-card input,
-  .quick input,
   .tpl-pick-search input,
   .tpl-search input,
   .sc-search input,
@@ -2068,8 +2061,6 @@ fieldset.props:disabled { opacity: 0.55; }
   .search-tag-chips button { min-height: 40px; }
   .search-group-action { min-height: 40px; }
   .search-recent-delete { width: 40px; }
-  /* Quick capture input follows the design min-height. */
-  .quick input { min-height: 36px; }
   /* Files page actions + breadcrumbs (P2-1: 38px). */
   .files-acts .btn { height: 40px; min-height: 40px; }
   .files-crumbs .fc { min-height: 40px; }

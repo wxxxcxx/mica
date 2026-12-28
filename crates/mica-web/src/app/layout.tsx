@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { apiClient, ApiError, encodePath, setUnauthorizedHandler } from "@/lib/api";
 import type {
-  ActivityEvent,
   AttachmentInfo,
   AuditReport,
   AuthMe,
@@ -201,7 +200,6 @@ export function AppLayout() {
   const [folders, setFolders] = useState<string[]>([]);
   const [folderIcons, setFolderIcons] = useState<Record<string, string>>({});
   const [tags, setTags] = useState<TagMetadata[]>([]);
-  const [activity, setActivity] = useState<ActivityEvent[]>([]);
   const [attachments, setAttachments] = useState<AttachmentInfo[]>([]);
   const [templates, setTemplates] = useState<TemplateInfo[]>([]);
   const [indexStatus, setIndexStatus] = useState<IndexStatus | null>(null);
@@ -471,7 +469,7 @@ export function AppLayout() {
 
   const refreshData = useCallback(async () => {
     try {
-      const [notesRes, folderTreeRes, tagsRes, attachmentsRes, indexRes, auditRes, inboxRes, templatesRes, trashRes, activityRes] =
+      const [notesRes, folderTreeRes, tagsRes, attachmentsRes, indexRes, auditRes, inboxRes, templatesRes, trashRes] =
         await Promise.all([
           apiClient.notes(),
           apiClient.folderTree(),
@@ -482,7 +480,6 @@ export function AppLayout() {
           apiClient.inbox(),
           apiClient.templates(),
           apiClient.trash(),
-          apiClient.activity(20),
         ]);
       setNotes(notesRes);
       setFolders(folderTreeRes.map((folder) => folder.path));
@@ -494,7 +491,6 @@ export function AppLayout() {
         ),
       );
       setTags(tagsRes);
-      setActivity(activityRes);
       setAttachments(attachmentsRes);
       setIndexStatus(indexRes);
       setAudit(auditRes);
@@ -976,7 +972,6 @@ export function AppLayout() {
     folders,
     folderIcons,
     tags,
-    activity,
     attachments,
     templates,
     indexStatus,

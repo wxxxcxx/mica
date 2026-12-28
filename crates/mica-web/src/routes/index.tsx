@@ -15,7 +15,6 @@ function HomePage() {
       tags={app.tags}
       inboxCount={app.inboxCount}
       audit={app.audit}
-      activity={app.activity}
       onOpenNote={app.openNote}
       onOpenTag={app.openTagSearch}
       onNavigate={app.navigate}

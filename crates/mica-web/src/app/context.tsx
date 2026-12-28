@@ -2,7 +2,6 @@ import { createContext, useContext, type Dispatch, type MutableRefObject, type S
 import type { Lang } from "@/lib/i18n";
 import type { Prefs } from "@/lib/prefs";
 import type {
-  ActivityEvent,
   AttachmentInfo,
   AuditReport,
   AuthMe,
@@ -35,7 +34,6 @@ export type AppContextValue = {
   folders: string[];
   folderIcons: Record<string, string>;
   tags: TagMetadata[];
-  activity: ActivityEvent[];
   attachments: AttachmentInfo[];
   templates: TemplateInfo[];
   indexStatus: IndexStatus | null;

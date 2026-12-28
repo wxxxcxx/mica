@@ -29,50 +29,6 @@
   line-height: 1.65;
 }
 
-/* Capture card (design .capture) with the brand-gradient focus
-   border + ring used by .quick / .search-input-row. */
-.ib-capture {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  background: var(--card);
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  padding: 6px 6px 6px 15px;
-  box-shadow: var(--shadow-sm);
-  margin-bottom: 18px;
-  transition: border-color 0.16s, box-shadow 0.22s var(--ease-out), background 0.16s;
-}
-
-.ib-capture > svg {
-  flex: none;
-  transition: color 0.16s, transform 0.2s var(--ease-spring-soft);
-}
-
-.ib-capture:focus-within {
-  border-color: transparent;
-  background:
-    linear-gradient(var(--card), var(--card)) padding-box,
-    linear-gradient(100deg, var(--brand1), var(--brand2) 55%, var(--brand3)) border-box;
-  box-shadow: 0 0 0 3px var(--ring), var(--shadow-md);
-}
-
-.ib-capture:focus-within > svg {
-  color: var(--brand1);
-  transform: scale(1.14) rotate(-6deg);
-}
-
-.ib-capture input {
-  flex: 1;
-  min-width: 0;
-  border: 0;
-  outline: none;
-  background: none;
-  min-height: 36px;
-  font-size: 14.5px;
-  color: var(--foreground);
-}
-
 .ib-naming {
   display: flex;
   gap: 8px;
@@ -252,22 +208,6 @@
 
   .inbox-page .lead {
     font-size: 14.5px;
-  }
-
-  /* Capture wraps: input on its own row, button full-width 40px. */
-  .ib-capture {
-    flex-wrap: wrap;
-    padding: 10px;
-  }
-
-  .ib-capture input {
-    flex-basis: calc(100% - 30px);
-    font-size: 16px;
-  }
-
-  .ib-capture .btn {
-    flex: 1 1 100%;
-    height: 40px;
   }
 
   .ib-card {

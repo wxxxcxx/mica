@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
-import { Archive, ArchiveRestore, Clock, Inbox, Trash2 } from "lucide-react";
+import { Archive, ArchiveRestore, Clock, Trash2 } from "lucide-react";
 import { apiClient } from "@/lib/api";
 import type { InboxGroup, InboxItem } from "@/lib/types";
 import type { Lang } from "@/lib/i18n";
@@ -8,8 +8,8 @@ import type { Prefs } from "@/lib/prefs";
 import { formatCaptureTime, formatInboxDay } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { Confetti, type ConfettiRef } from "./ui/confetti";
-import { RippleButton } from "./ui/ripple-button";
 import { InboxSkeleton, useDelayedSkeleton } from "@/components/LoadingSkeleton";
+import { CaptureBar } from "@/components/CaptureBar";
 import "./InboxView.scss";
 
 // Inbox page, synced to docs/design/ui-design.html (utility view):
@@ -32,12 +32,10 @@ export function InboxView({
   onToast: (text: string, tone?: "info" | "error" | "success") => void;
 }) {
   const [groups, setGroups] = useState<InboxGroup[]>([]);
-  const [text, setText] = useState("");
   const [archivedView, setArchivedView] = useState(false);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
   const showSkeleton = useDelayedSkeleton(loading && groups.length === 0);
-  const inputRef = useRef<HTMLInputElement>(null);
   const emptyRef = useRef<HTMLDivElement>(null);
   const confettiRef = useRef<ConfettiRef>(null);
   const prevTotalRef = useRef<number | null>(null);
@@ -93,15 +91,9 @@ export function InboxView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [archivedView]);
 
-  async function capture() {
-    const value = text.trim();
-    if (!value) {
-      inputRef.current?.focus();
-      return;
-    }
+  async function capture(value: string) {
     try {
       const item = await apiClient.capture({ text: value });
-      setText("");
       onRefresh();
       onToast(tr(lang, "已加入收件箱", "Added to inbox"), "success");
       // Design: with "open after capture" on, keep writing in the
@@ -110,6 +102,7 @@ export function InboxView({
       else load();
     } catch (err) {
       onToast(err instanceof Error ? err.message : "Capture failed", "error");
+      throw err;
     }
   }
 
@@ -200,26 +193,7 @@ export function InboxView({
       </p>
       {!archivedView && (
         <>
-          <div className="ib-capture">
-            <Inbox className="size-[18px]" aria-hidden="true" />
-            <input
-              ref={inputRef}
-              value={text}
-              onChange={(e) => setText(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") void capture();
-              }}
-              placeholder={tr(
-                lang,
-                "捕获一个想法、链接标题或待整理摘录…",
-                "Capture an idea, a link title, or an excerpt to sort later…",
-              )}
-              aria-label={tr(lang, "快速捕获", "Quick capture")}
-            />
-            <RippleButton type="button" className="btn btn-primary ripple-btn" onClick={() => void capture()}>
-              {tr(lang, "加入收件箱", "Add to inbox")}
-            </RippleButton>
-          </div>
+          <CaptureBar lang={lang} onCapture={capture} />
           <div className="ib-naming">
             <Clock className="size-4" aria-hidden="true" />
             <span>
