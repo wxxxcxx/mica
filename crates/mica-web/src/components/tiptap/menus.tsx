@@ -58,6 +58,11 @@ import { normalizeLinkHref } from "@/lib/linkSafety";
 import { scanGuard } from "./guard";
 import { insertPaste } from "./paste";
 import {
+  cellSelectionInfo,
+  cellSelectionTsv,
+  clearCellSelection,
+} from "./tablesel";
+import {
   ContextMenuItem,
   ContextMenuSeparator,
   ContextMenuSub,
@@ -189,11 +194,17 @@ export function BlockMenuItems({
     !selection.empty &&
     selection.from >= block.pos &&
     selection.to <= block.pos + block.node.nodeSize;
+  // A cell rectangle copies as TSV (its textBetween has no tabs, so
+  // pasting it back could not rebuild the grid).
+  const cellTsv =
+    block.node.type.name === "table" ? cellSelectionTsv(editor) : null;
   const selectedText = multiSelected
     ? rangeBlocks.map((entry) => blockMarkdown(editor, entry)).join("\n\n")
-    : hasSelection
-      ? editor.state.doc.textBetween(selection.from, selection.to, "\n")
-      : null;
+    : cellTsv !== null
+      ? cellTsv
+      : hasSelection
+        ? editor.state.doc.textBetween(selection.from, selection.to, "\n")
+        : null;
   const isList = ["bulletList", "orderedList", "taskList"].includes(block.node.type.name);
 
   if (multiSelected) {
@@ -250,12 +261,19 @@ export function BlockMenuItems({
               const { from, to } = selection;
               if (!(await copyText(selectedText, ctx))) return;
               const now = editor.state.selection;
-              if (
-                now.from === from &&
-                now.to === to &&
-                editor.state.doc.textBetween(from, to, "\n") === selectedText
-              ) {
-                editor.chain().focus().deleteSelection().run();
+              if (now.from === from && now.to === to) {
+                // Cell rectangle: clear the cells, keep the grid.
+                // Text: delete the range. Both revalidate against
+                // the captured payload first.
+                if (cellTsv !== null) {
+                  if (cellSelectionTsv(editor) === cellTsv) {
+                    clearCellSelection(editor);
+                  }
+                } else if (
+                  editor.state.doc.textBetween(from, to, "\n") === selectedText
+                ) {
+                  editor.chain().focus().deleteSelection().run();
+                }
               }
             } else if (await copyText(blockMarkdown(editor, block), ctx)) {
               // deleteBlock revalidates the captured pos internally.
@@ -805,6 +823,9 @@ export function selectionContextKind(state: EditorState): SelectionContextKind {
  */
 export function mobileBarMode(state: EditorState, inTable: boolean): MobileBarMode {
   if (selectionAllowsInlineFormat(state)) return "aa";
+  // A cell rectangle is table editing, not a cross-block selection:
+  // the context bar's duplicate/delete would act on the whole table.
+  if (cellSelectionInfo(state)) return "table";
   if (!state.selection.empty) return "context";
   return inTable ? "table" : "main";
 }
@@ -2233,8 +2254,62 @@ export function MobileToolbar({ editor, ctx }: { editor: Editor; ctx: EditorCtx 
           // Block actions do not apply inside a cell (heading/quote/
           // list transforms are invalid there, duplicate/delete act
           // on the whole table); the table actions above plus
-          // undo/redo/source are the cell-context bar.
+          // undo/redo/source are the cell-context bar. A cell
+          // rectangle additionally gets TSV copy/cut/paste: touch has
+          // no keyboard shortcut and no native handles for it.
           <>
+            {cellSelectionInfo(editor.state) && (
+              <>
+                {tableBtn(tr(ctx.lang, "复制选中单元格", "Copy selected cells"), tr(ctx.lang, "复制", "Copy"), () => {
+                  const tsv = cellSelectionTsv(editor);
+                  if (tsv !== null) void copyText(tsv, ctx);
+                })}
+                {tableBtn(tr(ctx.lang, "剪切选中单元格", "Cut selected cells"), tr(ctx.lang, "剪切", "Cut"), () => {
+                  const tsv = cellSelectionTsv(editor);
+                  if (tsv === null) return;
+                  const { from, to } = editor.state.selection;
+                  void (async () => {
+                    if (!(await copyText(tsv, ctx))) return;
+                    const now = editor.state.selection;
+                    if (now.from === from && now.to === to && cellSelectionTsv(editor) === tsv) {
+                      clearCellSelection(editor);
+                    }
+                  })();
+                })}
+                {tableBtn(tr(ctx.lang, "粘贴到选中单元格", "Paste into selected cells"), tr(ctx.lang, "粘贴", "Paste"), () => {
+                  if (!navigator.clipboard?.readText) {
+                    ctx.onToast(
+                      tr(ctx.lang, "无法读取剪贴板", "Clipboard read blocked"),
+                      "error",
+                    );
+                    return;
+                  }
+                  const { from, to } = editor.state.selection;
+                  const notePath = ctx.notePath;
+                  void navigator.clipboard
+                    .readText()
+                    .then((text) => {
+                      if (!text || editor.isDestroyed) return;
+                      const now = editor.state.selection;
+                      if (ctx.notePath !== notePath || now.from !== from || now.to !== to) {
+                        ctx.onToast(
+                          tr(ctx.lang, "选区已变化，粘贴已取消", "Selection changed; paste cancelled"),
+                          "error",
+                        );
+                        return;
+                      }
+                      insertPaste(editor, text, undefined, { fromMenu: true });
+                    })
+                    .catch(() =>
+                      ctx.onToast(
+                        tr(ctx.lang, "无法读取剪贴板", "Clipboard read blocked"),
+                        "error",
+                      ),
+                    );
+                })}
+                <Separator orientation="vertical" className="mx-0.5 h-6 shrink-0 self-center" />
+              </>
+            )}
             {btn(tr(ctx.lang, "撤销", "Undo"), () => editor.chain().focus().undo().run(), <Undo2 className="size-4" />)}
             {btn(tr(ctx.lang, "重做", "Redo"), () => editor.chain().focus().redo().run(), <Redo2 className="size-4" />)}
             <Separator orientation="vertical" className="mx-0.5 h-6 shrink-0 self-center" />

@@ -3,7 +3,8 @@
 // honour the drop context:
 //
 // - code block / math / inline code: literal plain text, never parsed
-// - table cell: inline content only, never nested block structure
+// - table cell: inline content only, never nested block structure;
+//   TSV distributes over cells instead (tile/expand, see ./tablesel)
 // - TSV (spreadsheet copy): a real table, cell text verbatim
 // - rich text (HTML with actual formatting): formatting preserved
 //   (Notion behaviour), including style-based bold/italic from
@@ -13,6 +14,7 @@
 //   mangled, while a single line of inline Markdown does parse
 import type { Editor, JSONContent } from "@tiptap/core";
 import { DOMParser as PmDomParser } from "@tiptap/pm/model";
+import { cellSelectionInfo, pasteTsvIntoTable } from "./tablesel";
 
 // ------------------------------------------------------------------- TSV
 
@@ -250,6 +252,10 @@ type PasteContext = "plain" | "cell" | "normal";
 
 function pasteContext(editor: Editor): PasteContext {
   const { selection } = editor.state;
+  // A cell rectangle's $from sits before a cell, not inside one, so
+  // the ancestor walk below would call it "normal" and a TSV paste
+  // would insert a nested table over the selection.
+  if (cellSelectionInfo(editor.state)) return "cell";
   const nodeName =
     "node" in selection
       ? (selection as { node?: { type: { name: string } } }).node?.type.name
@@ -398,9 +404,25 @@ export function insertPaste(
 
   const tsv = parseTsv(text);
   if (context === "cell") {
+    // TSV distributes over the grid (anchor = selection top-left or
+    // caret cell; tile to fill a larger selection, expand the table
+    // rather than clip — see ./tablesel). It wins over the HTML
+    // flavour: spreadsheet copies carry both, and the grid shape is
+    // the point. Spanned tables refuse and fall through to inline.
+    if (tsv && pasteTsvIntoTable(editor, tsv)) return true;
+    if (cellSelectionInfo(editor.state) && text) {
+      // A rectangle paste of plain text: lines are a single TSV
+      // column (how a one-column rectangle copies), and a single
+      // value tiles over the whole rectangle.
+      const rows = text
+        .replace(/\r\n?/g, "\n")
+        .replace(/\n$/, "")
+        .split("\n")
+        .map((line) => [line]);
+      if (pasteTsvIntoTable(editor, rows)) return true;
+    }
     if (html && htmlHasFormatting(html)) return insertHtml(editor, html, true);
     if (tsv) {
-      // No nested table / distribution: TSV lands as plain inline text.
       const lines = tsv.map((row) => row.join(" "));
       return insertInline(editor, flattenToInline(plainTextContent(lines.join("\n"))));
     }

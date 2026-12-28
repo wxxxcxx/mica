@@ -38,6 +38,7 @@ import { makeCodeBlock, makeMermaidGuard } from "./codeview";
 import { makeSlash } from "./menus";
 import { makeFoldExtension } from "./missing";
 import { makeBlockRangeExtension } from "./selection";
+import { makeTableSelectionExtension } from "./tablesel";
 import { makeTapModel } from "./tapmodel";
 import { BlockKeys } from "./keymap";
 import { lowlight } from "./languages";
@@ -76,7 +77,13 @@ export function buildExtensions(props: TiptapEditorProps, ctxRef: CtxRef) {
     MicaHardBreak,
     MicaLink.configure({ openOnClick: false, autolink: true }),
     TableKit.configure({ table: false }),
-    makeTable().configure({ resizable: false }),
+    // Column-width drag is stock columnResizing. Widths live in the
+    // cell `colwidth` attr, which Markdown tables cannot express, so
+    // they are session-only: serialisation drops them and a reload
+    // returns to auto widths (documented in the interaction spec).
+    // cellMinWidth matches the CSS cell min-width so the wrapper's
+    // horizontal scroll threshold does not move.
+    makeTable().configure({ resizable: true, cellMinWidth: 76 }),
     makeParagraph(),
     makeBulletList(),
     makeOrderedList(),
@@ -100,6 +107,8 @@ export function buildExtensions(props: TiptapEditorProps, ctxRef: CtxRef) {
     // NodeRangeSelection (see ./selection); BlockKeys below owns the
     // keyboard shortcuts for it.
     makeBlockRangeExtension(),
+    // TSV copy/cut for stock CellSelection rectangles (./tablesel).
+    makeTableSelectionExtension(),
     // Mobile tap model: rendered blocks select first (no keyboard),
     // edit on second tap; text blocks edit on first tap (./tapmodel).
     makeTapModel(),

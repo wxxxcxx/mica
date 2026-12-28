@@ -3,6 +3,7 @@
 // by the serializer on save, so nothing here can invent file syntax.
 import type { Editor } from "@tiptap/core";
 import { TextSelection } from "@tiptap/pm/state";
+import { CellSelection } from "@tiptap/pm/tables";
 import { closeHistory } from "@tiptap/pm/history";
 import { NodeRangeSelection, isNodeRangeSelection } from "@tiptap/extension-node-range";
 import type { Fragment, Node as PMNode } from "@tiptap/pm/model";
@@ -629,7 +630,13 @@ export type TableRef = { pos: number; node: PMNode; row: number; col: number };
 
 export function tableAt(editor: Editor, atPos?: number): TableRef | null {
   const { selection, doc } = editor.state;
-  const pos = Math.max(0, Math.min(atPos ?? selection.from, doc.content.size));
+  // A cell rectangle's `from` sits before a cell (row known, column
+  // lost); resolve from the anchor cell so row/col are the anchor's.
+  const fallback =
+    atPos === undefined && selection instanceof CellSelection
+      ? selection.$anchorCell.pos + 2
+      : selection.from;
+  const pos = Math.max(0, Math.min(atPos ?? fallback, doc.content.size));
   const $pos = doc.resolve(pos);
   for (let depth = $pos.depth; depth > 0; depth -= 1) {
     const node = $pos.node(depth);

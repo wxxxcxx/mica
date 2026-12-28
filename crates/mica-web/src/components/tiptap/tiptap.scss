@@ -53,6 +53,21 @@
 .tiptap-doc .tableWrapper:first-child { margin-top: 10px; }
 .tiptap-doc th, .tiptap-doc td { border: 1px solid var(--border); padding: 8px 14px; vertical-align: top; min-width: 76px; }
 .tiptap-doc th { text-align: left; font-weight: 550; color: var(--muted-foreground); font-size: 12.5px; }
+/* Rectangular cell selection (stock tableEditing marks .selectedCell;
+   the overlay is paint-only, so selecting never moves layout). */
+.tiptap-doc th, .tiptap-doc td { position: relative; }
+.tiptap-doc .selectedCell::after {
+  content: ""; position: absolute; inset: 0; z-index: 2;
+  background: color-mix(in srgb, var(--primary, #2383e2) 18%, transparent);
+  pointer-events: none;
+}
+/* Stock columnResizing handle (session-only widths; see build.ts). */
+.tiptap-doc .column-resize-handle {
+  position: absolute; right: -2px; top: 0; bottom: 0; width: 4px;
+  z-index: 20; background: var(--primary, #2383e2);
+  pointer-events: none;
+}
+.tiptap-doc.resize-cursor { cursor: ew-resize; cursor: col-resize; }
 .tiptap-doc td > p, .tiptap-doc th > p { padding: 0; }
 .tiptap-doc ul[data-type="taskList"] { list-style: none; padding-left: 2px; }
 .tiptap-doc ul[data-type="taskList"] li { display: flex; gap: 8px; align-items: flex-start; }
