@@ -27,7 +27,7 @@ import { tr } from "@/lib/i18n";
 import { apiClient } from "@/lib/api";
 import { stripFrontmatter } from "@/lib/markdown";
 import { createDebounced } from "@/lib/debounce";
-import { EXTERNAL_RELOAD_META, type EditorCtx } from "./extensions";
+import { EXTERNAL_RELOAD_META, READONLY_TOGGLE_META, type EditorCtx } from "./extensions";
 import { clampSelection, readingLinkAction } from "@/lib/readingMode";
 import { buildExtensions, type TiptapEditorProps } from "./build";
 import {
@@ -573,7 +573,11 @@ export function TiptapEditor(props: TiptapEditorProps) {
       }
       editor.commands.focus();
     }
-    editor.view.dispatch(editor.state.tr.setMeta("preventUpdate", true));
+    editor.view.dispatch(
+      editor.state.tr
+        .setMeta("preventUpdate", true)
+        .setMeta(READONLY_TOGGLE_META, true),
+    );
   }, [editor, props.readOnly]);
 
   useEffect(() => {

@@ -92,6 +92,29 @@ export type CtxRef = MutableRefObject<EditorCtx>;
  *  change allowed through the reading-mode guard. */
 export const EXTERNAL_RELOAD_META = "micaExternalReload";
 
+/** Meta flag on the transaction dispatched when reading mode flips,
+ *  so NodeViews re-read ctx.readOnly (React node views do not
+ *  re-render on a bare meta transaction). */
+export const READONLY_TOGGLE_META = "micaReadOnlyToggle";
+
+/** Re-render this NodeView when reading mode flips. */
+export function useReadOnlyTick(editor: Editor) {
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    const onTransaction = ({
+      transaction,
+    }: {
+      transaction: import("@tiptap/pm/state").Transaction;
+    }) => {
+      if (transaction.getMeta(READONLY_TOGGLE_META)) setTick((v) => v + 1);
+    };
+    editor.on("transaction", onTransaction);
+    return () => {
+      editor.off("transaction", onTransaction);
+    };
+  }, [editor]);
+}
+
 /**
  * Reading-mode hard guard. `editor.setEditable(false)` stops typing,
  * but programmatic transactions (task checkbox, keymap commands,
@@ -378,6 +401,7 @@ function CaptionInput({
 }
 
 function WikiEmbedView({ node, ctxRef, updateAttributes, selected, editor, getPos }: ReactNodeViewProps & { ctxRef: CtxRef }) {
+  useReadOnlyTick(editor);
   const ctx = ctxRef.current;
   const target = String(node.attrs.target ?? "");
   const caption = String(node.attrs.caption ?? "");
@@ -513,6 +537,7 @@ function WikiEmbedMedia({
   getPos: ReactNodeViewProps["getPos"];
   selected: boolean;
 }) {
+  useReadOnlyTick(editor);
   const ctx = ctxRef.current;
   const target = String(node.attrs.target ?? "");
   const label = String(node.attrs.alias || target);
@@ -808,6 +833,7 @@ export function makeWikiEmbed(ctxRef: CtxRef) {
 
 // ----------------------------------------------------------------- Callout
 function CalloutView({ node, updateAttributes, ctxRef, editor }: ReactNodeViewProps & { ctxRef: CtxRef }) {
+  useReadOnlyTick(editor);
   const ctx = ctxRef.current;
   const kind = String(node.attrs.kind ?? "NOTE").toLowerCase();
   const emoji = String(node.attrs.emoji ?? "");
@@ -1117,7 +1143,8 @@ export function makeCallout(ctxRef: CtxRef) {
 // ---------------------------------------------------------------- task item
 /** Official shadcn Checkbox in a NodeView; checked text gets a
  *  strikethrough + muted colour (transition only, layout unchanged). */
-function TaskItemView({ node, updateAttributes, ctxRef }: ReactNodeViewProps & { ctxRef: CtxRef }) {
+function TaskItemView({ node, updateAttributes, ctxRef, editor }: ReactNodeViewProps & { ctxRef: CtxRef }) {
+  useReadOnlyTick(editor);
   const checked = Boolean(node.attrs.checked);
   return (
     <NodeViewWrapper
@@ -1603,6 +1630,7 @@ function MathEditor({
 
 function makeMathView(block: boolean, ctxRef: CtxRef) {
   return function MathView({ node, updateAttributes, editor, getPos, selected }: ReactNodeViewProps) {
+    useReadOnlyTick(editor);
     const [editing, setEditing] = useState(false);
     const ref = useRef<HTMLElement>(null);
     const latex = String(node.attrs.latex ?? "");
@@ -1799,6 +1827,7 @@ function MdImageView({
   editor,
   getPos,
 }: ReactNodeViewProps & { ctxRef: CtxRef }) {
+  useReadOnlyTick(editor);
   const ctx = ctxRef.current;
   const src = String(node.attrs.src ?? "");
   const alt = String(node.attrs.alt ?? "");
@@ -1909,6 +1938,7 @@ export function makeMicaImage(ctxRef: CtxRef) {
 
 // ---------------------------------------------------------------- link card
 function LinkCardView({ node, updateAttributes, ctxRef, editor, getPos, selected }: ReactNodeViewProps & { ctxRef: CtxRef }) {
+  useReadOnlyTick(editor);
   const ctx = ctxRef.current;
   const url = String(node.attrs.url ?? "");
   const title = String(node.attrs.title ?? "");

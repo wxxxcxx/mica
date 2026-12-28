@@ -16,7 +16,7 @@ import { Type, Check, Copy, Eye, WrapText } from "lucide-react";
 import { isCaptionParagraph } from "./missing";
 import { tr, type Lang } from "@/lib/i18n";
 import { CODE_LANGUAGES, loadCodeWrap, saveCodeWrap } from "@/lib/blockTools";
-import type { CtxRef } from "./extensions";
+import { useReadOnlyTick, type CtxRef } from "./extensions";
 import { allowKeyboard, nodePos, useTapTracker } from "./tapmodel";
 import { Button } from "../ui/button";
 import {
@@ -236,6 +236,7 @@ function MermaidBlock({
 }
 
 function CodeBlockView({ node, updateAttributes, editor, getPos, selected, ctxRef }: ReactNodeViewProps & { ctxRef: CtxRef }) {
+  useReadOnlyTick(editor);
   const ctx = ctxRef.current;
   const rawLanguage = String(node.attrs.language ?? "");
   const [language, ...restParts] = rawLanguage.split(/\s+/);
