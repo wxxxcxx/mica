@@ -1,5 +1,6 @@
 import { apiClient } from "@/lib/api";
 import { tr, type Lang } from "@/lib/i18n";
+import { errorMessage } from "./errorMessage";
 
 type Toast = (text: string, tone?: "info" | "error" | "success") => void;
 
@@ -30,7 +31,7 @@ export async function moveToFolder(
     onToast(tr(lang, "已移动", "Moved"), "success");
     onRefresh();
   } catch (err) {
-    onToast(err instanceof Error ? err.message : "Move failed", "error");
+    onToast(errorMessage(err, "Move failed"), "error");
   }
 }
 
@@ -49,7 +50,7 @@ export async function toggleFavorite(
       "success",
     );
   } catch (err) {
-    onToast(err instanceof Error ? err.message : "Favorite failed", "error");
+    onToast(errorMessage(err, "Favorite failed"), "error");
   }
 }
 
@@ -66,6 +67,6 @@ export async function duplicateNote(
     onOpen(created.path);
     onToast(tr(lang, "已创建副本", "Duplicate created"), "success");
   } catch (err) {
-    onToast(err instanceof Error ? err.message : "Duplicate failed", "error");
+    onToast(errorMessage(err, "Duplicate failed"), "error");
   }
 }

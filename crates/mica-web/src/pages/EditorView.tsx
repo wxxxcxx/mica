@@ -52,6 +52,7 @@ import {
   type SourceUndoStacks,
 } from "@/lib/sourceUndo";
 import { splitFrontmatter } from "@/lib/markdown";
+import { errorMessage } from "@/lib/errorMessage";
 import {
   buildSavePayload,
   isDirty,
@@ -585,7 +586,7 @@ export function EditorView({ note }: { note: NoteDetail }) {
         setSaveState("error");
         retryDelayRef.current = Math.min(retryDelayRef.current * 2, 30000);
         setErrorNonce((value) => value + 1);
-        onToast(err instanceof Error ? err.message : tr(lang, "保存失败", "Save failed"), "error");
+        onToast(errorMessage(err, tr(lang, "保存失败", "Save failed")), "error");
       }
       return false;
     } finally {
@@ -684,7 +685,7 @@ export function EditorView({ note }: { note: NoteDetail }) {
       onSaved(detail);
       onToast(tr(lang, "已载入最新内容", "Loaded latest version"), "success");
     } catch (err) {
-      onToast(err instanceof Error ? err.message : tr(lang, "载入失败", "Reload failed"), "error");
+      onToast(errorMessage(err, tr(lang, "载入失败", "Reload failed")), "error");
     } finally {
       setConflictBusy(false);
     }
@@ -731,7 +732,7 @@ export function EditorView({ note }: { note: NoteDetail }) {
         "success",
       );
     } catch (err) {
-      onToast(err instanceof Error ? err.message : tr(lang, "另存失败", "Save copy failed"), "error");
+      onToast(errorMessage(err, tr(lang, "另存失败", "Save copy failed")), "error");
       setConflictBusy(false);
       return;
     }

@@ -26,49 +26,11 @@ import type { NoteSummary, TemplateInfo } from "@/lib/types";
 import type { Lang } from "@/lib/i18n";
 import { tr } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
+import { allFolderPaths, buildTree, type DirNode } from "@/lib/fileTree";
+import { errorMessage } from "@/lib/errorMessage";
 import { BodyPortal, Dropdown, IconButton, Modal, Tip } from "./ui";
 import { NewNoteModal } from "./NewNoteModal";
 import { Input } from "./ui/input";
-
-type DirNode = {
-  name: string;
-  path: string;
-  dirs: DirNode[];
-  notes: NoteSummary[];
-};
-
-function buildTree(notes: NoteSummary[], folders: string[]): DirNode {
-  const root: DirNode = { name: "", path: "", dirs: [], notes: [] };
-  const dirMap = new Map<string, DirNode>([["", root]]);
-  const ensureDir = (path: string): DirNode => {
-    const existing = dirMap.get(path);
-    if (existing) return existing;
-    const parts = path.split("/");
-    const name = parts[parts.length - 1] ?? path;
-    const parentPath = parts.slice(0, -1).join("/");
-    const parent = ensureDir(parentPath);
-    const node: DirNode = { name, path, dirs: [], notes: [] };
-    parent.dirs.push(node);
-    dirMap.set(path, node);
-    return node;
-  };
-  for (const folder of folders) {
-    if (folder.trim()) ensureDir(folder);
-  }
-  for (const note of notes) {
-    const path = note.path || note.id;
-    const idx = path.lastIndexOf("/");
-    const folder = idx === -1 ? "" : path.slice(0, idx);
-    ensureDir(folder).notes.push(note);
-  }
-  const sortNode = (node: DirNode) => {
-    node.dirs.sort((a, b) => a.name.localeCompare(b.name));
-    node.notes.sort((a, b) => a.title.localeCompare(b.title));
-    node.dirs.forEach(sortNode);
-  };
-  sortNode(root);
-  return root;
-}
 
 type DialogState =
   | { kind: "new-note"; folder: string }
@@ -116,17 +78,7 @@ export function FileTree({ onOpen }: { onOpen: (path: string) => void }) {
   const onOpenHistory = app.setHistoryPath;
   const onToast = app.toast;
   const tree = useMemo(() => buildTree(notes, folders), [notes, folders]);
-  const allFolders = useMemo(() => {
-    const out: string[] = [];
-    const walk = (node: DirNode) => {
-      for (const dir of node.dirs) {
-        out.push(dir.path);
-        walk(dir);
-      }
-    };
-    walk(tree);
-    return out;
-  }, [tree]);
+  const allFolders = useMemo(() => allFolderPaths(tree), [tree]);
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set(allFolders));
   const [menuPath, setMenuPath] = useState<string | null>(null);
   const [dialog, setDialog] = useState<DialogState | null>(null);
@@ -374,7 +326,7 @@ export function FileTree({ onOpen }: { onOpen: (path: string) => void }) {
       setDialog(null);
       onRefresh();
     } catch (err) {
-      onToast(err instanceof Error ? err.message : "Operation failed", "error");
+      onToast(errorMessage(err, "Operation failed"), "error");
     } finally {
       setBusy(false);
     }

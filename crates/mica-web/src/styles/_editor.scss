@@ -1,0 +1,108 @@
+/* Editor page chrome (the block editor styles live with the tiptap components).
+   Part of index.scss; @use order there is the cascade order. */
+
+/* Editor */
+.editor-view { height: 100%; display: flex; flex-direction: column; position: relative; }
+.page-actions {
+  position: absolute; top: 8px; right: 14px; z-index: 40; display: flex; align-items: center; gap: 2px;
+  padding: 3px; border-radius: 9px; opacity: 0; transition: opacity 0.15s;
+  background: color-mix(in srgb, var(--card) 88%, transparent); backdrop-filter: blur(6px);
+  border: 1px solid var(--border); box-shadow: var(--shadow-sm);
+}
+.page-actions:hover, .page-actions:focus-within, .page-actions.pinned { opacity: 1; }
+@media (hover: none) { .page-actions { opacity: 1; } }
+.page-actions .btn.active { background: var(--sidebar-active); }
+.editor-scroll { flex: 1; overflow-y: auto; overflow-x: hidden; }
+.editor-page { margin: 0 auto; padding: 0 24px 72px; font-family: var(--editor-font-family); font-size: var(--editor-font); line-height: var(--editor-line-height); }
+.cover {
+  position: relative; height: 148px; width: 100%; overflow: hidden;
+  background:
+    radial-gradient(560px 220px at 18% -40%, var(--cover-a), transparent 65%),
+    radial-gradient(520px 240px at 82% -50%, var(--cover-b), transparent 65%),
+    radial-gradient(420px 200px at 55% 130%, var(--cover-c), transparent 65%),
+    var(--muted);
+}
+.cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.cover-actions { position: absolute; right: 16px; bottom: 12px; display: flex; gap: 6px; opacity: 0; transition: opacity 0.18s; z-index: 3; }
+.cover:hover .cover-actions, .cover:focus-within .cover-actions { opacity: 1; }
+.cover-actions .btn {
+  height: 28px; font-size: 12.5px; border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--card) 88%, transparent); backdrop-filter: blur(6px);
+}
+.cover-add-wrap { position: relative; margin-top: 18px; }
+.cover-add { color: var(--muted-foreground); opacity: 0; transition: opacity 0.15s; }
+.editor-page:hover .cover-add, .cover-add:focus-visible, .cover-add-wrap:focus-within .cover-add { opacity: 1; }
+@media (hover: none) { .cover-add, .cover-actions { opacity: 1; } }
+.cover-edit {
+  position: absolute; z-index: 45; top: calc(100% + 6px); left: 0; width: min(360px, calc(100vw - 32px));
+  padding: 10px; border-radius: 11px; background: var(--popover); color: var(--popover-foreground);
+  border: 1px solid var(--border-strong); box-shadow: var(--shadow-lg);
+}
+.cover .cover-edit { top: auto; bottom: 48px; left: auto; right: 16px; }
+.cover-edit-input {
+  width: 100%; height: 34px; border: 1px solid var(--border-strong); border-radius: 8px;
+  background: var(--card); color: var(--foreground); padding: 0 10px; font-size: 13px; outline: none;
+}
+.cover-edit-input:focus { border-color: var(--link); box-shadow: 0 0 0 3px var(--ring); }
+.cover-edit-list { display: flex; flex-direction: column; gap: 1px; margin-top: 8px; max-height: 168px; overflow-y: auto; }
+.cover-edit-item { text-align: left; font-size: 12px; padding: 5px 7px; border-radius: 6px; color: var(--muted-foreground); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cover-edit-item:hover { background: var(--sidebar-hover); color: var(--foreground); }
+.cover-edit-actions { display: flex; justify-content: flex-end; gap: 6px; margin-top: 10px; }
+.editor-head { margin-bottom: 6px; }
+.page-icon {
+  width: 76px; height: 76px; margin-top: 30px; position: relative; z-index: 4; border-radius: 16px;
+  display: grid; place-items: center; background: var(--card);
+  border: 1px solid var(--border); box-shadow: var(--shadow-md); transition: transform 0.18s;
+}
+.editor-page.has-cover .page-icon { margin-top: -38px; }
+.page-icon:hover { transform: translateY(-2px) rotate(-2deg); }
+.page-icon-input {
+  width: 100%; height: 100%; border: 0; background: transparent; font-size: 44px; line-height: 1;
+  text-align: center; outline: none; border-radius: 16px; padding: 0;
+}
+.title-input {
+  display: block; width: 100%; border: 0; outline: none; background: transparent; resize: none; overflow: hidden;
+  font-size: 38px; line-height: 1.18; font-weight: 750; letter-spacing: -0.015em;
+  margin: 18px 0 6px; padding: 0; word-break: break-word;
+}
+.title-input::placeholder { color: var(--muted-foreground); opacity: 0.55; }
+.props-toggle { display: none; }
+.props { margin: 10px 0 6px; font-size: 13.5px; }
+.prop-row {
+  display: grid; grid-template-columns: 148px 1fr; gap: 8px; align-items: center;
+  padding: 4px 6px; margin: 0 -6px; border-radius: 6px; min-height: 32px;
+}
+.prop-row:hover { background: var(--sidebar-hover); }
+.prop-label { display: flex; align-items: center; gap: 7px; color: var(--muted-foreground); font-size: 13.5px; }
+.prop-label svg { flex: none; opacity: 0.75; }
+.prop-values { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0; }
+.prop-empty { color: var(--muted-foreground); font-size: 12.5px; }
+.prop-time { color: var(--muted-foreground); }
+.tag-chip button { color: var(--muted-foreground); display: inline-flex; margin-left: 2px; }
+.tag-chip button:hover { color: var(--destructive); }
+.tag-chip .alias-copy { color: inherit; margin-left: 0; }
+.tag-chip .alias-copy:hover { color: inherit; }
+.alias-chip { background: transparent; border: 1px dashed var(--border-strong); color: var(--foreground); cursor: pointer; }
+.alias-chip:hover { border-color: var(--brand1); background: color-mix(in srgb, var(--brand1) 8%, transparent); }
+.prop-input { border: 0; outline: none; background: transparent; font-size: 13px; min-width: 90px; padding: 2px 3px; }
+.prop-add {
+  border: 1px dashed var(--border-strong); border-radius: 999px; padding: 3px 9px; min-width: 0; width: 104px;
+  color: var(--muted-foreground); background: transparent; font-size: 12.5px; line-height: 1.2;
+}
+.prop-add::placeholder { color: var(--muted-foreground); }
+.prop-add:hover { background: var(--sidebar-hover); color: var(--foreground); }
+.prop-add:focus { border-color: var(--link); color: var(--foreground); background: var(--card); box-shadow: 0 0 0 3px var(--ring); width: 150px; }
+.props-sep { height: 1px; background: var(--border); margin: 12px 0 4px; }
+.badge.violet { background: rgba(124, 92, 255, 0.13); color: #6a4ae0; }
+html[data-theme="dark"] .badge.violet { color: #b3a1ff; }
+.wikilink { color: var(--link); font-weight: 500; cursor: pointer; border-radius: 2px; background: transparent; border: 0; padding: 0; font: inherit; text-decoration: none; text-underline-offset: 3px; transition: color 0.13s; }
+.wikilink:hover { text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--link) 65%, transparent); }
+.wikilink.unresolved { color: var(--muted-foreground); text-decoration: underline; text-decoration-style: dashed; text-decoration-color: var(--border-strong); }
+.wikilink.unresolved:hover { color: var(--link); text-decoration-color: var(--link); }
+.inline-tag { color: var(--muted-foreground); background: var(--secondary); border: 1px solid var(--border); border-radius: 999px; padding: 0 7px; cursor: pointer; font-weight: 500; font-size: 0.92em; white-space: nowrap; transition: background 0.13s, color 0.13s, border-color 0.13s; }
+.inline-tag:hover { background: var(--sidebar-active); color: var(--foreground); border-color: var(--border-strong); }
+.source-editor { width: 100%; min-height: 460px; border: 1px solid var(--border); border-radius: 9px; background: var(--code-bg); padding: 12px 14px; outline: none; resize: vertical; font-family: var(--mono-font-family); font-size: 13.5px; line-height: 1.7; }
+.source-editor:focus { border-color: var(--link); box-shadow: 0 0 0 3px var(--ring); }
+.editor-empty { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; color: var(--muted-foreground); text-align: center; gap: 4px; }
+.editor-empty h2 { font-size: 18px; color: var(--foreground); margin: 0; }
+.completion-menu { position: fixed; z-index: 95; width: 280px; max-height: 240px; overflow-y: auto; padding: 4px; border-radius: 9px; background: var(--popover); border: 1px solid var(--border-strong); box-shadow: var(--shadow-md); }

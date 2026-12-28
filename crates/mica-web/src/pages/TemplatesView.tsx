@@ -23,6 +23,7 @@ import { tr, type Lang } from "@/lib/i18n";
 import type { Prefs } from "@/lib/prefs";
 import { formatDisplay } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { errorMessage } from "@/lib/errorMessage";
 import {
   buildTemplateContent,
   duplicateTemplateName,
@@ -214,7 +215,7 @@ export function TemplatesView() {
           setBodies(next);
         });
       })
-      .catch((err) => onToast(err instanceof Error ? err.message : "Templates unavailable", "error"))
+      .catch((err) => onToast(errorMessage(err, "Templates unavailable"), "error"))
       .finally(() => setLoading(false));
   };
   useEffect(load, []);
@@ -274,7 +275,7 @@ export function TemplatesView() {
           body: parsed.body,
         });
       })
-      .catch((err) => onToast(err instanceof Error ? err.message : "Template unavailable", "error"));
+      .catch((err) => onToast(errorMessage(err, "Template unavailable"), "error"));
   }
 
   function openNew() {
@@ -306,7 +307,7 @@ export function TemplatesView() {
         onRefresh();
         onToast(tr(lang, `已复制模板「${name}」`, `Duplicated template “${name}”`), "success");
       })
-      .catch((err) => onToast(err instanceof Error ? err.message : "Copy failed", "error"));
+      .catch((err) => onToast(errorMessage(err, "Copy failed"), "error"));
   }
 
   function remove(tpl: TemplateInfo) {
@@ -324,7 +325,7 @@ export function TemplatesView() {
           "success",
         );
       })
-      .catch((err) => onToast(err instanceof Error ? err.message : "Delete failed", "error"));
+      .catch((err) => onToast(errorMessage(err, "Delete failed"), "error"));
   }
 
   const visibleTemplates = useMemo(() => {
@@ -421,7 +422,7 @@ export function TemplatesView() {
             "success",
           );
         })
-        .catch((err) => onToast(err instanceof Error ? err.message : "Save failed", "error"))
+        .catch((err) => onToast(errorMessage(err, "Save failed"), "error"))
         .finally(() => setSaving(false));
     };
 
@@ -1128,7 +1129,7 @@ export function TemplatesView() {
                 "success",
               );
             })
-            .catch((err) => onToast(err instanceof Error ? err.message : "Create failed", "error"))
+            .catch((err) => onToast(errorMessage(err, "Create failed"), "error"))
             .finally(() => setCreating(false));
         }}
       />

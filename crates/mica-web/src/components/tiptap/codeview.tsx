@@ -16,6 +16,7 @@ import { Type, Check, Copy, Eye, WrapText } from "lucide-react";
 import { isCaptionParagraph } from "./missing";
 import { tr, type Lang } from "@/lib/i18n";
 import { CODE_LANGUAGES, loadCodeWrap, saveCodeWrap } from "@/lib/blockTools";
+import { errorMessage } from "@/lib/errorMessage";
 import { useReadOnlyTick, type CtxRef } from "./extensions";
 import { allowKeyboard, nodePos, useTapTracker } from "./tapmodel";
 import { Button } from "../ui/button";
@@ -188,7 +189,7 @@ function MermaidBlock({
       } catch (err) {
         if (!cancelled) {
           setSvg("");
-          setError(err instanceof Error ? err.message : String(err));
+          setError(errorMessage(err, String(err)));
           setLoading(false);
         }
       }

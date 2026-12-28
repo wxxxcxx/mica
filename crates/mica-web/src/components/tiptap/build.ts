@@ -12,6 +12,7 @@ import { FileHandler } from "@tiptap/extension-file-handler";
 import { tr, type Lang } from "@/lib/i18n";
 import type { Prefs } from "@/lib/prefs";
 import type { AttachmentInfo, NoteSummary } from "@/lib/types";
+import { errorMessage } from "@/lib/errorMessage";
 import {
   MicaHardBreak,
   MicaLink,
@@ -188,7 +189,7 @@ async function insertUploaded(
       .insertContentAt(at, content, { contentType: "markdown" })
       .run();
   } catch (err) {
-    ctxRef.current.onToast(err instanceof Error ? err.message : "Upload failed", "error");
+    ctxRef.current.onToast(errorMessage(err, "Upload failed"), "error");
   } finally {
     editor.off("transaction", mapAnchor);
   }
