@@ -32,6 +32,7 @@ import { buildExtensions, type TiptapEditorProps } from "./build";
 import {
   BlockMenuItems,
   BlockSelectionToolbar,
+  LinkHoverToolbar,
   MobileToolbar,
   SelectionToolbar,
   selectionContainsAtom,
@@ -1293,6 +1294,7 @@ export function TiptapEditor(props: TiptapEditorProps) {
         <div className="mica-drop-indicator" style={{ top: dropTop }} aria-hidden="true" />
       )}
       <BlockSelectionToolbar editor={editor} ctx={ctx} actions={actions} wrapRef={wrapRef} />
+      <LinkHoverToolbar editor={editor} ctx={ctx} wrapRef={wrapRef} />
       <TableOverlay editor={editor} ctx={ctx} wrapRef={wrapRef} />
       <FoldOverlay key={props.notePath} editor={editor} ctx={ctx} wrapRef={wrapRef} />
       <ListItemOverlay editor={editor} ctx={ctx} wrapRef={wrapRef} />

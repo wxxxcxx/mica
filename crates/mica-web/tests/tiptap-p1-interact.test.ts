@@ -283,17 +283,26 @@ describe("Turn into converts whole blocks or refuses", () => {
     expect(md(editor)).toBe(before);
   });
 
-  test("atom blocks: refused without throwing", () => {
-    for (const src of ["---", "$$\nx^2\n$$", "[[toc]]"]) {
-      const editor = fakeEditor(`before\n\n${src}\n\nafter`);
-      const atom = blocks(editor)[1];
-      for (const id of allIds) {
-        expect(() => turnInto(editor, atom, id)).not.toThrow();
-        expect(turnInto(editor, atom, id)).toBe(false);
-      }
-      expect(texts(editor)).toContain("before");
-      expect(texts(editor)).toContain("after");
+  test("atom blocks: TOC refused without throwing; divider/math convert", () => {
+    // P2: divider (no text) and block math (LaTeX source text) have
+    // safe whole-block conversions; TOC/link-card style atoms do not.
+    const toc = fakeEditor("before\n\n[[toc]]\n\nafter");
+    const tocBlock = blocks(toc)[1];
+    for (const id of allIds) {
+      expect(() => turnInto(toc, tocBlock, id)).not.toThrow();
+      expect(turnInto(toc, tocBlock, id)).toBe(false);
     }
+    expect(texts(toc)).toContain("before");
+    expect(texts(toc)).toContain("after");
+
+    const math = fakeEditor("before\n\n$$\nx^2\n$$\n\nafter");
+    expect(turnInto(math, blocks(math)[1], "p")).toBe(true);
+    expect(texts(math)).toContain("x^2");
+
+    const divider = fakeEditor("before\n\n---\n\nafter");
+    expect(turnInto(divider, blocks(divider)[1], "p")).toBe(true);
+    expect(texts(divider)).toContain("before");
+    expect(texts(divider)).toContain("after");
   });
 
   test("list converts as a whole: type swap, wrap, unwrap", () => {
