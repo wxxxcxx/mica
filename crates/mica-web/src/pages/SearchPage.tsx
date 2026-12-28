@@ -1,7 +1,7 @@
 import { useAppContext } from "@/app/context";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Clock, FileText, Hash, Paperclip, Search, X } from "lucide-react";
-import { encodePath } from "@/lib/api";
+import { assetUrl } from "@/lib/api";
 import type { SearchHit, TagMetadata } from "@/lib/types";
 import { tr } from "@/lib/i18n";
 import { formatDisplay } from "@/lib/format";
@@ -25,7 +25,8 @@ function parseTagQuery(raw: string): string | null {
 
 export function SearchPage({ query, onQueryChange }: { query: string; onQueryChange: (next: string) => void }) {
   const app = useAppContext();
-  const { lang, prefs, dataReady, notes, tags } = app;
+  const { lang, prefs, collectionReady, notes, tags } = app;
+  const dataReady = collectionReady.notes && collectionReady.tags;
   const scope = app.searchScope;
   const onScopeChange = app.setSearchScope;
   const autoFocus = app.searchAutoFocus;
@@ -99,7 +100,7 @@ export function SearchPage({ query, onQueryChange }: { query: string; onQueryCha
     const isAttachment = hit.kind === "attachment";
     const path = hit.attachment_path ?? hit.path;
     if (isAttachment) {
-      window.open(`/api/asset/${encodePath(path)}`, "_blank", "noopener,noreferrer");
+      window.open(assetUrl(path), "_blank", "noopener,noreferrer");
     } else {
       onOpenNote(path);
     }

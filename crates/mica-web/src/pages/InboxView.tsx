@@ -22,7 +22,7 @@ export function InboxView() {
   const app = useAppContext();
   const { lang, prefs } = app;
   const onOpenNote = app.openNote;
-  const onRefresh = () => void app.refreshData();
+  const onRefresh = () => void app.invalidateData();
   const onToast = app.toast;
   const [groups, setGroups] = useState<InboxGroup[]>([]);
   const [archivedView, setArchivedView] = useState(false);

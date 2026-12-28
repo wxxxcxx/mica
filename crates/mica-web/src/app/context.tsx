@@ -14,6 +14,7 @@ import type {
 import type { ViewName } from "@/components/Sidebar";
 import type { SaveState } from "@/components/Topbar";
 import type { SearchScope } from "@/pages/SearchPage";
+import type { VaultCollection } from "@/lib/vaultStore";
 
 // Shared application state and callbacks owned by the root layout and
 // consumed by the file-route page components. Routing state itself
@@ -29,9 +30,12 @@ export type AppContextValue = {
   prefs: Prefs;
   setPrefs: (next: Prefs) => void;
   auth: AuthMe | null;
-  // False until the first vault-wide refresh settles (success or
-  // failure): data surfaces show skeletons instead of empty states.
-  dataReady: boolean;
+  // Per-collection readiness: false until that collection first
+  // settles (success or failure). Data surfaces gate their skeleton
+  // on the collections they render, not on the whole vault.
+  collectionReady: Record<VaultCollection, boolean>;
+  // Last failure per collection (data retained); null when healthy.
+  collectionError: Record<VaultCollection, Error | null>;
   // True while the note named by the editor route is being fetched.
   noteLoading: boolean;
   notes: NoteSummary[];
@@ -69,7 +73,11 @@ export type AppContextValue = {
   drillDir: (dir: string | null, options?: { replace?: boolean }) => void;
   goBack: () => void;
   openNewNote: () => void;
-  refreshData: () => Promise<void>;
+  // Reload collections (default all), merging with in-flight fetches.
+  refreshData: (scope?: readonly VaultCollection[]) => Promise<void>;
+  // Known-stale after a mutation: force a fresh fetch of the scope
+  // (default all), superseding any in-flight fetch.
+  invalidateData: (scope?: readonly VaultCollection[]) => Promise<void>;
   reindex: () => Promise<void>;
   toast: (text: string, tone?: "info" | "error" | "success") => void;
   toggleTheme: (next: "light" | "dark") => void;

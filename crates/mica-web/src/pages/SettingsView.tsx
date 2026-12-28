@@ -79,7 +79,7 @@ export function SettingsView() {
   const auth = app.auth ?? { auth_enabled: false, authenticated: true };
   const onReindex = () => void app.reindex();
   const onNavigate = app.navigate;
-  const onRefresh = () => void app.refreshData();
+  const onRefresh = () => void app.invalidateData();
   const onLogout = () => void app.logout();
   const onToast = app.toast;
   const [tab, setTab] = useState<Tab>("general");

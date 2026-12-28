@@ -74,7 +74,7 @@ export function FileTree({ onOpen }: { onOpen: (path: string) => void }) {
   const app = useAppContext();
   const { lang, notes, folders, folderIcons, selected } = app;
   const templatePicker = app.prefs.newNoteTemplatePicker;
-  const onRefresh = () => void app.refreshData();
+  const onRefresh = () => void app.invalidateData();
   const onOpenHistory = app.setHistoryPath;
   const onToast = app.toast;
   const tree = useMemo(() => buildTree(notes, folders), [notes, folders]);
@@ -507,7 +507,7 @@ export function FileTree({ onOpen }: { onOpen: (path: string) => void }) {
             onSaveTemplate={(path) => setDialog({ kind: "save-template", path, value: path.split("/").pop()?.replace(/\.md$/i, "") ?? "" })}
             onSetFolderIcon={(path) => setDialog({ kind: "folder-icon", path, value: folderIcons[path] ?? "" })}
             onOpenHistory={onOpenHistory}
-            onToggleFavorite={(path, favorite) => void toggleFavoriteAction(lang, path, favorite, onRefresh, onToast)}
+            onToggleFavorite={(path, favorite) => void toggleFavoriteAction(lang, path, favorite, () => void app.invalidateData(["notes"]), onToast)}
             onDuplicate={(path) => void duplicateNoteAction(lang, path, onOpen, onRefresh, onToast)}
             inlineParent={inline?.parent ?? null}
             renderInlineRow={renderInlineRow}
@@ -530,7 +530,7 @@ export function FileTree({ onOpen }: { onOpen: (path: string) => void }) {
             onDelete={(path) => setDialog({ kind: "delete", path, isFolder: false })}
             onSaveTemplate={(path) => setDialog({ kind: "save-template", path, value: path.split("/").pop()?.replace(/\.md$/i, "") ?? "" })}
             onHistory={onOpenHistory}
-            onToggleFavorite={(path, favorite) => void toggleFavoriteAction(lang, path, favorite, onRefresh, onToast)}
+            onToggleFavorite={(path, favorite) => void toggleFavoriteAction(lang, path, favorite, () => void app.invalidateData(["notes"]), onToast)}
             onDuplicate={(path) => void duplicateNoteAction(lang, path, onOpen, onRefresh, onToast)}
           />
         ))}

@@ -132,7 +132,8 @@ export function AppLayout() {
     setAuth,
     authLoading,
     setAuthLoading,
-    dataReady,
+    collectionReady,
+    collectionError,
     noteLoading,
     note,
     setNote,
@@ -149,6 +150,7 @@ export function AppLayout() {
     reindexing,
     offline,
     refreshData,
+    invalidateData,
     reloadSelectedNote,
     healthCount,
     reindex,
@@ -225,7 +227,7 @@ export function AppLayout() {
           folder: targetFolder || undefined,
         })
         .then((created) => {
-          void refreshData();
+          void invalidateData();
           openNote(created.path);
         })
         .catch((err) => toast(err instanceof Error ? err.message : "Create failed", "error"));
@@ -271,7 +273,8 @@ export function AppLayout() {
     prefs,
     setPrefs,
     auth,
-    dataReady,
+    collectionReady,
+    collectionError,
     noteLoading,
     notes,
     folders,
@@ -303,6 +306,7 @@ export function AppLayout() {
     goBack,
     openNewNote,
     refreshData,
+    invalidateData,
     reindex,
     toast,
     toggleTheme,
@@ -367,7 +371,7 @@ export function AppLayout() {
                     .favoriteNote(loadedEditorNote.path, !loadedEditorNote.favorite)
                     .then((updated) => {
                       setNote((current) => (current ? { ...current, favorite: updated.favorite } : current));
-                      void refreshData();
+                      void invalidateData(["notes"]);
                       toast(
                         updated.favorite
                           ? tr(lang, "已加入收藏", "Added to favorites")
@@ -459,7 +463,7 @@ export function AppLayout() {
           void apiClient
             .createNote({ title })
             .then((created) => {
-              void refreshData();
+              void invalidateData();
               openNote(created.path);
             })
             .catch((err) => toast(err instanceof Error ? err.message : "Create failed", "error"));
@@ -491,7 +495,7 @@ export function AppLayout() {
             })
             .then((created) => {
               setNewNoteOpen(false);
-              void refreshData();
+              void invalidateData();
               openNote(created.path);
             })
             .catch((err) => toast(err instanceof Error ? err.message : "Create failed", "error"));
@@ -505,7 +509,7 @@ export function AppLayout() {
         onBeforeRestore={flushEditor}
         onClose={() => setHistoryPath(null)}
         onRestored={() => {
-          void refreshData();
+          void invalidateData();
           if (historyPath && historyPath === selected) reloadSelectedNote();
         }}
         onToast={toast}

@@ -22,7 +22,7 @@ export function HealthView() {
   const app = useAppContext();
   const { lang } = app;
   const onOpenNote = app.openNote;
-  const onRefresh = () => void app.refreshData();
+  const onRefresh = () => void app.invalidateData();
   const onToast = app.toast;
   const [report, setReport] = useState<AuditReport | null>(null);
   const [loading, setLoading] = useState(true);

@@ -12,7 +12,7 @@ import { TrashSkeleton, useDelayedSkeleton } from "@/components/LoadingSkeleton"
 export function TrashView() {
   const app = useAppContext();
   const { lang, prefs } = app;
-  const onRefresh = () => void app.refreshData();
+  const onRefresh = () => void app.invalidateData();
   const onToast = app.toast;
   const [entries, setEntries] = useState<TrashEntry[]>([]);
   const [purgeId, setPurgeId] = useState<string | null>(null);

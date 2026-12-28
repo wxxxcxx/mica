@@ -1,27 +1,25 @@
-// Vault data: auth bootstrap, the vault-wide collections, selected
-// note loading, index polling, reindex, wikilink resolution, and
-// logout. Extracted verbatim from the app layout, in the original
-// effect order.
+// Vault data: auth bootstrap, selected note loading, index polling,
+// reindex, wikilink resolution, and logout. The vault-wide
+// collections themselves live in the vault store (lib/vaultStore);
+// this hook is its React adapter plus the auth/note orchestration.
 import {
   useCallback,
   useEffect,
   useMemo,
   useState,
+  useSyncExternalStore,
   type Dispatch,
   type SetStateAction,
 } from "react";
 import type { useNavigate } from "@tanstack/react-router";
-import { apiClient, ApiError, encodePath, setUnauthorizedHandler } from "@/lib/api";
-import type {
-  AttachmentInfo,
-  AuditReport,
-  AuthMe,
-  IndexStatus,
-  NoteDetail,
-  NoteSummary,
-  TagMetadata,
-  TemplateInfo,
-} from "@/lib/types";
+import { apiClient, ApiError, assetUrl, setUnauthorizedHandler } from "@/lib/api";
+import type { AuthMe, NoteDetail } from "@/lib/types";
+import {
+  createVaultStore,
+  VAULT_COLLECTIONS,
+  type VaultCollection,
+  type VaultStore,
+} from "@/lib/vaultStore";
 import { tr, type Lang } from "@/lib/i18n";
 import type { Prefs } from "@/lib/prefs";
 import { healthIssueCount } from "@/lib/health";
@@ -42,7 +40,7 @@ export type UseVaultDataOptions = {
   flushEditor: () => Promise<boolean>;
 };
 
-export function useVaultData(options: UseVaultDataOptions) {
+export function useVaultData(options: UseVaultDataOptions, injectedStore?: VaultStore) {
   const {
     editorSelected,
     selected,
@@ -59,7 +57,10 @@ export function useVaultData(options: UseVaultDataOptions) {
   } = options;
   const [auth, setAuth] = useState<AuthMe | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
-  const [dataReady, setDataReady] = useState(false);
+  // One store per layout mount; injectable so tests can drive the
+  // hook with a fake adapter instead of the api singleton.
+  const [store] = useState(() => injectedStore ?? createVaultStore());
+  const vault = useSyncExternalStore(store.subscribe, store.snapshot, store.snapshot);
   const [noteLoading, setNoteLoading] = useState(false);
   // Flip to loading in the same render that first names a new note,
   // not in the fetch effect after paint: the note page keys its
@@ -71,18 +72,35 @@ export function useVaultData(options: UseVaultDataOptions) {
     if (editorSelected) setNoteLoading(true);
   }
   const [note, setNote] = useState<NoteDetail | null>(null);
-  const [notes, setNotes] = useState<NoteSummary[]>([]);
-  const [folders, setFolders] = useState<string[]>([]);
-  const [folderIcons, setFolderIcons] = useState<Record<string, string>>({});
-  const [tags, setTags] = useState<TagMetadata[]>([]);
-  const [attachments, setAttachments] = useState<AttachmentInfo[]>([]);
-  const [templates, setTemplates] = useState<TemplateInfo[]>([]);
-  const [indexStatus, setIndexStatus] = useState<IndexStatus | null>(null);
-  const [audit, setAudit] = useState<AuditReport | null>(null);
-  const [inboxCount, setInboxCount] = useState(0);
-  const [trashCount, setTrashCount] = useState(0);
   const [reindexing, setReindexing] = useState(false);
-  const [offline, setOffline] = useState(false);
+  const notes = vault.notes.data;
+  const attachments = vault.attachments.data;
+  const folders = useMemo(() => vault.folders.data.map((folder) => folder.path), [vault.folders.data]);
+  const folderIcons = useMemo(
+    () =>
+      Object.fromEntries(
+        vault.folders.data
+          .filter((folder) => folder.icon)
+          .map((folder) => [folder.path, folder.icon as string]),
+      ),
+    [vault.folders.data],
+  );
+  const collectionReady = useMemo(
+    () =>
+      Object.fromEntries(VAULT_COLLECTIONS.map((name) => [name, vault[name].ready])) as Record<
+        VaultCollection,
+        boolean
+      >,
+    [vault],
+  );
+  const collectionError = useMemo(
+    () =>
+      Object.fromEntries(VAULT_COLLECTIONS.map((name) => [name, vault[name].error])) as Record<
+        VaultCollection,
+        Error | null
+      >,
+    [vault],
+  );
 
   useEffect(() => {
     setUnauthorizedHandler(() => {
@@ -123,7 +141,6 @@ export function useVaultData(options: UseVaultDataOptions) {
       .catch(() => {
         if (!cancelled) {
           setAuth({ auth_enabled: false, authenticated: true });
-          setOffline(true);
         }
       })
       .finally(() => {
@@ -134,46 +151,14 @@ export function useVaultData(options: UseVaultDataOptions) {
     };
   }, []);
 
-  const refreshData = useCallback(async () => {
-    try {
-      const [notesRes, folderTreeRes, tagsRes, attachmentsRes, indexRes, auditRes, inboxRes, templatesRes, trashRes] =
-        await Promise.all([
-          apiClient.notes(),
-          apiClient.folderTree(),
-          apiClient.tagDetails(),
-          apiClient.attachments(),
-          apiClient.indexStatus(),
-          apiClient.audit(),
-          apiClient.inbox(),
-          apiClient.templates(),
-          apiClient.trash(),
-        ]);
-      setNotes(notesRes);
-      setFolders(folderTreeRes.map((folder) => folder.path));
-      setFolderIcons(
-        Object.fromEntries(
-          folderTreeRes
-            .filter((folder) => folder.icon)
-            .map((folder) => [folder.path, folder.icon as string]),
-        ),
-      );
-      setTags(tagsRes);
-      setAttachments(attachmentsRes);
-      setIndexStatus(indexRes);
-      setAudit(auditRes);
-      setInboxCount(inboxRes.reduce((sum, group) => sum + group.items.length, 0));
-      setTemplates(templatesRes);
-      setTrashCount(trashRes.length);
-      setOffline(false);
-      setDataReady(true);
-    } catch (err) {
-      // Logged out: keep dataReady false so the first post-login load
-      // still gets skeletons instead of an empty-state flash.
-      if (err instanceof ApiError && err.status === 401) return;
-      setOffline(true);
-      setDataReady(true);
-    }
-  }, []);
+  const refreshData = useCallback(
+    (scope?: readonly VaultCollection[]) => store.refresh(scope),
+    [store],
+  );
+  const invalidateData = useCallback(
+    (scope?: readonly VaultCollection[]) => store.invalidate(scope),
+    [store],
+  );
 
   useEffect(() => {
     if (!auth || (auth.auth_enabled && !auth.authenticated)) return;
@@ -183,16 +168,15 @@ export function useVaultData(options: UseVaultDataOptions) {
   useEffect(() => {
     if (!auth || (auth.auth_enabled && !auth.authenticated)) return;
     const timer = window.setInterval(() => {
-      void apiClient
-        .indexStatus()
-        .then((status) => {
-          setIndexStatus(status);
-          if (!status.rebuilding && reindexing) setReindexing(false);
-        })
-        .catch(() => undefined);
+      void store.refresh(["index"]).then(() => {
+        const entry = store.snapshot().index;
+        if (!entry.error && entry.data && !entry.data.rebuilding && reindexing) {
+          setReindexing(false);
+        }
+      });
     }, 4000);
     return () => window.clearInterval(timer);
-  }, [auth, reindexing]);
+  }, [auth, reindexing, store]);
 
   useEffect(() => {
     if (!editorSelected) return;
@@ -236,21 +220,21 @@ export function useVaultData(options: UseVaultDataOptions) {
       .catch(() => undefined);
   }, [selected]);
 
-  const healthCount = useMemo(() => healthIssueCount(audit), [audit]);
+  const healthCount = useMemo(() => healthIssueCount(vault.audit.data), [vault.audit.data]);
 
   const reindex = useCallback(async () => {
     if (reindexing) return;
     setReindexing(true);
     try {
       await apiClient.reindex();
-      await refreshData();
+      await invalidateData();
       toast(tr(lang, "索引已重建", "Index rebuilt"), "success");
     } catch (err) {
       toast(err instanceof Error ? err.message : "Rebuild failed", "error");
     } finally {
       setReindexing(false);
     }
-  }, [lang, refreshData, reindexing, toast]);
+  }, [invalidateData, lang, reindexing, toast]);
 
   const handleWiki = useCallback(
     async (target: string, embed: boolean) => {
@@ -274,19 +258,19 @@ export function useVaultData(options: UseVaultDataOptions) {
       });
       if (asset || embed) {
         const path = asset?.path ?? target;
-        window.open(`/api/asset/${encodePath(path)}`, "_blank", "noopener,noreferrer");
+        window.open(assetUrl(path), "_blank", "noopener,noreferrer");
         return;
       }
       try {
         const created = await apiClient.createNote({ title: target });
-        await refreshData();
+        await invalidateData();
         openNote(created.path);
         toast(tr(lang, "已创建链接笔记", "Linked note created"), "success");
       } catch (err) {
         toast(err instanceof Error ? err.message : "Create failed", "error");
       }
     },
-    [attachments, lang, notes, openNote, refreshData, toast],
+    [attachments, invalidateData, lang, notes, openNote, toast],
   );
 
   const logout = useCallback(async () => {
@@ -308,23 +292,25 @@ export function useVaultData(options: UseVaultDataOptions) {
     setAuth,
     authLoading,
     setAuthLoading,
-    dataReady,
+    collectionReady,
+    collectionError,
     noteLoading,
     note,
     setNote,
     notes,
     folders,
     folderIcons,
-    tags,
+    tags: vault.tags.data,
     attachments,
-    templates,
-    indexStatus,
-    audit,
-    inboxCount,
-    trashCount,
+    templates: vault.templates.data,
+    indexStatus: vault.index.data,
+    audit: vault.audit.data,
+    inboxCount: vault.inbox.data.reduce((sum, group) => sum + group.items.length, 0),
+    trashCount: vault.trash.data.length,
     reindexing,
-    offline,
+    offline: vault.offline,
     refreshData,
+    invalidateData,
     reloadSelectedNote,
     healthCount,
     reindex,

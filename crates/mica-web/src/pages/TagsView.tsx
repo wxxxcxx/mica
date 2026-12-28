@@ -1,5 +1,5 @@
 import { useAppContext } from "@/app/context";
-import { Fragment, useEffect, useMemo, useState, type CSSProperties } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import {
   Check,
   ChevronDown,
@@ -115,13 +115,11 @@ function highlightName(name: string, query: string): React.ReactNode {
 
 export function TagsView() {
   const app = useAppContext();
-  const { lang, prefs, notes } = app;
+  const { lang, prefs, notes, tags } = app;
   const onOpenTag = app.openTagSearch;
   const onOpenNote = app.openNote;
-  const onRefresh = () => void app.refreshData();
   const onToast = app.toast;
-  const [tags, setTags] = useState<TagMetadata[]>([]);
-  const [loading, setLoading] = useState(true);
+  const loading = !app.collectionReady.tags;
   const showSkeleton = useDelayedSkeleton(loading && tags.length === 0);
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<SortKey>("usage");
@@ -135,18 +133,22 @@ export function TagsView() {
   const [batchDelete, setBatchDelete] = useState<string[] | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const load = () => {
-    setLoading(true);
-    void apiClient
-      .tagDetails()
-      .then((items) => {
-        setTags(items);
-        setSelected((current) => new Set([...current].filter((tag) => items.some((item) => item.tag === tag))));
-      })
-      .catch((err) => onToast(errorMessage(err, "Tags unavailable"), "error"))
-      .finally(() => setLoading(false));
-  };
-  useEffect(load, []);
+  // Selection only names tags that still exist after a reload.
+  useEffect(() => {
+    setSelected((current) => {
+      const next = new Set([...current].filter((tag) => tags.some((item) => item.tag === tag)));
+      return next.size === current.size ? current : next;
+    });
+  }, [tags]);
+
+  const tagsError = app.collectionError.tags;
+  const reportedError = useRef<Error | null>(null);
+  useEffect(() => {
+    if (tagsError && reportedError.current !== tagsError) {
+      reportedError.current = tagsError;
+      onToast(errorMessage(tagsError, "Tags unavailable"), "error");
+    }
+  }, [tagsError, onToast]);
 
   const allRows = useMemo(() => buildRows(tags), [tags]);
   const maxFamily = Math.max(0, ...tags.map((tag) => tag.family_total));
@@ -291,8 +293,7 @@ export function TagsView() {
       await preview.execute();
       setPreview(null);
       setSelected(new Set());
-      load();
-      onRefresh();
+      void app.invalidateData(["tags", "notes", "audit"]);
       onToast(tr(lang, "标签整理已完成", "Tag changes applied"), "success");
     } catch (err) {
       onToast(errorMessage(err, "Operation failed"), "error");
@@ -310,8 +311,7 @@ export function TagsView() {
       }
       setBatchDelete(null);
       setSelected(new Set());
-      load();
-      onRefresh();
+      void app.invalidateData(["tags", "notes", "audit"]);
       onToast(tr(lang, `已删除 ${batchDelete.length} 个标签`, `Removed ${batchDelete.length} tag(s)`), "success");
     } catch (err) {
       onToast(errorMessage(err, "Delete failed"), "error");

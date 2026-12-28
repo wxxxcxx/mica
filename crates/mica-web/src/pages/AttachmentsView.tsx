@@ -1,7 +1,7 @@
 import { useAppContext } from "@/app/context";
 import { useEffect, useRef, useState } from "react";
 import { Trash2, Upload, Search } from "lucide-react";
-import { apiClient, encodePath } from "@/lib/api";
+import { apiClient, assetUrl } from "@/lib/api";
 import type { AttachmentInfo, AuditReport } from "@/lib/types";
 import { tr } from "@/lib/i18n";
 import { formatBytes, formatDateTime } from "@/lib/format";
@@ -13,7 +13,7 @@ import { AttachmentsSkeleton, useDelayedSkeleton } from "@/components/LoadingSke
 export function AttachmentsView() {
   const app = useAppContext();
   const { lang, prefs } = app;
-  const onRefresh = () => void app.refreshData();
+  const onRefresh = () => void app.invalidateData();
   const onToast = app.toast;
   const onOpenNote = app.openNote;
   const [items, setItems] = useState<AttachmentInfo[]>([]);
@@ -159,7 +159,7 @@ export function AttachmentsView() {
                 title={tr(lang, "预览图片", "Preview image")}
                 onClick={() => setPreviewItem(item)}
               >
-                <img src={`/api/asset/${encodePath(item.path)}`} alt={item.path.split("/").pop() ?? item.path} loading="lazy" />
+                <img src={assetUrl(item.path)} alt={item.path.split("/").pop() ?? item.path} loading="lazy" />
               </button>
             ) : (
               <div className="attachment-kind">{item.kind === "document" ? "📄" : item.kind === "data" ? "🗂️" : "📎"}</div>
@@ -220,7 +220,7 @@ export function AttachmentsView() {
       >
         {previewItem && (
           <div className="attachment-preview">
-            <Lens className="preview-lens" src={`/api/asset/${encodePath(previewItem.path)}`} alt={previewItem.path} />
+            <Lens className="preview-lens" src={assetUrl(previewItem.path)} alt={previewItem.path} />
             <p className="muted-text mt-2">
               {previewItem.kind} · {formatBytes(previewItem.size)}
               {previewItem.modified ? ` · ${formatDateTime(previewItem.modified, prefs)}` : ""}

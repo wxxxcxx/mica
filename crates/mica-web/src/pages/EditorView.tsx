@@ -24,7 +24,7 @@ import {
   TriangleAlert,
   X,
 } from "lucide-react";
-import { apiClient, ApiError, encodePath } from "@/lib/api";
+import { apiClient, ApiError, assetUrl } from "@/lib/api";
 import type { AttachmentInfo, NoteDetail, NoteSummary } from "@/lib/types";
 import { tr } from "@/lib/i18n";
 import { matchesShortcut } from "@/lib/prefs";
@@ -137,7 +137,7 @@ export function EditorView({ note }: { note: NoteDetail }) {
   const allNotes = app.notes;
   const onSaved = (updated: NoteDetail) => {
     app.setNote(updated);
-    void app.refreshData();
+    void app.invalidateData();
   };
   const onWiki = (target: string, embed: boolean) => void app.handleWiki(target, embed);
   const onOpenTag = app.openTagSearch;
@@ -511,13 +511,7 @@ export function EditorView({ note }: { note: NoteDetail }) {
     if (!json || payloadBytes(json) > KEEPALIVE_LIMIT_BYTES) return;
     const path = notePathRef.current;
     keepalivePayloadRef.current = json;
-    void fetch(`/api/note/${encodePath(path)}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      credentials: "same-origin",
-      body: json,
-      keepalive: true,
-    }).catch(() => undefined);
+    void apiClient.patchNoteKeepalive(path, json).catch(() => undefined);
   }
 
   async function saveOnce(overwrite: boolean): Promise<boolean> {
@@ -933,7 +927,7 @@ export function EditorView({ note }: { note: NoteDetail }) {
   const coverPreset = coverPresetOf(cover);
   const coverSrc = cover.startsWith("http://") || cover.startsWith("https://")
     ? cover
-    : `/api/asset/${encodePath(cover)}`;
+    : assetUrl(cover);
 
   function insertFullSourceText(text: string) {
     const textarea = sourceRef.current;
