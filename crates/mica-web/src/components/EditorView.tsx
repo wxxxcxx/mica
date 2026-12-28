@@ -759,6 +759,10 @@ export function EditorView({
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
+      // Already handled closer to the target (e.g. the editor keymap's
+      // Mod-E inline code): save/source/undo must not also fire for
+      // the same keypress.
+      if (event.defaultPrevented) return;
       const target = event.target as HTMLElement | null;
       if (matchesShortcut(event, prefs.shortcuts.save)) {
         event.preventDefault();

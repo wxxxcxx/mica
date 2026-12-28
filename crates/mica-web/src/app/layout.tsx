@@ -807,13 +807,25 @@ export function AppLayout() {
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (matchesShortcut(event, prefs.shortcuts.commandPalette)) {
+      // Inside the editor Mod-K is the link editor: ProseMirror
+      // preventDefaults it, and matchesShortcut then keeps the palette
+      // closed. While the palette itself is open the toggle must still
+      // close it even though cmdk consumed Ctrl-K for selection
+      // movement, hence ignoreDefaultPrevented only in that state.
+      if (
+        matchesShortcut(event, prefs.shortcuts.commandPalette, {
+          ignoreDefaultPrevented: paletteOpen,
+        })
+      ) {
         event.preventDefault();
         if (paletteOpen) setPaletteOpen(false);
         else openSearch("");
         return;
       }
       if (paletteOpen) return;
+      // Already handled closer to the target (editor keymap, dialogs,
+      // fullscreen table Escape, …): global keys must not also fire.
+      if (event.defaultPrevented) return;
       if (event.key === "Escape" && focusMode) {
         event.preventDefault();
         toggleFocusMode();
