@@ -491,10 +491,12 @@ export function AnchoredPortal({
 }
 
 /**
- * Menu items are written as plain `.menu-item` buttons / `.menu-sep`
- * dividers at call sites; wrap them in the official DropdownMenuItem /
- * DropdownMenuSeparator so keyboard navigation, typeahead and
- * dismissal are Radix's. Non-item children (menu headers/footers)
+ * Menu items are written as plain buttons / `.menu-sep` dividers at
+ * call sites; wrap them in the official DropdownMenuItem /
+ * DropdownMenuSeparator so styling, keyboard navigation, typeahead
+ * and dismissal are shadcn/Radix's — no app menu skin. The legacy
+ * marker classes (menu-item/danger/active) are consumed here and
+ * never reach the DOM. Non-item children (menu headers/footers)
  * pass through unchanged.
  */
 function officialMenuChildren(children: ReactNode): ReactNode {
@@ -503,17 +505,20 @@ function officialMenuChildren(children: ReactNode): ReactNode {
     const element = child as ReactElement<{ className?: string; children?: ReactNode }>;
     const className = element.props.className ?? "";
     if (element.type === "button" && className.split(/\s+/).includes("menu-item")) {
+      const classes = className.split(/\s+/).filter(Boolean);
+      const rest = classes.filter((c) => !["menu-item", "danger", "active"].includes(c));
+      if (classes.includes("active")) rest.push("bg-accent", "font-semibold");
       return (
         <DropdownMenuItem
           asChild
-          variant={className.split(/\s+/).includes("danger") ? "destructive" : "default"}
+          variant={classes.includes("danger") ? "destructive" : "default"}
         >
-          {element}
+          {cloneElement(element, { className: rest.join(" ") || undefined })}
         </DropdownMenuItem>
       );
     }
     if (element.type === "div" && className.split(/\s+/).includes("menu-sep")) {
-      return <DropdownMenuSeparator className="menu-sep" />;
+      return <DropdownMenuSeparator />;
     }
     if (element.props.children) {
       return cloneElement(element, undefined, officialMenuChildren(element.props.children));
@@ -560,7 +565,6 @@ export function Dropdown({
         sideOffset={upward ? 6 : 4}
         collisionPadding={8}
         className={cn(
-          "dropdown",
           upward && "w-(--radix-dropdown-menu-trigger-width)",
           className,
         )}

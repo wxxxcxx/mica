@@ -224,24 +224,24 @@ export function Topbar({
           </button>
           <button type="button" className={cn("menu-item", view === "templates" && "active")} aria-current={view === "templates" ? "page" : undefined} onClick={() => { setAvatarOpen(false); onNavigate("templates"); }}>
             <LayoutTemplate className="size-4" /> {tr(lang, "模板管理", "Templates")}
-            {templateCount > 0 && <span className="menu-count">{templateCount}</span>}
+            {templateCount > 0 && <span className="ml-auto text-xs text-muted-foreground">{templateCount}</span>}
           </button>
           <button type="button" className={cn("menu-item", view === "tags" && "active")} aria-current={view === "tags" ? "page" : undefined} onClick={() => { setAvatarOpen(false); onNavigate("tags"); }}>
             <Hash className="size-4" /> {tr(lang, "标签管理", "Tags")}
-            {tagCount > 0 && <span className="menu-count">{tagCount}</span>}
+            {tagCount > 0 && <span className="ml-auto text-xs text-muted-foreground">{tagCount}</span>}
           </button>
           <div className="menu-sep" />
           <button type="button" className={cn("menu-item", view === "attachments" && "active")} aria-current={view === "attachments" ? "page" : undefined} onClick={() => { setAvatarOpen(false); onNavigate("attachments"); }}>
             <Paperclip className="size-4" /> {tr(lang, "附件", "Attachments")}
-            {attachmentCount > 0 && <span className="menu-count">{attachmentCount}</span>}
+            {attachmentCount > 0 && <span className="ml-auto text-xs text-muted-foreground">{attachmentCount}</span>}
           </button>
           <button type="button" className={cn("menu-item", view === "trash" && "active")} aria-current={view === "trash" ? "page" : undefined} onClick={() => { setAvatarOpen(false); onNavigate("trash"); }}>
             <Trash2 className="size-4" /> {tr(lang, "回收站", "Trash")}
-            {trashCount > 0 && <span className="menu-count">{trashCount}</span>}
+            {trashCount > 0 && <span className="ml-auto text-xs text-muted-foreground">{trashCount}</span>}
           </button>
           <button type="button" className={cn("menu-item", view === "health" && "active")} aria-current={view === "health" ? "page" : undefined} onClick={() => { setAvatarOpen(false); onNavigate("health"); }}>
             <HeartPulse className="size-4" /> {tr(lang, "库健康", "Vault health")}
-            {healthCount > 0 && <span className="menu-count">{healthCount}</span>}
+            {healthCount > 0 && <span className="ml-auto text-xs text-muted-foreground">{healthCount}</span>}
           </button>
           <div className="menu-sep" />
           <button type="button" className={cn("menu-item", view === "settings" && "active")} aria-current={view === "settings" ? "page" : undefined} onClick={() => { setAvatarOpen(false); onNavigate("settings"); }}>

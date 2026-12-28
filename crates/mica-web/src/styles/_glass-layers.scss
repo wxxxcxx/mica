@@ -25,17 +25,16 @@
 @keyframes panel-in { from { opacity: 0; transform: translateY(10px) scale(.965); filter: blur(5px); } to { opacity: 1; transform: none; filter: blur(0); } }
 
 /* --- Floating surfaces: translucent glass + spring entrance --- */
-.dropdown, .context-menu, .user-menu, .avatar-menu-pop, .cover-edit, .completion-menu, .tree-drag-ghost, .page-actions {
+.avatar-menu-pop, .cover-edit, .tree-drag-ghost, .page-actions {
   background: var(--glass-pop);
   backdrop-filter: blur(18px) saturate(1.5); -webkit-backdrop-filter: blur(18px) saturate(1.5);
   border-color: var(--glass-border);
 }
-.cover-edit, .completion-menu{
+.cover-edit {
   animation: pop-in .20s cubic-bezier(.22, 1.18, .36, 1) both; transform-origin: top center;
 }
 /* Official menu/select/tooltip layers sit on the app z-index scale */
 [data-slot="dropdown-menu-content"], [data-slot="select-content"] { z-index: 130; }
-.user-menu { width: var(--radix-dropdown-menu-trigger-width); }
 /* Unlayered button reset above would otherwise strip these official
    components' layered Tailwind backgrounds. */
 [data-slot="switch"] { width: 34px; height: 20px; }
@@ -58,13 +57,13 @@
    (scroll-driven where supported, gentle static fade otherwise) --- */
 @property --edge-top { syntax: "<length>"; inherits: false; initial-value: 0px; }
 @property --edge-bot { syntax: "<length>"; inherits: false; initial-value: 18px; }
-.modal-body, .cmd-list, .rp-scroll, .sb-tags, .sb-favorites, .completion-menu, .move-list, .cover-edit-list, .search-page-body {
+.modal-body, .cmd-list, .rp-scroll, .sb-tags, .sb-favorites, .move-list, .cover-edit-list, .search-page-body {
   --edge-top: 0px; --edge-bot: 18px;
   -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 var(--edge-top), #000 calc(100% - var(--edge-bot)), transparent 100%);
   mask-image: linear-gradient(to bottom, transparent 0, #000 var(--edge-top), #000 calc(100% - var(--edge-bot)), transparent 100%);
 }
 @supports (animation-timeline: scroll(self)) {
-  .modal-body, .cmd-list, .rp-scroll, .sb-tags, .sb-favorites, .completion-menu, .move-list, .cover-edit-list, .search-page-body {
+  .modal-body, .cmd-list, .rp-scroll, .sb-tags, .sb-favorites, .move-list, .cover-edit-list, .search-page-body {
     animation: edge-fade linear both;
     animation-timeline: scroll(self block);
   }
@@ -77,12 +76,12 @@
 }
 
 /* --- Lively interaction: nav / rows / tabs respond with springy motion --- */
-.nav-item, .tree-row, .menu-item, .cmd-item {
+.nav-item, .tree-row, .cmd-item {
   transition: background .16s, transform .18s var(--ease-spring-soft, cubic-bezier(.34,1.3,.64,1)), color .16s;
 }
-.nav-item:hover, .menu-item:hover:not(:disabled) { transform: translateX(2px); }
-.nav-item svg, .menu-item svg { transition: transform .22s cubic-bezier(.34, 1.45, .64, 1); }
-.nav-item:hover svg, .menu-item:hover svg { transform: scale(1.14) rotate(-4deg); }
+.nav-item:hover { transform: translateX(2px); }
+.nav-item svg { transition: transform .22s cubic-bezier(.34, 1.45, .64, 1); }
+.nav-item:hover svg { transform: scale(1.14) rotate(-4deg); }
 .nav-item.active::before {
   content: ""; position: absolute; left: -6px; top: 20%; bottom: 20%; width: 3px; border-radius: 99px;
   background: linear-gradient(180deg, var(--brand1), var(--brand2));
@@ -104,9 +103,9 @@
 .tag-badge:active, .tag-chip:active { transform: scale(.94); }
 
 @media (prefers-reduced-motion: reduce) {
-  .cmd-overlay, .cmd-panel, .cover-edit, .completion-menu, .nav-item.active::before, .mobile-tabbar .tab-btn.active svg { animation: none; }
-  .nav-item, .tree-row, .menu-item, .cmd-item, .icon-btn, .tag-badge, .tag-chip, .mobile-tabbar .tab-btn, .mobile-tabbar .tab-plus { transition: none; }
-  .nav-item:hover, .menu-item:hover:not(:disabled), .icon-btn:hover, .tag-badge:hover, .tag-chip:hover { transform: none; }
+  .cmd-overlay, .cmd-panel, .cover-edit, .nav-item.active::before, .mobile-tabbar .tab-btn.active svg { animation: none; }
+  .nav-item, .tree-row, .cmd-item, .icon-btn, .tag-badge, .tag-chip, .mobile-tabbar .tab-btn, .mobile-tabbar .tab-plus { transition: none; }
+  .nav-item:hover, .icon-btn:hover, .tag-badge:hover, .tag-chip:hover { transform: none; }
 }
 
 /* --- Floating layers: portalled to <body>, one z-index scale ---
@@ -121,15 +120,6 @@
   max-width: calc(100vw - 16px); max-height: calc(100dvh - 16px);
   overflow-y: auto; overscroll-behavior: contain;
 }
-/* Legacy menu classes (.context-menu.right, .files-menu, .user-menu,
-   .avatar-menu-pop) still carry in-flow offsets like right:0; combined
-   with the portal inline left/top they would stretch the fixed panel
-   across the viewport. Neutralize them at higher specificity and size
-   menus to their content with a cap. */
-.floating-portal.dropdown {
-  right: auto; bottom: auto;
-  width: max-content; max-width: min(340px, calc(100vw - 16px));
-}
 .avatar-menu-pop.floating-portal { width: min(276px, calc(100vw - 16px)); }
 .floating-portal[data-placement="above"] { transform-origin: bottom center; }
 .cover-edit.floating-portal { width: min(360px, calc(100vw - 32px)); }
@@ -141,8 +131,7 @@
 .tree-row:has(.floating-anchor-open) .tree-row-actions, .tree-row:has([data-slot="dropdown-menu-trigger"][data-state="open"]) .tree-row-actions, .tree-row:has(button[aria-expanded="true"]) .tree-row-actions { display: flex; }
 .cover:has(.floating-anchor-open) .cover-actions { opacity: 1; }
 /* Editor floating layers stay under modal/command palette. */
-.completion-menu, .source-symbolbar { z-index: 98; }
-.completion-menu { width: min(280px, calc(100vw - 16px)); }
+.source-symbolbar { z-index: 98; }
 .page-actions { max-width: calc(100vw - 16px); overflow-x: auto; scrollbar-width: none; }
 
 /* ---- 新建选模板弹窗（设计稿 tpl-picker）：左列表右预览，空白默认 ---- */

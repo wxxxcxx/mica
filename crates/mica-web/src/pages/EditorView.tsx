@@ -1453,7 +1453,7 @@ export function EditorView({ note }: { note: NoteDetail }) {
       {completion && (
         <BodyPortal>
         <div
-          className="completion-menu"
+          className="fixed z-[98] max-h-60 w-[min(280px,calc(100vw-16px))] overflow-y-auto rounded-md border bg-popover p-1 text-popover-foreground shadow-md"
           style={{ left: `clamp(8px, ${completion.x}px, calc(100vw - 288px))`, top: `clamp(8px, ${completion.y}px, calc(100dvh - 248px))` }}
           onMouseDown={(event) => event.preventDefault()}
         >
@@ -1463,7 +1463,7 @@ export function EditorView({ note }: { note: NoteDetail }) {
                 <button
                   key={tag}
                   type="button"
-                  className="menu-item"
+                  className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-sm hover:bg-accent hover:text-accent-foreground"
                   onClick={() => insertCompletion(`#${tag} `)}
                 >
                   <span className="truncate">#{tag}</span>
@@ -1475,7 +1475,7 @@ export function EditorView({ note }: { note: NoteDetail }) {
                 ) && (
                   <button
                     type="button"
-                    className="menu-item"
+                    className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-sm hover:bg-accent hover:text-accent-foreground"
                     onClick={() => insertCompletion(`#${completion.query} `)}
                   >
                     {tr(lang, `创建标签 #${completion.query}`, `Create tag #${completion.query}`)}
@@ -1490,7 +1490,7 @@ export function EditorView({ note }: { note: NoteDetail }) {
             <button
               key={candidate.path}
               type="button"
-              className="menu-item"
+              className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-sm hover:bg-accent hover:text-accent-foreground"
               onClick={() => insertCompletion(`[[${candidate.title || candidate.path.replace(/\.md$/i, "")}]]`)}
             >
               <span className="truncate">{candidate.title || candidate.path}</span>
@@ -1502,7 +1502,7 @@ export function EditorView({ note }: { note: NoteDetail }) {
               <button
                 key={item.path}
                 type="button"
-                className="menu-item"
+                className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-sm hover:bg-accent hover:text-accent-foreground"
                 onClick={() => insertCompletion(`![[${item.path}]]`)}
               >
                 <span className="truncate">{item.path.split("/").pop()}</span>
@@ -1514,7 +1514,7 @@ export function EditorView({ note }: { note: NoteDetail }) {
             completionCandidates.attachments.length === 0 && (
               <button
                 type="button"
-                className="menu-item"
+                className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-sm hover:bg-accent hover:text-accent-foreground"
                 onClick={() => insertCompletion(`${completion.embed ? "![[" : "[["}${completion.query}]]`)}
               >
                 {tr(lang, `创建链接：${completion.query || "新笔记"}`, `Link: ${completion.query || "new note"}`)}

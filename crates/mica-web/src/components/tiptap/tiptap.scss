@@ -308,8 +308,15 @@
   transition: opacity 0.14s ease, transform 0.14s ease,
     background-color 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
 }
+/* aria-expanded is the reliable open signal (the handle is both
+   TooltipTrigger and DropdownMenuTrigger, whose data-state values
+   shadow each other): without it, moving the pointer from handle
+   into the open menu dropped .is-visible, the handle scaled back
+   to .7, its anchor rect shrank ~3px and Radix repositioned the
+   menu by +3/+3 — the hover jitter. */
 .mica-table-overlay .mica-table-handle.is-visible,
-.mica-table-overlay .mica-table-handle[data-state="open"] {
+.mica-table-overlay .mica-table-handle[data-state="open"],
+.mica-table-overlay .mica-table-handle[aria-expanded="true"] {
   opacity: 1; transform: none; pointer-events: auto;
 }
 .mica-table-overlay .mica-table-handle svg { display: none; }
@@ -330,14 +337,15 @@
   width: 24px; height: 4px;
 }
 .mica-table-overlay .mica-table-handle:hover,
-.mica-table-overlay .mica-table-handle[data-state="open"] {
+.mica-table-overlay .mica-table-handle[data-state="open"],
+.mica-table-overlay .mica-table-handle[aria-expanded="true"] {
   background: var(--background); border-color: var(--border);
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.18);
 }
 .mica-table-overlay .mica-table-handle:hover::before,
-.mica-table-overlay .mica-table-handle[data-state="open"]::before { opacity: 0; }
+.mica-table-overlay .mica-table-handle[aria-expanded="true"]::before { opacity: 0; }
 .mica-table-overlay .mica-table-handle:hover svg,
-.mica-table-overlay .mica-table-handle[data-state="open"] svg { display: block; }
+.mica-table-overlay .mica-table-handle[aria-expanded="true"] svg { display: block; }
 .mica-table-overlay .mica-table-handle:active { cursor: grabbing; }
 .mica-code-block { position: relative; }
 .mica-code-head {

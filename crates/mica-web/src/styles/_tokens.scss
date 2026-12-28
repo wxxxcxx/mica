@@ -96,9 +96,10 @@ body {
   -webkit-font-smoothing: antialiased;
   overflow: hidden;
 }
-button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; padding: 0; }
-button:disabled { cursor: default; }
-input, textarea, select { font: inherit; color: inherit; }
+/* Button/input resets come from Tailwind preflight (official
+   shadcn baseline). A hand-written unlayered reset here outranked
+   layered utilities and stripped official menu items rendered as
+   <button> of their padding. */
 a { color: var(--link); text-decoration: none; }
 ::selection { background: rgba(35, 131, 226, 0.28); }
 

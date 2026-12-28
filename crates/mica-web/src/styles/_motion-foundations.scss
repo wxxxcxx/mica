@@ -13,7 +13,7 @@
   --ctl-radius: 8px;
   --ctl-radius-lg: 9px;
 }
-:where(button, a, [tabindex]):focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
+:where(button, a, [tabindex]):not([data-slot$="-menu-item"]):not([data-slot$="-menu-sub-trigger"]):focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
 
 .stat-num, .health-section .cnt { font-variant-numeric: tabular-nums; }
 

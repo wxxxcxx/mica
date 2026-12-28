@@ -18,6 +18,7 @@ import { cellSelectionTsv, clearCellSelection } from "../tablesel";
 import {
   ContextMenuItem,
   ContextMenuSeparator,
+  ContextMenuShortcut,
   ContextMenuSub,
   ContextMenuSubContent,
   ContextMenuSubTrigger,
@@ -25,6 +26,7 @@ import {
 import {
   DropdownMenuItem,
   DropdownMenuSeparator,
+  DropdownMenuShortcut,
   DropdownMenuSub,
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
@@ -66,10 +68,6 @@ import {
   runTurnIntoBlocks,
 } from "./shared";
 
-/** Right-aligned shortcut hint, shadcn menu style. */
-function Shortcut({ children }: { children: string }) {
-  return <span className="ml-auto pl-6 text-xs tracking-wide text-muted-foreground">{children}</span>;
-}
 
 export type BlockMenuActions = {
   onSourceEdit: (block: BlockRef) => void;
@@ -105,6 +103,7 @@ export function BlockMenuItems({
   const Sub = variant === "dropdown" ? DropdownMenuSub : ContextMenuSub;
   const SubTrigger = variant === "dropdown" ? DropdownMenuSubTrigger : ContextMenuSubTrigger;
   const SubContent = variant === "dropdown" ? DropdownMenuSubContent : ContextMenuSubContent;
+  const Shortcut = variant === "dropdown" ? DropdownMenuShortcut : ContextMenuShortcut;
   const { selection } = editor.state;
   const rangeBlocks = selectedBlocks(editor);
   const inBlockRange = rangeBlocks.some((entry) => entry.pos === block.pos);

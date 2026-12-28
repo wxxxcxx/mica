@@ -51,11 +51,6 @@
 :is(.attachment-row, .template-card, .health-row, .trash-row, .search-row):nth-child(8) { animation-delay: 315ms; }
 :is(.attachment-row, .template-card, .health-row, .trash-row, .search-row):nth-child(n+9) { animation-delay: 360ms; }
 
-/* Menu items stagger in (design .pop-item / ctl-item-in). Command
-   lists excluded: they re-render per keystroke. */
-.floating-portal .menu-item, .dropdown .menu-item, .context-menu .menu-item, .completion-menu .menu-item, [data-slot="dropdown-menu-item"], [data-slot="select-item"] {
-  animation: ctl-item-in .26s var(--ease-out) backwards;
-}
 
 /* Index status: live dot pulses, sync icon spins while rebuilding */
 .dot-live { animation: pulse-dot 2.2s infinite; }

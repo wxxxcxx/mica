@@ -345,15 +345,15 @@ export function Sidebar({ mobileOpen, onCloseMobile, onCollapse }: { mobileOpen:
             <button type="button" className={cn("menu-item", view === "health" && "active")} aria-current={view === "health" ? "page" : undefined} onClick={() => { setUserMenu(false); onNavigate("health"); onCloseMobile(); }}>
               <HeartPulse className="size-3.5" />
               {tr(lang, "库健康", "Vault health")}
-              {healthCount > 0 && <span className="menu-count">{healthCount}</span>}
+              {healthCount > 0 && <span className="ml-auto text-xs text-muted-foreground">{healthCount}</span>}
             </button>
             <button type="button" className={cn("menu-item", view === "attachments" && "active")} aria-current={view === "attachments" ? "page" : undefined} onClick={() => { setUserMenu(false); onNavigate("attachments"); onCloseMobile(); }}>
               <Paperclip className="size-3.5" /> {tr(lang, "附件", "Attachments")}
-              {attachmentCount > 0 && <span className="menu-count">{attachmentCount}</span>}
+              {attachmentCount > 0 && <span className="ml-auto text-xs text-muted-foreground">{attachmentCount}</span>}
             </button>
             <button type="button" className={cn("menu-item", view === "trash" && "active")} aria-current={view === "trash" ? "page" : undefined} onClick={() => { setUserMenu(false); onNavigate("trash"); onCloseMobile(); }}>
               <Trash2 className="size-3.5" /> {tr(lang, "回收站", "Trash")}
-              {trashCount > 0 && <span className="menu-count">{trashCount}</span>}
+              {trashCount > 0 && <span className="ml-auto text-xs text-muted-foreground">{trashCount}</span>}
             </button>
             <button type="button" className={cn("menu-item", view === "settings" && "active")} aria-current={view === "settings" ? "page" : undefined} onClick={() => { setUserMenu(false); onNavigate("settings"); onCloseMobile(); }}>
               <Settings className="size-3.5" /> {tr(lang, "设置", "Settings")}
