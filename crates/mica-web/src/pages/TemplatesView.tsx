@@ -60,6 +60,42 @@ import {
 import "./templates.scss";
 import { Button } from "@/components/ui/button";
 
+// Tailwind utilities migrated from templates.scss (SCSS batch 4).
+// Shared skin classes (.btn/.badge/.utility/.tpl-preview/...) still
+// live in the global SCSS partials; those unlayered rules outrank
+// layered utilities, so template-specific overrides of them carry
+// `!` until the global partials migrate too.
+const VAR_CHIP =
+  "mono whitespace-nowrap rounded-[5px] px-1 text-[0.92em] font-semibold text-[#6a4ae0] bg-[rgba(124,92,255,0.13)] dark:text-[#b3a1ff] dark:bg-[rgba(124,92,255,0.22)]";
+// Dark unknown keeps the purple wash: html[data-theme="dark"]
+// .tpl-var-chip outspecified .tpl-var-chip.unknown for background.
+const VAR_CHIP_UNKNOWN =
+  "text-[#c22e2e] bg-[rgba(224,62,62,0.11)] dark:text-[#f28b8b] dark:bg-[rgba(124,92,255,0.22)]";
+const HL_BACK =
+  "pointer-events-none absolute inset-0 m-0 overflow-hidden whitespace-pre-wrap [word-break:break-word] text-foreground";
+const HL_INPUT =
+  "relative m-0 w-full resize-none border-0 bg-transparent p-0 text-transparent caret-foreground outline-none selection:bg-[rgba(35,131,226,0.28)] placeholder:text-muted-foreground placeholder:opacity-50";
+const HL_VAR =
+  "rounded bg-[rgba(124,92,255,0.16)] text-[#5b3df0] shadow-[0_0_0_1px_rgba(124,92,255,0.22)] dark:bg-[rgba(124,92,255,0.28)] dark:text-[#c4b5fd] dark:shadow-[0_0_0_1px_rgba(124,92,255,0.35)]";
+// Same dark-specificity quirk as VAR_CHIP_UNKNOWN, shadow included.
+const HL_VAR_UNKNOWN =
+  "bg-[rgba(224,62,62,0.13)] text-[#c22e2e] shadow-[0_0_0_1px_rgba(224,62,62,0.3)] dark:bg-[rgba(124,92,255,0.28)] dark:text-[#f28b8b] dark:shadow-[0_0_0_1px_rgba(124,92,255,0.35)]";
+const PATTERN_TEXT =
+  "font-[family-name:var(--editor-font-family)] text-[29px] leading-[1.3] font-[750] tracking-[-0.015em] max-md:text-[24px]";
+const BODY_TEXT = "mono text-[13.5px] leading-[1.85] max-md:text-[14px]";
+const RAIL_CARD =
+  "overflow-hidden rounded-[14px] border border-border bg-card shadow-(--shadow-sm)";
+const RAIL_HEAD =
+  "flex items-center gap-[7px] border-b border-border bg-muted px-[15px] py-[11px] text-[12.5px]";
+const RAIL_HEAD_TITLE = "flex items-center gap-[6px] font-[650] whitespace-nowrap";
+const RAIL_HEAD_HINT = "truncate text-[11.5px] text-muted-foreground";
+const META =
+  "text-[12px] whitespace-nowrap text-muted-foreground tabular-nums max-xl:hidden";
+const TOP_ACT_BTN = "btn h-9! px-4!";
+const FOOT_BTN = "btn h-[34px]! flex-none max-md:h-10!";
+const ERROR_BOX =
+  "mb-[14px] animate-[blur-fade_0.25s_both] rounded-[9px] border border-[color:rgba(224,62,62,0.4)] bg-[rgba(224,62,62,0.08)] px-3 py-[9px] text-[13px] leading-[1.55] text-[#c22e2e] motion-reduce:animate-none dark:text-[#f28b8b]";
+
 /**
  * Template management, synced to docs/design/ui-design.html
  * (renderTemplatesPage / renderTemplateEditorPage): the gallery is a
@@ -75,7 +111,7 @@ function VarChips({ text }: { text: string }) {
     <>
       {parts.map((part, index) =>
         /^\{\{[^}\n]*\}\}$/.test(part) ? (
-          <span key={index} className={cn("tpl-var-chip mono", !isKnownTemplateVar(part) && "unknown")}>
+          <span key={index} className={cn(VAR_CHIP, !isKnownTemplateVar(part) && VAR_CHIP_UNKNOWN)}>
             {part}
           </span>
         ) : (
@@ -94,16 +130,16 @@ function TemplateSkeletonLines({ body }: { body: string }) {
     .filter((line) => line.trim().length > 0)
     .slice(0, 6);
   if (!lines.length) {
-    return <div className="tpl-proof-empty">{tr(lang, "正文骨架是空的", "The body skeleton is empty")}</div>;
+    return <div className="text-[13px] text-muted-foreground">{tr(lang, "正文骨架是空的", "The body skeleton is empty")}</div>;
   }
   return (
-    <div className="tpl-proof-lines">
+    <div className="text-[13px] leading-[1.75] text-foreground">
       {lines.map((line, index) => {
         const text = line.trim();
         const heading = text.match(/^#{1,3}\s+(.*)$/);
         if (heading) {
           return (
-            <div key={index} className="pl pl-h">
+            <div key={index} className="mt-[5px] truncate text-[13.5px] font-bold first:mt-0">
               <VarChips text={heading[1]} />
             </div>
           );
@@ -111,28 +147,28 @@ function TemplateSkeletonLines({ body }: { body: string }) {
         const task = text.match(/^- \[[ xX]\]\s?(.*)$/);
         if (task) {
           return (
-            <div key={index} className="pl">
-              <span className="pl-box" aria-hidden="true" />
+            <div key={index} className="truncate">
+              <span className="mr-[6px] inline-block size-3 rounded-[3.5px] border-[1.5px] border-[color:var(--border-strong)] bg-card align-[-1.5px]" aria-hidden="true" />
               <VarChips text={task[1]} />
             </div>
           );
         }
         if (text.startsWith("- ")) {
           return (
-            <div key={index} className="pl">
+            <div key={index} className="truncate">
               · <VarChips text={text.slice(2)} />
             </div>
           );
         }
         if (text.startsWith("> ")) {
           return (
-            <div key={index} className="pl pl-q">
+            <div key={index} className="truncate border-l-2 border-l-[color:var(--border-strong)] pl-2 text-muted-foreground">
               <VarChips text={text.slice(2)} />
             </div>
           );
         }
         return (
-          <div key={index} className="pl">
+          <div key={index} className="truncate">
             <VarChips text={text} />
           </div>
         );
@@ -544,23 +580,31 @@ export function TemplatesView() {
         top = `${Math.min(line * 25 + 4, Math.max(30, height - 120))}px`;
       }
       return (
-        <div className="tple-complete" style={top ? { top } : undefined} role="listbox" aria-label={tr(lang, "插入变量", "Insert variable")}>
+        <div
+          className="absolute inset-x-0 top-[calc(100%+6px)] z-30 max-h-[264px] origin-top-left animate-[pop-in_0.16s_cubic-bezier(0.22,1.15,0.36,1)_both] overflow-y-auto rounded-[11px] border border-[color:var(--border-strong)] bg-popover p-[5px] shadow-(--shadow-lg) [scrollbar-width:thin] motion-reduce:animate-none"
+          style={top ? { top } : undefined}
+          role="listbox"
+          aria-label={tr(lang, "插入变量", "Insert variable")}
+        >
           {completionOptions.map(([code, zh, en], index) => (
             <button
               key={code}
               type="button"
               role="option"
               aria-selected={index === completion.sel}
-              className={cn("pop-item", index === completion.sel && "sel")}
+              className={cn(
+                "flex min-h-[38px] w-full cursor-pointer items-center gap-2 rounded-[7px] px-[9px] py-1 text-left text-foreground hover:bg-[var(--sidebar-hover)]",
+                index === completion.sel && "bg-[var(--sidebar-hover)]",
+              )}
               onMouseDown={(event) => {
                 event.preventDefault();
                 const element = fieldElement(field);
                 insertAt(field, completion.from, element?.selectionStart ?? completion.from, code);
               }}
             >
-              <code>{code}</code>
-              <span className="c-d">{tr(lang, zh, en)}</span>
-              <span className="c-eg">{varExample(code)}</span>
+              <code className="mono flex-none text-[12px] font-semibold">{code}</code>
+              <span className="text-[12px] text-muted-foreground">{tr(lang, zh, en)}</span>
+              <span className="mono ml-auto max-w-[42%] truncate text-[11.5px] text-muted-foreground">{varExample(code)}</span>
             </button>
           ))}
           {completionOptions.length === 0 && (
@@ -574,7 +618,7 @@ export function TemplatesView() {
         .split(/(\{\{[^}\n]*\}\})/g)
         .map((part, index) =>
           /^\{\{[^}\n]*\}\}$/.test(part) ? (
-            <span key={index} className={cn("v", !isKnownTemplateVar(part) && "unknown")}>
+            <span key={index} className={cn(HL_VAR, !isKnownTemplateVar(part) && HL_VAR_UNKNOWN)}>
               {part}
             </span>
           ) : (
@@ -590,7 +634,7 @@ export function TemplatesView() {
 
     return (
       <div
-        className="tple-page"
+        className="mx-auto max-w-[1160px] animate-[blur-fade_0.36s_var(--ease-out)_backwards] px-7 pt-[22px] pb-14 motion-reduce:animate-none max-md:px-[14px] max-md:pt-4 max-md:pb-7"
         onKeyDown={(event) => {
           if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
             event.preventDefault();
@@ -598,16 +642,16 @@ export function TemplatesView() {
           }
         }}
       >
-        <div className="tple-top">
-          <Button variant="outline" type="button" className="btn btn-outline tple-back h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto border-[color:var(--border-strong)] bg-card shadow-[var(--shadow-sm)] hover:bg-accent" onClick={() => setEditing(null)}>
+        <div className="mb-4 flex flex-wrap items-center gap-3 max-md:gap-[9px]">
+          <Button variant="outline" type="button" className="btn btn-outline tple-back flex-none h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto border-[color:var(--border-strong)] bg-card shadow-[var(--shadow-sm)] hover:bg-accent" onClick={() => setEditing(null)}>
             <ChevronLeft className="size-3.5" />
             {tr(lang, "模板管理", "Templates")}
           </Button>
-          <div className="tple-id">
+          <div className="flex min-w-0 flex-[1_1_260px] items-center gap-[10px]">
             <div className="tpl-icon-field">
               <button
                 type="button"
-                className="tple-icon"
+                className="grid size-[42px] flex-none cursor-pointer place-items-center rounded-[11px] border border-border bg-card text-[22px] shadow-(--shadow-sm) transition-[translate_0.18s_var(--ease-spring),rotate_0.18s_var(--ease-spring),scale_0.18s_var(--ease-spring),border-color_0.15s] enabled:hover:-translate-y-px enabled:hover:-rotate-2 enabled:hover:border-[color:var(--border-strong)] enabled:active:scale-95"
                 disabled={editing.parsed.malformed}
                 title={tr(lang, "更换图标", "Change icon")}
                 aria-label={tr(lang, "更换图标", "Change icon")}
@@ -631,10 +675,10 @@ export function TemplatesView() {
                 </div>
               )}
             </div>
-            <div className="tple-id-fields">
+            <div className="min-w-0 flex-1">
               <input
                 ref={nameRef}
-                className="tple-name"
+                className="my-0 -mx-[7px] block w-full rounded-md border-0 bg-transparent px-[7px] py-px text-[17px] leading-[1.3] font-bold text-foreground transition-[background_0.13s] outline-none placeholder:text-muted-foreground placeholder:opacity-55 enabled:hover:bg-[var(--sidebar-hover)] focus:bg-[var(--sidebar-hover)] max-md:text-[16px]"
                 value={editing.name}
                 disabled={!editing.isNew}
                 placeholder={tr(lang, "模板名称", "Template name")}
@@ -646,7 +690,7 @@ export function TemplatesView() {
                 }}
               />
               <input
-                className="tple-desc"
+                className="my-0 -mx-[7px] block w-full rounded-md border-0 bg-transparent px-[7px] py-px text-[12.5px] text-muted-foreground transition-[background_0.13s] outline-none placeholder:text-muted-foreground placeholder:opacity-55 enabled:hover:bg-[var(--sidebar-hover)] focus:bg-[var(--sidebar-hover)] max-md:text-[16px]"
                 value={fields.description}
                 disabled={editing.parsed.malformed}
                 placeholder={tr(lang, "这个模板适合什么场景", "What is this template for")}
@@ -657,10 +701,10 @@ export function TemplatesView() {
             </div>
           </div>
           {editing.restoredDraft ? (
-            <span className="tple-meta">{tr(lang, "已恢复上次未保存的草稿", "Restored your unsaved draft")}</span>
+            <span className={META}>{tr(lang, "已恢复上次未保存的草稿", "Restored your unsaved draft")}</span>
           ) : (
             existingInfo && (
-              <span className="tple-meta">
+              <span className={META}>
                 {tr(lang, `使用 ${existingInfo.use_count} 次`, `Used ${existingInfo.use_count} times`)}
                 {existingInfo.updated_at &&
                   tr(
@@ -671,11 +715,11 @@ export function TemplatesView() {
               </span>
             )
           )}
-          <div className="tple-top-acts">
+          <div className="flex flex-none items-center gap-2 max-md:hidden">
             {dirty && (
               <Button variant="ghost"
                 type="button"
-                className="btn btn-ghost h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto hover:bg-[var(--sidebar-hover)] [&.active]:bg-[var(--sidebar-hover)]"
+                className={cn("btn btn-ghost h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto hover:bg-[var(--sidebar-hover)] [&.active]:bg-[var(--sidebar-hover)]", TOP_ACT_BTN)}
                 onClick={() =>
                   setEditing({
                     ...editing,
@@ -688,19 +732,28 @@ export function TemplatesView() {
                 {tr(lang, "放弃草稿", "Discard draft")}
               </Button>
             )}
-            <Button variant="ghost" type="button" className="btn btn-ghost h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto hover:bg-[var(--sidebar-hover)] [&.active]:bg-[var(--sidebar-hover)]" onClick={() => setEditing(null)}>
+            <Button variant="ghost" type="button" className={cn("btn btn-ghost h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto hover:bg-[var(--sidebar-hover)] [&.active]:bg-[var(--sidebar-hover)]", TOP_ACT_BTN)} onClick={() => setEditing(null)}>
               {tr(lang, "取消", "Cancel")}
             </Button>
-            <Button variant="default" type="button" className="btn btn-primary h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto bg-primary text-primary-foreground shadow-[var(--shadow-sm)] hover:opacity-[0.88]" disabled={saving} onClick={save}>
+            <Button variant="default" type="button" className={cn("btn btn-primary h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto bg-primary text-primary-foreground shadow-[var(--shadow-sm)] hover:opacity-[0.88]", TOP_ACT_BTN)} disabled={saving} onClick={save}>
               {saveLabel}
             </Button>
           </div>
         </div>
 
-        <div className="tple" data-pane={mobilePane}>
-          <section className="tple-sheet" aria-label={tr(lang, "编辑模板", "Edit template")}>
+        <div
+          className="grid grid-cols-[minmax(0,1fr)_330px] items-start gap-[18px] max-lg:grid-cols-[minmax(0,1fr)_292px] max-md:block"
+          data-pane={mobilePane}
+        >
+          <section
+            className={cn(
+              "min-w-0 rounded-2xl border border-border bg-card px-9 pt-[26px] pb-[30px] shadow-(--shadow-md) max-lg:px-[26px] max-lg:pt-[22px] max-lg:pb-[26px] max-md:rounded-[14px] max-md:px-[18px] max-md:pt-[18px] max-md:pb-[22px]",
+              mobilePane === "preview" && "max-md:pb-[14px]",
+            )}
+            aria-label={tr(lang, "编辑模板", "Edit template")}
+          >
             {editing.parsed.malformed && (
-              <div className="tpl-error show" role="alert">
+              <div className={cn(ERROR_BOX, mobilePane === "preview" && "max-md:hidden")} role="alert">
                 {tr(
                   lang,
                   "这个模板的开头部分无法识别，下面按原文编辑，图标 / 标题格式 / 标签暂不可改。",
@@ -709,21 +762,26 @@ export function TemplatesView() {
               </div>
             )}
             {saveError && (
-              <div className="tpl-error show" role="alert">
+              <div className={cn(ERROR_BOX, mobilePane === "preview" && "max-md:hidden")} role="alert">
                 {saveError}
               </div>
             )}
-            <div className="tple-sheet-head">
-              <span className="sh-t">
+            <div
+              className={cn(
+                "mb-[14px] flex items-center gap-[9px]",
+                mobilePane === "preview" && "max-md:mb-0",
+              )}
+            >
+              <span className="flex items-center gap-[6px] text-[12.5px] font-[650] whitespace-nowrap text-muted-foreground">
                 <LayoutTemplate className="size-3.5" />
                 {tr(lang, "样张骨架", "Proof skeleton")}
               </span>
-              <span className="sh-hint">
+              <span className="truncate text-[12px] text-muted-foreground max-md:hidden">
                 {tr(lang, "紫色是创建时才填的空 · 输入 {{ 插入变量", "Purple blanks fill at creation · type {{ to insert a variable")}
               </span>
-              <span className="sp" />
+              <span className="flex-1" />
               <Segmented
-                className="tple-pane-seg"
+                className="hidden! flex-none max-md:inline-flex! [&_button]:min-h-7! [&_button]:px-[14px]! [&_button]:py-0.5! [&_button]:text-[13px]! [&_button]:font-[550]!"
                 label={tr(lang, "骨架或生成", "Skeleton or generated")}
                 value={mobilePane}
                 onChange={setMobilePane}
@@ -734,13 +792,16 @@ export function TemplatesView() {
               />
             </div>
 
-            <div className="hl-wrap tple-pattern-wrap">
-              <pre ref={patternBackRef} className="hl-back" aria-hidden="true">
+            {/* Mobile preview pane hides the sheet body; the head row
+                (with the segment) stays so the user can switch back. */}
+            <div className={cn("contents", mobilePane === "preview" && "max-md:hidden")}>
+            <div className="relative">
+              <pre ref={patternBackRef} className={cn(HL_BACK, PATTERN_TEXT, "whitespace-pre [word-break:normal]")} aria-hidden="true">
                 {highlight(fields.titleFormat)}
               </pre>
               <input
                 ref={patternRef}
-                className="hl-input"
+                className={cn(HL_INPUT, PATTERN_TEXT, "min-h-[38px]")}
                 value={fields.titleFormat}
                 disabled={editing.parsed.malformed}
                 placeholder={tr(lang, "标题格式，如 {{date}} 每日记录", "Title format, e.g. {{date}} Daily log")}
@@ -764,19 +825,19 @@ export function TemplatesView() {
               />
               {completionBox("pattern")}
             </div>
-            <p className="tple-generated">
+            <p className="mx-0 mt-[7px] mb-0 flex flex-wrap items-center gap-[7px] text-[12.5px] text-muted-foreground">
               <span>{tr(lang, "今天生成", "Today it makes")}</span>
-              <span className="g-title">{generatedTitle}</span>
-              <span className="g-file">{generatedFile}</span>
+              <span className="font-semibold text-foreground">{generatedTitle}</span>
+              <span className="mono text-[11.5px]">{generatedFile}</span>
             </p>
 
-            <div className="tple-tags-row">
-              <span className="k">
+            <div className="mx-0 mt-4 mb-0 flex items-center gap-[10px] border-t border-b border-border px-0 py-[10px]">
+              <span className="flex flex-none items-center gap-[6px] text-[13px] text-muted-foreground">
                 <Tag className="size-3.5" />
                 {tr(lang, "标签", "Tags")}
               </span>
               <span
-                className="tple-tags"
+                className="flex min-w-0 flex-1 cursor-text flex-wrap items-center gap-[5px]"
                 onClick={(event) => {
                   if (event.target === event.currentTarget) {
                     event.currentTarget.querySelector("input")?.focus();
@@ -788,7 +849,7 @@ export function TemplatesView() {
                     #{tag}
                     <button
                       type="button"
-                      className="tag-x"
+                      className="min-h-0 p-0.5 text-[11px] leading-none opacity-55 hover:opacity-100"
                       aria-label={tr(lang, `移除标签 ${tag}`, `Remove tag ${tag}`)}
                       onClick={() => patchFields({ tags: fields.tags.filter((item) => item !== tag) })}
                     >
@@ -797,7 +858,7 @@ export function TemplatesView() {
                   </span>
                 ))}
                 <input
-                  className="tple-tag-input"
+                  className="min-h-[26px] min-w-[110px] flex-1 border-0 bg-transparent px-0.5 py-0 text-[13px] text-foreground outline-none placeholder:text-muted-foreground placeholder:opacity-75 max-md:text-[16px]"
                   value={tagInput}
                   disabled={editing.parsed.malformed}
                   aria-label={tr(lang, "添加标签", "Add a tag")}
@@ -821,14 +882,14 @@ export function TemplatesView() {
               </span>
             </div>
 
-            <div className="hl-wrap tple-body-wrap">
-              <pre ref={bodyBackRef} className="hl-back" aria-hidden="true">
+            <div className="relative mt-4">
+              <pre ref={bodyBackRef} className={cn(HL_BACK, BODY_TEXT)} aria-hidden="true">
                 {highlight(fields.body)}
                 {"\n"}
               </pre>
               <textarea
                 ref={bodyRef}
-                className="hl-input"
+                className={cn(HL_INPUT, BODY_TEXT, "h-[360px] min-h-[360px] max-md:h-[300px] max-md:min-h-[300px]")}
                 value={fields.body}
                 aria-label={tr(lang, "正文骨架", "Body skeleton")}
                 placeholder={tr(
@@ -855,23 +916,27 @@ export function TemplatesView() {
               />
               {completionBox("body")}
             </div>
+            </div>
           </section>
 
-          <aside className="tple-rail">
-            <section className="tple-rail-card tple-proof-card" aria-label={tr(lang, "生成的笔记预览", "Generated note preview")}>
-              <div className="tple-rail-head">
-                <span className="rh-t">
+          <aside className="sticky top-[14px] flex min-w-0 flex-col gap-[14px] max-md:static max-md:mt-[14px]">
+            <section
+              className={cn(RAIL_CARD, mobilePane === "edit" && "max-md:hidden")}
+              aria-label={tr(lang, "生成的笔记预览", "Generated note preview")}
+            >
+              <div className={RAIL_HEAD}>
+                <span className={RAIL_HEAD_TITLE}>
                   <Eye className="size-3.5" />
                   {tr(lang, "今天生成", "Generated today")}
                 </span>
-                <span className="rh-hint">{tr(lang, "变量已按现在替换", "Variables resolved as of now")}</span>
+                <span className={RAIL_HEAD_HINT}>{tr(lang, "变量已按现在替换", "Variables resolved as of now")}</span>
               </div>
-              <div className="tple-proof-scroll">
-                <div className="tpl-preview">
+              <div className="max-h-[calc(100dvh-330px)] min-h-[180px] overflow-y-auto [scrollbar-width:thin] max-md:max-h-none max-md:overflow-visible">
+                <div className="tpl-preview px-[22px]! pt-5! pb-3!">
                   <div className="tpl-pv-icon" aria-hidden="true">
                     {fields.icon || "📝"}
                   </div>
-                  <p className="tpl-pv-title">{generatedTitle}</p>
+                  <p className="tpl-pv-title text-[23px]!">{generatedTitle}</p>
                   <div className="tpl-pv-props">
                     {fields.tags.length > 0 && (
                       <div className="tpl-pv-prop">
@@ -896,14 +961,14 @@ export function TemplatesView() {
                       <span className="v mono">{generatedFile}</span>
                     </div>
                   </div>
-                  <div className="tpl-pv-body tple-pv-body">
+                  <div className="tpl-pv-body text-[15px] leading-[1.72] [&_blockquote]:mx-0 [&_blockquote]:mt-0 [&_blockquote]:mb-[6px] [&_blockquote]:border-l-[3px] [&_blockquote]:border-l-[color:var(--border-strong)] [&_blockquote]:pl-3 [&_blockquote]:text-muted-foreground [&_code]:rounded [&_code]:bg-secondary [&_code]:px-[5px] [&_code]:py-px [&_code]:font-[family-name:var(--mono-font-family)] [&_code]:text-[0.9em] [&_h1]:mx-0 [&_h1]:mt-[14px] [&_h1]:mb-0.5 [&_h1]:text-[23px] [&_h2]:mx-0 [&_h2]:mt-[18px] [&_h2]:mb-0.5 [&_h2]:text-[20px] [&_h3]:mx-0 [&_h3]:mt-[14px] [&_h3]:mb-0.5 [&_h3]:text-[17px] [&_input[type=checkbox]]:mt-0 [&_input[type=checkbox]]:mr-2 [&_input[type=checkbox]]:mb-0 [&_input[type=checkbox]]:ml-0 [&_input[type=checkbox]]:size-[19px] [&_input[type=checkbox]]:appearance-none [&_input[type=checkbox]]:rounded-[5px] [&_input[type=checkbox]]:border-[1.6px] [&_input[type=checkbox]]:border-[color:var(--border-strong)] [&_input[type=checkbox]]:bg-card [&_input[type=checkbox]]:align-[-3px] [&_input[type=checkbox]:checked]:border-[color:var(--link)] [&_input[type=checkbox]:checked]:bg-[var(--link)] [&_li:has(>input[type=checkbox])]:ml-[-1.35em] [&_li:has(>input[type=checkbox])]:list-none [&_ol]:mb-[6px] [&_ol]:pl-[1.35em] [&_ol]:text-[15px] [&_ol]:leading-[1.72] [&_p]:mb-[6px]! [&_p]:text-[15px] [&_p]:leading-[1.72] [&_ul]:mb-[6px] [&_ul]:pl-[1.35em] [&_ul]:text-[15px] [&_ul]:leading-[1.72]">
                     {preview.split(TEMPLATE_CURSOR_MARK).map((segment, index, segments) => (
                       <Fragment key={index}>
                         {segment.split(TEMPLATE_CLIPBOARD_MARK).map((part, partIndex, parts) => (
                           <Fragment key={partIndex}>
                             <ReactMarkdown remarkPlugins={[remarkGfm]}>{part}</ReactMarkdown>
                             {partIndex < parts.length - 1 && (
-                              <span className="tpl-clip-ph">
+                              <span className="inline-flex items-center gap-[5px] rounded-full border border-dashed border-[color:var(--border-strong)] bg-secondary px-2 py-px align-[-2px] text-[0.86em] font-[550] whitespace-nowrap text-muted-foreground">
                                 <Clipboard className="size-3" />
                                 {tr(lang, "剪贴板内容", "Clipboard")}
                               </span>
@@ -925,17 +990,17 @@ export function TemplatesView() {
               </div>
             </section>
 
-            <section className="tple-rail-card" aria-label={tr(lang, "本模板用到的变量", "Variables used in this template")}>
-              <div className="tple-rail-head">
-                <span className="rh-t">
+            <section className={RAIL_CARD} aria-label={tr(lang, "本模板用到的变量", "Variables used in this template")}>
+              <div className={RAIL_HEAD}>
+                <span className={RAIL_HEAD_TITLE}>
                   <Braces className="size-3.5" />
                   {tr(lang, "留的空", "Blanks left")}
                 </span>
-                <span className="rh-hint">{tr(lang, "创建时逐个填上", "Filled in at creation")}</span>
+                <span className={RAIL_HEAD_HINT}>{tr(lang, "创建时逐个填上", "Filled in at creation")}</span>
               </div>
-              <div className="tple-used">
+              <div className="px-[15px] pt-2 pb-3">
                 {usedVars.length === 0 ? (
-                  <p className="tple-used-empty">
+                  <p className="m-0 px-0 py-1 text-[12.5px] leading-[1.65] text-muted-foreground">
                     {tr(
                       lang,
                       "还没有留空。输入 {{date}} 这类变量，创建那天会自动填上。",
@@ -946,9 +1011,9 @@ export function TemplatesView() {
                   usedVars.map((code) => {
                     const known = isKnownTemplateVar(code);
                     return (
-                      <div key={code} className="tple-used-row">
-                        <span className={cn("tpl-var-chip mono", !known && "unknown")}>{code}</span>
-                        <span className="u-val">
+                      <div key={code} className="flex items-baseline gap-[9px] border-b border-dashed border-border px-0 py-[5px] text-[12.5px] last:border-b-0">
+                        <span className={cn(VAR_CHIP, !known && VAR_CHIP_UNKNOWN)}>{code}</span>
+                        <span className="mono ml-auto max-w-[52%] truncate text-[11.5px] text-muted-foreground">
                           {known ? varExample(code) : tr(lang, "未知变量，不会替换", "Unknown variable — not substituted")}
                         </span>
                       </div>
@@ -958,26 +1023,33 @@ export function TemplatesView() {
               </div>
             </section>
 
-            <section className="tple-rail-card tple-palette-card" aria-label={tr(lang, "插入变量", "Insert variable")}>
-              <div className="tple-rail-head">
-                <span className="rh-t">
+            <section
+              className={cn(RAIL_CARD, mobilePane === "preview" && "max-md:hidden")}
+              aria-label={tr(lang, "插入变量", "Insert variable")}
+            >
+              <div className={RAIL_HEAD}>
+                <span className={RAIL_HEAD_TITLE}>
                   <Plus className="size-3.5" />
                   {tr(lang, "插入变量", "Insert variable")}
                 </span>
-                <span className="rh-hint">
+                <span className={RAIL_HEAD_HINT}>
                   {tr(lang, "点按插入光标处，或在正文输入 {{", "Click to insert at the cursor, or type {{ in the body")}
                 </span>
               </div>
-              <div className="tple-palette">
+              <div className="px-3 pt-[10px] pb-3">
                 {TEMPLATE_VAR_GROUPS.map((group) => (
-                  <div key={group.en} className="tple-pal-group">
-                    <h4>{tr(lang, group.zh, group.en)}</h4>
-                    <div className="tple-pal-chips">
+                  <div key={group.en} className="mt-[9px] first:mt-0">
+                    <h4 className="mx-0.5 mt-0 mb-[6px] text-[11px] font-[650] tracking-[0.04em] text-muted-foreground">{tr(lang, group.zh, group.en)}</h4>
+                    <div className="flex flex-wrap gap-[5px]">
                       {group.vars.map(([code, zh, en]) => (
                         <button
                           key={code}
                           type="button"
-                          className={cn("tple-pal-chip", insertedVar === code && "inserted")}
+                          className={cn(
+                            "mono min-h-7 cursor-pointer rounded-full border border-border bg-muted px-[9px] py-[3px] text-[11.5px] font-semibold text-foreground transition-[background_0.13s,border-color_0.13s,scale_0.1s] hover:border-[color:rgba(124,92,255,0.4)] hover:bg-[rgba(124,92,255,0.12)] active:scale-95 max-md:min-h-9 max-md:px-3 max-md:py-[5px] max-md:text-[12.5px]",
+                            insertedVar === code &&
+                              "border-[color:rgba(124,92,255,0.55)] bg-[rgba(124,92,255,0.2)]",
+                          )}
                           title={`${tr(lang, zh, en)} · ${code}`}
                           onMouseDown={(event) => event.preventDefault()}
                           onClick={() => insertVariable(code)}
@@ -989,7 +1061,7 @@ export function TemplatesView() {
                   </div>
                 ))}
               </div>
-              <div className="tple-pal-foot">
+              <div className="border-t border-border px-[15px] py-[9px] text-[11.5px] leading-[1.65] text-muted-foreground [&_code]:rounded [&_code]:bg-secondary [&_code]:px-[5px] [&_code]:py-px [&_code]:font-[family-name:var(--mono-font-family)] [&_code]:text-[11px]">
                 {tr(lang, "格式 ", "Format ")}
                 <code>{"{{date:YYYY-MM-DD}}"}</code>
                 {tr(lang, "（YYYY MM DD HH mm ss dddd ww）· 偏移 ", " (YYYY MM DD HH mm ss dddd ww) · Offset ")}
@@ -1006,11 +1078,11 @@ export function TemplatesView() {
           </aside>
         </div>
 
-        <div className="tple-foot">
-          <Button variant="outline" type="button" className="btn btn-outline h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto border-[color:var(--border-strong)] bg-card shadow-[var(--shadow-sm)] hover:bg-accent" onClick={() => setEditing(null)}>
+        <div className="hidden max-md:sticky max-md:bottom-[10px] max-md:z-20 max-md:mt-[14px] max-md:flex max-md:gap-[10px] max-md:rounded-[14px] max-md:border max-md:border-[color:var(--border-strong)] max-md:bg-[color-mix(in_srgb,var(--card)_92%,transparent)] max-md:p-[10px] max-md:shadow-(--shadow-md) max-md:backdrop-blur-[10px]">
+          <Button variant="outline" type="button" className={cn("btn btn-outline h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto border-[color:var(--border-strong)] bg-card shadow-[var(--shadow-sm)] hover:bg-accent", "h-[46px]! flex-1 text-[15px]!")} onClick={() => setEditing(null)}>
             {tr(lang, "取消", "Cancel")}
           </Button>
-          <Button variant="default" type="button" className="btn btn-primary h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto bg-primary text-primary-foreground shadow-[var(--shadow-sm)] hover:opacity-[0.88]" disabled={saving} onClick={save}>
+          <Button variant="default" type="button" className={cn("btn btn-primary h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto bg-primary text-primary-foreground shadow-[var(--shadow-sm)] hover:opacity-[0.88]", "h-[46px]! flex-1 text-[15px]!")} disabled={saving} onClick={save}>
             {saveLabel}
           </Button>
         </div>
@@ -1019,20 +1091,21 @@ export function TemplatesView() {
   }
 
   return (
-    <div className="utility wide tpl-page">
-      <h1>{tr(lang, "模板管理", "Templates")}</h1>
-      <div className="tpl-head-row">
-        <p className="lead">
+    <div className="utility wide px-7! pt-[42px]! pb-[72px]! max-md:pr-[max(16px,env(safe-area-inset-right,0px))]! max-md:pb-[60px]! max-md:pl-[max(16px,env(safe-area-inset-left,0px))]! max-md:pt-[22px]!">
+      <h1 className="mx-0 mt-0 mb-[7px] text-[31px] font-[720] tracking-[-0.015em] max-md:text-[24px]">{tr(lang, "模板管理", "Templates")}</h1>
+      <div className="mb-[18px] flex flex-wrap items-end gap-4 max-md:items-stretch">
+        <p className="m-0 max-w-[560px] flex-[1_1_380px] text-[15px] leading-[1.65] text-muted-foreground">
           {tr(
             lang,
             "每张卡片就是今天用它新建会得到的笔记，紫色芯片是创建时才填的空。点卡片改骨架，点「用此新建」直接开始；空白笔记始终是默认。",
             "Each card is the note you would get creating from it today — purple chips are blanks filled at creation time. Click a card to edit its skeleton, or start right away; blank is always the default.",
           )}
         </p>
-        <span className="sp" />
-        <label className="tpl-search">
+        <span className="flex-1" />
+        <label className="flex h-auto min-w-[min(300px,100%)] items-center gap-2 rounded-[10px] border border-border bg-card px-3 text-muted-foreground shadow-(--shadow-sm) focus-within:border-[color:var(--link)] focus-within:shadow-[0_0_0_3px_var(--ring)] max-md:flex-[1_1_100%]">
           <Search className="size-4" />
           <input
+            className="min-h-10 min-w-0 flex-1 border-0 bg-transparent text-[14px] text-foreground outline-none max-md:min-h-[42px] max-md:text-[16px]"
             type="search"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
@@ -1046,7 +1119,7 @@ export function TemplatesView() {
 
       {!loading && templates.length === 0 && (
         <div className={cn(emptyStateClass, "tpl-empty")}>
-          <div className="e-ic" aria-hidden="true">
+          <div className="e-ic mb-[9px] text-[34px]" aria-hidden="true">
             🗂️
           </div>
           <h3>{tr(lang, "还没有模板", "No templates yet")}</h3>
@@ -1057,7 +1130,7 @@ export function TemplatesView() {
               "Create your first template, or save an existing note as one from its menu. Blank notes are always available.",
             )}
           </p>
-          <p className="tpl-empty-acts">
+          <p className="tpl-empty-acts mt-[14px]!">
             <Button variant="default" type="button" className="btn btn-primary h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto bg-primary text-primary-foreground shadow-[var(--shadow-sm)] hover:opacity-[0.88]" onClick={openNew}>
               {tr(lang, "新建模板", "New template")}
             </Button>
@@ -1067,12 +1140,12 @@ export function TemplatesView() {
 
       {!loading && templates.length > 0 && visibleTemplates.length === 0 && (
         <div className={cn(emptyStateClass, "tpl-empty")}>
-          <div className="e-ic" aria-hidden="true">
+          <div className="e-ic mb-[9px] text-[34px]" aria-hidden="true">
             🗂️
           </div>
           <h3>{tr(lang, "没有符合条件的模板", "No templates match")}</h3>
           <p>{tr(lang, "换个关键词，或清除搜索试试。", "Try another keyword, or clear the search.")}</p>
-          <p className="tpl-empty-acts">
+          <p className="tpl-empty-acts mt-[14px]!">
             <Button variant="outline" type="button" className="btn btn-outline h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto border-[color:var(--border-strong)] bg-card shadow-[var(--shadow-sm)] hover:bg-accent" onClick={() => setQuery("")}>
               {tr(lang, "清除搜索", "Clear search")}
             </Button>
@@ -1081,14 +1154,18 @@ export function TemplatesView() {
       )}
 
       {visibleTemplates.length > 0 && (
-        <div className="tpl-grid">
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(312px,1fr))] items-stretch gap-[14px] max-md:grid-cols-1">
           {!query.trim() && (
-            <button type="button" className="tpl-new-card" onClick={openNew}>
-              <span className="nc-ic">
+            <button
+              type="button"
+              className="flex min-h-[262px] cursor-pointer animate-[act-in_0.5s_var(--ease-out)_backwards] flex-col items-center justify-center gap-[7px] rounded-[14px] border-[1.5px] border-dashed border-[color:var(--border-strong)] bg-transparent p-[22px] text-center text-muted-foreground transition-[border-color_0.16s,color_0.16s,background_0.16s] [font:inherit] hover:border-[color:var(--brand1)] hover:bg-[color-mix(in_srgb,var(--brand1)_5%,transparent)] hover:text-foreground motion-reduce:animate-none max-md:min-h-[150px]"
+              onClick={openNew}
+            >
+              <span className="grid size-11 place-items-center rounded-full bg-secondary text-foreground">
                 <Plus className="size-5" />
               </span>
-              <strong>{tr(lang, "新建模板", "New template")}</strong>
-              <span>
+              <strong className="text-[15px] text-foreground">{tr(lang, "新建模板", "New template")}</strong>
+              <span className="max-w-[230px] text-[12.5px] leading-[1.6]">
                 {tr(
                   lang,
                   "从一张空白样张开始，写下骨架，把创建时才知道的部分留成变量。",
@@ -1097,9 +1174,10 @@ export function TemplatesView() {
               </span>
             </button>
           )}
-          {visibleTemplates.map((tpl) => (
+          {visibleTemplates.map((tpl, index) => (
             <TemplateCard
               key={tpl.name}
+              delayMs={Math.min(index + (query.trim() ? 0 : 1), 8) * 45}
               tpl={tpl}
               body={bodies[tpl.name]}
               onEdit={() => openEdit(tpl)}
@@ -1148,6 +1226,7 @@ export function TemplatesView() {
 function TemplateCard({
   tpl,
   body,
+  delayMs,
   onEdit,
   onUse,
   onDuplicate,
@@ -1155,6 +1234,7 @@ function TemplateCard({
 }: {
   tpl: TemplateInfo;
   body: string | undefined;
+  delayMs: number;
   onEdit: () => void;
   onUse: () => void;
   onDuplicate: () => void;
@@ -1169,7 +1249,8 @@ function TemplateCard({
       .trim() || tpl.name;
   return (
     <article
-      className="tpl-sheet-card"
+      className="flex w-full cursor-pointer animate-[act-in_0.5s_var(--ease-out)_backwards] flex-col overflow-hidden rounded-[14px] border border-border bg-card text-left shadow-(--shadow-sm) transition-[border-color_0.16s,translate_0.16s_var(--ease-out),box-shadow_0.16s] hover:-translate-y-0.5 hover:border-[color:var(--border-strong)] hover:shadow-(--shadow-md) focus-visible:outline-2 focus-visible:outline-[color:var(--ring)] focus-visible:outline-offset-2 motion-reduce:animate-none motion-reduce:hover:translate-y-0"
+      style={{ animationDelay: `${delayMs}ms` }}
       tabIndex={0}
       role="button"
       aria-label={tr(lang, `编辑模板 ${tpl.name}`, `Edit template ${tpl.name}`)}
@@ -1181,13 +1262,17 @@ function TemplateCard({
         }
       }}
     >
-      <div className="tpl-sc-head">
-        <span className="tpl-sc-ic" aria-hidden="true">
+      <div className="flex items-start gap-[11px] px-4 pt-[15px] pb-[11px]">
+        <span className="grid size-[38px] flex-none place-items-center rounded-[10px] bg-secondary text-[19px]" aria-hidden="true">
           {tpl.icon || "📝"}
         </span>
-        <span className="tpl-sc-id">
-          <h3>{tpl.name}</h3>
-          {tpl.description && <p>{tpl.description}</p>}
+        <span className="min-w-0 flex-1">
+          <h3 className="m-0 truncate text-[15.5px] leading-[1.3]">{tpl.name}</h3>
+          {tpl.description && (
+            <p className="mx-0 mt-0.5 mb-0 line-clamp-1 text-[12.5px] leading-[1.5] text-muted-foreground">
+              {tpl.description}
+            </p>
+          )}
         </span>
         <DropdownMenu
           onOpenChange={(open) => {
@@ -1197,7 +1282,7 @@ function TemplateCard({
           <DropdownMenuTrigger asChild>
             <Button variant="ghost" size="icon"
               type="button"
-              className="icon-btn tpl-sc-more size-[30px] shrink-0 rounded-md text-muted-foreground transition-[background-color,color] duration-150 hover:bg-[var(--sidebar-hover)] hover:text-foreground disabled:opacity-40 [&.on]:text-[var(--brand3)] [&_svg:not([class*='size-'])]:size-auto"
+              className="icon-btn tpl-sc-more size-[30px] shrink-0 rounded-md text-muted-foreground transition-[background-color,color] duration-150 hover:bg-[var(--sidebar-hover)] hover:text-foreground disabled:opacity-40 [&.on]:text-[var(--brand3)] [&_svg:not([class*='size-'])]:size-auto -mt-1 -mr-1.5 mb-0 ml-0 flex-none"
               aria-label={tr(lang, "更多操作", "More actions")}
               title={tr(lang, "更多操作", "More actions")}
               onClick={(event) => event.stopPropagation()}
@@ -1231,10 +1316,10 @@ function TemplateCard({
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
-      <div className="tpl-proof">
-        <p className="tpl-proof-title">{generatedTitle}</p>
+      <div className="relative mx-3 my-0 min-h-[158px] flex-1 overflow-hidden rounded-[10px] border border-border bg-muted px-4 pt-[14px] pb-[10px] after:pointer-events-none after:absolute after:inset-x-0 after:bottom-0 after:h-[34px] after:bg-[linear-gradient(transparent,var(--muted))] after:content-['']">
+        <p className="mx-0 mt-0 mb-[7px] font-[family-name:var(--editor-font-family)] text-[17px] leading-[1.35] font-[720] tracking-[-0.01em] [word-break:break-word]">{generatedTitle}</p>
         {tpl.tags.length > 0 && (
-          <div className="tpl-proof-tags">
+          <div className="mb-[9px] flex flex-wrap gap-[5px]">
             {tpl.tags.map((tag) => (
               <span key={tag} className="badge tag-badge inline-flex items-center gap-1 rounded-full bg-secondary px-2 py-[3px] text-[11.5px] leading-none font-medium whitespace-nowrap text-secondary-foreground [&.green]:bg-[rgba(15,123,108,0.13)] [&.green]:text-[#0f7b6c] dark:[&.green]:text-[#4cc2ab] [&.amber]:bg-[rgba(245,158,11,0.15)] [&.amber]:text-[#b45309] dark:[&.amber]:text-[#fbbf24] border border-transparent px-[7px] py-0.5 hover:border-[color:var(--border-strong)] [&>span]:text-[10px] [&>span]:text-muted-foreground [&.tier-xl]:text-[13px] [&.tier-lg]:text-xs [&.tier-md]:text-[11.5px] [&.tier-sm]:text-[10.5px] [&.active]:bg-primary [&.active]:text-primary-foreground">
                 #{tag}
@@ -1250,8 +1335,8 @@ function TemplateCard({
           </DelayedSkeleton>
         )}
       </div>
-      <div className="tpl-sc-foot">
-        <span className="tpl-sc-meta">
+      <div className="flex items-center gap-2 px-4 pt-3 pb-[14px]">
+        <span className="min-w-0 flex-1 truncate text-[12px] text-muted-foreground tabular-nums">
           {tr(lang, `使用 ${tpl.use_count} 次`, `Used ${tpl.use_count} times`)}
           {tpl.updated_at &&
             tr(
@@ -1262,7 +1347,7 @@ function TemplateCard({
         </span>
         <Button variant="ghost"
           type="button"
-          className="btn btn-ghost h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto hover:bg-[var(--sidebar-hover)] [&.active]:bg-[var(--sidebar-hover)]"
+          className={cn("btn btn-ghost h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto hover:bg-[var(--sidebar-hover)] [&.active]:bg-[var(--sidebar-hover)]", FOOT_BTN)}
           onClick={(event) => {
             event.stopPropagation();
             onEdit();
@@ -1272,7 +1357,7 @@ function TemplateCard({
         </Button>
         <Button variant="default"
           type="button"
-          className="btn btn-primary h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto bg-primary text-primary-foreground shadow-[var(--shadow-sm)] hover:opacity-[0.88]"
+          className={cn("btn btn-primary h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto bg-primary text-primary-foreground shadow-[var(--shadow-sm)] hover:opacity-[0.88]", FOOT_BTN)}
           onClick={(event) => {
             event.stopPropagation();
             onUse();
