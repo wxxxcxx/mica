@@ -5,6 +5,7 @@
 // NodeRangeSelection (see ./selection), the same selection Tiptap's
 // DragHandle extension drags.
 import { Extension, type Editor } from "@tiptap/core";
+import type { Node as PMNode } from "@tiptap/pm/model";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
 import { NodeSelection, TextSelection } from "@tiptap/pm/state";
 import { closeHistory } from "@tiptap/pm/history";
@@ -235,3 +236,145 @@ export const BlockKeys = Extension.create({
   },
 });
 
+/**
+ * Tab fallback (AFFiNE §2.16/2.17): paragraph indent + swallow.
+ *
+ * Registered at low priority so every stock Tab owner runs first:
+ * code block indentation (codeview `enableTabIndentation`), list
+ * sink/lift, table cell jump, and the slash/completion menus. This
+ * handler only sees Tab when all of those declined — a plain
+ * paragraph, a heading, the first list item (nothing to sink into),
+ * the first table cell on Shift-Tab, a block selection. AFFiNE
+ * indents the paragraph and otherwise swallows Tab so focus never
+ * leaves the editor; before this, Tab jumped to the next focusable
+ * element in all of those cases.
+ *
+ * Paragraph indent is one level of 2 leading spaces, stored as text
+ * so it round-trips through Markdown (`  hello` re-parses to the
+ * same paragraph; `.ProseMirror` `white-space: break-spaces` makes
+ * it visible). It is capped at one level: a second level would be
+ * 4 leading spaces, which Markdown parses as an indented code
+ * block, so Tab on an already-indented paragraph is a no-op rather
+ * than corrupting the block type on the next open. Shift-Tab
+ * removes up to 2 leading spaces. Headings and table cells have no
+ * leading-space expression (`##   hi` / `|   hi |` re-parse without
+ * the spaces), empty paragraphs lose them too, and an image-only
+ * paragraph would stop being image-only — all of those just
+ * swallow. External Markdown readers strip 1-3 leading spaces, so
+ * the indent is a Mica-visible, file-preserved level, not portable
+ * rendering.
+ */
+const TAB_INDENT = "  ";
+const NO_INDENT_ANCESTORS = new Set([
+  "listItem",
+  "taskItem",
+  "tableCell",
+  "tableHeader",
+  "codeBlock",
+]);
+
+type IndentTarget = { start: number; leading: number };
+
+function collectIndentTargets(
+  node: PMNode,
+  pos: number,
+  ancestors: string[],
+  from: number,
+  to: number,
+  targets: IndentTarget[],
+) {
+  if (node.type.name === "paragraph") {
+    const parent = ancestors[ancestors.length - 1];
+    const start = pos + 1;
+    const end = start + node.content.size;
+    const touched =
+      from === to ? from >= start && from <= end : from < end && to > start;
+    const imageOnly =
+      node.childCount === 1 &&
+      ["image", "wikiEmbed"].includes(node.firstChild?.type.name ?? "");
+    const blankText =
+      node.childCount > 0 &&
+      node.children.every((child) => child.isText) &&
+      node.textContent.trim() === "";
+    if (
+      touched &&
+      (parent === "doc" || parent === "blockquote" || parent === "callout") &&
+      !ancestors.some((name) => NO_INDENT_ANCESTORS.has(name)) &&
+      node.content.size > 0 &&
+      !imageOnly &&
+      !blankText
+    ) {
+      const first = node.firstChild;
+      const leading =
+        first?.isText && first.text ? /^ */.exec(first.text)?.[0].length ?? 0 : 0;
+      targets.push({ start, leading });
+    }
+    return;
+  }
+  node.forEach((child, offset) => {
+    const childPos = pos + (node.type.name === "doc" ? 0 : 1) + offset;
+    collectIndentTargets(child, childPos, [...ancestors, node.type.name], from, to, targets);
+  });
+}
+
+/**
+ * Handle Tab (direction 1) / Shift-Tab (-1) after the stock owners
+ * declined. Always returns true for an editable editor: indent what
+ * can be indented, swallow the rest so focus stays in the editor.
+ * Also wired to the mobile toolbar indent buttons, which try
+ * sink/lift first and land here for paragraphs.
+ */
+export function handleTabFallback(editor: Editor, direction: 1 | -1): boolean {
+  if (editor.isEditable === false) return false;
+  const { state } = editor;
+  const { selection } = state;
+  if (!(selection instanceof TextSelection)) return true;
+  const targets: IndentTarget[] = [];
+  collectIndentTargets(state.doc, 0, [], selection.from, selection.to, targets);
+  const edits = targets
+    .map((target) =>
+      direction === 1
+        ? target.leading >= TAB_INDENT.length
+          ? null
+          : { start: target.start, remove: 0 }
+        : target.leading === 0
+          ? null
+          : { start: target.start, remove: Math.min(TAB_INDENT.length, target.leading) },
+    )
+    .filter((edit): edit is { start: number; remove: number } => edit !== null)
+    .sort((a, b) => b.start - a.start);
+  if (edits.length === 0) return true;
+  const tr = state.tr;
+  for (const edit of edits) {
+    if (direction === 1) tr.insertText(TAB_INDENT, edit.start);
+    else tr.delete(edit.start, edit.start + edit.remove);
+  }
+  // Assoc 1 keeps a caret/selection start that sat at the paragraph
+  // start in front of the text (after the inserted indent), matching
+  // AFFiNE's unchanged cursor relative to the block text.
+  tr.setSelection(
+    TextSelection.create(
+      tr.doc,
+      tr.mapping.map(selection.from, 1),
+      tr.mapping.map(selection.to, 1),
+    ),
+  );
+  editor.view.dispatch(tr);
+  return true;
+}
+
+/** Low-priority Tab/Shift-Tab: paragraph indent, else swallow. */
+export const TabFallbackKeys = Extension.create({
+  name: "micaTabFallbackKeys",
+  // Below every stock Tab owner (default priority 100: code block,
+  // list item, table, slash/completion suggestion plugins) and far
+  // below BlockKeys, so this only fires when they all declined.
+  priority: 10,
+  addKeyboardShortcuts() {
+    const editor = this.editor as Editor;
+    return {
+      Tab: () => handleTabFallback(editor, 1),
+      "Shift-Tab": () => handleTabFallback(editor, -1),
+    };
+  },
+});

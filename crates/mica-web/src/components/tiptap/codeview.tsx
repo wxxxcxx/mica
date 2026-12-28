@@ -602,6 +602,15 @@ export function makeCodeBlock(ctxRef: CtxRef, lowlight: unknown) {
       const fence = "`".repeat(Math.max(3, longest + 1));
       return code ? `${fence}${language}\n${code}\n${fence}` : `${fence}${language}\n\n${fence}`;
     },
-  }).configure({ lowlight: lowlight as never });
+  }).configure({
+    lowlight: lowlight as never,
+    // Tab/Shift-Tab indent code by 2 spaces per line (AFFiNE
+    // INDENT_SYMBOL), matching the Markdown indentation size.
+    // Stock handler: caret inserts 2 spaces, a multi-line selection
+    // indents every covered line, Shift-Tab strips up to 2 leading
+    // spaces. Without this Tab fell through and focus left the editor.
+    enableTabIndentation: true,
+    tabSize: 2,
+  });
 }
 
