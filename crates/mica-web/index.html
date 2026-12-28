@@ -2,7 +2,15 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <!-- interactive-widget=resizes-content: on Android Chrome the
+         on-screen keyboard shrinks the layout viewport (and dvh)
+         instead of only the visual viewport, so the 100dvh app
+         shell and its scroller end above the keyboard and the
+         caret stays visible. Browsers that ignore the key (iOS
+         Safari) keep resizes-visual behaviour; the keyboard bars
+         still track the visual viewport in JS either way
+         (src/lib/keyboardBar.ts). -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
     <meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff" />
     <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#191919" />
     <meta name="mobile-web-app-capable" content="yes" />

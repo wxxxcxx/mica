@@ -19,6 +19,7 @@ import type { Prefs } from "@/lib/prefs";
 import { matchesShortcut } from "@/lib/prefs";
 import { formatDate, formatDateTime, formatDisplay } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { positionKeyboardBarNow, useKeyboardBar } from "@/lib/keyboardBar";
 import { AnchoredPortal, BodyPortal, Modal } from "./ui";
 import { Alert, AlertDescription } from "./ui/alert";
 import { Button } from "./ui/button";
@@ -135,7 +136,7 @@ export function EditorView({
     path: note.path,
     hits: initial.hits,
   }));
-  const [symbolBarBottom, setSymbolBarBottom] = useState(0);
+  const symbolBarRef = useRef<HTMLDivElement | null>(null);
   const [saveState, setSaveState] = useState<SaveState>("saved");
   const [conflict, setConflict] = useState(false);
   const [conflictBusy, setConflictBusy] = useState(false);
@@ -190,6 +191,12 @@ export function EditorView({
   const [isPhone, setIsPhone] = useState(() =>
     typeof window === "undefined" ? false : window.matchMedia("(max-width: 767px)").matches,
   );
+  // Source-mode symbol bar: glued to the visual viewport's bottom
+  // edge like the mobile editor toolbar (lib/keyboardBar); with
+  // the keyboard closed on a phone it rests above the tab bar.
+  const symbolBarKeyboardOpen = useKeyboardBar(symbolBarRef, {
+    closedOffset: isPhone ? 58 : 0,
+  });
 
   bodyRef.current = body;
   titleRef.current = title;
@@ -341,26 +348,6 @@ export function EditorView({
       document.body.classList.remove("editing");
     };
   }, []);
-
-  useEffect(() => {
-    if (!isNarrow || !effectiveSource) return;
-    const update = () => {
-      const viewport = window.visualViewport;
-      const inset = viewport
-        ? Math.max(0, window.innerHeight - (viewport.offsetTop + viewport.height))
-        : 0;
-      setSymbolBarBottom(isPhone ? (inset > 40 ? inset : 58) : inset);
-    };
-    update();
-    window.addEventListener("resize", update);
-    window.visualViewport?.addEventListener("resize", update);
-    window.visualViewport?.addEventListener("scroll", update);
-    return () => {
-      window.removeEventListener("resize", update);
-      window.visualViewport?.removeEventListener("resize", update);
-      window.visualViewport?.removeEventListener("scroll", update);
-    };
-  }, [isNarrow, isPhone, effectiveSource]);
 
   useEffect(() => {
     if (queueRef.current?.isRunning) return;
@@ -1341,10 +1328,14 @@ export function EditorView({
       {isNarrow && effectiveSource && (
         <BodyPortal>
         <div
+          ref={(element) => {
+            symbolBarRef.current = element;
+            positionKeyboardBarNow(element, symbolBarKeyboardOpen ? 0 : isPhone ? 58 : 0);
+          }}
           className="source-symbolbar"
           role="toolbar"
           aria-label={tr(lang, "Markdown 符号", "Markdown symbols")}
-          style={{ bottom: symbolBarBottom }}
+          style={symbolBarKeyboardOpen ? { paddingBottom: 6 } : undefined}
         >
           {["|", "-", "```", "$", ">", "#", "[[", "]]", "(", ")", "\\", "/", "*"].map((symbol) => (
             <button
