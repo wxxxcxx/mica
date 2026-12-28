@@ -14,9 +14,6 @@
 .tree-head.drag-over { outline: 2px solid var(--brand1); outline-offset: -2px; border-radius: 5px; }
 .tree-drag-ghost { position: fixed; z-index: 220; transform: translate(-50%, -50%); display: flex; align-items: center; gap: 6px; max-width: 210px; padding: 5px 9px; border-radius: 8px; background: var(--popover); border: 1px solid var(--border-strong); box-shadow: var(--shadow-md); font-size: 12px; pointer-events: none; overflow: hidden; white-space: nowrap; }
 .tree-drag-ghost.canceling { transition: left 0.18s ease, top 0.18s ease, opacity 0.18s ease; opacity: 0; }
-.emoji-presets { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 9px; }
-.emoji-preset { width: 34px; height: 34px; border-radius: 7px; border: 1px solid var(--border); background: var(--card); font-size: 18px; display: inline-flex; align-items: center; justify-content: center; }
-.emoji-preset:hover, .emoji-preset.active { border-color: var(--brand1); background: color-mix(in srgb, var(--brand1) 10%, var(--card)); }
 .health-actions { margin-left: auto; display: flex; align-items: center; gap: 5px; flex-wrap: wrap; justify-content: flex-end; }
 .icon-btn.on svg { fill: currentColor; }
 .graph-meta .badge { margin-left: 6px; }
