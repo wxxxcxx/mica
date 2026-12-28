@@ -3,6 +3,7 @@ import type { EditorHostRef } from "../host";
 import { Extension, type Editor } from "@tiptap/core";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
+import { inlineTagClass } from "@/lib/homeEditorClasses";
 
 // ------------------------------------------------------------ #tag styling
 // Boundary rules live in ../completion (findTags): a tag glued to Chinese
@@ -20,7 +21,7 @@ export function scanTagDecorations(doc: PmDoc, from: number, to: number): Decora
     for (const range of findTags(node.text)) {
       decorations.push(
         Decoration.inline(pos + range.start, pos + range.end, {
-          class: "inline-tag mica-tag",
+          class: `${inlineTagClass} mica-tag`,
           "data-tag": range.tag,
         }),
       );

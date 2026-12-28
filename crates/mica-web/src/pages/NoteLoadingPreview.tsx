@@ -18,6 +18,37 @@ import { usePreferences, useTranslation } from "@/app/preferences";
 import { useIsMobile } from "@/lib/useMediaQuery";
 import { formatDate, formatDateTime, formatDisplay } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import {
+  aliasChipClass,
+  aliasCopyClass,
+  coverActionBtnClass,
+  coverActionsClass,
+  coverAddClass,
+  coverAddWrapClass,
+  coverClass,
+  coverImgClass,
+  editorHeadClass,
+  editorPageClass,
+  editorScrollClass,
+  editorViewClass,
+  pageActionActiveClass,
+  pageActionsClass,
+  pageIconClass,
+  pageIconHasCoverClass,
+  pageIconInputClass,
+  propAddClass,
+  propEmptyClass,
+  propInputClass,
+  propLabelClass,
+  propRowClass,
+  propTimeClass,
+  propValuesClass,
+  propsClass,
+  propsSepClass,
+  propsToggleClass,
+  tagChipRemoveClass,
+  titleInputClass,
+} from "@/lib/homeEditorClasses";
 import { coverPresetOf } from "@/lib/presets";
 import { noteTitleFromPath } from "@/lib/noteLoading";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -115,15 +146,15 @@ export function NoteLoadingPreview({
   }, [title]);
 
   return (
-    <div className="editor-view" data-note-preview={targetPath} aria-busy="true">
-      <div className="page-actions" aria-hidden="true">
+    <div className={editorViewClass} data-note-preview={targetPath} aria-busy="true">
+      <div className={pageActionsClass} aria-hidden="true">
         <button type="button" className="btn btn-ghost btn-xs" disabled style={{ opacity: 1 }} tabIndex={-1}>
           <BookOpen className="size-3.5" />
           {tr(lang, "阅读", "Reading")}
         </button>
         <button
           type="button"
-          className={cn("btn btn-ghost btn-xs", propsOpen && "active")}
+          className={cn("btn btn-ghost btn-xs", propsOpen && pageActionActiveClass)}
           onClick={() => setPropsOpen((v) => !v)}
           aria-expanded={propsOpen}
         >
@@ -140,9 +171,9 @@ export function NoteLoadingPreview({
         </button>
       </div>
 
-      <div className="editor-scroll">
+      <div className={editorScrollClass}>
         {hasCover && (
-          <div className="cover">
+          <div className={coverClass}>
             {coverPreset ? (
               <div
                 className="cover-preset-bg"
@@ -151,33 +182,34 @@ export function NoteLoadingPreview({
               />
             ) : (
               <img
+                className={coverImgClass}
                 src={coverSrc}
                 alt=""
                 onError={(e) => ((e.target as HTMLImageElement).style.display = "none")}
               />
             )}
-            <div className="cover-actions" aria-hidden="true">
-              <button type="button" className="btn btn-xs" disabled style={{ opacity: 1 }} tabIndex={-1}>
+            <div className={coverActionsClass} aria-hidden="true">
+              <button type="button" className={cn("btn btn-xs", coverActionBtnClass)} disabled style={{ opacity: 1 }} tabIndex={-1}>
                 {tr(lang, "更换封面", "Change cover")}
               </button>
-              <button type="button" className="btn btn-xs" disabled style={{ opacity: 1 }} tabIndex={-1}>
+              <button type="button" className={cn("btn btn-xs", coverActionBtnClass)} disabled style={{ opacity: 1 }} tabIndex={-1}>
                 {tr(lang, "移除", "Remove")}
               </button>
             </div>
           </div>
         )}
         <article
-          className={cn("editor-page", hasCover && "has-cover")}
+          className={cn(editorPageClass, hasCover && "has-cover")}
           data-page-width={prefs.pageWidth}
           style={{
             maxWidth: prefs.pageWidth === "narrow" ? 680 : prefs.pageWidth === "wide" ? 920 : 780,
           }}
         >
           {!hasCover && prefs.showCover && (
-            <div className="cover-add-wrap" aria-hidden="true">
+            <div className={coverAddWrapClass} aria-hidden="true">
               <button
                 type="button"
-                className="btn btn-ghost btn-xs cover-add"
+                className={cn("btn btn-ghost btn-xs", coverAddClass)}
                 disabled
                 style={{ opacity: 0 }}
                 tabIndex={-1}
@@ -188,11 +220,11 @@ export function NoteLoadingPreview({
             </div>
           )}
 
-          <div className="editor-head" data-note-head="true">
-            <div className="page-icon">
+          <div className={editorHeadClass} data-note-head="true">
+            <div className={cn(pageIconClass, hasCover && pageIconHasCoverClass)}>
               <button
                 type="button"
-                className="page-icon-input page-icon-button"
+                className={cn(pageIconInputClass, "page-icon-button")}
                 aria-label={tr(lang, "页面图标", "Page icon")}
                 disabled
               >
@@ -201,7 +233,7 @@ export function NoteLoadingPreview({
             </div>
             <textarea
               ref={titleRef}
-              className="title-input"
+              className={titleInputClass}
               value={title}
               rows={1}
               readOnly
@@ -211,7 +243,7 @@ export function NoteLoadingPreview({
           </div>
           <button
             type="button"
-            className="props-toggle"
+            className={propsToggleClass}
             aria-expanded={propsOpen}
             aria-controls="page-props"
             onClick={() => setPropsOpen((v) => !v)}
@@ -224,32 +256,32 @@ export function NoteLoadingPreview({
               Individual controls are disabled/read-only instead, so
               locally known values render at full strength. */}
           {propsOpen && (
-            <fieldset className="props" id="page-props" aria-disabled="true" data-note-props="true">
-              <div className="prop-row">
-                <span className="prop-label">
+            <fieldset className={propsClass} id="page-props" aria-disabled="true" data-note-props="true">
+              <div className={propRowClass}>
+                <span className={propLabelClass}>
                   <AtSign className="size-3.5" />
                   {tr(lang, "别名", "Aliases")}
                 </span>
-                <div className="prop-values">
+                <div className={propValuesClass}>
                   {summary === null ? (
                     <Skeleton style={{ width: 120, height: 12 }} aria-hidden="true" />
                   ) : (
                     <>
                       {(summary.aliases ?? []).length === 0 && (
-                        <span className="prop-empty">{tr(lang, "暂无别名", "No aliases")}</span>
+                        <span className={propEmptyClass}>{tr(lang, "暂无别名", "No aliases")}</span>
                       )}
                       {(summary.aliases ?? []).map((alias) => (
-                        <span key={alias} className="tag-chip alias-chip">
-                          <button type="button" className="alias-copy" disabled>
+                        <span key={alias} className={cn("tag-chip", aliasChipClass)}>
+                          <button type="button" className={aliasCopyClass} disabled>
                             {alias}
                           </button>
-                          <button type="button" disabled aria-label={tr(lang, "移除别名", "Remove alias")}>
+                          <button type="button" className={tagChipRemoveClass} disabled aria-label={tr(lang, "移除别名", "Remove alias")}>
                             <X className="size-3" />
                           </button>
                         </span>
                       ))}
                       <input
-                        className="prop-input prop-add"
+                        className={cn(propInputClass, propAddClass)}
                         placeholder={tr(lang, "+ 添加别名", "+ Add alias")}
                         aria-label={tr(lang, "添加别名", "Add alias")}
                         readOnly
@@ -258,28 +290,28 @@ export function NoteLoadingPreview({
                   )}
                 </div>
               </div>
-              <div className="prop-row">
-                <span className="prop-label">
+              <div className={propRowClass}>
+                <span className={propLabelClass}>
                   <Tag className="size-3.5" />
                   {tr(lang, "标签", "Tags")}
                 </span>
-                <div className="prop-values">
+                <div className={propValuesClass}>
                   {summary === null ? (
                     <Skeleton style={{ width: 180, height: 12 }} aria-hidden="true" />
                   ) : (
                     <>
                       {summary.tags.map((tag) => (
                         <span key={tag} className="tag-chip">
-                          <button type="button" className="alias-copy" disabled>
+                          <button type="button" className={aliasCopyClass} disabled>
                             #{tag}
                           </button>
-                          <button type="button" disabled aria-label={tr(lang, "移除标签", "Remove tag")}>
+                          <button type="button" className={tagChipRemoveClass} disabled aria-label={tr(lang, "移除标签", "Remove tag")}>
                             <X className="size-3" />
                           </button>
                         </span>
                       ))}
                       <input
-                        className="prop-input prop-add"
+                        className={cn(propInputClass, propAddClass)}
                         placeholder={tr(lang, "+ 添加", "+ Add")}
                         aria-label={tr(lang, "添加标签", "Add tag")}
                         readOnly
@@ -288,17 +320,17 @@ export function NoteLoadingPreview({
                   )}
                 </div>
               </div>
-              <div className="prop-row">
-                <span className="prop-label">
+              <div className={propRowClass}>
+                <span className={propLabelClass}>
                   <Clock className="size-3.5" />
                   {tr(lang, "更新时间", "Updated")}
                 </span>
-                <div className="prop-values">
+                <div className={propValuesClass}>
                   {summary === null ? (
                     <Skeleton style={{ width: 200, height: 12 }} aria-hidden="true" />
                   ) : (
                     <span
-                      className="prop-time"
+                      className={propTimeClass}
                       title={`created ${summary.created ?? ""} · updated ${summary.updated ?? ""}`}
                     >
                       {formatDisplay(summary.updated, prefs)}（
@@ -311,7 +343,7 @@ export function NoteLoadingPreview({
               </div>
             </fieldset>
           )}
-          <div className="props-sep" aria-hidden="true" />
+          <div className={propsSepClass} aria-hidden="true" />
           <BodySkeleton excerpt={summary?.excerpt} />
         </article>
       </div>

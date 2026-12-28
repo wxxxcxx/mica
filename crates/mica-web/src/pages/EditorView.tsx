@@ -32,6 +32,44 @@ import { tr } from "@/lib/i18n";
 import { matchesShortcut } from "@/lib/prefs";
 import { formatDate, formatDateTime, formatDisplay } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import {
+  aliasChipClass,
+  aliasCopyClass,
+  coverActionBtnClass,
+  coverActionsClass,
+  coverAddClass,
+  coverAddWrapClass,
+  coverClass,
+  coverEditActionsClass,
+  coverEditClass,
+  coverEditInputClass,
+  coverEditItemClass,
+  coverEditListClass,
+  coverImgClass,
+  editorEmptyClass,
+  editorHeadClass,
+  editorPageClass,
+  editorScrollClass,
+  editorViewClass,
+  pageActionActiveClass,
+  pageActionsClass,
+  pageIconClass,
+  pageIconHasCoverClass,
+  pageIconInputClass,
+  propAddClass,
+  propEmptyClass,
+  propInputClass,
+  propLabelClass,
+  propRowClass,
+  propTimeClass,
+  propValuesClass,
+  propsClass,
+  propsSepClass,
+  propsToggleClass,
+  sourceEditorClass,
+  tagChipRemoveClass,
+  titleInputClass,
+} from "@/lib/homeEditorClasses";
 import { positionKeyboardBarNow, useKeyboardBar } from "@/lib/keyboardBar";
 import { AnchoredPortal, BodyPortal, Modal } from "@/components/ui";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -984,7 +1022,7 @@ export function EditorView({ note }: { note: NoteDetail }) {
   const hasCover = prefs.showCover && cover.trim() !== "";
   const coverEditor = coverEditOpen && (
     <AnchoredPortal
-      className="cover-edit"
+      className={coverEditClass}
       role="dialog"
       ariaLabel={tr(lang, "封面", "Cover")}
       align={hasCover ? "end" : "start"}
@@ -1021,7 +1059,7 @@ export function EditorView({ note }: { note: NoteDetail }) {
         </button>
       </div>
       <input
-        className="cover-edit-input"
+        className={coverEditInputClass}
         value={coverDraft}
         autoFocus
         onChange={(e) => setCoverDraft(e.target.value)}
@@ -1037,7 +1075,7 @@ export function EditorView({ note }: { note: NoteDetail }) {
         aria-label={tr(lang, "封面路径", "Cover path")}
       />
       {attachments.some((item) => item.kind === "image") && (
-        <div className="cover-edit-list">
+        <div className={coverEditListClass}>
           {attachments
             .filter((item) => item.kind === "image")
             .slice(0, 8)
@@ -1045,7 +1083,7 @@ export function EditorView({ note }: { note: NoteDetail }) {
               <button
                 key={item.path}
                 type="button"
-                className="cover-edit-item mono"
+                className={cn(coverEditItemClass, "mono")}
                 onClick={() => {
                   setCover(item.path);
                   setCoverEditOpen(false);
@@ -1056,7 +1094,7 @@ export function EditorView({ note }: { note: NoteDetail }) {
             ))}
         </div>
       )}
-      <div className="cover-edit-actions">
+      <div className={coverEditActionsClass}>
         <button
           type="button"
           className="btn btn-primary btn-xs"
@@ -1075,8 +1113,8 @@ export function EditorView({ note }: { note: NoteDetail }) {
   );
 
   return (
-    <div className="editor-view">
-      <div className={cn("page-actions", (dirty || sourceMode || readingMode || saveState === "error") && "pinned")}>
+    <div className={editorViewClass}>
+      <div className={cn(pageActionsClass, (dirty || sourceMode || readingMode || saveState === "error") && "pinned opacity-100")}>
         <Toggle
           size="sm"
           className="h-[27px] gap-1 px-2 text-xs"
@@ -1103,7 +1141,7 @@ export function EditorView({ note }: { note: NoteDetail }) {
         </Toggle>
         <button
           type="button"
-          className={cn("btn btn-ghost btn-xs", propsOpen && "active")}
+          className={cn("btn btn-ghost btn-xs", propsOpen && pageActionActiveClass)}
           onClick={() => setPropsOpen((v) => !v)}
           aria-expanded={propsOpen}
         >
@@ -1116,7 +1154,7 @@ export function EditorView({ note }: { note: NoteDetail }) {
         </button>
         <button
           type="button"
-          className={cn("btn btn-ghost btn-xs", effectiveSource && "active")}
+          className={cn("btn btn-ghost btn-xs", effectiveSource && pageActionActiveClass)}
           aria-pressed={effectiveSource}
           onClick={toggleSourceMode}
         >
@@ -1130,19 +1168,19 @@ export function EditorView({ note }: { note: NoteDetail }) {
         )}
       </div>
 
-      <div className="editor-scroll" data-scroll-restoration-id="editor-scroll">
+      <div className={editorScrollClass} data-scroll-restoration-id="editor-scroll">
         {hasCover && (
-          <div className="cover">
+          <div className={coverClass}>
             {coverPreset ? (
               <div className="cover-preset-bg" style={{ background: coverPreset.background }} aria-hidden="true" />
             ) : (
-              <img src={coverSrc} alt="" onError={(e) => ((e.target as HTMLImageElement).style.display = "none")} />
+              <img className={coverImgClass} src={coverSrc} alt="" onError={(e) => ((e.target as HTMLImageElement).style.display = "none")} />
             )}
             {!readingMode && (
-            <div className="cover-actions">
+            <div className={coverActionsClass}>
               <button
                 type="button"
-                className="btn btn-xs"
+                className={cn("btn btn-xs", coverActionBtnClass)}
                 onClick={() => {
                   setCoverDraft(cover);
                   setCoverEditOpen((v) => !v);
@@ -1150,7 +1188,7 @@ export function EditorView({ note }: { note: NoteDetail }) {
               >
                 {tr(lang, "更换封面", "Change cover")}
               </button>
-              <button type="button" className="btn btn-xs" onClick={() => setCover("")}>
+              <button type="button" className={cn("btn btn-xs", coverActionBtnClass)} onClick={() => setCover("")}>
                 {tr(lang, "移除", "Remove")}
               </button>
             </div>
@@ -1159,15 +1197,15 @@ export function EditorView({ note }: { note: NoteDetail }) {
           </div>
         )}
         <article
-          className={cn("editor-page", hasCover && "has-cover")}
+          className={cn(editorPageClass, hasCover && "has-cover")}
           data-page-width={prefs.pageWidth}
           style={{ maxWidth: prefs.pageWidth === "narrow" ? 680 : prefs.pageWidth === "wide" ? 920 : 780 }}
         >
           {!hasCover && prefs.showCover && !readingMode && (
-            <div className="cover-add-wrap">
+            <div className={coverAddWrapClass}>
               <button
                 type="button"
-                className="btn btn-ghost btn-xs cover-add"
+                className={cn("btn btn-ghost btn-xs", coverAddClass)}
                 onClick={() => {
                   setCoverDraft(cover);
                   setCoverEditOpen((v) => !v);
@@ -1180,11 +1218,11 @@ export function EditorView({ note }: { note: NoteDetail }) {
             </div>
           )}
 
-          <div className="editor-head">
-            <div className="page-icon">
+          <div className={editorHeadClass}>
+            <div className={cn(pageIconClass, hasCover && pageIconHasCoverClass)}>
               <button
                 type="button"
-                className="page-icon-input page-icon-button"
+                className={cn(pageIconInputClass, "page-icon-button")}
                 aria-label={tr(lang, "页面图标", "Page icon")}
                 aria-expanded={iconEditOpen}
                 disabled={readingMode}
@@ -1218,7 +1256,7 @@ export function EditorView({ note }: { note: NoteDetail }) {
             </div>
             <textarea
               ref={titleInputRef}
-              className="title-input"
+              className={titleInputClass}
               value={title}
               rows={1}
               onChange={(e) => setTitle(e.target.value.replace(/\n/g, ""))}
@@ -1239,7 +1277,7 @@ export function EditorView({ note }: { note: NoteDetail }) {
           </div>
           <button
             type="button"
-            className="props-toggle"
+            className={propsToggleClass}
             aria-expanded={propsOpen}
             aria-controls="page-props"
             onClick={() => setPropsOpen((v) => !v)}
@@ -1249,21 +1287,21 @@ export function EditorView({ note }: { note: NoteDetail }) {
             <ChevronRight className="size-3.5 props-toggle-chev" />
           </button>
           {propsOpen && (
-            <fieldset className="props" id="page-props" disabled={effectiveSource || readingMode}>
-              <div className="prop-row">
-                <span className="prop-label">
+            <fieldset className={propsClass} id="page-props" disabled={effectiveSource || readingMode}>
+              <div className={propRowClass}>
+                <span className={propLabelClass}>
                   <AtSign className="size-3.5" />
                   {tr(lang, "别名", "Aliases")}
                 </span>
-                <div className="prop-values">
+                <div className={propValuesClass}>
                   {aliases.length === 0 && (
-                    <span className="prop-empty">{tr(lang, "暂无别名", "No aliases")}</span>
+                    <span className={propEmptyClass}>{tr(lang, "暂无别名", "No aliases")}</span>
                   )}
                   {aliases.map((alias) => (
-                    <span key={alias} className="tag-chip alias-chip">
+                    <span key={alias} className={cn("tag-chip", aliasChipClass)}>
                       <button
                         type="button"
-                        className="alias-copy"
+                        className={aliasCopyClass}
                         title={tr(lang, `点击复制双链 [[${alias}]]`, `Copy [[${alias}]]`)}
                         onClick={() => {
                           void navigator.clipboard?.writeText(`[[${alias}]]`).then(
@@ -1274,13 +1312,13 @@ export function EditorView({ note }: { note: NoteDetail }) {
                       >
                         {alias}
                       </button>
-                      <button type="button" onClick={() => setAliases((list) => list.filter((item) => item !== alias))} aria-label={tr(lang, "移除别名", "Remove alias")}>
+                      <button type="button" className={tagChipRemoveClass} onClick={() => setAliases((list) => list.filter((item) => item !== alias))} aria-label={tr(lang, "移除别名", "Remove alias")}>
                         <X className="size-3" />
                       </button>
                     </span>
                   ))}
                   <input
-                    className="prop-input prop-add"
+                    className={cn(propInputClass, propAddClass)}
                     value={aliasInput}
                     onChange={(e) => setAliasInput(e.target.value)}
                     onKeyDown={(e) => {
@@ -1296,24 +1334,24 @@ export function EditorView({ note }: { note: NoteDetail }) {
                   />
                 </div>
               </div>
-              <div className="prop-row">
-                <span className="prop-label">
+              <div className={propRowClass}>
+                <span className={propLabelClass}>
                   <Tag className="size-3.5" />
                   {tr(lang, "标签", "Tags")}
                 </span>
-                <div className="prop-values">
+                <div className={propValuesClass}>
                   {tags.map((tag) => (
                     <span key={tag} className="tag-chip">
-                      <button type="button" className="alias-copy" onClick={() => onOpenTag(tag)}>
+                      <button type="button" className={aliasCopyClass} onClick={() => onOpenTag(tag)}>
                         #{tag}
                       </button>
-                      <button type="button" onClick={() => setTags((list) => list.filter((item) => item !== tag))} aria-label={tr(lang, "移除标签", "Remove tag")}>
+                      <button type="button" className={tagChipRemoveClass} onClick={() => setTags((list) => list.filter((item) => item !== tag))} aria-label={tr(lang, "移除标签", "Remove tag")}>
                         <X className="size-3" />
                       </button>
                     </span>
                   ))}
                   <input
-                    className="prop-input prop-add"
+                    className={cn(propInputClass, propAddClass)}
                     value={tagInput}
                     onChange={(e) => setTagInput(e.target.value)}
                     onKeyDown={(e) => {
@@ -1329,14 +1367,14 @@ export function EditorView({ note }: { note: NoteDetail }) {
                   />
                 </div>
               </div>
-              <div className="prop-row">
-                <span className="prop-label">
+              <div className={propRowClass}>
+                <span className={propLabelClass}>
                   <Clock className="size-3.5" />
                   {tr(lang, "更新时间", "Updated")}
                 </span>
-                <div className="prop-values">
+                <div className={propValuesClass}>
                   <span
-                    className="prop-time"
+                    className={propTimeClass}
                     title={`created ${note.created ?? ""} · updated ${note.updated ?? ""}`}
                   >
                     {formatDisplay(note.updated, prefs)}（{formatDateTime(note.updated, prefs)}）
@@ -1347,7 +1385,7 @@ export function EditorView({ note }: { note: NoteDetail }) {
               </div>
             </fieldset>
           )}
-          <div className="props-sep" aria-hidden="true" />
+          <div className={propsSepClass} aria-hidden="true" />
           {guarded && (
             <Alert className="guard-banner my-3.5 mb-1">
               <TriangleAlert aria-hidden="true" />
@@ -1373,7 +1411,7 @@ export function EditorView({ note }: { note: NoteDetail }) {
           {effectiveSource ? (
             <textarea
               ref={sourceRef}
-              className="source-editor"
+              className={sourceEditorClass}
               value={sourceText ?? body}
               onChange={(e) => {
                 sourceUndoRef.current.redo = [];
@@ -1577,7 +1615,7 @@ export function EditorView({ note }: { note: NoteDetail }) {
 export function EditorEmpty() {
   const { lang } = useTranslation();
   return (
-    <div className="editor-empty">
+    <div className={editorEmptyClass}>
       <h2>{tr(lang, "选择一篇笔记开始编辑", "Choose a note to start editing")}</h2>
       <p>{tr(lang, "或者从搜索面板新建一篇。", "Or create a new note from the search palette.")}</p>
     </div>

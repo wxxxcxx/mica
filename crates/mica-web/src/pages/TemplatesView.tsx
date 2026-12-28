@@ -24,6 +24,7 @@ import type { TemplateDetail, TemplateInfo } from "@/lib/types";
 import { tr } from "@/lib/i18n";
 import { formatDisplay } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { emptyStateClass } from "@/lib/homeEditorClasses";
 import { errorMessage } from "@/lib/errorMessage";
 import {
   buildTemplateContent,
@@ -1043,7 +1044,7 @@ export function TemplatesView() {
       {showSkeleton && <TemplatesSkeleton />}
 
       {!loading && templates.length === 0 && (
-        <div className="empty-state tpl-empty">
+        <div className={cn(emptyStateClass, "tpl-empty")}>
           <div className="e-ic" aria-hidden="true">
             🗂️
           </div>
@@ -1064,7 +1065,7 @@ export function TemplatesView() {
       )}
 
       {!loading && templates.length > 0 && visibleTemplates.length === 0 && (
-        <div className="empty-state tpl-empty">
+        <div className={cn(emptyStateClass, "tpl-empty")}>
           <div className="e-ic" aria-hidden="true">
             🗂️
           </div>

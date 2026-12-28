@@ -2,6 +2,19 @@ import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { usePreferences } from "@/app/preferences";
 import { cn } from "@/lib/utils";
+import {
+  cardGridClass,
+  favItemClass,
+  favListClass,
+  homeColsClass,
+  homeHealthCardClass,
+  homeIndexCardClass,
+  homeTagCloudClass,
+  magicCardClass,
+  secHClass,
+  statCardClass,
+  statGridClass,
+} from "@/lib/homeEditorClasses";
 
 // Skeleton placeholders for data surfaces, built from the official
 // shadcn Skeleton (ui/skeleton). Each layout reuses the real surface's
@@ -87,9 +100,9 @@ function Lines({ count, h = 12, gap = 9 }: { count: number; h?: number; gap?: nu
 export function HomeDataSkeleton() {
   return (
     <Shell>
-      <div className="stat-grid">
+      <div className={statGridClass}>
         {Array.from({ length: 4 }, (_, i) => (
-          <div key={i} className="stat-card">
+          <div key={i} className={statCardClass}>
             <Bar w="46%" h={24} />
             <div className="mt-[7px]">
               <Bar w="64%" h={10} />
@@ -97,16 +110,16 @@ export function HomeDataSkeleton() {
           </div>
         ))}
       </div>
-      <div className="home-cols">
+      <div className={homeColsClass}>
         <div>
-          <h2 className="sec-h">
+          <h2 className={secHClass}>
             <Bar w="96px" h={14} />
           </h2>
-          <div className="card-grid">
+          <div className={cardGridClass}>
             {Array.from({ length: 6 }, (_, i) => (
               <div
                 key={i}
-                className="magic-card rounded-[13px] border border-[var(--border)] bg-[var(--card)] shadow-[var(--shadow-sm)]"
+                className={cn(magicCardClass, "rounded-[13px] border border-[var(--border)] bg-[var(--card)] shadow-[var(--shadow-sm)]")}
               >
                 <Skeleton className="mb-[11px] size-[26px] rounded-[6px]" />
                 <Bar w={i % 2 ? "58%" : "72%"} h={14} />
@@ -120,22 +133,22 @@ export function HomeDataSkeleton() {
               </div>
             ))}
           </div>
-          <h2 className="sec-h sec-h-tags">
+          <h2 className={cn(secHClass, "sec-h-tags mt-[30px]")}>
             <Bar w="84px" h={14} />
           </h2>
-          <div className="tag-cloud">
+          <div className={homeTagCloudClass}>
             {[64, 84, 52, 96, 58, 76].map((w, i) => (
               <Skeleton key={i} className="h-[26px] rounded-full" style={{ width: w }} />
             ))}
           </div>
         </div>
         <div>
-          <h2 className="sec-h">
+          <h2 className={secHClass}>
             <Bar w="72px" h={14} />
           </h2>
-          <div className="fav-list">
+          <div className={favListClass}>
             {Array.from({ length: 8 }, (_, i) => (
-              <div key={i} className="fav-item">
+              <div key={i} className={favItemClass}>
                 <Skeleton className="size-[28px] shrink-0 rounded-[8px]" />
                 <div className="flex min-w-0 flex-1 flex-col gap-[6px]">
                   <Bar w={LINE_WIDTHS[i % LINE_WIDTHS.length]} h={11} />
@@ -144,11 +157,11 @@ export function HomeDataSkeleton() {
               </div>
             ))}
           </div>
-          <div className="index-card home-index-card">
+          <div className={homeIndexCardClass}>
             <Bar w="62%" h={13} />
             <Bar w="84%" h={10} className="mt-[8px]" />
           </div>
-          <div className="index-card health-card home-health-card">
+          <div className={homeHealthCardClass}>
             <Bar w="48%" h={13} />
             <Bar w="88%" h={10} className="mt-[8px]" />
             <Bar w="76%" h={10} className="mt-[7px]" />
@@ -274,9 +287,9 @@ export function AttachmentsSkeleton() {
 export function HealthSkeleton() {
   return (
     <Shell>
-      <div className="stat-grid health-stats">
+      <div className={cn(statGridClass, "health-stats")}>
         {Array.from({ length: 7 }, (_, i) => (
-          <div key={i} className="stat-card">
+          <div key={i} className={statCardClass}>
             <Bar w="44px" h={18} />
             <Bar w="72%" h={10} className="mt-[6px]" />
           </div>

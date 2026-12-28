@@ -1,6 +1,8 @@
 import type { EditorHostRef } from "../host";
 import { splitWikiInner, joinWiki } from "./shared";
 import { Node, mergeAttributes } from "@tiptap/core";
+import { cn } from "@/lib/utils";
+import { wikilinkClass, wikilinkUnresolvedClass } from "@/lib/homeEditorClasses";
 import { NodeViewWrapper, ReactNodeViewRenderer, type ReactNodeViewProps } from "@tiptap/react";
 
 // ---------------------------------------------------------------- WikiLink
@@ -13,7 +15,7 @@ function WikiLinkView({ node, hostRef }: ReactNodeViewProps & { hostRef: EditorH
     <NodeViewWrapper as="span" className="mica-wikilink-wrap">
       <button
         type="button"
-        className={unresolved ? "wikilink unresolved" : "wikilink"}
+        className={cn(wikilinkClass, unresolved && wikilinkUnresolvedClass)}
         title={unresolved ? target : undefined}
         onMouseDown={(event) => event.preventDefault()}
         onClick={() => host.ui.openWiki(target, false)}

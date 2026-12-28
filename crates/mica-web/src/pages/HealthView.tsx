@@ -12,6 +12,14 @@ import { useReducedMotion } from "motion/react";
 import { ConfirmModal } from "@/components/ui";
 import { NumberTicker } from "@/components/ui/number-ticker";
 import { HealthSkeleton, useDelayedSkeleton } from "@/components/LoadingSkeleton";
+import {
+  emptyIconClass,
+  emptyStateSmallClass,
+  statCardClass,
+  statGridClass,
+  statLabelClass,
+  statNumClass,
+} from "@/lib/homeEditorClasses";
 
 type RepairPrompt = {
   issueId: string;
@@ -77,7 +85,7 @@ export function HealthView() {
       {showSkeleton && <HealthSkeleton />}
       {report && (
         <>
-          <div className="stat-grid health-stats">
+          <div className={cn(statGridClass, "health-stats")}>
             <HealthStat label={tr(lang, "笔记总数", "Notes")} value={report.summary.total_notes} />
             <HealthStat label={tr(lang, "死链", "Broken links")} value={report.summary.broken_link_count} warn={report.summary.broken_link_count > 0} />
             <HealthStat label={tr(lang, "歧义链接", "Ambiguous links")} value={report.summary.ambiguous_link_count} warn={report.summary.ambiguous_link_count > 0} />
@@ -87,8 +95,8 @@ export function HealthView() {
             <HealthStat label={tr(lang, "解析错误", "Parse errors")} value={report.summary.diagnostic_count} warn={report.summary.diagnostic_count > 0} />
           </div>
           {healthIssueCount(report) === 0 && (report.file_diagnostics?.length ?? 0) === 0 && (
-            <div className="empty-state small">
-              <div className="empty-icon">✅</div>
+            <div className={emptyStateSmallClass}>
+              <div className={emptyIconClass}>✅</div>
               <h3>{tr(lang, "库很健康", "Vault is healthy")}</h3>
               <p>{tr(lang, "没有死链、孤儿、缺失附件或解析错误。", "No broken links, orphans, missing attachments or parse errors.")}</p>
             </div>
@@ -234,11 +242,11 @@ export function HealthView() {
 function HealthStat({ label, value, warn }: { label: string; value: number; warn?: boolean }) {
   const reducedMotion = useReducedMotion();
   return (
-    <div className={cn("stat-card", warn && "warn")}>
-      <div className="stat-num">
+    <div className={cn(statCardClass, warn && "warn")}>
+      <div className={statNumClass}>
         {reducedMotion ? value.toLocaleString() : <NumberTicker value={value} className="tracking-normal text-inherit dark:text-inherit" />}
       </div>
-      <div className="stat-label">{label}</div>
+      <div className={statLabelClass}>{label}</div>
     </div>
   );
 }
