@@ -7,9 +7,15 @@
 /* tw-animate-css ships Tailwind v4 @utility syntax; it must be imported
    here so the Tailwind compiler registers its utilities. */
 @import "tw-animate-css";
+/* Residual component utilities (batch 5): @utility definitions migrated
+   from the SCSS partials; imported here so Tailwind registers them. */
+@import "./styles/utilities.css";
 /* Never scan build output for class candidates: dist CSS contains every
    utility name, which would make rebuilds grow (non-idempotent). */
 @source not "../dist";
+/* Migrated classes with no literal candidate in source (dead or
+   dynamically composed); keep their utilities generated as before. */
+@source inline("cmd-group inbox-day tag-family var-chip callout-title");
 
 @custom-variant dark (&:where(html[data-theme="dark"], html[data-theme="dark"] *));
 
