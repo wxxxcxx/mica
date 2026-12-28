@@ -334,8 +334,8 @@ function AppShell() {
 
   if (authLoading) {
     return (
-      <div className="boot-screen">
-        <img className="logo" src="/favicon.svg" alt="Mica" />
+      <div className="boot-screen flex h-dvh flex-col items-center justify-center gap-2.5 text-muted-foreground">
+        <img className="logo block size-7 shrink-0 rounded-lg transition-transform duration-[240ms] ease-[cubic-bezier(0.34,1.56,0.64,1)] group-hover:-rotate-6 group-hover:scale-[1.07] motion-reduce:transition-none motion-reduce:group-hover:transform-none" src="/favicon.svg" alt="Mica" />
         <p>{tr(lang, "正在打开笔记库…", "Opening your vault…")}</p>
       </div>
     );
@@ -359,14 +359,14 @@ function AppShell() {
     <EditorProvider value={editorValue}>
     <SearchProvider value={searchValue}>
     <TooltipProvider delayDuration={420}>
-    <div data-view={view} className={cn("app", prefs.compact && "compact", !sidebarOpen && "sidebar-collapsed")}>
+    <div data-view={view} className={cn("app flex h-dvh overflow-hidden bg-background text-foreground [&.compact_.tree-row]:min-h-[23px]! [&.sidebar-collapsed_.sidebar]:hidden", prefs.compact && "compact", !sidebarOpen && "sidebar-collapsed")}>
       <Sidebar
         mobileOpen={mobileSidebar}
         onCloseMobile={() => setMobileSidebar(false)}
         onCollapse={() => setSidebarOpen(false)}
       />
 
-      <div className="center-col">
+      <div className="center-col flex h-full min-w-0 flex-1 flex-col">
         <Topbar
           mobileNavOpen={mobileSidebar}
           sidebarHidden={!sidebarOpen}
@@ -400,7 +400,7 @@ function AppShell() {
           }
         />
 
-        <div className="main-area">
+        <div className="main-area flex min-h-0 flex-1">
           <div
             className="scroll-wrap"
             onScrollCapture={(event) => {
@@ -427,7 +427,7 @@ function AppShell() {
             <main
               ref={mainRef}
               data-scroll-restoration-id="main-scroll"
-              className={cn("main-scroll", isPrimaryView && "has-tabbar", view === "search" && "no-scroll")}
+              className={cn("main-scroll min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain [-webkit-overflow-scrolling:touch] [&.no-scroll]:overflow-hidden [&.has-tabbar.no-scroll]:pb-0!", isPrimaryView && "has-tabbar", view === "search" && "no-scroll")}
             >
             <MainTransition
               key={mainTransitionKey}
@@ -444,17 +444,17 @@ function AppShell() {
             // skeleton instead of showing the previous note's
             // outline/counts or collapsing the editor column.
             <aside
-              className="right-panel"
+              className="right-panel flex min-h-0 w-72 shrink-0 flex-col border-l border-[color:var(--border)] bg-background"
               aria-busy="true"
               aria-label={tr(lang, "右侧面板", "Right panel")}
               data-right-panel-skeleton="true"
             >
-              <div className="rp-tabs" aria-hidden="true">
+              <div className="rp-tabs mx-3 mt-2.5 mb-1 flex h-auto! w-auto items-center gap-0.5 rounded-lg bg-secondary p-[3px] [&>button]:h-[27px] [&>button]:min-h-[27px] [&>button]:flex-1 [&>button]:gap-1 [&>button]:rounded-md [&>button]:text-[13px] [&>button]:font-medium [&>button]:whitespace-nowrap [&>button]:text-muted-foreground [&>button]:transition-[background-color,color] [&>button]:duration-150 [&>button:hover]:text-muted-foreground [&>button.active]:bg-card [&>button.active]:text-foreground [&>button.active]:shadow-[var(--shadow-sm)] [&>button.active:hover]:text-foreground" aria-hidden="true">
                 <Skeleton className="h-[27px] flex-1 rounded-[6px]" />
                 <Skeleton className="h-[27px] flex-1 rounded-[6px]" />
                 <Skeleton className="h-[27px] flex-1 rounded-[6px]" />
               </div>
-              <div className="rp-scroll" aria-hidden="true">
+              <div className="rp-scroll flex-1 overflow-y-auto pt-2.5 pr-[max(14px,env(safe-area-inset-right,0px))] pb-[30px] pl-3.5" aria-hidden="true">
                 <div className="flex flex-col gap-[12px] pt-[6px]">
                   {["72%", "88%", "56%", "80%", "64%"].map((w) => (
                     <Skeleton key={w} style={{ width: w, height: 12 }} />

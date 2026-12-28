@@ -123,7 +123,7 @@ export function HomeDataSkeleton() {
           <h2 className="sec-h sec-h-tags">
             <Bar w="84px" h={14} />
           </h2>
-          <div className="tag-cloud">
+          <div className="tag-cloud flex flex-wrap gap-1 px-1.5 pt-0.5 pb-1.5">
             {[64, 84, 52, 96, 58, 76].map((w, i) => (
               <Skeleton key={i} className="h-[26px] rounded-full" style={{ width: w }} />
             ))}
@@ -144,11 +144,11 @@ export function HomeDataSkeleton() {
               </div>
             ))}
           </div>
-          <div className="index-card home-index-card">
+          <div className="index-card home-index-card mx-0.5 my-1.5 flex w-full flex-col gap-1.5 rounded-[9px] border border-[color:var(--border)] bg-card px-2.5 py-[9px] text-left text-xs shadow-[var(--shadow-sm)]">
             <Bar w="62%" h={13} />
             <Bar w="84%" h={10} className="mt-[8px]" />
           </div>
-          <div className="index-card health-card home-health-card">
+          <div className="index-card health-card home-health-card mx-0.5 my-1.5 flex w-full flex-col gap-1.5 rounded-[9px] border border-[color:var(--border)] bg-card px-2.5 py-[9px] text-left text-xs shadow-[var(--shadow-sm)]">
             <Bar w="48%" h={13} />
             <Bar w="88%" h={10} className="mt-[8px]" />
             <Bar w="76%" h={10} className="mt-[7px]" />
@@ -455,7 +455,7 @@ export function SidebarRowsSkeleton({ rows = 5 }: { rows?: number }) {
 
 export function SidebarTagsSkeleton() {
   return (
-    <Shell className="sb-tag-cloud">
+    <Shell className="sb-tag-cloud flex flex-wrap gap-1 px-1.5 pt-0.5 pb-1.5">
       {[64, 84, 52, 96, 58, 76].map((w, i) => (
         <Skeleton key={i} className="h-[24px] rounded-full" style={{ width: w }} />
       ))}

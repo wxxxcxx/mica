@@ -66,3 +66,11 @@
   65%, 85% { transform: translateZ(0) rotate(270deg); }
   100% { transform: translateZ(0) rotate(360deg); }
 }
+
+/* Shell keyframes (SCSS batch 3): referenced by arbitrary animate-[...]
+   utilities on the sidebar index card / progress bar. */
+@keyframes dot-pulse { 50% { opacity: 0.35; } }
+@keyframes progress-indeterminate {
+  0% { transform: translateX(-110%); }
+  100% { transform: translateX(280%); }
+}

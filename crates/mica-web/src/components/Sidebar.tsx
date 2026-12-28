@@ -33,6 +33,7 @@ import {
   SidebarTagsSkeleton,
   useDelayedSkeleton,
 } from "@/components/LoadingSkeleton";
+import { Button } from "@/components/ui/button";
 
 export type ViewName =
   | "home"
@@ -127,11 +128,11 @@ export function Sidebar({ mobileOpen, onCloseMobile, onCollapse }: { mobileOpen:
   return (
     <>
       {mobileOpen && <div className="sidebar-scrim" onClick={onCloseMobile} />}
-      <aside className={cn("sidebar", prefs.compact && "compact", mobileOpen && "mobile-open")}>
-        <div className="sb-top">
-          <button type="button" className="brand" onClick={() => onNavigate("home")}>
-            <img className="logo" src="/favicon.svg" alt="" aria-hidden="true" />
-            <span className="brand-name">Mica</span>
+      <aside className={cn("sidebar relative z-20 flex min-h-0 w-[286px] shrink-0 flex-col border-r border-[color:var(--border)] bg-[var(--sidebar)] pt-[calc(10px+env(safe-area-inset-top,0px))] pr-2 pb-[calc(8px+env(safe-area-inset-bottom,0px))] pl-[max(8px,env(safe-area-inset-left,0px))]", prefs.compact && "compact w-[258px]!", mobileOpen && "mobile-open")}>
+        <div className="sb-top flex items-center justify-between px-1.5 pt-0.5 pb-2">
+          <button type="button" className="brand group flex items-center gap-2" onClick={() => onNavigate("home")}>
+            <img className="logo block size-7 shrink-0 rounded-lg transition-transform duration-[240ms] ease-[cubic-bezier(0.34,1.56,0.64,1)] group-hover:-rotate-6 group-hover:scale-[1.07] motion-reduce:transition-none motion-reduce:group-hover:transform-none" src="/favicon.svg" alt="" aria-hidden="true" />
+            <span className="brand-name text-base font-bold tracking-[-0.01em]">Mica</span>
           </button>
           <div className="sb-top-actions">
             <IconButton title={tr(lang, "收起侧边栏", "Hide sidebar")} onClick={onCollapse} className="desktop-only">
@@ -140,7 +141,7 @@ export function Sidebar({ mobileOpen, onCloseMobile, onCollapse }: { mobileOpen:
           </div>
         </div>
 
-        <button type="button" className="sb-search" onClick={onOpenSearch}>
+        <button type="button" className="sb-search mx-0.5 mb-2 flex h-8 items-center gap-[7px] rounded-[7px] border border-[color:var(--border)] bg-card px-[9px] text-[13px] text-muted-foreground [&>span]:min-w-0 [&>span]:flex-1 [&>span]:truncate [&>span]:text-left" onClick={onOpenSearch}>
           <Search className="size-4" />
           <span>{tr(lang, "搜索笔记或命令…", "Search notes or commands…")}</span>
           <kbd>⌘K</kbd>
@@ -150,20 +151,20 @@ export function Sidebar({ mobileOpen, onCloseMobile, onCollapse }: { mobileOpen:
           <ProgressiveBlur ref={sbPblurTopRef} position="top" height="72px" blurLevels={[0.5, 1, 2, 4, 8, 12, 20, 32]} />
           <ProgressiveBlur ref={sbPblurBotRef} position="bottom" height="72px" blurLevels={[0.5, 1, 2, 4, 8, 12, 20, 32]} />
           <div ref={sbScrollRef} className="sb-scroll" onScroll={updateSbBlur}>
-        <nav className="main-nav" aria-label={tr(lang, "主导航", "Main navigation")}>
+        <nav className="main-nav mb-1.5 flex flex-col gap-px" aria-label={tr(lang, "主导航", "Main navigation")}>
           {navItems.map((item) => (
             <button
               key={item.id}
               type="button"
-              className={cn("nav-item", view === item.id && "active")}
+              className={cn("nav-item relative flex min-h-[30px] items-center gap-2 rounded-md px-2 text-left text-[13.5px] text-foreground hover:bg-[var(--sidebar-hover)] [&.active]:bg-[var(--sidebar-active)] [&.active]:font-semibold", view === item.id && "active")}
               onClick={() => {
                 onNavigate(item.id);
                 onCloseMobile();
               }}
             >
               {item.icon}
-              <span className="nav-label">{item.label}</span>
-              {!!item.count && <span className="nav-count">{item.count}</span>}
+              <span className="nav-label flex-1">{item.label}</span>
+              {!!item.count && <span className="nav-count rounded-full bg-secondary px-1.5 py-px text-[11px] text-muted-foreground">{item.count}</span>}
               {item.countReady === false && item.count !== undefined && showSkeleton && (
                 <PillSkeleton className="ml-auto h-[16px] w-[22px]" />
               )}
@@ -171,9 +172,9 @@ export function Sidebar({ mobileOpen, onCloseMobile, onCollapse }: { mobileOpen:
           ))}
         </nav>
 
-        <div className="sb-section-label">
+        <div className="sb-section-label flex items-center gap-1.5 px-2 pt-1.5 pb-[3px] text-[11px] font-[650] tracking-[0.04em] text-muted-foreground uppercase">
           {tr(lang, "收藏", "Favorites")}
-          {favorites.length > 0 && <span className="nav-count">{notes.filter((note) => note.favorite).length}</span>}
+          {favorites.length > 0 && <span className="nav-count rounded-full bg-secondary px-1.5 py-px text-[11px] text-muted-foreground">{notes.filter((note) => note.favorite).length}</span>}
         </div>
         <div className="sb-favorites">
           {favorites.map((note) => (
@@ -209,12 +210,12 @@ export function Sidebar({ mobileOpen, onCloseMobile, onCollapse }: { mobileOpen:
         />
         )}
 
-        <div className="sb-tags">
-          <div className="sb-section-label">
+        <div className="sb-tags border-t border-[color:var(--border)] pt-1">
+          <div className="sb-section-label flex items-center gap-1.5 px-2 pt-1.5 pb-[3px] text-[11px] font-[650] tracking-[0.04em] text-muted-foreground uppercase">
             {tr(lang, "标签", "Tags")}
-            <button
+            <Button variant="ghost" size="icon"
               type="button"
-              className="mini-btn ml-auto"
+              className="mini-btn ml-auto size-[22px] shrink-0 rounded text-muted-foreground hover:bg-[var(--sidebar-active)] hover:text-foreground [&_svg:not([class*='size-'])]:size-auto"
               title={tr(lang, "标签管理", "Manage tags")}
               aria-label={tr(lang, "标签管理", "Manage tags")}
               onClick={() => {
@@ -223,9 +224,9 @@ export function Sidebar({ mobileOpen, onCloseMobile, onCollapse }: { mobileOpen:
               }}
             >
               <SlidersHorizontal className="size-3.5" />
-            </button>
+            </Button>
           </div>
-          <div className="sb-tag-cloud">
+          <div className="sb-tag-cloud flex flex-wrap gap-1 px-1.5 pt-0.5 pb-1.5">
             {visibleTags.map((tag) => {
               const ratio = tag.count / maxCount;
               const tier = ratio >= 0.66 ? "xl" : ratio >= 0.4 ? "lg" : ratio >= 0.22 ? "md" : "sm";
@@ -238,7 +239,7 @@ export function Sidebar({ mobileOpen, onCloseMobile, onCollapse }: { mobileOpen:
                 <button
                   key={tag.tag}
                   type="button"
-                  className={cn("tag-badge", `tier-${tier}`, tag.tag === activeTag && "active")}
+                  className={cn("tag-badge inline-flex items-center gap-1 rounded-full border border-transparent bg-secondary px-[7px] py-0.5 text-[11.5px] whitespace-nowrap text-secondary-foreground hover:border-[color:var(--border-strong)] [&>span]:text-[10px] [&>span]:text-muted-foreground [&.tier-xl]:text-[13px] [&.tier-lg]:text-xs [&.tier-md]:text-[11.5px] [&.tier-sm]:text-[10.5px] [&.active]:bg-primary [&.active]:text-primary-foreground", `tier-${tier}`, tag.tag === activeTag && "active")}
                   aria-pressed={tag.tag === activeTag}
                   title={`${tr(lang, "搜索", "Search")} #${tag.tag} · ${meta}${tag.last_used ? ` · ${formatDateTime(tag.last_used, prefs)}` : ""}`}
                   aria-label={`${tr(lang, "搜索标签", "Search tag")} #${tag.tag}，${meta}`}
@@ -251,7 +252,7 @@ export function Sidebar({ mobileOpen, onCloseMobile, onCollapse }: { mobileOpen:
             {sortedTags.length > 6 && (
               <button
                 type="button"
-                className="tag-badge tier-md tag-cloud-more"
+                className="tag-badge tier-md tag-cloud-more inline-flex items-center gap-1 rounded-full border border-transparent bg-secondary px-[7px] py-0.5 text-[11.5px] whitespace-nowrap text-secondary-foreground hover:border-[color:var(--border-strong)] [&>span]:text-[10px] [&>span]:text-muted-foreground [&.tier-xl]:text-[13px] [&.tier-lg]:text-xs [&.tier-md]:text-[11.5px] [&.tier-sm]:text-[10.5px] [&.active]:bg-primary [&.active]:text-primary-foreground border-dashed border-[color:var(--border-strong)] text-muted-foreground"
                 aria-expanded={showAllTags}
                 title={
                   showAllTags
@@ -267,7 +268,7 @@ export function Sidebar({ mobileOpen, onCloseMobile, onCollapse }: { mobileOpen:
               (!collectionReady.tags ? (
                 showSkeleton && <SidebarTagsSkeleton />
               ) : (
-                <span className="muted-text">{tr(lang, "还没有标签", "No tags yet")}</span>
+                <span className="muted-text text-[12.5px] text-muted-foreground">{tr(lang, "还没有标签", "No tags yet")}</span>
               ))}
           </div>
         </div>
@@ -275,9 +276,9 @@ export function Sidebar({ mobileOpen, onCloseMobile, onCollapse }: { mobileOpen:
           </div>
         </div>
 
-        <div className={cn("index-card relative", (reindexing || indexStatus?.rebuilding) && "syncing")}>
-          <div className="index-card-head">
-            <span className={cn("dot-live", reindexing && "busy", indexStatus?.needs_rebuild && "warn")} />
+        <div className={cn("index-card relative mx-0.5 my-1.5 flex w-full flex-col gap-1.5 rounded-[9px] border border-[color:var(--border)] bg-card px-2.5 py-[9px] text-left text-xs shadow-[var(--shadow-sm)]", (reindexing || indexStatus?.rebuilding) && "syncing")}>
+          <div className="index-card-head flex items-center gap-1.5">
+            <span className={cn("dot-live size-[7px] shrink-0 rounded-full bg-[#0f7b6c] [&.busy]:animate-[dot-pulse_1.2s_infinite] [&.busy]:bg-[var(--brand1)] [&.warn]:bg-[var(--brand3)]", reindexing && "busy", indexStatus?.needs_rebuild && "warn")} />
             <span className="font-semibold">
               {reindexing || indexStatus?.rebuilding
                 ? tr(lang, "正在重建索引…", "Rebuilding index…")
@@ -285,11 +286,11 @@ export function Sidebar({ mobileOpen, onCloseMobile, onCollapse }: { mobileOpen:
                   ? tr(lang, "建议重建索引", "Rebuild recommended")
                   : tr(lang, "索引就绪", "Index ready")}
             </span>
-            <span className="mono index-count">{indexStatus?.note_count ?? notes.length}</span>
+            <span className="mono index-count ml-auto text-[11px] text-muted-foreground">{indexStatus?.note_count ?? notes.length}</span>
           </div>
           {(reindexing || indexStatus?.rebuilding) && (
             <Progress
-              className="progress indeterminate"
+              className="progress indeterminate h-1 rounded-[99px] bg-secondary [&>[data-slot=progress-indicator]]:bg-[linear-gradient(90deg,var(--brand1),var(--brand2))] [&.indeterminate>[data-slot=progress-indicator]]:w-[40%] [&.indeterminate>[data-slot=progress-indicator]]:animate-[progress-indeterminate_1.15s_var(--ease-out)_infinite]"
               data-loading="true"
               value={null}
               aria-label={tr(lang, "正在重建索引", "Rebuilding index")}
@@ -298,7 +299,7 @@ export function Sidebar({ mobileOpen, onCloseMobile, onCollapse }: { mobileOpen:
           {(reindexing || indexStatus?.rebuilding) && (
             <BorderBeam size={90} duration={1.9} borderWidth={1.2} colorFrom="var(--brand1)" colorTo="var(--brand2)" />
           )}
-          <div className="index-card-foot">
+          <div className="index-card-foot flex items-center justify-between gap-1.5 text-[10.5px] text-muted-foreground">
             <span>
               {indexStatus
                 ? `${tr(lang, "上次重建", "Last rebuilt")} ${formatDateTime(indexStatus.last_rebuilt_at, prefs)}`
@@ -307,7 +308,7 @@ export function Sidebar({ mobileOpen, onCloseMobile, onCollapse }: { mobileOpen:
             {reindexing ? (
               <ShimmerButton
                 type="button"
-                className="sync-btn"
+                className="sync-btn inline-flex items-center gap-1 rounded-[5px] border border-[color:var(--border-strong)] bg-card px-1.5 py-0.5 text-[11px] text-foreground hover:bg-accent"
                 background="var(--card)"
                 shimmerColor="var(--brand1)"
                 borderRadius="8px"
@@ -318,28 +319,28 @@ export function Sidebar({ mobileOpen, onCloseMobile, onCollapse }: { mobileOpen:
                 {tr(lang, "重建中…", "Rebuilding…")}
               </ShimmerButton>
             ) : (
-              <button type="button" className="sync-btn" onClick={onReindex}>
+              <Button variant="ghost" type="button" className="sync-btn h-auto inline-flex items-center gap-1 rounded-[5px] border border-[color:var(--border-strong)] bg-card px-1.5 py-0.5 text-[11px] text-foreground hover:bg-accent" onClick={onReindex}>
                 <RefreshCw className="size-3.5" />
                 {tr(lang, "重建索引", "Rebuild")}
-              </button>
+              </Button>
             )}
           </div>
         </div>
 
-        <div className="sb-user-wrap">
+        <div className="sb-user-wrap relative mt-0.5 border-t border-[color:var(--border)] pt-1.5">
           <button
             type="button"
-            className="sb-user" data-dropdown-trigger
+            className="sb-user flex w-full items-center gap-2 rounded-[7px] px-1.5 py-[5px] text-left hover:bg-[var(--sidebar-hover)]" data-dropdown-trigger
             aria-haspopup="menu"
             aria-expanded={userMenu}
             onClick={() => setUserMenu((v) => !v)}
           >
-            <span className="avatar">{(displayName[0] ?? "M").toUpperCase()}</span>
-            <span className="sb-user-text">
+            <span className="avatar inline-flex size-[26px] shrink-0 items-center justify-center rounded-full bg-[linear-gradient(135deg,var(--brand1),var(--brand2))] text-xs font-bold text-white">{(displayName[0] ?? "M").toUpperCase()}</span>
+            <span className="sb-user-text flex min-w-0 flex-1 flex-col [&>strong]:truncate [&>strong]:text-[12.5px] [&>span]:text-[10.5px] [&>span]:text-muted-foreground">
               <strong>{displayName}</strong>
               <span>{tr(lang, "本地笔记库", "Local vault")}</span>
             </span>
-            {healthCount > 0 && <span className="health-badge">{healthCount}</span>}
+            {healthCount > 0 && <span className="health-badge rounded-full bg-secondary px-1.5 py-px text-[11px] text-muted-foreground">{healthCount}</span>}
           </button>
           <Dropdown open={userMenu} onClose={() => setUserMenu(false)} className="user-menu">
             <button type="button" className={cn("menu-item", view === "health" && "active")} aria-current={view === "health" ? "page" : undefined} onClick={() => { setUserMenu(false); onNavigate("health"); onCloseMobile(); }}>
@@ -369,7 +370,7 @@ export function Sidebar({ mobileOpen, onCloseMobile, onCollapse }: { mobileOpen:
           </Dropdown>
         </div>
         {indexStatus?.diagnostics && indexStatus.diagnostics.length > 0 && (
-          <div className="sb-diag" title={indexStatus.diagnostics.map((d) => `${d.path}: ${d.message}`).join("\n")}>
+          <div className="sb-diag flex items-center gap-[5px] px-2 pt-1 text-[10.5px] text-[#b45309]" title={indexStatus.diagnostics.map((d) => `${d.path}: ${d.message}`).join("\n")}>
             <AlertTriangle className="size-3.5" />
             {tr(lang, `${indexStatus.diagnostics.length} 个文件未纳入索引`, `${indexStatus.diagnostics.length} file(s) skipped`)}
           </div>

@@ -40,6 +40,7 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Slider } from "@/components/ui/slider";
 import { PillSkeleton, useDelayedSkeleton } from "@/components/LoadingSkeleton";
+import { Button } from "@/components/ui/button";
 
 const LINE_HEIGHTS = ["compact", "standard", "loose"] as const;
 
@@ -302,7 +303,7 @@ export function SettingsView() {
     if (!source || source === "default" || source === "file") return null;
     // Locked by the deployment: say so plainly, never name the
     // environment variable / config mechanism behind it.
-    return <span className="src-tag">{tr(lang, "部署锁定", "Locked by deployment")}</span>;
+    return <span className="src-tag rounded border border-[color:var(--border)] bg-secondary px-[5px] py-px [font-family:var(--mono-font-family)] text-[10px] font-medium whitespace-nowrap text-muted-foreground">{tr(lang, "部署锁定", "Locked by deployment")}</span>;
   }
 
   function overrideDisabled(source: string | undefined) {
@@ -476,7 +477,7 @@ export function SettingsView() {
                 title={tr(lang, "删除确认", "Delete confirmation")}
                 desc={tr(lang, "彻底删除、清空回收站、清理孤儿附件永远两段确认，不提供关闭开关；移到回收站不确认，可随时恢复。", "Permanent deletion, emptying trash and cleaning orphan attachments always ask twice. Moving to trash can be undone.")}
               >
-                <span className="setting-value">{tr(lang, "两段确认 · 不可关", "Two-step · always on")}</span>
+                <span className="setting-value text-[12.5px] text-muted-foreground">{tr(lang, "两段确认 · 不可关", "Two-step · always on")}</span>
               </SettingRow>
             </section>
           )}
@@ -654,15 +655,15 @@ export function SettingsView() {
               </SettingRow>
               <h4 className="setting-subhead">{tr(lang, "保存", "Saving")}</h4>
               <SettingRow title={tr(lang, "保存方式", "Saving")} desc={tr(lang, "编辑后自动保存，顶栏会显示保存状态；也可以按保存快捷键立即保存。笔记在别处被修改时会先提示，不会直接覆盖。", "Edits save automatically (the top bar shows the state); the save shortcut saves immediately. If the note changed elsewhere you are asked before anything is overwritten.")}>
-                <span className="setting-value">{tr(lang, "自动保存 · 冲突提示", "Autosave · conflict warning")}</span>
+                <span className="setting-value text-[12.5px] text-muted-foreground">{tr(lang, "自动保存 · 冲突提示", "Autosave · conflict warning")}</span>
               </SettingRow>
               <SettingRow
                 title={tr(lang, "模板管理", "Templates")}
                 desc={tr(lang, "新建笔记时可先选模板，模板在主导航「模板管理」里维护。", "Pick a template when creating a note; manage templates from the Templates page.")}
               >
-                <button type="button" className="btn btn-outline" onClick={() => onNavigate("templates")}>
+                <Button variant="outline" type="button" className="btn btn-outline h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto border-[color:var(--border-strong)] bg-card shadow-[var(--shadow-sm)] hover:bg-accent" onClick={() => onNavigate("templates")}>
                   <LayoutTemplate className="size-3.5" /> {tr(lang, "打开模板管理", "Open templates")}
-                </button>
+                </Button>
               </SettingRow>
             </section>
           )}
@@ -686,14 +687,14 @@ export function SettingsView() {
                     placeholder={tr(lang, "搜索命令或键位", "Search commands or keys")}
                   />
                 </div>
-                <button
+                <Button variant="outline"
                   type="button"
-                  className="btn btn-outline"
+                  className="btn btn-outline h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto border-[color:var(--border-strong)] bg-card shadow-[var(--shadow-sm)] hover:bg-accent"
                   disabled={modifiedShortcutCount === 0}
                   onClick={() => setResetAllConfirm(true)}
                 >
                   <RotateCcw className="size-3.5" /> {tr(lang, "恢复全部默认", "Reset all")}
-                </button>
+                </Button>
               </div>
               <div className="sc-filters">
                 <Segmented
@@ -712,9 +713,9 @@ export function SettingsView() {
                   <AlertTriangle className="size-3.5" />
                   <span>{recordingError}</span>
                   {recordingConflict && (
-                    <button
+                    <Button variant="outline"
                       type="button"
-                      className="btn btn-outline btn-xs"
+                      className="btn btn-outline btn-xs h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto border-[color:var(--border-strong)] bg-card shadow-[var(--shadow-sm)] hover:bg-accent h-[27px] px-2 text-xs"
                       onClick={() => {
                         if (!recordingId) return;
                         const binding = recordingConflict.binding;
@@ -732,7 +733,7 @@ export function SettingsView() {
                       }}
                     >
                       {tr(lang, "替换", "Replace")}
-                    </button>
+                    </Button>
                   )}
                 </div>
               )}
@@ -762,9 +763,9 @@ export function SettingsView() {
                             </div>
                             <div className="sc-row-actions">
                               {modified && (
-                                <button
+                                <Button variant="ghost"
                                   type="button"
-                                  className="btn btn-ghost btn-xs"
+                                  className="btn btn-ghost btn-xs h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto hover:bg-[var(--sidebar-hover)] [&.active]:bg-[var(--sidebar-hover)] h-[27px] px-2 text-xs"
                                   title={tr(lang, "恢复这一项的默认键位", "Restore this shortcut's default")}
                                   onClick={() => {
                                     updateShortcut(def.id, def.def);
@@ -772,17 +773,17 @@ export function SettingsView() {
                                   }}
                                 >
                                   <RotateCcw className="size-3.5" /> {tr(lang, "恢复", "Restore")}
-                                </button>
+                                </Button>
                               )}
                               {binding && (
-                                <button
+                                <Button variant="ghost"
                                   type="button"
-                                  className="btn btn-ghost btn-xs"
+                                  className="btn btn-ghost btn-xs h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto hover:bg-[var(--sidebar-hover)] [&.active]:bg-[var(--sidebar-hover)] h-[27px] px-2 text-xs"
                                   title={tr(lang, "清除这一项的绑定", "Clear this binding")}
                                   onClick={() => updateShortcut(def.id, null)}
                                 >
                                   {tr(lang, "清除", "Clear")}
-                                </button>
+                                </Button>
                               )}
                               <button
                                 type="button"
@@ -807,7 +808,7 @@ export function SettingsView() {
                   );
                 })}
                 {filteredShortcuts.length === 0 && (
-                  <p className="muted-text">{tr(lang, "没有符合条件的快捷键。", "No shortcuts match.")}</p>
+                  <p className="muted-text text-[12.5px] text-muted-foreground">{tr(lang, "没有符合条件的快捷键。", "No shortcuts match.")}</p>
                 )}
               </div>
               <ConfirmModal
@@ -852,7 +853,7 @@ export function SettingsView() {
                 title={tr(lang, "可搜索笔记", "Searchable notes")}
                 desc={tr(lang, "文件变化会自动更新搜索；需要时可手动重建。", "File changes update search automatically; rebuild manually when needed.")}
               >
-                <Badge variant="secondary" className={cn("badge", indexStatus?.needs_rebuild ? "amber" : "green")}>
+                <Badge variant="secondary" className={cn("badge inline-flex items-center gap-1 rounded-full bg-secondary px-2 py-[3px] text-[11.5px] leading-none font-medium whitespace-nowrap text-secondary-foreground [&.green]:bg-[rgba(15,123,108,0.13)] [&.green]:text-[#0f7b6c] dark:[&.green]:text-[#4cc2ab] [&.amber]:bg-[rgba(245,158,11,0.15)] [&.amber]:text-[#b45309] dark:[&.amber]:text-[#fbbf24]", indexStatus?.needs_rebuild ? "amber" : "green")}>
                   {indexStatus
                     ? `${indexStatus.note_count} ${tr(lang, "篇", "notes")} · ${indexStatus.needs_rebuild ? tr(lang, "建议重新整理", "Refresh recommended") : tr(lang, "搜索就绪", "Ready")}`
                     : tr(lang, "状态未知", "Unavailable")}
@@ -862,10 +863,10 @@ export function SettingsView() {
                 title={tr(lang, "重新整理搜索", "Refresh search")}
                 desc={tr(lang, "重新整理全部笔记的搜索数据。不会修改笔记内容，整理时不影响阅读和编辑。", "Reorganizes search data for all notes without changing them. Reading and editing stay available meanwhile.")}
               >
-                <button type="button" className="btn btn-outline" onClick={onReindex} disabled={reindexing}>
+                <Button variant="outline" type="button" className="btn btn-outline h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto border-[color:var(--border-strong)] bg-card shadow-[var(--shadow-sm)] hover:bg-accent" onClick={onReindex} disabled={reindexing}>
                   <RefreshCw className={cn("size-3.5", reindexing && "animate-spin")} />
                   {reindexing ? tr(lang, "整理中…", "Refreshing…") : tr(lang, "重新整理", "Refresh")}
-                </button>
+                </Button>
               </SettingRow>
               {indexStatus && (
                 <div className="index-times">
@@ -931,17 +932,17 @@ export function SettingsView() {
                 title={tr(lang, "笔记格式", "Note format")}
                 desc={tr(lang, "笔记是普通 Markdown 文件，标题、别名、标签都记在文件里。复制整个文件夹即可带走全部笔记。", "Notes are plain Markdown files. Titles, aliases and tags live in the files; copy the folder to take everything with you.")}
               >
-                <span className="setting-value">Markdown</span>
+                <span className="setting-value text-[12.5px] text-muted-foreground">Markdown</span>
               </SettingRow>
               <h4 className="setting-subhead">{tr(lang, "库维护", "Maintenance")}</h4>
               <SettingRow
                 title={tr(lang, "库健康", "Vault health")}
                 desc={tr(lang, "死链、孤儿、缺失附件与解析错误集中查看。", "Review broken links, orphans, missing attachments and parse errors in one place.")}
               >
-                <button type="button" className="btn btn-outline" onClick={() => onNavigate("health")}>
+                <Button variant="outline" type="button" className="btn btn-outline h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto border-[color:var(--border-strong)] bg-card shadow-[var(--shadow-sm)] hover:bg-accent" onClick={() => onNavigate("health")}>
                   <HeartPulse className="size-3.5" /> {tr(lang, "打开库健康", "Open vault health")}
                   {healthCount > 0 ? ` (${healthCount})` : ""}
-                </button>
+                </Button>
               </SettingRow>
               <h4 className="setting-subhead">{tr(lang, "库语义", "Vault semantics")}</h4>
               <SettingRow
@@ -988,7 +989,7 @@ export function SettingsView() {
                 <div className="flex items-center gap-2">
                   {sourceBadge(config?.attachments.directory.source)}
                   <Input
-                    className="setting-input mono"
+                    className="setting-input mono h-8! w-full rounded-[7px] border-[color:var(--border-strong)] bg-background px-[9px] py-0 text-[13px] text-foreground shadow-none outline-none md:text-[13px] dark:bg-background focus-visible:border-[color:var(--link)] focus-visible:shadow-[0_0_0_3px_var(--ring)] focus-visible:ring-0 disabled:bg-muted disabled:opacity-55"
                     value={draft.attachmentsDirectory}
                     disabled={!config || overrideDisabled(config.attachments.directory.source)}
                     onChange={(e) => setDraft({ ...draft, attachmentsDirectory: e.target.value })}
@@ -1005,7 +1006,7 @@ export function SettingsView() {
                 <div className="flex items-center gap-2">
                   {sourceBadge(config?.inbox.directory.source)}
                   <Input
-                    className="setting-input mono"
+                    className="setting-input mono h-8! w-full rounded-[7px] border-[color:var(--border-strong)] bg-background px-[9px] py-0 text-[13px] text-foreground shadow-none outline-none md:text-[13px] dark:bg-background focus-visible:border-[color:var(--link)] focus-visible:shadow-[0_0_0_3px_var(--ring)] focus-visible:ring-0 disabled:bg-muted disabled:opacity-55"
                     value={draft.inboxDirectory}
                     disabled={!config || overrideDisabled(config.inbox.directory.source)}
                     onChange={(e) => setDraft({ ...draft, inboxDirectory: e.target.value })}
@@ -1020,7 +1021,7 @@ export function SettingsView() {
                 desc={tr(lang, "模板由 Mica 统一管理，在「模板管理」里新建和编辑，不用操心存放位置。", "Templates are managed by Mica — create and edit them on the Templates page.")}
               >
                 <Input
-                  className="setting-input mono"
+                  className="setting-input mono h-8! w-full rounded-[7px] border-[color:var(--border-strong)] bg-background px-[9px] py-0 text-[13px] text-foreground shadow-none outline-none md:text-[13px] dark:bg-background focus-visible:border-[color:var(--link)] focus-visible:shadow-[0_0_0_3px_var(--ring)] focus-visible:ring-0 disabled:bg-muted disabled:opacity-55"
                   value={tr(lang, "由 Mica 管理", "Managed by Mica")}
                   disabled
                   aria-label={tr(lang, "模板目录", "Templates folder")}
@@ -1045,9 +1046,9 @@ export function SettingsView() {
                 title={tr(lang, "附件管理", "Attachment manager")}
                 desc={tr(lang, "全库附件列表、引用关系、孤儿附件清理；孤儿只手动清理，不自动删除。", "Browse attachments, references and orphan cleanup. Orphans are only removed manually.")}
               >
-                <button type="button" className="btn btn-outline" onClick={() => onNavigate("attachments")}>
+                <Button variant="outline" type="button" className="btn btn-outline h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto border-[color:var(--border-strong)] bg-card shadow-[var(--shadow-sm)] hover:bg-accent" onClick={() => onNavigate("attachments")}>
                   <Paperclip className="size-3.5" /> {tr(lang, "打开附件管理", "Open attachments")}
-                </button>
+                </Button>
               </SettingRow>
               <h4 className="setting-subhead">{tr(lang, "版本历史", "Version history")}</h4>
               <SettingRow
@@ -1064,7 +1065,7 @@ export function SettingsView() {
                   {showHistorySkeleton ? (
                     <PillSkeleton />
                   ) : (
-                    <Badge variant="secondary" className={cn("badge", historyStatus?.enabled ? "green" : "amber")}>
+                    <Badge variant="secondary" className={cn("badge inline-flex items-center gap-1 rounded-full bg-secondary px-2 py-[3px] text-[11.5px] leading-none font-medium whitespace-nowrap text-secondary-foreground [&.green]:bg-[rgba(15,123,108,0.13)] [&.green]:text-[#0f7b6c] dark:[&.green]:text-[#4cc2ab] [&.amber]:bg-[rgba(245,158,11,0.15)] [&.amber]:text-[#b45309] dark:[&.amber]:text-[#fbbf24]", historyStatus?.enabled ? "green" : "amber")}>
                       {historyLoading
                         ? tr(lang, "检查中…", "Checking…")
                         : historyStatus?.enabled
@@ -1073,9 +1074,9 @@ export function SettingsView() {
                     </Badge>
                   )}
                   {!historyStatus?.enabled && (
-                    <button
+                    <Button variant="default"
                       type="button"
-                      className="btn btn-primary"
+                      className="btn btn-primary h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto bg-primary text-primary-foreground shadow-[var(--shadow-sm)] hover:opacity-[0.88]"
                       disabled={historyLoading || historyInitializing || historyStatus?.git_available === false}
                       onClick={() => {
                         setHistoryInitializing(true);
@@ -1093,7 +1094,7 @@ export function SettingsView() {
                       {historyInitializing
                         ? tr(lang, "正在开启…", "Enabling…")
                         : tr(lang, "开启版本历史", "Enable version history")}
-                    </button>
+                    </Button>
                   )}
                 </div>
               </SettingRow>
@@ -1140,7 +1141,7 @@ export function SettingsView() {
                 <div className="flex items-center gap-2">
                   {sourceBadge(config?.history.remote.source)}
                   <Input
-                    className="setting-input mono"
+                    className="setting-input mono h-8! w-full rounded-[7px] border-[color:var(--border-strong)] bg-background px-[9px] py-0 text-[13px] text-foreground shadow-none outline-none md:text-[13px] dark:bg-background focus-visible:border-[color:var(--link)] focus-visible:shadow-[0_0_0_3px_var(--ring)] focus-visible:ring-0 disabled:bg-muted disabled:opacity-55"
                     value={draft.historyRemote}
                     disabled={!config || overrideDisabled(config.history.remote.source)}
                     onChange={(e) => setDraft({ ...draft, historyRemote: e.target.value })}
@@ -1169,31 +1170,31 @@ export function SettingsView() {
                 title={tr(lang, "用户名", "Username")}
                 desc={tr(lang, "登录时用的名字。", "The name used to sign in.")}
               >
-                <Input className="setting-input" value={auth.username ?? ""} readOnly aria-label={tr(lang, "用户名", "Username")} />
+                <Input className="setting-input h-8! w-full rounded-[7px] border-[color:var(--border-strong)] bg-background px-[9px] py-0 text-[13px] text-foreground shadow-none outline-none md:text-[13px] dark:bg-background focus-visible:border-[color:var(--link)] focus-visible:shadow-[0_0_0_3px_var(--ring)] focus-visible:ring-0 disabled:bg-muted disabled:opacity-55" value={auth.username ?? ""} readOnly aria-label={tr(lang, "用户名", "Username")} />
               </SettingRow>
               <SettingRow
                 title={tr(lang, "昵称", "Nickname")}
                 desc={tr(lang, "界面上显示的名字：主页问候、侧栏用户行都用它。", "Shown in the home greeting and the sidebar account row.")}
               >
-                <Input className="setting-input" value={auth.nickname ?? ""} readOnly aria-label={tr(lang, "昵称", "Nickname")} />
+                <Input className="setting-input h-8! w-full rounded-[7px] border-[color:var(--border-strong)] bg-background px-[9px] py-0 text-[13px] text-foreground shadow-none outline-none md:text-[13px] dark:bg-background focus-visible:border-[color:var(--link)] focus-visible:shadow-[0_0_0_3px_var(--ring)] focus-visible:ring-0 disabled:bg-muted disabled:opacity-55" value={auth.nickname ?? ""} readOnly aria-label={tr(lang, "昵称", "Nickname")} />
               </SettingRow>
               <SettingRow
                 title={tr(lang, "登录状态", "Sign-in")}
                 desc={tr(lang, "登出后需要重新登录才能继续使用。", "After signing out you will need to sign in again.")}
               >
-                <button type="button" className="btn btn-outline" onClick={onLogout}>
+                <Button variant="outline" type="button" className="btn btn-outline h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto border-[color:var(--border-strong)] bg-card shadow-[var(--shadow-sm)] hover:bg-accent" onClick={onLogout}>
                   <LogOut className="size-3.5" /> {tr(lang, "登出", "Sign out")}
-                </button>
+                </Button>
               </SettingRow>
               <h4 className="setting-subhead">{tr(lang, "回收站", "Trash")}</h4>
               <SettingRow
                 title={tr(lang, "清空回收站", "Empty trash")}
                 desc={tr(lang, "回收站不会自动清理；清空后里面的笔记无法恢复。", "Trash is never cleaned automatically; emptying it is permanent.")}
               >
-                <button type="button" className="btn btn-danger" disabled={trashCount === 0} onClick={() => setEmptyTrashConfirm(true)}>
+                <Button variant="outline" type="button" className="btn btn-danger h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto border-[color:rgba(224,62,62,0.4)] bg-card text-destructive shadow-none hover:bg-[rgba(224,62,62,0.08)] hover:text-destructive" disabled={trashCount === 0} onClick={() => setEmptyTrashConfirm(true)}>
                   <Trash2 className="size-3.5" /> {tr(lang, "清空回收站", "Empty trash")}
                   {trashCount > 0 ? ` (${trashCount})` : ""}
-                </button>
+                </Button>
               </SettingRow>
             </section>
           )}
@@ -1206,29 +1207,29 @@ export function SettingsView() {
                 title={tr(lang, "版本", "Version")}
                 desc={tr(lang, "为一个人准备的笔记：文件就是普通 Markdown，随时能带走。", "A note-taking space for one person: plain Markdown files you can take anywhere.")}
               >
-                <span className="setting-value">Mica {__MICA_VERSION__} · {tr(lang, "单用户版", "Single-user")}</span>
+                <span className="setting-value text-[12.5px] text-muted-foreground">Mica {__MICA_VERSION__} · {tr(lang, "单用户版", "Single-user")}</span>
               </SettingRow>
               <SettingRow
                 title={tr(lang, "数据归属", "Your data")}
                 desc={tr(lang, "单用户、单仓库：没有分享、多用户或仓库切换，也没有云端副本；备份就是备份整个笔记文件夹。", "Single user, single vault: no sharing, multi-user or cloud copy. Back up by copying the whole notes folder.")}
               >
-                <span className="setting-value">{tr(lang, "本地文件", "Local files")}</span>
+                <span className="setting-value text-[12.5px] text-muted-foreground">{tr(lang, "本地文件", "Local files")}</span>
               </SettingRow>
               <h4 className="setting-subhead">{tr(lang, "偏好", "Preferences")}</h4>
               <SettingRow
                 title={tr(lang, "恢复默认偏好", "Reset preferences")}
                 desc={tr(lang, "把通用、外观、编辑器等本机偏好恢复默认；笔记与笔记库设置都不动。", "Resets local preferences for general, appearance and editor. Notes and vault settings stay untouched.")}
               >
-                <button
+                <Button variant="outline"
                   type="button"
-                  className="btn btn-outline"
+                  className="btn btn-outline h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto border-[color:var(--border-strong)] bg-card shadow-[var(--shadow-sm)] hover:bg-accent"
                   onClick={() => {
                     setPrefs(structuredClone(DEFAULT_PREFS));
                     onToast(tr(lang, "偏好已恢复默认", "Preferences reset"), "success");
                   }}
                 >
                   <RotateCcw className="size-3.5" /> {tr(lang, "恢复默认", "Reset")}
-                </button>
+                </Button>
               </SettingRow>
             </section>
           )}
@@ -1247,9 +1248,9 @@ export function SettingsView() {
                 ? tr(lang, "没有未保存的笔记库设置", "No unsaved vault settings")
                 : tr(lang, `有 ${dirtyKeys.length} 项未保存`, `${dirtyKeys.length} change(s) pending`)}
             </span>
-            <button
+            <Button variant="outline"
               type="button"
-              className="btn btn-outline"
+              className="btn btn-outline h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto border-[color:var(--border-strong)] bg-card shadow-[var(--shadow-sm)] hover:bg-accent"
               disabled={dirtyKeys.length === 0 || saving}
               onClick={() => {
                 if (!config) return;
@@ -1269,10 +1270,10 @@ export function SettingsView() {
               }}
             >
               {tr(lang, "还原", "Reset")}
-            </button>
-            <button type="button" className="btn btn-primary" disabled={dirtyKeys.length === 0 || saving} onClick={() => void saveConfig()}>
+            </Button>
+            <Button variant="default" type="button" className="btn btn-primary h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto bg-primary text-primary-foreground shadow-[var(--shadow-sm)] hover:opacity-[0.88]" disabled={dirtyKeys.length === 0 || saving} onClick={() => void saveConfig()}>
               {saving ? tr(lang, "保存中…", "Saving…") : tr(lang, "保存", "Save")}
-            </button>
+            </Button>
           </div>
         )}
       </div>

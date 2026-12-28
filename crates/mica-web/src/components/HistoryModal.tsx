@@ -11,6 +11,7 @@ import remarkGfm from "remark-gfm";
 import { stripFrontmatter } from "@/lib/markdown";
 import { diffLineCounts } from "@/lib/historyDiff";
 import { HistorySkeleton, useDelayedSkeleton } from "@/components/LoadingSkeleton";
+import { Button } from "@/components/ui/button";
 
 export function HistoryModal({
   path,
@@ -144,9 +145,9 @@ export function HistoryModal({
         onClose={onClose}
         wide
         footer={
-          <button type="button" className="btn btn-outline" onClick={onClose}>
+          <Button variant="outline" type="button" className="btn btn-outline h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto border-[color:var(--border-strong)] bg-card shadow-[var(--shadow-sm)] hover:bg-accent" onClick={onClose}>
             {t("关闭", "Close")}
-          </button>
+          </Button>
         }
       >
         {showSkeleton && <HistorySkeleton />}
@@ -166,17 +167,17 @@ export function HistoryModal({
               </p>
             )}
             <div className="flex gap-2 justify-center mt-3">
-              <button
+              <Button variant="default"
                 type="button"
-                className="btn btn-primary"
+                className="btn btn-primary h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto bg-primary text-primary-foreground shadow-[var(--shadow-sm)] hover:opacity-[0.88]"
                 disabled={!status.git_available || initializing}
                 onClick={() => void initHistory()}
               >
                 {initializing ? t("正在开启…", "Enabling…") : t("开启版本历史", "Enable version history")}
-              </button>
-              <button type="button" className="btn btn-outline" onClick={load}>
+              </Button>
+              <Button variant="outline" type="button" className="btn btn-outline h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto border-[color:var(--border-strong)] bg-card shadow-[var(--shadow-sm)] hover:bg-accent" onClick={load}>
                 <RefreshCw className="size-3.5" /> {t("刷新", "Refresh")}
-              </button>
+              </Button>
             </div>
           </div>
         )}
@@ -218,12 +219,12 @@ export function HistoryModal({
               <div className="history-commits">
                 <div className="history-col-head">
                   <span>{t("版本记录", "Versions")}</span>
-                  <button type="button" className="btn btn-ghost btn-xs" onClick={load} disabled={loading}>
+                  <Button variant="ghost" type="button" className="btn btn-ghost btn-xs h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto hover:bg-[var(--sidebar-hover)] [&.active]:bg-[var(--sidebar-hover)] h-[27px] px-2 text-xs" onClick={load} disabled={loading}>
                     <RefreshCw className={loading ? "size-3.5 animate-spin" : "size-3.5"} />
-                  </button>
+                  </Button>
                 </div>
                 {commits.length === 0 && (
-                  <p className="muted-text p-2">{t("这篇笔记还没有历史记录。", "No history for this note yet.")}</p>
+                  <p className="muted-text p-2 text-[12.5px] text-muted-foreground">{t("这篇笔记还没有历史记录。", "No history for this note yet.")}</p>
                 )}
                 {commits.map((commit) => (
                   <button
@@ -256,9 +257,9 @@ export function HistoryModal({
                     </span>
                   )}
                   {selectedRev && (
-                    <button type="button" className="btn btn-outline btn-xs" onClick={() => setRestoreRev(selectedRev)}>
+                    <Button variant="outline" type="button" className="btn btn-outline btn-xs h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto border-[color:var(--border-strong)] bg-card shadow-[var(--shadow-sm)] hover:bg-accent h-[27px] px-2 text-xs" onClick={() => setRestoreRev(selectedRev)}>
                       <RotateCcw className="size-3.5" /> {t("恢复到此版本", "Restore this version")}
-                    </button>
+                    </Button>
                   )}
                 </div>
                 {revision ? (
@@ -268,7 +269,7 @@ export function HistoryModal({
                     </ReactMarkdown>
                   </div>
                 ) : (
-                  <p className="muted-text p-2">{t("选择一个版本查看当时的内容。", "Pick a version to view the note at that time.")}</p>
+                  <p className="muted-text p-2 text-[12.5px] text-muted-foreground">{t("选择一个版本查看当时的内容。", "Pick a version to view the note at that time.")}</p>
                 )}
               </div>
             </div>

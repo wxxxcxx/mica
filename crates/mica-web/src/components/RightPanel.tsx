@@ -18,6 +18,7 @@ import {
   PreviewLinesSkeleton,
   useDelayedSkeleton,
 } from "@/components/LoadingSkeleton";
+import { Button } from "@/components/ui/button";
 
 type Tab = "outline" | "links" | "attachments";
 
@@ -243,40 +244,40 @@ export function RightPanel({ note, onClose }: { note: NoteDetail | null; onClose
   return (
     <>
     <div className="rp-scrim" onClick={onClose} aria-hidden="true" />
-    <aside className="right-panel" aria-label={tr(lang, "右侧面板", "Right panel")}>
+    <aside className="right-panel flex min-h-0 w-72 shrink-0 flex-col border-l border-[color:var(--border)] bg-background" aria-label={tr(lang, "右侧面板", "Right panel")}>
       <div className="rp-grab" aria-hidden="true" />
       <Tabs value={tab} onValueChange={(next) => setTab(next as Tab)} className="contents">
-        <TabsList ref={tabsRef as React.Ref<HTMLDivElement>} className={cn("rp-tabs", hasThumb && "has-seg-thumb")} aria-label={tr(lang, "右侧面板", "Right panel")}>
+        <TabsList ref={tabsRef as React.Ref<HTMLDivElement>} className={cn("rp-tabs mx-3 mt-2.5 mb-1 flex h-auto! w-auto items-center gap-0.5 rounded-lg bg-secondary p-[3px] [&>button]:h-[27px] [&>button]:min-h-[27px] [&>button]:flex-1 [&>button]:gap-1 [&>button]:rounded-md [&>button]:text-[13px] [&>button]:font-medium [&>button]:whitespace-nowrap [&>button]:text-muted-foreground [&>button]:transition-[background-color,color] [&>button]:duration-150 [&>button:hover]:text-muted-foreground [&>button.active]:bg-card [&>button.active]:text-foreground [&>button.active]:shadow-[var(--shadow-sm)] [&>button.active:hover]:text-foreground", hasThumb && "has-seg-thumb")} aria-label={tr(lang, "右侧面板", "Right panel")}>
           {tabsThumb}
           <TabsTrigger value="outline" className={cn(tab === "outline" && "active")}>
             {tr(lang, "大纲", "Outline")}
           </TabsTrigger>
           <TabsTrigger value="links" className={cn(tab === "links" && "active")}>
             {tr(lang, "关联", "Links")}
-            <span className="rp-count">{note.backlinks.length}</span>
+            <span className="rp-count text-[10px] text-muted-foreground">{note.backlinks.length}</span>
           </TabsTrigger>
           <TabsTrigger value="attachments" className={cn(tab === "attachments" && "active")}>
             {tr(lang, "附件", "Files")}
-            <span className="rp-count">{noteAttachments.length}</span>
+            <span className="rp-count text-[10px] text-muted-foreground">{noteAttachments.length}</span>
           </TabsTrigger>
-          <button type="button" className="rp-close" onClick={onClose} aria-label={tr(lang, "关闭面板", "Close panel")}>
+          <button type="button" className="rp-close hidden w-7 shrink-0 text-base max-xl:inline-flex" onClick={onClose} aria-label={tr(lang, "关闭面板", "Close panel")}>
             ×
           </button>
         </TabsList>
       </Tabs>
-      <div className="rp-scroll">
+      <div className="rp-scroll flex-1 overflow-y-auto pt-2.5 pr-[max(14px,env(safe-area-inset-right,0px))] pb-[30px] pl-3.5">
         {tab === "outline" && (
           <>
-            <div className="rp-section-title">{tr(lang, "本页大纲", "On this page")}</div>
+            <div className="rp-section-title mt-4 mb-[7px] flex items-center justify-between text-[11.5px] font-semibold tracking-[0.03em] text-muted-foreground first:mt-0.5">{tr(lang, "本页大纲", "On this page")}</div>
             {(note.headings ?? []).length === 0 && (
-              <p className="rp-empty">{tr(lang, "这篇笔记没有标题。", "No headings in this note.")}</p>
+              <p className="rp-empty py-1.5 text-[12.5px] text-muted-foreground">{tr(lang, "这篇笔记没有标题。", "No headings in this note.")}</p>
             )}
-            <div className="outline-list">
+            <div className="outline-list flex flex-col gap-px">
               {(note.headings ?? []).map((heading, index) => (
                 <button
                   key={`${heading.span.start}-${index}`}
                   type="button"
-                  className={cn("outline-item", heading.level >= 3 ? "l3" : heading.level === 2 && "l2")}
+                  className={cn("outline-item block min-h-[30px] w-full truncate rounded-md px-2 py-[4.5px] text-left text-[13.5px] text-muted-foreground hover:bg-[var(--sidebar-hover)] hover:text-foreground [&.l2]:pl-[15px]! [&.l3]:pl-[22px]! [&.l3]:text-[13px]", heading.level >= 3 ? "l3" : heading.level === 2 && "l2")}
                   onClick={() => {
                     const element = document.querySelector(`[data-heading-index="${index}"]`);
                     element?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -286,8 +287,8 @@ export function RightPanel({ note, onClose }: { note: NoteDetail | null; onClose
                 </button>
               ))}
             </div>
-            <div className="rp-section-title mt-4">{tr(lang, "本页信息", "Details")}</div>
-            <div className="rp-stats">
+            <div className="rp-section-title mt-4 mb-[7px] flex items-center justify-between text-[11.5px] font-semibold tracking-[0.03em] text-muted-foreground first:mt-0.5">{tr(lang, "本页信息", "Details")}</div>
+            <div className="rp-stats grid grid-cols-[1fr_auto] gap-x-2.5 gap-y-[5px] text-xs text-muted-foreground [&_strong]:text-foreground">
               <span>{tr(lang, "标签", "Tags")}</span>
               <strong>{note.tags.length}</strong>
               <span>{tr(lang, "双链", "Links")}</span>
@@ -300,9 +301,9 @@ export function RightPanel({ note, onClose }: { note: NoteDetail | null; onClose
 
         {tab === "links" && (
           <>
-            <div className="rp-section-title">{tr(lang, "局部图谱", "Local graph")}</div>
-            {graphError && <p className="rp-empty">{tr(lang, "局部图谱暂时加载不了。", "Local graph is unavailable right now.")}</p>}
-            <div className="mini-graph relative">
+            <div className="rp-section-title mt-4 mb-[7px] flex items-center justify-between text-[11.5px] font-semibold tracking-[0.03em] text-muted-foreground first:mt-0.5">{tr(lang, "局部图谱", "Local graph")}</div>
+            {graphError && <p className="rp-empty py-1.5 text-[12.5px] text-muted-foreground">{tr(lang, "局部图谱暂时加载不了。", "Local graph is unavailable right now.")}</p>}
+            <div className="mini-graph relative min-h-[190px] overflow-hidden rounded-xl border border-[color:var(--border)] bg-muted [&_svg]:block [&_svg]:h-[200px] [&_svg]:w-full">
               {graph && (
                 <svg
                   viewBox="0 0 220 200"
@@ -347,7 +348,7 @@ export function RightPanel({ note, onClose }: { note: NoteDetail | null; onClose
                     return (
                       <g
                         key={node.id}
-                        className="graph-node"
+                        className="graph-node cursor-pointer [&_text]:fill-[var(--foreground)] [&_text]:text-[9px] [&_circle]:transition-[r] [&_circle]:duration-150"
                         transform={`translate(${pos.x}, ${pos.y})`}
                         onPointerDown={(event) => {
                           if (isCenter) return;
@@ -386,20 +387,20 @@ export function RightPanel({ note, onClose }: { note: NoteDetail | null; onClose
                 <GraphCanvasSkeleton compact />
               )}
             </div>
-            <button type="button" className="btn btn-outline w-full mt-3" onClick={onOpenGraphPage}>
+            <Button variant="outline" type="button" className="btn btn-outline w-full mt-3 h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto border-[color:var(--border-strong)] bg-card shadow-[var(--shadow-sm)] hover:bg-accent" onClick={onOpenGraphPage}>
               <Network className="size-3.5" /> {tr(lang, "打开全局图谱", "Open global graph")}
-            </button>
-            <div className="rp-section-title mt-4">{tr(lang, "已链接", "Linked from")}</div>
+            </Button>
+            <div className="rp-section-title mt-4 mb-[7px] flex items-center justify-between text-[11.5px] font-semibold tracking-[0.03em] text-muted-foreground first:mt-0.5">{tr(lang, "已链接", "Linked from")}</div>
             {note.backlinks.length === 0 && (
-              <p className="rp-empty">{tr(lang, "还没有笔记链接到这里。", "No notes link here yet.")}</p>
+              <p className="rp-empty py-1.5 text-[12.5px] text-muted-foreground">{tr(lang, "还没有笔记链接到这里。", "No notes link here yet.")}</p>
             )}
             {note.backlinks.map((source) => (
-              <button key={source} type="button" className="backlink-item" onClick={() => onOpenNote(source)}>
-                <span className="backlink-icon">↗</span>
+              <button key={source} type="button" className="backlink-item flex w-full items-center gap-1.5 rounded-[5px] px-1.5 py-[5px] text-left text-xs text-foreground hover:bg-[var(--sidebar-hover)] hover:text-[var(--link)]" onClick={() => onOpenNote(source)}>
+                <span className="backlink-icon text-muted-foreground">↗</span>
                 <span className="mono">{source}</span>
               </button>
             ))}
-            <div className="rp-section-title mt-4">
+            <div className="rp-section-title mt-4 mb-[7px] flex items-center justify-between text-[11.5px] font-semibold tracking-[0.03em] text-muted-foreground first:mt-0.5">
               <span className="inline-flex items-center gap-1"><Unlink className="size-3" /> {tr(lang, "未链接提及", "Unlinked mentions")}</span>
               <span>{mentions.length}</span>
             </div>
@@ -408,27 +409,27 @@ export function RightPanel({ note, onClose }: { note: NoteDetail | null; onClose
                 <PreviewLinesSkeleton />
               ) : (
                 !mentionsLoading && (
-                  <p className="rp-empty">{tr(lang, "没有未链接的提及。", "No unlinked mentions.")}</p>
+                  <p className="rp-empty py-1.5 text-[12.5px] text-muted-foreground">{tr(lang, "没有未链接的提及。", "No unlinked mentions.")}</p>
                 )
               ))}
             {mentions.map((mention) => {
               const key = `${mention.source_id}:${mention.span.start}`;
               return (
                 <div key={key} className="mention-card">
-                  <button type="button" className="link-btn mono text-xs" onClick={() => onOpenNote(mention.source_id)}>
+                  <Button variant="link" type="button" className="link-btn mono text-xs h-auto gap-[3px] p-0 font-normal text-[var(--link)] hover:text-[var(--link)] hover:underline [&_svg:not([class*='size-'])]:size-auto" onClick={() => onOpenNote(mention.source_id)}>
                     {mention.source_title || mention.source_id}
-                  </button>
+                  </Button>
                   <p className="mention-snippet">{mention.snippet}</p>
                   <div className="mention-actions">
                     <span className="mono text-[10px] text-[var(--muted-foreground)]">{mention.source_id}</span>
-                    <button
+                    <Button variant="outline"
                       type="button"
-                      className="btn btn-outline btn-xs ml-auto"
+                      className="btn btn-outline btn-xs ml-auto h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto border-[color:var(--border-strong)] bg-card shadow-[var(--shadow-sm)] hover:bg-accent h-[27px] px-2 text-xs"
                       disabled={linking === key}
                       onClick={() => void convertMention(mention)}
                     >
                       <Link2 className="size-3" /> {linking === key ? tr(lang, "转换中…", "Linking…") : tr(lang, "转为双链", "Link")}
-                    </button>
+                    </Button>
                   </div>
                 </div>
               );
@@ -438,16 +439,16 @@ export function RightPanel({ note, onClose }: { note: NoteDetail | null; onClose
 
         {tab === "attachments" && (
           <>
-            <div className="rp-section-title">
+            <div className="rp-section-title mt-4 mb-[7px] flex items-center justify-between text-[11.5px] font-semibold tracking-[0.03em] text-muted-foreground first:mt-0.5">
               <span>{tr(lang, "本页附件", "Attachments on this page")}</span>
               <span>{noteAttachments.length}</span>
             </div>
-            <p className="rp-empty">
+            <p className="rp-empty py-1.5 text-[12.5px] text-muted-foreground">
               {tr(lang, "这里只看本篇引用的附件；全部附件与孤儿清理在附件管理页。", "Only attachments referenced by this note. See Attachments for the full list and orphan cleanup.")}
             </p>
-            <button type="button" className="btn btn-outline w-full mb-2" onClick={onOpenAttachments}>
+            <Button variant="outline" type="button" className="btn btn-outline w-full mb-2 h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto border-[color:var(--border-strong)] bg-card shadow-[var(--shadow-sm)] hover:bg-accent" onClick={onOpenAttachments}>
               <Paperclip className="size-3.5" /> {tr(lang, "全库附件管理", "Manage all attachments")}
-            </button>
+            </Button>
             <input
               ref={uploadRef}
               type="file"
@@ -458,16 +459,16 @@ export function RightPanel({ note, onClose }: { note: NoteDetail | null; onClose
                 event.target.value = "";
               }}
             />
-            <button
+            <Button variant="outline"
               type="button"
-              className="btn btn-outline w-full mb-3"
+              className="btn btn-outline w-full mb-3 h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto border-[color:var(--border-strong)] bg-card shadow-[var(--shadow-sm)] hover:bg-accent"
               disabled={attBusy}
               onClick={() => uploadRef.current?.click()}
             >
               <Upload className="size-3.5" /> {attBusy ? tr(lang, "处理中…", "Working…") : tr(lang, "添加附件并插入正文", "Add attachment and insert")}
-            </button>
+            </Button>
             {noteAttachments.length === 0 && (
-              <p className="rp-empty">{tr(lang, "这篇笔记还没有附件。添加后可以插入正文一起看。", "No attachments yet. Add one to insert it into the note.")}</p>
+              <p className="rp-empty py-1.5 text-[12.5px] text-muted-foreground">{tr(lang, "这篇笔记还没有附件。添加后可以插入正文一起看。", "No attachments yet. Add one to insert it into the note.")}</p>
             )}
             {noteAttachments.map((item) => (
               <div key={item.path} className="rp-attachment">
@@ -487,18 +488,19 @@ export function RightPanel({ note, onClose }: { note: NoteDetail | null; onClose
                   </div>
                 </div>
                 <div className="rp-attachment-actions">
-                  <button
+                  <Button variant="ghost"
                     type="button"
-                    className="btn btn-ghost btn-xs"
+                    className="btn btn-ghost btn-xs h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto hover:bg-[var(--sidebar-hover)] [&.active]:bg-[var(--sidebar-hover)] h-[27px] px-2 text-xs"
                     title={tr(lang, "再插入一处引用", "Insert another reference")}
                     aria-label={tr(lang, "插入正文", "Insert into note")}
                     disabled={attBusy}
                     onClick={() => void insertAttachment(item.path)}
                   >
                     <Plus className="size-3.5" />
-                  </button>
+                  </Button>
+                  <Button variant="ghost" asChild>
                   <a
-                    className="btn btn-ghost btn-xs"
+                    className="btn btn-ghost btn-xs h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto hover:bg-[var(--sidebar-hover)] [&.active]:bg-[var(--sidebar-hover)] h-[27px] px-2 text-xs"
                     href={assetUrl(item.path)}
                     download={item.path.split("/").pop()}
                     title={tr(lang, "下载", "Download")}
@@ -506,24 +508,25 @@ export function RightPanel({ note, onClose }: { note: NoteDetail | null; onClose
                   >
                     <Download className="size-3.5" />
                   </a>
-                  <button
+                  </Button>
+                  <Button variant="ghost"
                     type="button"
-                    className="btn btn-ghost btn-xs"
+                    className="btn btn-ghost btn-xs h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto hover:bg-[var(--sidebar-hover)] [&.active]:bg-[var(--sidebar-hover)] h-[27px] px-2 text-xs"
                     title={tr(lang, "打开", "Open")}
                     onClick={() => window.open(assetUrl(item.path), "_blank", "noopener,noreferrer")}
                   >
                     {tr(lang, "打开", "Open")}
-                  </button>
-                  <button
+                  </Button>
+                  <Button variant="ghost"
                     type="button"
-                    className="btn btn-ghost btn-xs"
+                    className="btn btn-ghost btn-xs h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto hover:bg-[var(--sidebar-hover)] [&.active]:bg-[var(--sidebar-hover)] h-[27px] px-2 text-xs"
                     title={tr(lang, "从本篇移除（文件保留）", "Remove from this note (file kept)")}
                     aria-label={tr(lang, "从本篇移除", "Remove from this note")}
                     disabled={attBusy}
                     onClick={() => void removeFromNote(item)}
                   >
                     <Trash2 className="size-3.5" />
-                  </button>
+                  </Button>
                 </div>
               </div>
             ))}

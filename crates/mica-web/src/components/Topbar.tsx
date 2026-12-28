@@ -27,6 +27,7 @@ import { Dropdown, IconButton, Tip } from "./ui";
 import { AnimatedThemeToggler } from "./ui/animated-theme-toggler";
 import type { ViewName } from "./Sidebar";
 import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
 
 export type SaveState = "saved" | "dirty" | "saving" | "error";
 
@@ -93,11 +94,11 @@ export function Topbar({
   };
   const [zh, en] = viewLabels[view];
   return (
-    <header className="topbar" data-view={view}>
+    <header className="topbar relative z-10 flex h-[calc(46px+env(safe-area-inset-top,0px))] shrink-0 items-center gap-1 border-b border-[color:var(--border)] bg-background pt-[env(safe-area-inset-top,0px)] pr-[max(10px,env(safe-area-inset-right,0px))] pb-0 pl-[max(10px,env(safe-area-inset-left,0px))]" data-view={view}>
       <IconButton
         title={tr(lang, "打开侧边栏", "Open sidebar")}
         onClick={onOpenMobileSidebar}
-        className={cn("nav-drawer-btn", sidebarHidden ? "sidebar-open-btn" : "mobile-only")}
+        className={cn("nav-drawer-btn", sidebarHidden ? "sidebar-open-btn inline-flex" : "mobile-only hidden")}
       >
         <Menu className="size-4" />
       </IconButton>
@@ -107,26 +108,26 @@ export function Topbar({
       <IconButton title={tr(lang, "前进", "Forward")} onClick={onForward} disabled={!canForward} className="nav-forward">
         <ArrowRight className="size-4" />
       </IconButton>
-      <nav className="crumbs" aria-label={tr(lang, "面包屑", "Breadcrumb")}>
+      <nav className="crumbs ml-1 flex min-w-0 items-center gap-[5px] text-[13px]" aria-label={tr(lang, "面包屑", "Breadcrumb")}>
         {view === "editor" && notePath ? (
           <>
-            <button type="button" className="crumb crumb-root" onClick={() => onNavigate("home")}>
+            <button type="button" className="crumb crumb-root max-w-[280px] truncate text-muted-foreground hover:text-foreground [&.current]:font-semibold [&.current]:text-foreground" onClick={() => onNavigate("home")}>
               {tr(lang, "笔记", "Notes")}
             </button>
-            <span className="crumb-sep">/</span>
-            <span className="crumb current" title={notePath}>
+            <span className="crumb-sep text-muted-foreground">/</span>
+            <span className="crumb current max-w-[280px] truncate text-muted-foreground hover:text-foreground [&.current]:font-semibold [&.current]:text-foreground" title={notePath}>
               {noteTitle || notePath}
             </span>
           </>
         ) : (
-          <span className="crumb current">{tr(lang, zh, en)}</span>
+          <span className="crumb current max-w-[280px] truncate text-muted-foreground hover:text-foreground [&.current]:font-semibold [&.current]:text-foreground">{tr(lang, zh, en)}</span>
         )}
       </nav>
 
-      <div className="topbar-spacer" />
+      <div className="topbar-spacer flex-1" />
 
       {view === "editor" && (
-        <span className={cn("save-state", saveState === "saved" && "saved", saveState === "error" && "error", saveState === "dirty" && "dirty")}>
+        <span className={cn("save-state mr-1 inline-flex items-center gap-1 text-[11.5px] whitespace-nowrap text-muted-foreground [&.error]:text-destructive [&.dirty]:text-[var(--brand3)]", saveState === "saved" && "saved", saveState === "error" && "error", saveState === "dirty" && "dirty")}>
           {saveState === "saved" && (
             <>
               <Check className="size-3.5" /> {tr(lang, "已保存", "Saved")}
@@ -152,7 +153,7 @@ export function Topbar({
       <IconButton
         title={tr(lang, "搜索", "Search")}
         onClick={onOpenSearch}
-        className={sidebarHidden ? "topbar-search" : "topbar-search tablet-only"}
+        className={sidebarHidden ? "topbar-search max-md:hidden" : "topbar-search tablet-only max-md:hidden hidden min-[768px]:max-[1024px]:inline-flex"}
       >
         <Search className="size-4" />
       </IconButton>
@@ -174,7 +175,7 @@ export function Topbar({
         <AnimatedThemeToggler
           duration={520}
           aria-label={tr(lang, theme === "dark" ? "切换到浅色" : "切换到深色", theme === "dark" ? "Switch to light" : "Switch to dark")}
-          className="icon-btn theme-btn [&_svg]:size-4"
+          className="icon-btn theme-btn [&_svg]:size-4 size-[30px] shrink-0 rounded-md text-muted-foreground transition-[background-color,color] duration-150 hover:bg-[var(--sidebar-hover)] hover:text-foreground disabled:opacity-40 [&.on]:text-[var(--brand3)] [&_svg:not([class*='size-'])]:size-auto"
         />
       </Tip>
       {onToggleRight && (
@@ -210,7 +211,7 @@ export function Topbar({
         </button>
         <Dropdown open={avatarOpen} onClose={() => setAvatarOpen(false)} className="avatar-menu-pop">
           <div className="avatar-menu-head">
-            <span className="avatar" aria-hidden="true">{initial}</span>
+            <span className="avatar inline-flex size-[26px] shrink-0 items-center justify-center rounded-full bg-[linear-gradient(135deg,var(--brand1),var(--brand2))] text-xs font-bold text-white" aria-hidden="true">{initial}</span>
             <span className="u-meta">
               <span className="u-name">{displayName}</span>
               <span className="u-sub">
@@ -254,7 +255,7 @@ export function Topbar({
           )}
           <div className="menu-sep" />
           <div className="avatar-menu-foot">
-            <span className={cn("dot-live", reindexing && "busy", indexStatus?.needs_rebuild && "warn")} />
+            <span className={cn("dot-live size-[7px] shrink-0 rounded-full bg-[#0f7b6c] [&.busy]:animate-[dot-pulse_1.2s_infinite] [&.busy]:bg-[var(--brand1)] [&.warn]:bg-[var(--brand3)]", reindexing && "busy", indexStatus?.needs_rebuild && "warn")} />
             <span>
               {reindexing || indexStatus?.rebuilding
                 ? tr(lang, "正在重建索引…", "Rebuilding index…")
@@ -262,10 +263,10 @@ export function Topbar({
                   ? tr(lang, "建议重建索引", "Rebuild recommended")
                   : tr(lang, "索引就绪", "Index ready")}
             </span>
-            <button type="button" className="sync-btn" onClick={() => { setAvatarOpen(false); onReindex(); }} disabled={reindexing}>
+            <Button variant="ghost" type="button" className="sync-btn h-auto inline-flex items-center gap-1 rounded-[5px] border border-[color:var(--border-strong)] bg-card px-1.5 py-0.5 text-[11px] text-foreground hover:bg-accent" onClick={() => { setAvatarOpen(false); onReindex(); }} disabled={reindexing}>
               <RefreshCw className={cn("size-3.5", reindexing && "animate-spin")} />
               {reindexing ? tr(lang, "重建中…", "Rebuilding…") : tr(lang, "重建索引", "Rebuild")}
-            </button>
+            </Button>
           </div>
         </Dropdown>
       </div>
@@ -273,16 +274,16 @@ export function Topbar({
       {prefs.language === "zh" && <span className="sr-only">中文</span>}
 
       {indexNeedsRebuild && (
-        <div className="topbar-banner">
+        <div className="topbar-banner ml-1.5 flex items-center gap-1.5 rounded-[7px] border border-[color:rgba(245,158,11,0.45)] bg-[rgba(245,158,11,0.1)] px-2 py-1 text-xs [&.error]:border-[color:rgba(224,62,62,0.4)] [&.error]:bg-[rgba(224,62,62,0.08)] [&.error]:text-destructive">
           <AlertTriangle className="size-3.5" />
           <span>{tr(lang, "文件变化较多，建议重建索引", "Many changes detected — rebuild recommended")}</span>
-          <button type="button" className="btn btn-outline btn-xs" onClick={onReindex}>
+          <Button variant="outline" type="button" className="btn btn-outline btn-xs h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto border-[color:var(--border-strong)] bg-card shadow-[var(--shadow-sm)] hover:bg-accent h-[27px] px-2 text-xs" onClick={onReindex}>
             {tr(lang, "重建", "Rebuild")}
-          </button>
+          </Button>
         </div>
       )}
       {offline && (
-        <div className="topbar-banner error">
+        <div className="topbar-banner error ml-1.5 flex items-center gap-1.5 rounded-[7px] border border-[color:rgba(245,158,11,0.45)] bg-[rgba(245,158,11,0.1)] px-2 py-1 text-xs [&.error]:border-[color:rgba(224,62,62,0.4)] [&.error]:bg-[rgba(224,62,62,0.08)] [&.error]:text-destructive">
           <CloudOff className="size-3.5" />
           <span>{tr(lang, "无法连接到笔记库服务", "Cannot reach the vault service")}</span>
         </div>

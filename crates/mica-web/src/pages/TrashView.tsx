@@ -10,6 +10,7 @@ import { formatDateTime } from "@/lib/format";
 import { errorMessage } from "@/lib/errorMessage";
 import { ConfirmModal } from "@/components/ui";
 import { TrashSkeleton, useDelayedSkeleton } from "@/components/LoadingSkeleton";
+import { Button } from "@/components/ui/button";
 
 export function TrashView() {
   const vault = useVaultContext();
@@ -38,9 +39,9 @@ export function TrashView() {
           <h1>{tr(lang, "回收站", "Trash")}</h1>
           <p>{tr(lang, "回收站不会自动清理；可以恢复或彻底删除。", "Trash is never cleaned automatically; restore or delete permanently.")}</p>
         </div>
-        <button type="button" className="btn btn-danger" disabled={entries.length === 0} onClick={() => setEmptyConfirm(true)}>
+        <Button variant="outline" type="button" className="btn btn-danger h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto border-[color:rgba(224,62,62,0.4)] bg-card text-destructive shadow-none hover:bg-[rgba(224,62,62,0.08)] hover:text-destructive" disabled={entries.length === 0} onClick={() => setEmptyConfirm(true)}>
           <Trash2 className="size-3.5" /> {tr(lang, "清空回收站", "Empty trash")}
-        </button>
+        </Button>
       </div>
       {showSkeleton && <TrashSkeleton />}
       {!loading && entries.length === 0 && (
@@ -59,9 +60,9 @@ export function TrashView() {
               <div className="mono text-xs text-[var(--muted-foreground)] truncate">{entry.original_path}</div>
               <div className="text-xs text-[var(--muted-foreground)]">{formatDateTime(entry.deleted_at, prefs)}</div>
             </div>
-            <button
+            <Button variant="outline"
               type="button"
-              className="btn btn-outline btn-xs"
+              className="btn btn-outline btn-xs h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto border-[color:var(--border-strong)] bg-card shadow-[var(--shadow-sm)] hover:bg-accent h-[27px] px-2 text-xs"
               onClick={() => {
                 void apiClient
                   .restoreTrash(entry.id)
@@ -74,10 +75,10 @@ export function TrashView() {
               }}
             >
               <RotateCcw className="size-3.5" /> {tr(lang, "恢复", "Restore")}
-            </button>
-            <button type="button" className="btn btn-ghost btn-xs" onClick={() => setPurgeId(entry.id)}>
+            </Button>
+            <Button variant="ghost" type="button" className="btn btn-ghost btn-xs h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto hover:bg-[var(--sidebar-hover)] [&.active]:bg-[var(--sidebar-hover)] h-[27px] px-2 text-xs" onClick={() => setPurgeId(entry.id)}>
               <Trash2 className="size-3.5" />
-            </button>
+            </Button>
           </div>
         ))}
       </div>

@@ -57,7 +57,7 @@ export function CaptureBar({
       />
       <RippleButton
         type="button"
-        className="btn btn-primary ripple-btn"
+        className="btn btn-primary ripple-btn h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto bg-primary text-primary-foreground shadow-[var(--shadow-sm)] hover:opacity-[0.88]"
         onClick={() => void capture()}
         disabled={capturing}
         aria-busy={capturing || undefined}
