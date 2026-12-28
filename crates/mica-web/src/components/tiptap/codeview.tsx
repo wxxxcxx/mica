@@ -17,6 +17,7 @@ import { isCaptionParagraph } from "./missing";
 import { tr, type Lang } from "@/lib/i18n";
 import { CODE_LANGUAGES, loadCodeWrap, saveCodeWrap } from "@/lib/blockTools";
 import type { CtxRef } from "./extensions";
+import { allowKeyboard, nodePos, useTapTracker } from "./tapmodel";
 import { Button } from "../ui/button";
 import {
   Command,
@@ -199,7 +200,7 @@ function MermaidBlock({
   );
 }
 
-function CodeBlockView({ node, updateAttributes, editor, getPos, ctxRef }: ReactNodeViewProps & { ctxRef: CtxRef }) {
+function CodeBlockView({ node, updateAttributes, editor, getPos, selected, ctxRef }: ReactNodeViewProps & { ctxRef: CtxRef }) {
   const ctx = ctxRef.current;
   const rawLanguage = String(node.attrs.language ?? "");
   const [language, ...restParts] = rawLanguage.split(/\s+/);
@@ -293,9 +294,34 @@ function CodeBlockView({ node, updateAttributes, editor, getPos, ctxRef }: React
   // toggling preview/source never shifts surrounding blocks.
   const sourceHeight = Math.ceil(code.split("\n").length * 23.2 + 51);
   const stableHeight = Math.max(sourceHeight, previewHeight);
+  const tap = useTapTracker(editor, getPos);
+  // Mermaid preview is a rendered block: first tap selects it (no
+  // keyboard), second tap — or the eye/edit button in the head —
+  // opens the source with the caret at the end of the code.
+  // Desktop keeps double-click for source. Toggling back to
+  // preview re-selects the block via the guard plugin.
+  const enterSource = () => {
+    // Unregister before placing the caret: the guard plugin would
+    // otherwise bounce the text selection back to a NodeSelection
+    // (its effect cleanup only runs after the re-render).
+    previewMermaidNodes.delete(node);
+    setPreview(false);
+    const pos = nodePos(getPos);
+    if (pos === null) return;
+    allowKeyboard(editor);
+    editor
+      .chain()
+      .focus()
+      .setTextSelection(pos + 1 + code.length)
+      .run();
+  };
 
   return (
-    <NodeViewWrapper className="mica-code-block" data-active={active || undefined}>
+    <NodeViewWrapper
+      className="mica-code-block"
+      data-active={active || undefined}
+      data-selected={(isMermaid && preview && selected) || undefined}
+    >
       <div className="mica-code-head" contentEditable={false}>
         <Popover
           open={langOpen}
@@ -388,7 +414,7 @@ function CodeBlockView({ node, updateAttributes, editor, getPos, ctxRef }: React
               label={preview ? tr(ctx.lang, "编辑源码", "Edit source") : tr(ctx.lang, "预览", "Preview")}
               className="size-[26px] text-muted-foreground transition-transform motion-safe:active:scale-90"
               onMouseDown={(event) => event.preventDefault()}
-              onClick={() => setPreview((value) => !value)}
+              onClick={() => (preview ? enterSource() : setPreview(true))}
             >
               <Eye className="size-3.5" />
             </TipButton>
@@ -467,13 +493,23 @@ function CodeBlockView({ node, updateAttributes, editor, getPos, ctxRef }: React
         </div>
       )}
       {isMermaid && preview ? (
-        <div contentEditable={false} onDoubleClick={() => setPreview(false)}>
+        <div
+          contentEditable={false}
+          onPointerDown={tap.onPointerDown}
+          onMouseDown={tap.onMouseDown}
+          onClick={() => {
+            const decision = tap.decision("mermaid");
+            if (decision === "select") tap.select();
+            else if (decision === "edit") enterSource();
+          }}
+          onDoubleClick={enterSource}
+        >
           <MermaidBlock
             block={`\`\`\`mermaid\n${code}\n\`\`\``}
             code={code}
             lang={ctx.lang}
             minHeight={stableHeight}
-            onDoubleClick={() => setPreview(false)}
+            onDoubleClick={enterSource}
             onMeasuredHeight={setPreviewHeight}
           />
           {/* The contentDOM stays mounted (ReactNodeView needs it)

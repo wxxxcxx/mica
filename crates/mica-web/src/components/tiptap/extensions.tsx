@@ -65,6 +65,7 @@ import { Popover, PopoverAnchor, PopoverContent } from "../ui/popover";
 import { Textarea } from "../ui/textarea";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip";
 import { MotionIn, SuggestionShell, usePointerSelect } from "./official";
+import { useTapTracker } from "./tapmodel";
 
 export type EditorCtx = {
   lang: Lang;
@@ -339,16 +340,31 @@ function CaptionInput({
   );
 }
 
-function WikiEmbedView({ node, ctxRef, updateAttributes, selected, editor }: ReactNodeViewProps & { ctxRef: CtxRef }) {
+function WikiEmbedView({ node, ctxRef, updateAttributes, selected, editor, getPos }: ReactNodeViewProps & { ctxRef: CtxRef }) {
   const ctx = ctxRef.current;
   const target = String(node.attrs.target ?? "");
   const caption = String(node.attrs.caption ?? "");
   const width = node.attrs.width as number | null;
   const height = node.attrs.height as number | null;
   const [editingCaption, setEditingCaption] = useState(false);
+  const tap = useTapTracker(editor, getPos);
   if (IMAGE_EXT.test(target)) {
     return (
-      <NodeViewWrapper as="span" className="mica-embed-image" data-selected={selected || undefined}>
+      <NodeViewWrapper
+        as="span"
+        className="mica-embed-image"
+        data-selected={selected || undefined}
+        onPointerDown={tap.onPointerDown}
+        onMouseDown={tap.onMouseDown}
+        onClick={(event: React.MouseEvent<HTMLElement>) => {
+          // Tool buttons / resize handles / caption input are their
+          // own entries; the tap model only governs the image body.
+          if ((event.target as HTMLElement).closest(".mica-image-tools, .mica-resize-handle, input")) return;
+          const decision = tap.decision("image");
+          if (decision === "select") tap.select();
+          else if (decision === "edit") setEditingCaption(true);
+        }}
+      >
         <span
           className={height ? "mica-embed-frame has-height" : "mica-embed-frame"}
           style={
@@ -383,7 +399,9 @@ function WikiEmbedView({ node, ctxRef, updateAttributes, selected, editor }: Rea
       </NodeViewWrapper>
     );
   }
-  return <WikiEmbedMedia node={node} ctxRef={ctxRef} />;
+  return (
+    <WikiEmbedMedia node={node} ctxRef={ctxRef} editor={editor} getPos={getPos} selected={selected} />
+  );
 }
 
 /** Side handles that write the Obsidian `|width` convention. Overlay only:
@@ -444,11 +462,24 @@ function EmbedResizeHandles({
   );
 }
 
-function WikiEmbedMedia({ node, ctxRef }: { node: ReactNodeViewProps["node"]; ctxRef: CtxRef }) {
+function WikiEmbedMedia({
+  node,
+  ctxRef,
+  editor,
+  getPos,
+  selected,
+}: {
+  node: ReactNodeViewProps["node"];
+  ctxRef: CtxRef;
+  editor: Editor;
+  getPos: ReactNodeViewProps["getPos"];
+  selected: boolean;
+}) {
   const ctx = ctxRef.current;
   const target = String(node.attrs.target ?? "");
   const label = String(node.attrs.alias || target);
   const [preview, setPreview] = useState<string | null>(null);
+  const tap = useTapTracker(editor, getPos);
   const isMedia = /\.(pdf|mp4|webm|mov|mp3|wav|ogg|m4a)$/i.test(target);
   const isNote = !isMedia && !/\.[a-z0-9]+$/i.test(target);
   useEffect(() => {
@@ -488,12 +519,34 @@ function WikiEmbedMedia({ node, ctxRef }: { node: ReactNodeViewProps["node"]; ct
   }
   if (isNote && preview !== null) {
     return (
-      <NodeViewWrapper as="span" className="mica-embed-note">
+      <NodeViewWrapper
+        as="span"
+        className="mica-embed-note"
+        data-selected={selected || undefined}
+        onPointerDown={tap.onPointerDown}
+        onMouseDown={tap.onMouseDown}
+        onClick={() => {
+          // Touch: first tap selects the embed, second opens it.
+          // Desktop keeps click-to-open on the head button below.
+          const decision = tap.decision("noteEmbed");
+          if (decision === "select") tap.select();
+          else if (decision === "edit") ctx.onWiki(target, true);
+        }}
+      >
         <button
           type="button"
           className="mica-embed-note-head"
           onMouseDown={(event) => event.preventDefault()}
-          onClick={() => ctx.onWiki(target, true)}
+          onClick={(event) => {
+            if (tap.touch) {
+              event.stopPropagation();
+              const decision = tap.decision("noteEmbed");
+              if (decision === "select") tap.select();
+              else if (decision === "edit") ctx.onWiki(target, true);
+            } else {
+              ctx.onWiki(target, true);
+            }
+          }}
         >
           {label}
         </button>
@@ -511,13 +564,29 @@ function WikiEmbedMedia({ node, ctxRef }: { node: ReactNodeViewProps["node"]; ct
     );
     const attachment = ctx.attachments.find((entry) => entry.path === resolvedPath);
     return (
-      <NodeViewWrapper as="span" className="mica-file-card-wrap">
+      <NodeViewWrapper
+        as="span"
+        className="mica-file-card-wrap"
+        data-selected={selected || undefined}
+        onPointerDown={tap.onPointerDown}
+      >
         <a
           className="mica-file-card"
           href={assetUrl(target, ctx)}
           download
           contentEditable={false}
-          onMouseDown={(event) => event.stopPropagation()}
+          onMouseDown={(event) => {
+            event.stopPropagation();
+            tap.onMouseDown(event);
+          }}
+          onClick={(event) => {
+            // Touch: first tap selects the attachment instead of
+            // downloading it; second tap follows the download.
+            if (tap.decision("attachment") === "select") {
+              event.preventDefault();
+              tap.select();
+            }
+          }}
           title={target}
         >
           <span className="mica-file-card-icon" aria-hidden="true"><FileIcon className="size-5" /></span>
@@ -1483,10 +1552,19 @@ function MathEditor({
 }
 
 function makeMathView(block: boolean, ctxRef: CtxRef) {
-  return function MathView({ node, updateAttributes }: ReactNodeViewProps) {
+  return function MathView({ node, updateAttributes, editor, getPos, selected }: ReactNodeViewProps) {
     const [editing, setEditing] = useState(false);
     const ref = useRef<HTMLElement>(null);
     const latex = String(node.attrs.latex ?? "");
+    const tap = useTapTracker(editor, getPos);
+    // Block math is two-stage on every pointer (AFFiNE desktop and
+    // mobile alike): first click selects, second click or the edit
+    // button opens the editor, confirm/cancel returns to selected.
+    // Inline math sits inside text and keeps click-to-edit.
+    const closeEditor = () => {
+      setEditing(false);
+      if (block) tap.select();
+    };
     useEffect(() => {
       if (editing || !ref.current) return;
       try {
@@ -1500,8 +1578,16 @@ function makeMathView(block: boolean, ctxRef: CtxRef) {
         as={block ? "div" : "span"}
         className={block ? "mica-block-math" : "mica-inline-math"}
         data-type={block ? "block-math" : "inline-math"}
+        data-selected={(block && selected) || undefined}
+        onPointerDown={block ? tap.onPointerDown : undefined}
       >
-        <Popover open={editing} onOpenChange={setEditing}>
+        <Popover
+          open={editing}
+          onOpenChange={(open) => {
+            if (open) setEditing(true);
+            else closeEditor();
+          }}
+        >
           <PopoverAnchor asChild>
             <span
               ref={ref as React.RefObject<HTMLSpanElement>}
@@ -1509,9 +1595,28 @@ function makeMathView(block: boolean, ctxRef: CtxRef) {
               aria-label={latex}
               title={latex}
               onMouseDown={(event) => event.preventDefault()}
-              onClick={() => setEditing(true)}
+              onClick={() => {
+                if (!block) {
+                  setEditing(true);
+                  return;
+                }
+                const decision = tap.decision("math");
+                if (decision === "select") tap.select();
+                else setEditing(true);
+              }}
             />
           </PopoverAnchor>
+          {block && selected && !editing && (
+            <button
+              type="button"
+              className="mica-math-edit-btn"
+              aria-label={tr(ctxRef.current.lang, "编辑公式", "Edit formula")}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => setEditing(true)}
+            >
+              {tr(ctxRef.current.lang, "编辑", "Edit")}
+            </button>
+          )}
           <PopoverContent
             align="center"
             side="bottom"
@@ -1527,9 +1632,9 @@ function makeMathView(block: boolean, ctxRef: CtxRef) {
                 ctxRef={ctxRef}
                 onSave={(next) => {
                   updateAttributes({ latex: next });
-                  setEditing(false);
+                  closeEditor();
                 }}
-                onCancel={() => setEditing(false)}
+                onCancel={closeEditor}
               />
             </MotionIn>
           </PopoverContent>
@@ -1641,14 +1746,28 @@ function MdImageView({
   updateAttributes,
   ctxRef,
   editor,
+  getPos,
 }: ReactNodeViewProps & { ctxRef: CtxRef }) {
   const ctx = ctxRef.current;
   const src = String(node.attrs.src ?? "");
   const alt = String(node.attrs.alt ?? "");
   const width = node.attrs.width ? Number(node.attrs.width) : null;
   const [editingCaption, setEditingCaption] = useState(false);
+  const tap = useTapTracker(editor, getPos);
   return (
-    <NodeViewWrapper as="span" className="mica-embed-image" data-selected={selected || undefined}>
+    <NodeViewWrapper
+      as="span"
+      className="mica-embed-image"
+      data-selected={selected || undefined}
+      onPointerDown={tap.onPointerDown}
+      onMouseDown={tap.onMouseDown}
+      onClick={(event: React.MouseEvent<HTMLElement>) => {
+        if ((event.target as HTMLElement).closest(".mica-image-tools, .mica-resize-handle, input")) return;
+        const decision = tap.decision("image");
+        if (decision === "select") tap.select();
+        else if (decision === "edit") setEditingCaption(true);
+      }}
+    >
       <span className="mica-embed-frame" style={width ? { width: `${width}px` } : undefined}>
         <img src={assetUrl(src, ctx)} alt={alt} draggable={false} />
         <EmbedResizeHandles width={width} onResize={(next) => updateAttributes({ width: next })} />
@@ -1737,14 +1856,28 @@ export function makeMicaImage(ctxRef: CtxRef) {
 }
 
 // ---------------------------------------------------------------- link card
-function LinkCardView({ node, updateAttributes, ctxRef }: ReactNodeViewProps & { ctxRef: CtxRef }) {
+function LinkCardView({ node, updateAttributes, ctxRef, editor, getPos, selected }: ReactNodeViewProps & { ctxRef: CtxRef }) {
   const ctx = ctxRef.current;
   const url = String(node.attrs.url ?? "");
   const title = String(node.attrs.title ?? "");
   const [editing, setEditing] = useState(!url);  let domain = url;
   try { domain = new URL(url).hostname.replace(/^www\./, ""); } catch { /* keep raw */ }
+  const tap = useTapTracker(editor, getPos);
   return (
-    <NodeViewWrapper className="mica-link-card-wrap">
+    <NodeViewWrapper
+      className="mica-link-card-wrap"
+      data-selected={selected || undefined}
+      onPointerDown={tap.onPointerDown}
+      onMouseDown={tap.onMouseDown}
+      onClick={(event: React.MouseEvent<HTMLElement>) => {
+        // Edit/open buttons and the edit inputs are their own
+        // entries; the card body follows the tap model.
+        if ((event.target as HTMLElement).closest("button, a, input")) return;
+        const decision = tap.decision("linkCard");
+        if (decision === "select") tap.select();
+        else if (decision === "edit") setEditing(true);
+      }}
+    >
       <span className="link-card" contentEditable={false}>
         <span className="link-card-avatar" aria-hidden="true">{(domain || "?").slice(0, 1).toUpperCase()}</span>
         <span className="link-card-body">
