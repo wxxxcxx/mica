@@ -50,9 +50,11 @@ const B = (key: string, mod = true, shift = false, alt = false): ShortcutBinding
 
 // Shortcut table follows docs/design/ui-design.html (13 items, same
 // defaults). Two implemented extras the design table omits are kept:
-// full-text search and save. ⌘E / ⌘L are browser-reserved on
-// Windows/Linux (address bar), so those defaults differ off Mac,
-// exactly as the design specifies.
+// full-text search and save. ⌘L is browser-reserved on Windows/Linux
+// (address bar), so that default differs off Mac, exactly as the
+// design specifies. Markdown source is Mod-Shift-E on every platform:
+// plain Mod-E is the editor's inline-code key, and a configurable
+// global binding must not shadow a fixed editor key.
 const IS_APPLE =
   typeof navigator !== "undefined" &&
   (/Mac|iPhone|iPad|iPod/.test(navigator.platform || "") ||
@@ -69,20 +71,24 @@ export const SHORTCUT_DEFS: ShortcutDef[] = [
   { id: "navBack", zh: "后退", en: "Back", descZh: "回到上一个看过的页面。", descEn: "Go to the previous page.", group: "nav", def: B("arrowleft", false, false, true) },
   { id: "navForward", zh: "前进", en: "Forward", descZh: "前进到下一个页面。", descEn: "Go to the next page.", group: "nav", def: B("arrowright", false, false, true) },
   { id: "save", zh: "保存当前笔记", en: "Save current note", descZh: "立即保存正在编辑的笔记。", descEn: "Save the note being edited right away.", group: "edit", def: B("s") },
-  { id: "markdownSource", zh: "Markdown 源码", en: "Markdown source", descZh: "查看当前笔记的原始 Markdown。", descEn: "View the current note's raw Markdown.", group: "edit", def: IS_APPLE ? B("e") : B("e", true, true) },
+  { id: "markdownSource", zh: "Markdown 源码", en: "Markdown source", descZh: "查看当前笔记的原始 Markdown（与编辑器的行内代码键区分）。", descEn: "View the current note's raw Markdown (kept distinct from the editor's inline-code key).", group: "edit", def: B("e", true, true) },
   { id: "copyLink", zh: "复制双链", en: "Copy link", descZh: "复制当前笔记的 [[双链]]，粘到别的笔记里引用它。", descEn: "Copy the current note's [[wikilink]] to paste elsewhere.", group: "edit", def: IS_APPLE ? B("l") : B("l", false, false, true) },
   { id: "toggleTheme", zh: "切换主题", en: "Toggle theme", descZh: "在浅色与深色之间切换。", descEn: "Switch between light and dark.", group: "edit", def: B("l", true, true) },
   { id: "focusMode", zh: "专注模式", en: "Focus mode", descZh: "隐藏侧栏与右栏，只留正文；Esc 退出。默认未绑定，需要时自己设。", descEn: "Hide both side panels, keep only the text; Esc exits. Unbound by default.", group: "edit", def: null },
   { id: "rebuildIndex", zh: "重建索引", en: "Rebuild index", descZh: "重新整理全部笔记的搜索索引。默认未绑定，需要时自己设。", descEn: "Reorganize the search index. Unbound by default.", group: "edit", def: null },
 ];
 
-// Pre-design defaults: a stored binding still equal to one of these was
-// never customized, so it migrates to the design default instead of
-// pinning the old opposite binding forever.
-const LEGACY_DEFAULTS: Record<string, ShortcutBinding> = {
-  goHome: B("h", true, true),
-  newNote: B("n"),
-  markdownSource: B("m", true, true),
+// Superseded defaults: a stored binding still equal to one of these
+// was never customized, so it migrates to the current default instead
+// of pinning the old binding forever. The Apple Mod-E markdown-source
+// default only counts as legacy on Apple, where it was the default;
+// elsewhere a stored Mod-E was an explicit choice and is kept (the
+// defaultPrevented guard in matchesShortcut still lets the editor's
+// inline-code key win inside the editor).
+const LEGACY_DEFAULTS: Record<string, ShortcutBinding[]> = {
+  goHome: [B("h", true, true)],
+  newNote: [B("n")],
+  markdownSource: [B("m", true, true), ...(IS_APPLE ? [B("e")] : [])],
 };
 
 export const DEFAULT_PREFS: Prefs = {
@@ -121,7 +127,7 @@ export function loadPrefs(): Prefs {
     }
     delete stored.toggleRight;
     for (const [id, legacy] of Object.entries(LEGACY_DEFAULTS)) {
-      if (sameBinding(stored[id], legacy)) delete stored[id];
+      if (legacy.some((binding) => sameBinding(stored[id], binding))) delete stored[id];
     }
     return {
       ...structuredClone(DEFAULT_PREFS),
@@ -218,7 +224,27 @@ export function bindingFromEvent(event: KeyboardEvent): ShortcutBinding | null {
   };
 }
 
-export function matchesShortcut(event: KeyboardEvent, binding: ShortcutBinding | null | undefined): boolean {
+/**
+ * Whether a global (window-level) shortcut fires for this event.
+ *
+ * An event another handler already consumed (defaultPrevented) never
+ * fires a global shortcut: the ProseMirror keymap preventDefaults the
+ * keys it handles (Mod-K link editor, Mod-E inline code, marks, block
+ * keys) but does not stopPropagation, so without this guard the same
+ * keypress also triggered the global command bound to that combo.
+ * Outside the editor nothing consumes those keys first, so the global
+ * binding still works there. The one deliberate exception is the
+ * command-palette toggle while the palette is open: cmdk consumes
+ * Ctrl-K for its vim-style selection movement, and the toggle must
+ * still close the palette (the editor cannot be focused then, so no
+ * double trigger is possible).
+ */
+export function matchesShortcut(
+  event: KeyboardEvent,
+  binding: ShortcutBinding | null | undefined,
+  options?: { ignoreDefaultPrevented?: boolean },
+): boolean {
   if (!binding) return false;
+  if (event.defaultPrevented && !options?.ignoreDefaultPrevented) return false;
   return sameBinding(bindingFromEvent(event), binding);
 }
