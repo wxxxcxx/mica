@@ -276,7 +276,12 @@ export function Modal({
   );
 }
 
-/** Confirm dialog: shadcn AlertDialog (no overlay-click dismissal). */
+/**
+ * Confirm dialog: shadcn AlertDialog (no overlay-click dismissal).
+ * If onConfirm returns a promise the dialog stays open and the caller
+ * owns closing it (e.g. only on success); a void return closes at once.
+ * `busy` disables both buttons while that promise is in flight.
+ */
 export function ConfirmModal({
   lang = "en",
   open,
@@ -284,6 +289,7 @@ export function ConfirmModal({
   message,
   confirmLabel,
   danger,
+  busy,
   onConfirm,
   onClose,
 }: {
@@ -293,7 +299,8 @@ export function ConfirmModal({
   message: string;
   confirmLabel: string;
   danger?: boolean;
-  onConfirm: () => void;
+  busy?: boolean;
+  onConfirm: () => void | Promise<unknown>;
   onClose: () => void;
 }) {
   return (
@@ -315,13 +322,16 @@ export function ConfirmModal({
           </AlertDialogDescription>
         </div>
         <div className="modal-foot">
-          <AlertDialogCancel variant="outline" className="btn btn-outline">
+          <AlertDialogCancel variant="outline" className="btn btn-outline" disabled={busy}>
             {tr(lang, "取消", "Cancel")}
           </AlertDialogCancel>
           <AlertDialogAction
             variant={danger ? "destructive" : "default"}
             className={cn("btn", danger ? "btn-danger" : "btn-primary")}
-            onClick={onConfirm}
+            disabled={busy}
+            onClick={(event) => {
+              if (onConfirm() instanceof Promise) event.preventDefault();
+            }}
           >
             {confirmLabel}
           </AlertDialogAction>

@@ -3,32 +3,22 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ChevronRight,
   Clock,
-  Copy,
   FilePlus2,
   FileText,
   Folder,
   FolderPlus,
-  History,
-  LayoutTemplate,
   MoreHorizontal,
-  Move,
-  Pencil,
-  Sparkles,
   Star,
-  Trash2,
 } from "lucide-react";
-import { apiClient } from "@/lib/api";
-import { duplicateNote as duplicateNoteAction, moveToFolder as moveToFolderAction, toggleFavorite as toggleFavoriteAction } from "@/lib/fileActions";
+import type { FileEntry } from "@/lib/fileActions";
 import type { NoteSummary } from "@/lib/types";
 import { tr } from "@/lib/i18n";
 import { formatDisplay } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { allFolderPaths, buildTree, type DirNode } from "@/lib/fileTree";
-import { errorMessage } from "@/lib/errorMessage";
-import { Dropdown, Modal } from "@/components/ui";
+import { Dropdown } from "@/components/ui";
 import { NewNoteModal } from "@/components/NewNoteModal";
-import { EmojiPicker } from "@/components/EmojiPicker";
-import { Input } from "@/components/ui/input";
+import { FileEntryMenuItems, useFileEntryActions } from "@/components/FileEntryActions";
 import { FilesDataSkeleton, useDelayedSkeleton } from "@/components/LoadingSkeleton";
 
 type RenameState = {
@@ -40,13 +30,7 @@ type RenameState = {
   template?: string;
 };
 
-type DialogState =
-  | { kind: "move"; path: string; isFolder: boolean }
-  | { kind: "delete"; path: string; isFolder: boolean; title: string }
-  | { kind: "folder-icon"; path: string; value: string }
-  | { kind: "save-template"; path: string; value: string }
-  | { kind: "new-note-template"; parent: string; template: string };
-
+type DialogState = { kind: "new-note-template"; parent: string; template: string };
 
 export function FilesView({ currentDir }: { currentDir: string | null }) {
   const app = useAppContext();
@@ -58,10 +42,30 @@ export function FilesView({ currentDir }: { currentDir: string | null }) {
   const onToast = app.toast;
   const tree = useMemo(() => buildTree(notes, folders), [notes, folders]);
   const allFolders = useMemo(() => allFolderPaths(tree), [tree]);
+  const actions = useFileEntryActions({
+    lang,
+    allFolders,
+    folderIcons,
+    refresh: onRefresh,
+    toast: onToast,
+    open: onOpenNote,
+    openHistory: onOpenHistory,
+    // This surface renames in place; the hook hands the entry back and
+    // commitRename dispatches the rename intent.
+    renameMode: "inline",
+    onInlineRename: (entry: FileEntry) => {
+      renameDoneRef.current = false;
+      setRename({
+        kind: entry.isFolder ? "dir" : "note",
+        path: entry.path,
+        value: entry.isFolder ? (entry.path.split("/").pop() ?? entry.path) : (entry.title ?? ""),
+        isNew: false,
+      });
+    },
+  });
   const [renaming, setRename] = useState<RenameState | null>(null);
   const [menuPath, setMenuPath] = useState<string | null>(null);
   const [dialog, setDialog] = useState<DialogState | null>(null);
-  const [busy, setBusy] = useState(false);
   const renameInputRef = useRef<HTMLInputElement>(null);
   const longPressRef = useRef<{ timer: number | null; x: number; y: number }>({ timer: null, x: 0, y: 0 });
   const suppressClickRef = useRef(false);
@@ -159,20 +163,6 @@ export function FilesView({ currentDir }: { currentDir: string | null }) {
     }
   }
 
-  async function run(action: () => Promise<void>, success: string) {
-    setBusy(true);
-    try {
-      await action();
-      onToast(success, "success");
-      setDialog(null);
-      onRefresh();
-    } catch (err) {
-      onToast(errorMessage(err, tr(lang, "操作失败", "Operation failed")), "error");
-    } finally {
-      setBusy(false);
-    }
-  }
-
   function startNew(kind: "note" | "dir", parent: string) {
     setMenuPath(null);
     renameDoneRef.current = false;
@@ -196,38 +186,24 @@ export function FilesView({ currentDir }: { currentDir: string | null }) {
     if (!name) return;
     if (state.isNew && state.kind === "dir") {
       const path = state.parent ? `${state.parent}/${name}` : name;
-      void run(() => apiClient.createFolder(path).then(() => undefined), tr(lang, "已创建目录", "Folder created"));
+      void actions.dispatch({ type: "create-folder", path }, { busy: true });
       return;
     }
     if (state.isNew && state.kind === "note") {
-      void run(
-        async () => {
-          const created = await apiClient.createNote({
-            title: name,
-            folder: state.parent || undefined,
-            template: state.template || undefined,
-          });
-          onOpenNote(created.path);
-        },
-        tr(lang, "已创建笔记", "Note created"),
+      void actions.dispatch(
+        { type: "create-note", title: name, folder: state.parent, template: state.template },
+        { busy: true },
       );
       return;
     }
     if (state.kind === "dir" && state.path) {
-      const old = state.path;
-      const parent = old.includes("/") ? old.slice(0, old.lastIndexOf("/")) : "";
-      const target = parent ? `${parent}/${name}` : name;
-      if (target === old) return;
-      void run(() => apiClient.renamePath(old, target).then(() => undefined), tr(lang, "目录已重命名", "Folder renamed"));
+      void actions.dispatch({ type: "rename-folder", path: state.path, name }, { busy: true });
       return;
     }
     if (state.kind === "note" && state.path) {
-      void run(() => apiClient.renameTitle(state.path!, name).then(() => undefined), tr(lang, "标题已更新", "Title updated"));
+      void actions.dispatch({ type: "rename-note", path: state.path, title: name }, { busy: true });
     }
   }
-
-
-
 
   const dir = currentDirNode();
   const dirs = dir ? dir.dirs : tree.dirs;
@@ -287,111 +263,23 @@ export function FilesView({ currentDir }: { currentDir: string | null }) {
 
   function renderMenu(kind: "note" | "dir", path: string, note?: NoteSummary) {
     const key = `${kind}:${path}`;
+    const entry: FileEntry = {
+      path,
+      isFolder: kind === "dir",
+      title: note?.title,
+      favorite: note?.favorite,
+    };
     return (
       <Dropdown open={menuPath === key} onClose={() => setMenuPath(null)} className="context-menu files-menu">
-        {kind === "dir" ? (
-          <>
-            <button
-              type="button"
-              className="menu-item"
-              onClick={() => {
-                setMenuPath(null);
-                renameDoneRef.current = false;
-                setRename({ kind: "dir", path, value: path.split("/").pop() ?? path, isNew: false });
-              }}
-            >
-              <Pencil className="size-3.5" /> {tr(lang, "重命名目录", "Rename folder")}
-            </button>
-            <button
-              type="button"
-              className="menu-item"
-              onClick={() => {
-                setMenuPath(null);
-                setDialog({ kind: "folder-icon", path, value: folderIcons[path] ?? "" });
-              }}
-            >
-              <Sparkles className="size-3.5" /> {tr(lang, "更换图标", "Change icon")}
-            </button>
-            <button
-              type="button"
-              className="menu-item"
-              onClick={() => {
-                setMenuPath(null);
-                setDialog({ kind: "move", path, isFolder: true });
-              }}
-            >
-              <Move className="size-3.5" /> {tr(lang, "移动目录到…", "Move folder to…")}
-            </button>
-            <div className="menu-sep" />
-            <button
-              type="button"
-              className="menu-item danger"
-              onClick={() => {
-                setMenuPath(null);
-                setDialog({ kind: "delete", path, isFolder: true, title: path.split("/").pop() ?? path });
-              }}
-            >
-              <Trash2 className="size-3.5" /> {tr(lang, "删除目录", "Delete folder")}
-            </button>
-          </>
-        ) : (
-          <>
-            <button
-              type="button"
-              className="menu-item"
-              onClick={() => {
-                setMenuPath(null);
-                renameDoneRef.current = false;
-                if (note) setRename({ kind: "note", path, value: note.title, isNew: false });
-              }}
-            >
-              <Pencil className="size-3.5" /> {tr(lang, "重命名", "Rename")}
-            </button>
-            <button
-              type="button"
-              className="menu-item"
-              onClick={() => {
-                setMenuPath(null);
-                setDialog({ kind: "move", path, isFolder: false });
-              }}
-            >
-              <Move className="size-3.5" /> {tr(lang, "移动到目录…", "Move to folder…")}
-            </button>
-            {note && (
-              <button type="button" className="menu-item" onClick={() => { setMenuPath(null); void toggleFavoriteAction(lang, note.path, !note.favorite, onRefresh, onToast); }}>
-                <Star className={cn("size-3.5", note.favorite && "fill-current text-[var(--brand3)]")} />
-                {note.favorite ? tr(lang, "取消收藏", "Remove favorite") : tr(lang, "加入收藏", "Add favorite")}
-              </button>
-            )}
-            <button type="button" className="menu-item" onClick={() => { setMenuPath(null); void duplicateNoteAction(lang, path, onOpenNote, onRefresh, onToast); }}>
-              <Copy className="size-3.5" /> {tr(lang, "创建副本", "Duplicate")}
-            </button>
-            <button type="button" className="menu-item" onClick={() => { setMenuPath(null); onOpenHistory(path); }}>
-              <History className="size-3.5" /> {tr(lang, "版本历史", "Version history")}
-            </button>
-            <button
-              type="button"
-              className="menu-item"
-              onClick={() => {
-                setMenuPath(null);
-                setDialog({ kind: "save-template", path, value: path.split("/").pop()?.replace(/\.md$/i, "") ?? "" });
-              }}
-            >
-              <LayoutTemplate className="size-3.5" /> {tr(lang, "存为模板", "Save as template")}
-            </button>
-            <div className="menu-sep" />
-            <button
-              type="button"
-              className="menu-item danger"
-              onClick={() => {
-                setMenuPath(null);
-                setDialog({ kind: "delete", path, isFolder: false, title: note?.title ?? path });
-              }}
-            >
-              <Trash2 className="size-3.5" /> {tr(lang, "移到回收站", "Move to trash")}
-            </button>
-          </>
-        )}
+        <FileEntryMenuItems
+          lang={lang}
+          entry={entry}
+          variant="files"
+          onSelect={(action) => {
+            setMenuPath(null);
+            actions.handleMenuAction(entry, action);
+          }}
+        />
       </Dropdown>
     );
   }
@@ -671,7 +559,7 @@ export function FilesView({ currentDir }: { currentDir: string | null }) {
         lang={lang}
         folder={dialog?.kind === "new-note-template" ? dialog.parent : ""}
         templates={templates}
-        busy={busy}
+        busy={actions.busy}
         onClose={() => setDialog(null)}
         onCreate={(template, title) => {
           if (dialog?.kind !== "new-note-template") return;
@@ -688,166 +576,7 @@ export function FilesView({ currentDir }: { currentDir: string | null }) {
         }}
       />
 
-      <Modal open={dialog?.kind === "move"} title={tr(lang, "移动到", "Move to")} onClose={() => setDialog(null)}>
-        <div className="move-list">
-          <button
-            type="button"
-            className="move-item"
-            disabled={busy}
-            onClick={() => {
-              if (dialog?.kind !== "move") return;
-              void moveToFolderAction(lang, dialog.path, dialog.isFolder, "", onRefresh, onToast).then(() => setDialog(null));
-            }}
-          >
-            <Folder className="size-4" /> {tr(lang, "库根目录", "Vault root")}
-          </button>
-          {allFolders
-            .filter((folder) => {
-              if (dialog?.kind !== "move") return false;
-              if (dialog.isFolder && (folder === dialog.path || folder.startsWith(`${dialog.path}/`))) return false;
-              return true;
-            })
-            .map((folder) => (
-              <button
-                key={folder}
-                type="button"
-                className="move-item"
-                disabled={busy}
-                onClick={() => {
-                  if (dialog?.kind !== "move") return;
-                  void moveToFolderAction(lang, dialog.path, dialog.isFolder, folder, onRefresh, onToast).then(() => setDialog(null));
-                }}
-              >
-                <span>{folderIcons[folder] ?? "📁"}</span> {folder}
-              </button>
-            ))}
-        </div>
-      </Modal>
-
-      <Modal
-        open={dialog?.kind === "delete"}
-        title={tr(lang, "移到回收站", "Move to trash")}
-        onClose={() => setDialog(null)}
-        footer={
-          <>
-            <button type="button" className="btn btn-outline" onClick={() => setDialog(null)}>
-              {tr(lang, "取消", "Cancel")}
-            </button>
-            <button
-              type="button"
-              className="btn btn-danger"
-              disabled={busy}
-              onClick={() => {
-                if (dialog?.kind !== "delete") return;
-                if (dialog.isFolder) {
-                  void run(() => apiClient.deleteFolder(dialog.path).then(() => undefined), tr(lang, "已移到回收站", "Moved to trash"));
-                } else {
-                  void run(() => apiClient.deleteNote(dialog.path).then(() => undefined), tr(lang, "已移到回收站", "Moved to trash"));
-                }
-              }}
-            >
-              {tr(lang, "移到回收站", "Move to trash")}
-            </button>
-          </>
-        }
-      >
-        <p className="text-sm text-[var(--muted-foreground)]">
-          {tr(lang, "移到回收站后可以随时恢复。", "You can restore it from the trash at any time.")}
-        </p>
-      </Modal>
-
-      <Modal
-        open={dialog?.kind === "folder-icon"}
-        title={tr(lang, "更换目录图标", "Change folder icon")}
-        subtitle={dialog?.kind === "folder-icon" ? dialog.path : undefined}
-        onClose={() => setDialog(null)}
-        footer={
-          <>
-            <button
-              type="button"
-              className="btn btn-outline"
-              disabled={busy}
-              onClick={() => {
-                if (dialog?.kind !== "folder-icon") return;
-                void run(() => apiClient.setFolderIcon(dialog.path, null).then(() => undefined), tr(lang, "已清除目录图标", "Folder icon cleared"));
-              }}
-            >
-              {tr(lang, "清除图标", "Clear")}
-            </button>
-            <button type="button" className="btn btn-outline" onClick={() => setDialog(null)}>
-              {tr(lang, "取消", "Cancel")}
-            </button>
-            <button
-              type="button"
-              className="btn btn-primary"
-              disabled={busy}
-              onClick={() => {
-                if (dialog?.kind !== "folder-icon") return;
-                const value = dialog.value.trim();
-                void run(
-                  () => apiClient.setFolderIcon(dialog.path, value || null).then(() => undefined),
-                  value ? tr(lang, "目录图标已更新", "Folder icon updated") : tr(lang, "已清除目录图标", "Folder icon cleared"),
-                );
-              }}
-            >
-              {tr(lang, "保存", "Save")}
-            </button>
-          </>
-        }
-      >
-        <label className="field-label">{tr(lang, "图标（emoji 或短文本）", "Icon (emoji or short text)")}</label>
-        <Input
-          className="setting-input"
-          value={dialog?.kind === "folder-icon" ? dialog.value : ""}
-          onChange={(event) => {
-            if (dialog?.kind === "folder-icon") setDialog({ ...dialog, value: event.target.value });
-          }}
-          placeholder="📁"
-          maxLength={16}
-          autoFocus
-        />
-        <EmojiPicker
-          lang={lang}
-          value={dialog?.kind === "folder-icon" ? dialog.value : ""}
-          onPick={(emoji) => {
-            if (dialog?.kind === "folder-icon") setDialog({ ...dialog, value: emoji });
-          }}
-        />
-      </Modal>
-
-      <Modal
-        open={dialog?.kind === "save-template"}
-        title={tr(lang, "存为模板", "Save as template")}
-        onClose={() => setDialog(null)}
-        footer={
-          <>
-            <button type="button" className="btn btn-outline" onClick={() => setDialog(null)}>
-              {tr(lang, "取消", "Cancel")}
-            </button>
-            <button
-              type="button"
-              className="btn btn-primary"
-              disabled={busy || !(dialog?.kind === "save-template" && dialog.value.trim())}
-              onClick={() => {
-                if (dialog?.kind !== "save-template") return;
-                void run(() => apiClient.saveTemplate(dialog.path, dialog.value.trim()).then(() => undefined), tr(lang, "已存为模板", "Saved as template"));
-              }}
-            >
-              {tr(lang, "保存", "Save")}
-            </button>
-          </>
-        }
-      >
-        <label className="field-label">{tr(lang, "模板名称", "Template name")}</label>
-        <Input
-          className="setting-input"
-          value={dialog?.kind === "save-template" ? dialog.value : ""}
-          onChange={(event) => {
-            if (dialog?.kind === "save-template") setDialog({ ...dialog, value: event.target.value });
-          }}
-          autoFocus
-        />
-      </Modal>
+      {actions.dialogs}
     </div>
   );
 }
