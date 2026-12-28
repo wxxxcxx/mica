@@ -1284,6 +1284,9 @@ const MOBILE_SYMBOLS = ["|", "`", "$", "-", "[[", "]]", "/", "*", "#", ">"];
  * selection menu merges into this bar (§13): bold/italic/strike/
  * highlight/code/link plus symbols. Code-block / math / cross-block
  * selections keep the block actions — no inline format there.
+ * Inside a table cell the bar leads with row/column actions (the
+ * hover handles and add bars are unreachable on touch) and drops
+ * the block actions that do not apply in a cell.
  * Fixed overlay: block layout (edit/read size) never changes.
  */
 export function MobileToolbar({ editor, ctx }: { editor: Editor; ctx: EditorCtx }) {
@@ -1301,10 +1304,12 @@ export function MobileToolbar({ editor, ctx }: { editor: Editor; ctx: EditorCtx 
     };
     // Keyboard opening shrinks the visual viewport; the caret can end
     // up under the keyboard/toolbar because the browser only scrolls
-    // for its own focus handling, not for our fixed toolbar. On
-    // resize (not scroll — that would fight the user's own scrolling
-    // with the keyboard open), rAF-throttled, nudge the scroll
-    // container just enough to put the caret above the toolbar.
+    // for its own focus handling, not for our fixed toolbar. Nudge
+    // the scroll container just enough to put the caret above the
+    // toolbar: on visual-viewport resize (keyboard opening), and on
+    // selection/transaction while the keyboard is open (tapping a
+    // lower table cell, typing a new line inside one). Never on
+    // scroll — that would fight the user's own scrolling.
     let raf = 0;
     const scrollCaretIntoView = () => {
       if (raf) return;
@@ -1312,18 +1317,59 @@ export function MobileToolbar({ editor, ctx }: { editor: Editor; ctx: EditorCtx 
         raf = 0;
         if (!vv || editor.isDestroyed || !editor.isFocused) return;
         if (!window.matchMedia("(max-width: 767px)").matches) return;
-        let coords: { top: number; bottom: number };
+        // No keyboard-open gate: with resizes-content the layout
+        // viewport shrinks with the keyboard (inset stays ~0), and
+        // without a keyboard the bar still covers the screen bottom.
+        // The visible-band math below is correct in both modes, and
+        // the nudge is a no-op when the caret already clears the bar.
+        let coords: { top: number; bottom: number; left: number; right: number };
         try {
           coords = editor.view.coordsAtPos(editor.state.selection.from);
         } catch {
           return;
         }
-        const toolbarHeight = 60;
+        // Measure the real bar (link row / safe-area padding make it
+        // taller than the single 44px row) instead of assuming 60px.
+        const bar = document.querySelector<HTMLElement>(".mica-mobile-toolbar");
+        const toolbarHeight = bar?.offsetHeight || 57;
         const visibleTop = vv.offsetTop + 8;
         const visibleBottom = vv.offsetTop + vv.height - toolbarHeight - 8;
+        // In a table cell the whole cell is the editing surface: a
+        // wrapped cell whose caret line clears the toolbar can still
+        // have its last line sliced off by it. Expand the target to
+        // the cell rect when the cell fits the visible band.
+        let targetTop = coords.top;
+        let targetBottom = coords.bottom;
+        let cell: HTMLElement | null = null;
+        try {
+          const dom = editor.view.domAtPos(editor.state.selection.from).node;
+          const el = dom instanceof HTMLElement ? dom : dom.parentElement;
+          cell = el?.closest<HTMLElement>("td, th") ?? null;
+        } catch {
+          cell = null;
+        }
+        if (cell) {
+          const rect = cell.getBoundingClientRect();
+          if (rect.height <= visibleBottom - visibleTop) {
+            targetTop = Math.min(targetTop, rect.top);
+            targetBottom = Math.max(targetBottom, rect.bottom);
+          }
+          // A wide table scrolls inside its wrapper: after adding a
+          // column (or tapping a partly clipped cell) the caret cell
+          // can sit outside the wrapper's visible band horizontally.
+          const wrapper = cell.closest<HTMLElement>(".tableWrapper");
+          if (wrapper && wrapper.scrollWidth > wrapper.clientWidth) {
+            const wrapRect = wrapper.getBoundingClientRect();
+            if (rect.right > wrapRect.right - 4) {
+              wrapper.scrollLeft += rect.right - wrapRect.right + 4;
+            } else if (rect.left < wrapRect.left + 4) {
+              wrapper.scrollLeft -= wrapRect.left - rect.left + 4;
+            }
+          }
+        }
         let delta = 0;
-        if (coords.bottom > visibleBottom) delta = coords.bottom - visibleBottom;
-        else if (coords.top < visibleTop) delta = coords.top - visibleTop;
+        if (targetBottom > visibleBottom) delta = targetBottom - visibleBottom;
+        else if (targetTop < visibleTop) delta = targetTop - visibleTop;
         if (Math.abs(delta) < 4) return;
         let scroller: HTMLElement | null = editor.view.dom.parentElement;
         while (scroller && scroller.scrollHeight <= scroller.clientHeight) {
@@ -1342,10 +1388,14 @@ export function MobileToolbar({ editor, ctx }: { editor: Editor; ctx: EditorCtx 
     vv?.addEventListener("scroll", update);
     const onFocus = () => setFocused(editor.isFocused);
     const onBlur = () => setFocused(false);
-    const onTransaction = () => setTick((v) => v + 1);
+    const onTransaction = () => {
+      setTick((v) => v + 1);
+      scrollCaretIntoView();
+    };
     editor.on("focus", onFocus);
     editor.on("blur", onBlur);
     editor.on("transaction", onTransaction);
+    editor.on("selectionUpdate", scrollCaretIntoView);
     return () => {
       if (raf) window.cancelAnimationFrame(raf);
       vv?.removeEventListener("resize", onResize);
@@ -1353,6 +1403,7 @@ export function MobileToolbar({ editor, ctx }: { editor: Editor; ctx: EditorCtx 
       editor.off("focus", onFocus);
       editor.off("blur", onBlur);
       editor.off("transaction", onTransaction);
+      editor.off("selectionUpdate", scrollCaretIntoView);
     };
   }, [editor]);
   const { from, to } = editor.state.selection;
@@ -1385,8 +1436,10 @@ export function MobileToolbar({ editor, ctx }: { editor: Editor; ctx: EditorCtx 
     icon: React.ReactNode,
     active = false,
     disabled = false,
+    key?: string,
   ) => (
     <TipButton
+      key={key}
       label={label}
       side="top"
       disabled={disabled}
@@ -1396,6 +1449,29 @@ export function MobileToolbar({ editor, ctx }: { editor: Editor; ctx: EditorCtx 
       onClick={onClick}
     >
       {icon}
+    </TipButton>
+  );
+  // Table row/column actions carry a text label: no lucide glyph
+  // distinguishes add-row from add-column at 16px, and on touch the
+  // hover-only row/column handles and 10px add bars (the add-column
+  // bar sits off-screen for a wide table, the add-row bar under this
+  // toolbar for the last row) are unreachable, so this bar is the
+  // only reliable entry point while editing a cell.
+  const tableBtn = (
+    label: string,
+    text: string,
+    onClick: () => void,
+    disabled = false,
+  ) => (
+    <TipButton
+      label={label}
+      side="top"
+      disabled={disabled}
+      className="h-11 w-auto shrink-0 px-2.5 text-sm transition-transform motion-safe:active:scale-90"
+      onMouseDown={(event) => event.preventDefault()}
+      onClick={onClick}
+    >
+      {text}
     </TipButton>
   );
   const closeLink = (refocus: boolean) => {
@@ -1417,11 +1493,15 @@ export function MobileToolbar({ editor, ctx }: { editor: Editor; ctx: EditorCtx 
   };
   const hasAtom = showInline && selectionContainsAtom(editor);
   const inCode = editor.isActive("code");
+  const inTable = tableAt(editor) !== null;
   const wikiMatches = linkMode ? wikiLinkMatches(ctx, linkUrl) : [];
   return (
     <div
       className="mica-mobile-toolbar"
-      style={{ bottom }}
+      // With the keyboard up (bottom inset > 0) it covers the home
+      // indicator area, so the safe-area padding would only float
+      // the bar above the keyboard; keep it for the no-keyboard case.
+      style={bottom > 0 ? { bottom, paddingBottom: 6 } : { bottom }}
       role="toolbar"
       aria-label={tr(ctx.lang, "编辑工具栏", "Editor toolbar")}
     >
@@ -1509,6 +1589,35 @@ export function MobileToolbar({ editor, ctx }: { editor: Editor; ctx: EditorCtx 
         </div>
       )}
       <div className="mica-mobile-toolbar-row">
+        {inTable && (
+          <>
+            {tableBtn(
+              tr(ctx.lang, "在下方插入行", "Insert row below"),
+              tr(ctx.lang, "加行", "+Row"),
+              () => editor.chain().focus().addRowAfter().run(),
+              !editor.can().addRowAfter(),
+            )}
+            {tableBtn(
+              tr(ctx.lang, "在右侧插入列", "Insert column right"),
+              tr(ctx.lang, "加列", "+Col"),
+              () => editor.chain().focus().addColumnAfter().run(),
+              !editor.can().addColumnAfter(),
+            )}
+            {tableBtn(
+              tr(ctx.lang, "删除行", "Delete row"),
+              tr(ctx.lang, "删行", "−Row"),
+              () => editor.chain().focus().deleteRow().run(),
+              !editor.can().deleteRow(),
+            )}
+            {tableBtn(
+              tr(ctx.lang, "删除列", "Delete column"),
+              tr(ctx.lang, "删列", "−Col"),
+              () => editor.chain().focus().deleteColumn().run(),
+              !editor.can().deleteColumn(),
+            )}
+            <Separator orientation="vertical" className="mx-0.5 h-6 shrink-0 self-center" />
+          </>
+        )}
         {showInline ? (
           <>
             {!inCode &&
@@ -1538,6 +1647,9 @@ export function MobileToolbar({ editor, ctx }: { editor: Editor; ctx: EditorCtx 
                 tr(ctx.lang, `插入 ${symbol}`, `Insert ${symbol}`),
                 () => editor.chain().focus().insertContent(symbol).run(),
                 <span className="mono text-sm">{symbol}</span>,
+                false,
+                false,
+                symbol,
               ),
             )}
             {!inCode && (
@@ -1568,6 +1680,19 @@ export function MobileToolbar({ editor, ctx }: { editor: Editor; ctx: EditorCtx 
                 )}
               </>
             )}
+          </>
+        ) : inTable ? (
+          // Block actions do not apply inside a cell (heading/quote/
+          // list transforms are invalid there, duplicate/delete act
+          // on the whole table); the table actions above plus
+          // undo/redo/source are the cell-context bar.
+          <>
+            {btn(tr(ctx.lang, "撤销", "Undo"), () => editor.chain().focus().undo().run(), <Undo2 className="size-4" />)}
+            {btn(tr(ctx.lang, "重做", "Redo"), () => editor.chain().focus().redo().run(), <Redo2 className="size-4" />)}
+            <Separator orientation="vertical" className="mx-0.5 h-6 shrink-0 self-center" />
+            {btn(tr(ctx.lang, "源码", "Source"), () => {
+              window.dispatchEvent(new CustomEvent("mica:toggle-source"));
+            }, <FileCode2 className="size-4" />)}
           </>
         ) : (
           <>

@@ -286,6 +286,12 @@
   }
   .mica-mobile-toolbar-row {
     display: flex; gap: 2px; overflow-x: auto;
+    /* The row scrolls sideways (table actions + inline format);
+       keep its scrollbar hidden like the bar's and stop the swipe
+       chaining into the editor/table behind it. */
+    scrollbar-width: none;
+    overscroll-behavior-x: contain;
+    &::-webkit-scrollbar { display: none; }
   }
   .mica-mobile-link-row {
     display: flex; align-items: center; gap: 2px;
