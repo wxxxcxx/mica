@@ -990,6 +990,7 @@ export function EditorView({ note }: { note: NoteDetail }) {
       align={hasCover ? "end" : "start"}
       alignOffset={hasCover ? -16 : 0}
       onAnchorLost={() => setCoverEditOpen(false)}
+      onClose={() => setCoverEditOpen(false)}
     >
       <div className="cover-presets" role="group" aria-label={tr(lang, "预制封面", "Preset covers")}>
         {COVER_PRESETS.map((preset) => (
@@ -1199,6 +1200,7 @@ export function EditorView({ note }: { note: NoteDetail }) {
                   ariaLabel={tr(lang, "选择图标", "Choose icon")}
                   align="start"
                   onAnchorLost={() => setIconEditOpen(false)}
+                  onClose={() => setIconEditOpen(false)}
                 >
                   <EmojiPicker
                     value={icon}

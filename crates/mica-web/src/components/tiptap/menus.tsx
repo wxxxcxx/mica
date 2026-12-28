@@ -20,6 +20,7 @@ export {
   selectionAllowsInlineFormat,
   selectionContainsAtom,
   selectionContextKind,
+  selectionHidesBlockHandle,
   selectionMenuShouldShow,
   wikiLinkMatches,
   type MobileBarMode,

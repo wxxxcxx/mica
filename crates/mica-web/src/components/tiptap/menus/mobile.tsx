@@ -951,7 +951,7 @@ export function MobileToolbar({ editor, host }: { editor: Editor; host: EditorHo
                     editor.view.focus();
                   }}
                 >
-                  <span>{tr(lang, entry.zh, entry.en)}</span>
+                  <entry.icon className="size-4" /><span>{tr(lang, entry.zh, entry.en)}</span>
                 </button>
               ))}
             </div>

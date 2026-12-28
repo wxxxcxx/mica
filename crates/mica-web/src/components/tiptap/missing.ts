@@ -74,7 +74,7 @@ function signature(node: PMNode): string {
 
 const LIST_TYPES = ["bulletList", "orderedList", "taskList"];
 
-/** Toggle headings (with a section below them) + list items with a nested list. */
+/** List items with a nested list. Headings have no fold button. */
 export function foldablesIn(doc: PMNode): Foldable[] {
   const out: Foldable[] = [];
   const seen = new Map<string, number>();
@@ -83,39 +83,6 @@ export function foldablesIn(doc: PMNode): Foldable[] {
     seen.set(base, n + 1);
     return `${base}#${n}`;
   };
-
-  // Headings: children are the following top-level blocks until a
-  // heading of the same or higher level.
-  const blocks: { pos: number; node: PMNode }[] = [];
-  doc.forEach((node, offset) => blocks.push({ pos: offset, node }));
-  blocks.forEach((block, index) => {
-    if (block.node.type.name !== "heading") return;
-    const level = Number(block.node.attrs.level ?? 1);
-    const children: { pos: number; node: PMNode }[] = [];
-    for (let i = index + 1; i < blocks.length; i += 1) {
-      const next = blocks[i];
-      if (
-        next.node.type.name === "heading" &&
-        Number(next.node.attrs.level ?? 1) <= level
-      ) {
-        break;
-      }
-      children.push(next);
-    }
-    if (!children.length) return;
-    const sig = children.map((child) => signature(child.node)).join("\u0002");
-    out.push({
-      key: keyFor(`h${level}:${hashText(sig)}`),
-      kind: "heading",
-      pos: block.pos,
-      node: block.node,
-      level,
-      ranges: children.map((child) => ({
-        from: child.pos,
-        to: child.pos + child.node.nodeSize,
-      })),
-    });
-  });
 
   // List items: children are the nested lists (first paragraph excluded).
   doc.descendants((node, pos) => {

@@ -20,7 +20,7 @@
 // behaviour in ./hooks/* (editor instance lifecycle, long-press drag,
 // marquee box selection, post-creation synchronisation).
 import { useRef, useState } from "react";
-import { EditorContent, type Editor } from "@tiptap/react";
+import { EditorContent, useEditorState, type Editor } from "@tiptap/react";
 import { BubbleMenu, FloatingMenu } from "@tiptap/react/menus";
 import { DragHandle } from "@tiptap/extension-drag-handle-react";
 import { GripVertical, Plus } from "lucide-react";
@@ -36,6 +36,7 @@ import {
   LinkHoverToolbar,
   MobileToolbar,
   SelectionToolbar,
+  selectionHidesBlockHandle,
   selectionMenuShouldShow,
   type BlockMenuActions,
 } from "./menus";
@@ -170,6 +171,12 @@ export function TiptapEditor({ host }: { host: EditorHost }) {
     setContextPos,
   });
   useMarqueeSelection({ editor, wrapRef });
+  // A live text selection owns the surface: hide the block handle
+  // so it cannot float over the bubble menu and block its clicks.
+  const hideBlockHandle = useEditorState({
+    editor,
+    selector: ({ editor: ed }) => (ed ? selectionHidesBlockHandle(ed.state) : false),
+  });
   useEditorSync({
     editor,
     host,
@@ -265,7 +272,10 @@ export function TiptapEditor({ host }: { host: EditorHost }) {
   const readOnly = host.session.readOnly;
   return (
     <div
-      className={readOnly ? "tiptap-wrap mica-readonly" : "tiptap-wrap"}
+      className={
+        (readOnly ? "tiptap-wrap mica-readonly" : "tiptap-wrap") +
+        (hideBlockHandle ? " mica-text-selecting" : "")
+      }
       ref={wrapRef}
       onContextMenuCapture={(event) => {
         // Reading mode: no block menu; the native context menu
@@ -522,6 +532,7 @@ export function TiptapEditor({ host }: { host: EditorHost }) {
 
       <BubbleMenu
         editor={editor}
+        className="mica-bubble-menu"
         shouldShow={({ editor: ed }) => !readOnly && selectionMenuShouldShow(ed)}
         options={{ placement: "top", offset: 8 }}
       >

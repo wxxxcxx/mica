@@ -183,6 +183,16 @@
 /* Batch 3: handles, menus, table overlay, code/image tools, mobile bar.
    All overlays; no layout space is ever taken (size stability). */
 .mica-drag-handle { z-index: 20; }
+/* Live text selection: the handle (+/grip) and floating + hide so
+   they cannot cover the selection bubble menu or swallow its
+   clicks; collapsing the selection restores them. The bubble menu
+   also sits above the handle layer as a second line of defence. */
+.mica-text-selecting .mica-drag-handle,
+.mica-text-selecting .mica-floating-plus {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+.mica-bubble-menu { z-index: 40; }
 .mica-handle-tools {
   position: relative;
   display: flex; align-items: center; gap: 1px; margin-left: -52px; padding-right: 6px;
@@ -303,10 +313,10 @@
   opacity: 1; transform: none; pointer-events: auto;
 }
 .mica-table-overlay .mica-table-handle svg { display: none; }
-/* Column handles are centred on the table's top border line (the row
-   handles stay inside the left edge so they never overlap the block
-   drag handle in the document lane; their bar is pulled back onto the
-   border line). Both bars sit at the button centre. */
+/* Row and column handles are centred on the table's border lines
+   (button centre on the line, half in / half out); the block drag
+   handle sits further out in the document lane, so no overlap.
+   Both bars sit at the button centre. */
 .mica-table-overlay .mica-table-handle::before {
   content: ""; position: absolute; left: 50%; top: 50%;
   transform: translate(-50%, -50%); border-radius: 999px;
@@ -315,7 +325,6 @@
 }
 .mica-table-overlay .mica-table-handle.row::before {
   width: 4px; height: 24px;
-  transform: translate(calc(-50% - 11px), -50%);
 }
 .mica-table-overlay .mica-table-handle.col::before {
   width: 24px; height: 4px;
@@ -339,8 +348,10 @@
 .mica-code-head > * { pointer-events: auto; }
 .mica-code-actions { display: flex; gap: 2px; opacity: 0; transition: opacity 0.15s ease; }
 .mica-code-block:hover .mica-code-actions, .mica-code-block:focus-within .mica-code-actions { opacity: 1; }
-.tiptap-doc .mica-code-block pre { padding-top: 34px; }
-.tiptap-doc .mica-code-block pre.wrap { white-space: pre-wrap; word-break: break-word; }
+.tiptap-doc .mica-code-block pre { padding-top: 34px; white-space: pre; overflow-x: auto; }
+/* ProseMirror's runtime stylesheet sets pre-wrap inside the editor;
+   code never wraps — long lines scroll the pre horizontally. */
+.tiptap-doc .mica-code-block pre code { white-space: pre; word-break: normal; overflow-wrap: normal; }
 .mica-code-hidden { display: none; }
 .mica-image-tools {
   position: absolute; top: 8px; right: 8px; z-index: 3; display: flex; gap: 4px;
@@ -500,12 +511,13 @@
 .mica-block-selection-toolbar {
   position: absolute; z-index: 40;
   display: flex; align-items: center; gap: 2px;
-  padding: 3px;
+  padding: 4px;
   background: var(--popover, var(--background));
   color: var(--popover-foreground, var(--foreground));
   border: 1px solid var(--border);
-  border-radius: 8px;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.14);
+  border-radius: 10px;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.16);
+  font-size: 13px;
   max-width: calc(100% - 8px);
 }
 .mica-block-selection-count {
@@ -613,11 +625,6 @@
   text-align: left; padding: 2px 6px; border-radius: 5px; cursor: pointer;
 }
 .mica-toc-item:hover { background: var(--muted); }
-.mica-code-caption-edit { position: absolute; top: 34px; left: 10px; right: 10px; z-index: 4; }
-.mica-code-caption-edit input {
-  width: 100%; box-sizing: border-box; border: 1px solid var(--border); border-radius: 6px;
-  padding: 5px 9px; background: var(--background); color: inherit; font: inherit; font-size: 13px;
-}
 .mica-callout-menu { max-height: min(70dvh, 560px); overflow-y: auto; }
 .mica-callout-emoji { border-top: 1px solid var(--border); margin-top: 4px; padding-top: 4px; }
 /* Mobile touch targets (2026-12-27 review, editor P1/P2). Geometry
@@ -678,8 +685,8 @@
     width: auto; min-width: 0;
     max-height: min(62dvh, 560px);
     overflow-y: auto;
-    border-radius: 16px;
-    padding: 8px;
+    border-radius: 14px;
+    padding: 6px;
     margin: 8px;
     margin-bottom: calc(8px + env(safe-area-inset-bottom, 0px));
   }
@@ -687,7 +694,7 @@
   .mica-block-sheet [data-slot="context-menu-sub-trigger"],
   .mica-block-sheet [data-slot="dropdown-menu-item"],
   .mica-block-sheet [data-slot="dropdown-menu-sub-trigger"] {
-    min-height: 44px; padding: 10px 12px; font-size: 15px;
+    min-height: 40px; padding: 8px 10px; font-size: 14px; border-radius: 8px;
   }
   /* Submenus (Turn into, table/code options) would open to the
      right of the sheet, off-screen: pin them as their own sheet
@@ -707,14 +714,14 @@
     width: auto; min-width: 0;
     max-height: min(62dvh, 560px);
     overflow-y: auto;
-    border-radius: 16px;
-    padding: 8px;
+    border-radius: 14px;
+    padding: 6px;
     margin: 8px;
     margin-bottom: calc(8px + env(safe-area-inset-bottom, 0px));
   }
   [data-slot="context-menu-sub-content"] [data-slot="context-menu-item"],
   [data-slot="dropdown-menu-sub-content"] [data-slot="dropdown-menu-item"] {
-    min-height: 44px; padding: 10px 12px; font-size: 15px;
+    min-height: 40px; padding: 8px 10px; font-size: 14px; border-radius: 8px;
   }
 }
 
@@ -737,7 +744,6 @@
   .mica-code-actions { gap: 4px; }
   .mica-code-actions button { width: 40px; height: 40px; }
   .tiptap-doc .mica-code-block pre { padding-top: 52px; }
-  .mica-code-caption-edit { top: 52px; }
 }
 
 /* Reading mode (page-level read/edit toggle): editing affordances

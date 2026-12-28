@@ -59,19 +59,13 @@ describe("pure helpers", () => {
     expect(joinCalloutEmoji("💡", "Title")).toBe("💡 Title");
     expect(joinCalloutEmoji("", "Title")).toBe("Title");
   });
-  test("toggle headings fold their section", () => {
+  test("headings have no fold button; list items still fold", () => {
     const schema = getSchema(buildExtensions(hostRef));
     const doc = schema.nodeFromJSON(
-      manager.parse("# A\n\none\n\n## B\n\ntwo\n\n# C\n\nthree") as never,
+      manager.parse("# A\n\none\n\n## B\n\ntwo\n\n- parent\n  - child") as never,
     );
     const foldables = foldablesIn(doc);
-    // A folds [one, ## B, two], B folds [two], C folds [three].
-    expect(foldables.map((f) => f.kind)).toEqual(["heading", "heading", "heading"]);
-    const rangesA = foldedRanges(doc, new Set([foldables[0].key]));
-    expect(rangesA.length).toBe(3);
-    const rangesB = foldedRanges(doc, new Set([foldables[1].key]));
-    expect(rangesB.length).toBe(1);
-    expect(doc.textBetween(rangesB[0].from, rangesB[0].to)).toBe("two");
+    expect(foldables.map((f) => f.kind)).toEqual(["list"]);
   });
   test("fold keys survive renaming the title / first line", () => {
     const schema = getSchema(buildExtensions(hostRef));
@@ -79,29 +73,25 @@ describe("pure helpers", () => {
       foldablesIn(schema.nodeFromJSON(manager.parse(src) as never))
         .map((f) => f.key)
         .sort();
-    // Heading rename + a block inserted above: same key.
-    expect(keysOf("intro\n\n## Renamed\n\nbody")).toEqual(
-      keysOf("## Title\n\nbody"),
-    );
     // List item first-line rename: same key.
     expect(keysOf("- renamed parent\n  - child")).toEqual(
       keysOf("- parent\n  - child"),
     );
     // Different children: different key (fold lapses, never串位).
-    expect(keysOf("## Title\n\nother body")).not.toEqual(
-      keysOf("## Title\n\nbody"),
+    expect(keysOf("- parent\n  - other")).not.toEqual(
+      keysOf("- parent\n  - child"),
     );
   });
   test("cursor inside a folded range reports the fold to expand", () => {
     const schema = getSchema(buildExtensions(hostRef));
     const doc = schema.nodeFromJSON(
-      manager.parse("## T\n\nsecret body\n\n## U\n\nother") as never,
+      manager.parse("- parent\n  - secret child\n- sibling") as never,
     );
     const foldables = foldablesIn(doc);
     const folded = new Set([foldables[0].key]);
     const inside = foldables[0].ranges[0].from + 2;
     expect(foldedKeysContaining(doc, folded, inside)).toEqual([foldables[0].key]);
-    // On the title itself: no forced expand.
+    // On the parent line itself: no forced expand.
     expect(foldedKeysContaining(doc, folded, foldables[0].pos + 1)).toEqual([]);
   });
   test("list fold hides nested list only", () => {

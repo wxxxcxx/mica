@@ -11,7 +11,11 @@ import { EditorState, NodeSelection, TextSelection } from "@tiptap/pm/state";
 import type { Node as PMNode } from "@tiptap/pm/model";
 import { buildExtensions } from "../src/components/tiptap/build";
 import { fakeHostRef } from "./fakeHost";
-import { selectionAllowsInlineFormat } from "../src/components/tiptap/menus";
+import {
+  selectionAllowsInlineFormat,
+  selectionHidesBlockHandle,
+} from "../src/components/tiptap/menus";
+import { NodeRangeSelection } from "@tiptap/extension-node-range";
 import { isPointerTap, shouldRunSelect } from "../src/components/tiptap/official";
 
 const hostRef = fakeHostRef();
@@ -23,7 +27,10 @@ const manager = new MarkdownManager({
   indentation: { style: "space", size: 2 },
 });
 
-function stateWith(markdown: string, selection: (doc: PMNode) => TextSelection | NodeSelection) {
+function stateWith(
+  markdown: string,
+  selection: (doc: PMNode) => TextSelection | NodeSelection | NodeRangeSelection,
+) {
   const doc = schema.nodeFromJSON(manager.parse(markdown));
   return EditorState.create({ schema, doc, selection: selection(doc) });
 }
@@ -120,5 +127,33 @@ describe("selectionAllowsInlineFormat (§5.1 range rules)", () => {
       NodeSelection.create(doc, nodePos(doc, "inlineMath")),
     );
     expect(selectionAllowsInlineFormat(math)).toBe(false);
+  });
+});
+
+describe("selectionHidesBlockHandle (bubble menu vs block handle)", () => {
+  test("live text selection hides the handle, collapsed restores it", () => {
+    const selected = stateWith("Hello brave world\n", (doc) => {
+      const { from, to } = rangeOf(doc, "brave");
+      return TextSelection.create(doc, from, to);
+    });
+    expect(selectionHidesBlockHandle(selected)).toBe(true);
+    const collapsed = stateWith("Hello brave world\n", (doc) => {
+      const { from } = rangeOf(doc, "brave");
+      return TextSelection.create(doc, from, from);
+    });
+    expect(selectionHidesBlockHandle(collapsed)).toBe(false);
+  });
+
+  test("block-range and node selections keep the handle", () => {
+    const blocks = stateWith("First para\n\nSecond para\n", (doc) =>
+      NodeRangeSelection.create(doc, 0, doc.firstChild?.nodeSize ?? 0),
+    );
+    expect(selectionHidesBlockHandle(blocks)).toBe(false);
+    // And the bubble menu must not appear for a block selection.
+    expect(selectionAllowsInlineFormat(blocks)).toBe(false);
+    const math = stateWith("Math $E = mc^2$ here\n", (doc) =>
+      NodeSelection.create(doc, nodePos(doc, "inlineMath")),
+    );
+    expect(selectionHidesBlockHandle(math)).toBe(false);
   });
 });

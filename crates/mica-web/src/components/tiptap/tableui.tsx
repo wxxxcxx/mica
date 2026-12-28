@@ -3,7 +3,7 @@
 // layout space, so the table never shifts when handles appear.
 import { useEffect, useRef, useState } from "react";
 import type { Editor } from "@tiptap/core";
-import { GripHorizontal, GripVertical, Maximize2, Plus, X } from "lucide-react";
+import { AlignCenter, AlignLeft, AlignRight, ArrowDownToLine, ArrowLeftToLine, ArrowRightToLine, ArrowUpToLine, CopyPlus, Eraser, GripHorizontal, GripVertical, Maximize2, Plus, Trash2, X } from "lucide-react";
 import { tr } from "@/lib/i18n";
 import { useTranslation } from "@/app/preferences";
 import {
@@ -516,7 +516,7 @@ export function TableOverlay({
               variant="ghost"
               size="icon-xs"
               className={`mica-table-handle row size-[22px] motion-safe:active:scale-90 ${hoverHandle.row === rowIndex ? "is-visible" : ""}`}
-              style={{ left: geo.left, top: row.top + row.height / 2 - 11 }}
+              style={{ left: geo.left - 11, top: row.top + row.height / 2 - 11 }}
               aria-label={tr(lang, `第 ${rowIndex + 1} 行操作`, `Row ${rowIndex + 1} actions`)}
               onPointerDown={dragReorder("row", rowIndex)}
               onClick={() => {
@@ -538,23 +538,23 @@ export function TableOverlay({
           </Tooltip>
           <DropdownMenuContent align="start">
             <DropdownMenuItem onSelect={() => { selectCell(rowIndex, 0); editor.chain().focus().addRowBefore().run(); }}>
-              {tr(lang, "在上方插入行", "Insert row above")}
+              <ArrowUpToLine />{tr(lang, "在上方插入行", "Insert row above")}
             </DropdownMenuItem>
             <DropdownMenuItem onSelect={() => { selectCell(rowIndex, 0); editor.chain().focus().addRowAfter().run(); }}>
-              {tr(lang, "在下方插入行", "Insert row below")}
+              <ArrowDownToLine />{tr(lang, "在下方插入行", "Insert row below")}
             </DropdownMenuItem>
             <DropdownMenuItem onSelect={() => duplicateTableRow(editor, table, rowIndex)}>
-              {tr(lang, "复制行", "Duplicate row")}
+              <CopyPlus />{tr(lang, "复制行", "Duplicate row")}
             </DropdownMenuItem>
             <DropdownMenuItem onSelect={() => clearTableRow(editor, table, rowIndex)}>
-              {tr(lang, "清空行", "Clear row")}
+              <Eraser />{tr(lang, "清空行", "Clear row")}
             </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem
               className="text-destructive"
               onSelect={() => { selectCell(rowIndex, 0); editor.chain().focus().deleteRow().run(); }}
             >
-              {tr(lang, "删除行", "Delete row")}
+              <Trash2 />{tr(lang, "删除行", "Delete row")}
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
@@ -596,33 +596,33 @@ export function TableOverlay({
           </Tooltip>
           <DropdownMenuContent align="start">
             <DropdownMenuItem onSelect={() => { selectCell(0, colIndex); editor.chain().focus().addColumnBefore().run(); }}>
-              {tr(lang, "在左侧插入列", "Insert column left")}
+              <ArrowLeftToLine />{tr(lang, "在左侧插入列", "Insert column left")}
             </DropdownMenuItem>
             <DropdownMenuItem onSelect={() => { selectCell(0, colIndex); editor.chain().focus().addColumnAfter().run(); }}>
-              {tr(lang, "在右侧插入列", "Insert column right")}
+              <ArrowRightToLine />{tr(lang, "在右侧插入列", "Insert column right")}
             </DropdownMenuItem>
             <DropdownMenuItem onSelect={() => duplicateTableColumn(editor, table, colIndex)}>
-              {tr(lang, "复制列", "Duplicate column")}
+              <CopyPlus />{tr(lang, "复制列", "Duplicate column")}
             </DropdownMenuItem>
             <DropdownMenuItem onSelect={() => clearTableColumn(editor, table, colIndex)}>
-              {tr(lang, "清空列", "Clear column")}
+              <Eraser />{tr(lang, "清空列", "Clear column")}
             </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem onSelect={() => alignTableColumn(editor, table, colIndex, "left")}>
-              {tr(lang, "左对齐", "Align left")}
+              <AlignLeft />{tr(lang, "左对齐", "Align left")}
             </DropdownMenuItem>
             <DropdownMenuItem onSelect={() => alignTableColumn(editor, table, colIndex, "center")}>
-              {tr(lang, "居中", "Align center")}
+              <AlignCenter />{tr(lang, "居中", "Align center")}
             </DropdownMenuItem>
             <DropdownMenuItem onSelect={() => alignTableColumn(editor, table, colIndex, "right")}>
-              {tr(lang, "右对齐", "Align right")}
+              <AlignRight />{tr(lang, "右对齐", "Align right")}
             </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem
               className="text-destructive"
               onSelect={() => { selectCell(0, colIndex); editor.chain().focus().deleteColumn().run(); }}
             >
-              {tr(lang, "删除列", "Delete column")}
+              <Trash2 />{tr(lang, "删除列", "Delete column")}
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>

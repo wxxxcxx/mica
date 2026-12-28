@@ -6,24 +6,29 @@ import { showToast } from "@/lib/toast";
 import { turnIntoBlocks, type BlockRef, type TurnIntoId } from "../blockops";
 import type { EditorHost } from "../host";
 import { insertPaste } from "../paste";
+import {
+  Code2, Heading1, Heading2, Heading3, Heading4, Heading5, Heading6,
+  List, ListChecks, ListOrdered, Megaphone, Minus, Sigma, Table2, TextQuote, Type,
+  type LucideIcon,
+} from "lucide-react";
 
-export const TURN_INTO: { id: TurnIntoId; zh: string; en: string }[] = [
-  { id: "p", zh: "段落", en: "Paragraph" },
-  { id: "h1", zh: "标题 1", en: "Heading 1" },
-  { id: "h2", zh: "标题 2", en: "Heading 2" },
-  { id: "h3", zh: "标题 3", en: "Heading 3" },
-  { id: "h4", zh: "标题 4", en: "Heading 4" },
-  { id: "h5", zh: "标题 5", en: "Heading 5" },
-  { id: "h6", zh: "标题 6", en: "Heading 6" },
-  { id: "ul", zh: "无序列表", en: "Bulleted list" },
-  { id: "ol", zh: "有序列表", en: "Numbered list" },
-  { id: "todo", zh: "待办", en: "To-do" },
-  { id: "quote", zh: "引用", en: "Quote" },
-  { id: "callout", zh: "Callout", en: "Callout" },
-  { id: "code", zh: "代码块", en: "Code block" },
-  { id: "math", zh: "公式", en: "Equation" },
-  { id: "divider", zh: "分割线", en: "Divider" },
-  { id: "table", zh: "表格", en: "Table" },
+export const TURN_INTO: { id: TurnIntoId; zh: string; en: string; icon: LucideIcon }[] = [
+  { id: "p", icon: Type, zh: "段落", en: "Paragraph" },
+  { id: "h1", icon: Heading1, zh: "标题 1", en: "Heading 1" },
+  { id: "h2", icon: Heading2, zh: "标题 2", en: "Heading 2" },
+  { id: "h3", icon: Heading3, zh: "标题 3", en: "Heading 3" },
+  { id: "h4", icon: Heading4, zh: "标题 4", en: "Heading 4" },
+  { id: "h5", icon: Heading5, zh: "标题 5", en: "Heading 5" },
+  { id: "h6", icon: Heading6, zh: "标题 6", en: "Heading 6" },
+  { id: "ul", icon: List, zh: "无序列表", en: "Bulleted list" },
+  { id: "ol", icon: ListOrdered, zh: "有序列表", en: "Numbered list" },
+  { id: "todo", icon: ListChecks, zh: "待办", en: "To-do" },
+  { id: "quote", icon: TextQuote, zh: "引用", en: "Quote" },
+  { id: "callout", icon: Megaphone, zh: "Callout", en: "Callout" },
+  { id: "code", icon: Code2, zh: "代码块", en: "Code block" },
+  { id: "math", icon: Sigma, zh: "公式", en: "Equation" },
+  { id: "divider", icon: Minus, zh: "分割线", en: "Divider" },
+  { id: "table", icon: Table2, zh: "表格", en: "Table" },
 ];
 
 /** Resolves true only when the text actually reached the clipboard. */

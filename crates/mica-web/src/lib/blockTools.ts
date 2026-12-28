@@ -1,25 +1,7 @@
 // Shared constants/helpers for the Tiptap editor's block tools:
-// code-block language list + wrap preference, callout types/styles,
+// code-block language list, callout types/styles,
 // and remote-URL detection. (The legacy source-fragment transforms
 // that used to live here were removed with the legacy editor.)
-
-const CODE_WRAP_STORAGE_KEY = "mica:code-wrap";
-
-export function loadCodeWrap(): boolean {
-  try {
-    return localStorage.getItem(CODE_WRAP_STORAGE_KEY) === "1";
-  } catch {
-    return false;
-  }
-}
-
-export function saveCodeWrap(wrap: boolean): void {
-  try {
-    localStorage.setItem(CODE_WRAP_STORAGE_KEY, wrap ? "1" : "0");
-  } catch {
-    // View preference only; storage failure must not break editing.
-  }
-}
 
 /** Language ids offered by the code block language picker. */
 export const CODE_LANGUAGES: string[] = [

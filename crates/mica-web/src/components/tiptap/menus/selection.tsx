@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { type Editor } from "@tiptap/core";
 import { NodeSelection, type EditorState } from "@tiptap/pm/state";
+import { isNodeRangeSelection } from "@tiptap/extension-node-range";
 import { useEditorState } from "@tiptap/react";
 import {
   Bold,
@@ -75,6 +76,21 @@ export function selectionAllowsInlineFormat(state: EditorState): boolean {
   // Cross-block selections get no inline menu (block selection handles them).
   if ($from.parent !== $to.parent) return false;
   if (!$from.parent.isTextblock) return false;
+  return true;
+}
+
+/**
+ * True while a text (or table-cell) selection is live: the block
+ * handle (+/grip) must hide, or it floats over the selection bubble
+ * menu and swallows its clicks. Block-range and node selections
+ * keep the handle — their toolbars are block-level and the grip is
+ * how the selection is toggled. Collapsing the selection restores it.
+ */
+export function selectionHidesBlockHandle(state: EditorState): boolean {
+  const { selection } = state;
+  if (selection.empty) return false;
+  if (selection instanceof NodeSelection) return false;
+  if (isNodeRangeSelection(selection)) return false;
   return true;
 }
 

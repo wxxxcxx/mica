@@ -361,6 +361,7 @@ export function AnchoredPortal({
   role,
   ariaLabel,
   onAnchorLost,
+  onClose,
   children,
 }: {
   open?: boolean;
@@ -372,6 +373,8 @@ export function AnchoredPortal({
   role?: string;
   ariaLabel?: string;
   onAnchorLost?: () => void;
+  /** Dismiss on outside pointerdown / Escape (icon & cover pickers). */
+  onClose?: () => void;
   children: ReactNode;
 }) {
   const anchorRef = useRef<HTMLSpanElement>(null);
@@ -379,6 +382,30 @@ export function AnchoredPortal({
   const [pos, setPos] = useState<{ left: number; top: number; width?: number; side: "below" | "above" } | null>(null);
   const lostRef = useRef(onAnchorLost);
   lostRef.current = onAnchorLost;
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+
+  useEffect(() => {
+    if (!open || !onClose) return;
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target as Node | null;
+      if (!target) return;
+      // Inside the panel, or on the anchor's container (which holds
+      // the trigger button — its own click toggles): keep open.
+      if (panelRef.current?.contains(target)) return;
+      if (anchorRef.current?.parentElement?.contains(target)) return;
+      closeRef.current?.();
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") closeRef.current?.();
+    };
+    document.addEventListener("pointerdown", onPointerDown, true);
+    document.addEventListener("keydown", onKeyDown, true);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown, true);
+      document.removeEventListener("keydown", onKeyDown, true);
+    };
+  }, [open, onClose]);
 
   const measure = useCallback(() => {
     const anchor = anchorRef.current?.parentElement;

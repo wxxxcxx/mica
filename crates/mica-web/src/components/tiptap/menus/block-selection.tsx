@@ -183,7 +183,7 @@ export function BlockSelectionToolbar({
                     : runTurnIntoBlocks({ editor, blocks: blocks, id: entry.id })
                 }
               >
-                {tr(lang, entry.zh, entry.en)}
+                <entry.icon />{tr(lang, entry.zh, entry.en)}
               </DropdownMenuItem>
             ))}
           </DropdownMenuContent>
