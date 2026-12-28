@@ -1,5 +1,5 @@
 import { findTags } from "../completion";
-import type { CtxRef } from "./ctx";
+import type { EditorHostRef } from "../host";
 import { Extension, type Editor } from "@tiptap/core";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
@@ -31,7 +31,7 @@ export function scanTagDecorations(doc: PmDoc, from: number, to: number): Decora
 
 const tagDecorationKey = new PluginKey<DecorationSet>("micaTagDecoration");
 
-export function makeTagDecoration(ctxRef: CtxRef) {
+export function makeTagDecoration(hostRef: EditorHostRef) {
   return Extension.create({
     name: "micaTagDecoration",
     addProseMirrorPlugins() {
@@ -90,7 +90,7 @@ export function makeTagDecoration(ctxRef: CtxRef) {
             handleClick: (_view, _pos, event) => {
               const el = (event.target as HTMLElement).closest?.("[data-tag]");
               if (!el) return false;
-              ctxRef.current.onOpenTag(el.getAttribute("data-tag") ?? "");
+              hostRef.current.ui.openTag(el.getAttribute("data-tag") ?? "");
               return true;
             },
           },

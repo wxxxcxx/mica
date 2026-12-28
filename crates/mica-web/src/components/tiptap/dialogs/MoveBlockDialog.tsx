@@ -2,10 +2,8 @@
 // it here. Rolls the appended copy back when the block changes mid-flight.
 import { useEffect, useRef, useState } from "react";
 import type { Editor } from "@tiptap/core";
-import { apiClient } from "@/lib/api";
-import { tr, type Lang } from "@/lib/i18n";
-import { stripFrontmatter } from "@/lib/markdown";
-import type { NoteSummary } from "@/lib/types";
+import { tr } from "@/lib/i18n";
+import type { EditorHost } from "../host";
 import { errorMessage } from "@/lib/errorMessage";
 import { blockMarkdown, deleteBlock, revalidateBlock, type BlockRef } from "../blockops";
 import { Button } from "../../ui/button";
@@ -20,21 +18,19 @@ import { Input } from "../../ui/input";
 
 export function MoveBlockDialog({
   editor,
-  lang,
-  allNotes,
-  notePath,
+  host,
   block,
   onClose,
-  onToast,
 }: {
   editor: Editor;
-  lang: Lang;
-  allNotes: NoteSummary[];
-  notePath: string;
+  host: EditorHost;
   block: BlockRef | null;
   onClose: () => void;
-  onToast: (text: string, tone?: "info" | "error" | "success") => void;
 }) {
+  const lang = host.session.lang;
+  const allNotes = host.vault.notes;
+  const notePath = host.session.notePath;
+  const onToast = host.ui.toast;
   const [query, setQuery] = useState("");
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
@@ -99,7 +95,7 @@ export function MoveBlockDialog({
                     const markdown = blockMarkdown(editor, fresh);
                     const appended = `\n${markdown}\n`;
                     try {
-                      await apiClient.patchNote(note.path, { append: appended });
+                      await host.vault.appendToNote(note.path, appended);
                     } catch (err) {
                       onToast(errorMessage(err, "Failed"), "error");
                       return;
@@ -109,23 +105,10 @@ export function MoveBlockDialog({
                     // while a copy already landed in the target.
                     // Roll the appended copy back instead.
                     if (!deleteBlock(editor, fresh)) {
-                      let rolledBack = false;
-                      try {
-                        const detail = await apiClient.note(note.path);
-                        if (detail.content.endsWith(appended)) {
-                          const restored = detail.content.slice(
-                            0,
-                            detail.content.length - appended.length,
-                          );
-                          await apiClient.patchNote(note.path, {
-                            body: stripFrontmatter(restored, detail.frontmatter_format),
-                            expected_hash: detail.content_hash,
-                          });
-                          rolledBack = true;
-                        }
-                      } catch {
-                        rolledBack = false;
-                      }
+                      const rolledBack = await host.vault.undoAppendToNote(
+                        note.path,
+                        appended,
+                      );
                       onClose();
                       onToast(
                         rolledBack

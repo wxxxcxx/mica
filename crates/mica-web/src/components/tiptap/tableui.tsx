@@ -25,7 +25,7 @@ import {
   tableAtPos,
   type TableRef,
 } from "./blockops";
-import type { EditorCtx } from "./extensions";
+import type { EditorHost } from "./host";
 import { Button } from "../ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip";
 import { BodyPortal } from "../ui";
@@ -117,11 +117,11 @@ function measure(
 
 export function TableOverlay({
   editor,
-  ctx,
+  host,
   wrapRef,
 }: {
   editor: Editor;
-  ctx: EditorCtx;
+  host: EditorHost;
   wrapRef: React.RefObject<HTMLDivElement | null>;
 }) {
   const [tick, setTick] = useState(0);
@@ -163,8 +163,8 @@ export function TableOverlay({
   // editor transaction (tick) so edits made before toggling stay cached.
   useEffect(() => {
     if (!fullscreen) return;
-    const host = fullscreenHostRef.current;
-    if (!host) return;
+    const fullscreenHost = fullscreenHostRef.current;
+    if (!fullscreenHost) return;
     const table = tableAt(editor);
     if (!table) return;
     const dom = editor.view.nodeDOM(table.pos) as HTMLElement | null;
@@ -173,7 +173,7 @@ export function TableOverlay({
     const clone = tableEl.cloneNode(true) as HTMLElement;
     clone.removeAttribute("style");
     clone.className = "mica-table-fullscreen-table";
-    host.replaceChildren(clone);
+    fullscreenHost.replaceChildren(clone);
   }, [fullscreen, editor, tick]);
   // Only the handle for the row and column under the pointer is shown
   // (Notion-style); the pointer near the border lines counts as hover
@@ -368,12 +368,12 @@ export function TableOverlay({
         className="mica-table-corner"
         style={{ left: geo.left + geo.width, top: geo.top + geo.height }}
         title={tr(
-          ctx.lang,
+          host.session.lang,
           "拖拽增删行列，点击全屏查看",
           "Drag to add/remove rows and columns, click for full screen",
         )}
         aria-label={tr(
-          ctx.lang,
+          host.session.lang,
           "拖拽增删行列，点击全屏查看表格",
           "Drag to resize table, click to view full screen",
         )}
@@ -442,7 +442,7 @@ export function TableOverlay({
             className="mica-table-fullscreen"
             role="dialog"
             aria-modal="true"
-            aria-label={tr(ctx.lang, "全屏表格", "Table full screen")}
+            aria-label={tr(host.session.lang, "全屏表格", "Table full screen")}
             onMouseDown={(event) => {
               if (event.target === event.currentTarget) setFullscreen(false);
             }}
@@ -450,8 +450,8 @@ export function TableOverlay({
             <button
               type="button"
               className="mica-table-fullscreen-close"
-              aria-label={tr(ctx.lang, "关闭全屏", "Close full screen")}
-              title={tr(ctx.lang, "关闭全屏", "Close full screen")}
+              aria-label={tr(host.session.lang, "关闭全屏", "Close full screen")}
+              title={tr(host.session.lang, "关闭全屏", "Close full screen")}
               onClick={() => setFullscreen(false)}
             >
               <X className="size-4" />
@@ -467,7 +467,7 @@ export function TableOverlay({
         variant="ghost"
         className="mica-table-add col transition-[opacity,background-color,color,transform] motion-safe:active:scale-95"
         style={{ left: geo.left + geo.width, top: geo.top, height: geo.height }}
-        aria-label={tr(ctx.lang, "添加列", "Add column")}
+        aria-label={tr(host.session.lang, "添加列", "Add column")}
         onMouseDown={(event) => event.preventDefault()}
         onClick={() => {
           selectCell(0, geo.cols.length - 1);
@@ -478,7 +478,7 @@ export function TableOverlay({
       </Button>
         </TooltipTrigger>
         <TooltipContent side="right" sideOffset={6}>
-          {tr(ctx.lang, "添加列", "Add column")}
+          {tr(host.session.lang, "添加列", "Add column")}
         </TooltipContent>
       </Tooltip>
       <Tooltip>
@@ -488,7 +488,7 @@ export function TableOverlay({
         variant="ghost"
         className="mica-table-add row transition-[opacity,background-color,color,transform] motion-safe:active:scale-95"
         style={{ left: geo.left, top: geo.top + geo.height, width: geo.width }}
-        aria-label={tr(ctx.lang, "添加行", "Add row")}
+        aria-label={tr(host.session.lang, "添加行", "Add row")}
         onMouseDown={(event) => event.preventDefault()}
         onClick={() => {
           selectCell(geo.rows.length - 1, 0);
@@ -499,7 +499,7 @@ export function TableOverlay({
       </Button>
         </TooltipTrigger>
         <TooltipContent side="bottom" sideOffset={6}>
-          {tr(ctx.lang, "添加行", "Add row")}
+          {tr(host.session.lang, "添加行", "Add row")}
         </TooltipContent>
       </Tooltip>
 
@@ -518,7 +518,7 @@ export function TableOverlay({
               size="icon-xs"
               className={`mica-table-handle row size-[22px] motion-safe:active:scale-90 ${hoverHandle.row === rowIndex ? "is-visible" : ""}`}
               style={{ left: geo.left, top: row.top + row.height / 2 - 11 }}
-              aria-label={tr(ctx.lang, `第 ${rowIndex + 1} 行操作`, `Row ${rowIndex + 1} actions`)}
+              aria-label={tr(host.session.lang, `第 ${rowIndex + 1} 行操作`, `Row ${rowIndex + 1} actions`)}
               onPointerDown={dragReorder("row", rowIndex)}
               onClick={() => {
                 if (dragMovedRef.current) {
@@ -534,28 +534,28 @@ export function TableOverlay({
           </DropdownMenuTrigger>
             </TooltipTrigger>
             <TooltipContent side="left" sideOffset={6}>
-              {tr(ctx.lang, "行操作（拖拽重排）", "Row actions (drag to reorder)")}
+              {tr(host.session.lang, "行操作（拖拽重排）", "Row actions (drag to reorder)")}
             </TooltipContent>
           </Tooltip>
           <DropdownMenuContent align="start">
             <DropdownMenuItem onSelect={() => { selectCell(rowIndex, 0); editor.chain().focus().addRowBefore().run(); }}>
-              {tr(ctx.lang, "在上方插入行", "Insert row above")}
+              {tr(host.session.lang, "在上方插入行", "Insert row above")}
             </DropdownMenuItem>
             <DropdownMenuItem onSelect={() => { selectCell(rowIndex, 0); editor.chain().focus().addRowAfter().run(); }}>
-              {tr(ctx.lang, "在下方插入行", "Insert row below")}
+              {tr(host.session.lang, "在下方插入行", "Insert row below")}
             </DropdownMenuItem>
             <DropdownMenuItem onSelect={() => duplicateTableRow(editor, table, rowIndex)}>
-              {tr(ctx.lang, "复制行", "Duplicate row")}
+              {tr(host.session.lang, "复制行", "Duplicate row")}
             </DropdownMenuItem>
             <DropdownMenuItem onSelect={() => clearTableRow(editor, table, rowIndex)}>
-              {tr(ctx.lang, "清空行", "Clear row")}
+              {tr(host.session.lang, "清空行", "Clear row")}
             </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem
               className="text-destructive"
               onSelect={() => { selectCell(rowIndex, 0); editor.chain().focus().deleteRow().run(); }}
             >
-              {tr(ctx.lang, "删除行", "Delete row")}
+              {tr(host.session.lang, "删除行", "Delete row")}
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
@@ -576,7 +576,7 @@ export function TableOverlay({
               size="icon-xs"
               className={`mica-table-handle col size-[22px] motion-safe:active:scale-90 ${hoverHandle.col === colIndex ? "is-visible" : ""}`}
               style={{ left: col.left + col.width / 2 - 11, top: geo.top - 11 }}
-              aria-label={tr(ctx.lang, `第 ${colIndex + 1} 列操作`, `Column ${colIndex + 1} actions`)}
+              aria-label={tr(host.session.lang, `第 ${colIndex + 1} 列操作`, `Column ${colIndex + 1} actions`)}
               onPointerDown={dragReorder("col", colIndex)}
               onClick={() => {
                 if (dragMovedRef.current) {
@@ -592,38 +592,38 @@ export function TableOverlay({
           </DropdownMenuTrigger>
             </TooltipTrigger>
             <TooltipContent side="top" sideOffset={6}>
-              {tr(ctx.lang, "列操作（拖拽重排）", "Column actions (drag to reorder)")}
+              {tr(host.session.lang, "列操作（拖拽重排）", "Column actions (drag to reorder)")}
             </TooltipContent>
           </Tooltip>
           <DropdownMenuContent align="start">
             <DropdownMenuItem onSelect={() => { selectCell(0, colIndex); editor.chain().focus().addColumnBefore().run(); }}>
-              {tr(ctx.lang, "在左侧插入列", "Insert column left")}
+              {tr(host.session.lang, "在左侧插入列", "Insert column left")}
             </DropdownMenuItem>
             <DropdownMenuItem onSelect={() => { selectCell(0, colIndex); editor.chain().focus().addColumnAfter().run(); }}>
-              {tr(ctx.lang, "在右侧插入列", "Insert column right")}
+              {tr(host.session.lang, "在右侧插入列", "Insert column right")}
             </DropdownMenuItem>
             <DropdownMenuItem onSelect={() => duplicateTableColumn(editor, table, colIndex)}>
-              {tr(ctx.lang, "复制列", "Duplicate column")}
+              {tr(host.session.lang, "复制列", "Duplicate column")}
             </DropdownMenuItem>
             <DropdownMenuItem onSelect={() => clearTableColumn(editor, table, colIndex)}>
-              {tr(ctx.lang, "清空列", "Clear column")}
+              {tr(host.session.lang, "清空列", "Clear column")}
             </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem onSelect={() => alignTableColumn(editor, table, colIndex, "left")}>
-              {tr(ctx.lang, "左对齐", "Align left")}
+              {tr(host.session.lang, "左对齐", "Align left")}
             </DropdownMenuItem>
             <DropdownMenuItem onSelect={() => alignTableColumn(editor, table, colIndex, "center")}>
-              {tr(ctx.lang, "居中", "Align center")}
+              {tr(host.session.lang, "居中", "Align center")}
             </DropdownMenuItem>
             <DropdownMenuItem onSelect={() => alignTableColumn(editor, table, colIndex, "right")}>
-              {tr(ctx.lang, "右对齐", "Align right")}
+              {tr(host.session.lang, "右对齐", "Align right")}
             </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem
               className="text-destructive"
               onSelect={() => { selectCell(0, colIndex); editor.chain().focus().deleteColumn().run(); }}
             >
-              {tr(ctx.lang, "删除列", "Delete column")}
+              {tr(host.session.lang, "删除列", "Delete column")}
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>

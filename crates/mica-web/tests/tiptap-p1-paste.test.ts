@@ -6,8 +6,8 @@ import { describe, expect, test } from "bun:test";
 import { getSchema, type Editor, type JSONContent } from "@tiptap/core";
 import { MarkdownManager } from "@tiptap/markdown";
 import { EditorState, TextSelection } from "@tiptap/pm/state";
-import { buildExtensions, type TiptapEditorProps } from "../src/components/tiptap/build";
-import type { CtxRef } from "../src/components/tiptap/extensions";
+import { buildExtensions } from "../src/components/tiptap/build";
+import { fakeHostRef } from "./fakeHost";
 import { completionAllowed, completionMatcher } from "../src/components/tiptap/extensions";
 import {
   completionTrailingSpace,
@@ -34,40 +34,11 @@ import {
   type SourceUndoStacks,
 } from "../src/lib/sourceUndo";
 
-const ctxRef = {
-  current: {
-    lang: "zh",
-    notePath: "当前.md",
-    templates: [],
-    loadTemplateContent: async () => null,
-    allNotes: [],
-    attachments: [],
-    onWiki: () => undefined,
-    onOpenTag: () => undefined,
-    isWikiResolved: () => true,
-    wikiComplete: true,
-    uploadFiles: async () => [],
-    onToast: () => undefined,
-    loadNotePreview: async () => null,
-  },
-} as unknown as CtxRef;
+const hostRef = fakeHostRef({
+  session: { lang: "zh", notePath: "当前.md" },
+});
 
-const props = {
-  lang: "zh",
-  prefs: { spellcheck: false, wikiComplete: true },
-  notePath: "当前.md",
-  value: "",
-  allNotes: [],
-  attachments: [],
-  onChange: () => undefined,
-  onWiki: () => undefined,
-  onOpenTag: () => undefined,
-  isWikiResolved: () => true,
-  uploadFiles: async () => [],
-  onToast: () => undefined,
-} as unknown as TiptapEditorProps;
-
-const extensions = buildExtensions(props, ctxRef);
+const extensions = buildExtensions(hostRef);
 const schema = getSchema(extensions);
 const manager = new MarkdownManager({
   extensions,

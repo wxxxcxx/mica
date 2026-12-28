@@ -14,7 +14,7 @@ import {
   saveFolded,
 } from "./missing";
 import { addListItemAfter, currentListItem, deleteListItem } from "./blockops";
-import type { EditorCtx } from "./extensions";
+import type { EditorHost } from "./host";
 
 /**
  * Re-render triggers for overlays, kept as narrow as each overlay
@@ -63,15 +63,15 @@ function useEditorTick(editor: Editor, mode: "fold" | "list") {
 
 export function FoldOverlay({
   editor,
-  ctx,
+  host,
   wrapRef,
 }: {
   editor: Editor;
-  ctx: EditorCtx;
+  host: EditorHost;
   wrapRef: React.RefObject<HTMLDivElement | null>;
 }) {
   useEditorTick(editor, "fold");
-  const [folded, setFolded] = useState<Set<string>>(() => loadFolded(ctx.notePath));
+  const [folded, setFolded] = useState<Set<string>>(() => loadFolded(host.session.notePath));
   const foldedRef = useRef(folded);
   foldedRef.current = folded;
   const foldablesCacheRef = useRef<{
@@ -100,14 +100,14 @@ export function FoldOverlay({
       ) {
         return;
       }
-      saveFolded(ctx.notePath, pluginFolded);
+      saveFolded(host.session.notePath, pluginFolded);
       setFolded(new Set(pluginFolded));
     };
     editor.on("transaction", sync);
     return () => {
       editor.off("transaction", sync);
     };
-  }, [editor, ctx.notePath]);
+  }, [editor, host.session.notePath]);
 
   const wrap = wrapRef.current;
   if (!wrap) return null;
@@ -175,13 +175,13 @@ export function FoldOverlay({
             aria-expanded={!isFolded}
             title={
               isFolded
-                ? tr(ctx.lang, "展开", "Expand")
-                : tr(ctx.lang, "折叠", "Collapse")
+                ? tr(host.session.lang, "展开", "Expand")
+                : tr(host.session.lang, "折叠", "Collapse")
             }
             aria-label={
               isFolded
-                ? tr(ctx.lang, "展开", "Expand")
-                : tr(ctx.lang, "折叠", "Collapse")
+                ? tr(host.session.lang, "展开", "Expand")
+                : tr(host.session.lang, "折叠", "Collapse")
             }
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => {
@@ -204,7 +204,7 @@ export function FoldOverlay({
                   );
                 }
               }
-              saveFolded(ctx.notePath, next);
+              saveFolded(host.session.notePath, next);
               setFolded(next);
             }}
           >
@@ -222,11 +222,11 @@ export function FoldOverlay({
 
 export function ListItemOverlay({
   editor,
-  ctx,
+  host,
   wrapRef,
 }: {
   editor: Editor;
-  ctx: EditorCtx;
+  host: EditorHost;
   wrapRef: React.RefObject<HTMLDivElement | null>;
 }) {
   useEditorTick(editor, "list");
@@ -249,8 +249,8 @@ export function ListItemOverlay({
     >
       <button
         type="button"
-        title={tr(ctx.lang, "在下方添加列表项", "Add item below")}
-        aria-label={tr(ctx.lang, "添加列表项", "Add list item")}
+        title={tr(host.session.lang, "在下方添加列表项", "Add item below")}
+        aria-label={tr(host.session.lang, "添加列表项", "Add list item")}
         onMouseDown={(event) => event.preventDefault()}
         onClick={() => addListItemAfter(editor, item)}
       >
@@ -258,8 +258,8 @@ export function ListItemOverlay({
       </button>
       <button
         type="button"
-        title={tr(ctx.lang, "删除此列表项（含子项，可撤销）", "Delete item (with children, undoable)")}
-        aria-label={tr(ctx.lang, "删除列表项", "Delete list item")}
+        title={tr(host.session.lang, "删除此列表项（含子项，可撤销）", "Delete item (with children, undoable)")}
+        aria-label={tr(host.session.lang, "删除列表项", "Delete list item")}
         onMouseDown={(event) => event.preventDefault()}
         onClick={() => deleteListItem(editor, item)}
       >

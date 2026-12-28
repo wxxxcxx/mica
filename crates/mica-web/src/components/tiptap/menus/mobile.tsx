@@ -48,7 +48,7 @@ import {
   tableAt,
   turnInto,
 } from "../blockops";
-import { type EditorCtx } from "../extensions";
+import type { EditorHost } from "../host";
 import { handleTabFallback } from "../keymap";
 import { selectedBlocks } from "../selection";
 import { Button } from "../../ui/button";
@@ -106,7 +106,7 @@ type MobilePanel = "insert" | "more" | "turn";
  * Android device); an ancestor enter-transition would otherwise
  * re-anchor the fixed bar to its own box.
  */
-export function MobileToolbar({ editor, ctx }: { editor: Editor; ctx: EditorCtx }) {
+export function MobileToolbar({ editor, host }: { editor: Editor; host: EditorHost }) {
   const [focused, setFocused] = useState(false);
   const [, setTick] = useState(0);
   const [linkMode, setLinkMode] = useState(false);
@@ -121,8 +121,8 @@ export function MobileToolbar({ editor, ctx }: { editor: Editor; ctx: EditorCtx 
   const panelRef = useRef<MobilePanel | null>(null);
   panelRef.current = panel;
   const prevInputModeRef = useRef<string | null>(null);
-  const ctxRef = useRef(ctx);
-  ctxRef.current = ctx;
+  const hostRef = useRef(host);
+  hostRef.current = host;
   const { keyboardOpen, keyboardHeight } = useKeyboardBar(barRef, {
     swapPanelHeight: panel ? panelHeight : 0,
     onHeightChange: () => scrollCaretRef.current(),
@@ -410,14 +410,14 @@ export function MobileToolbar({ editor, ctx }: { editor: Editor; ctx: EditorCtx 
       editor.chain().focus().extendMarkRange("link").setLink({ href }).run();
       closeLink(false);
     } else if (linkUrl.trim()) {
-      ctx.onToast(tr(ctx.lang, "不支持的链接协议", "Unsupported link scheme"), "error");
+      host.ui.toast(tr(host.session.lang, "不支持的链接协议", "Unsupported link scheme"), "error");
     } else {
       closeLink(true);
     }
   };
   const hasAtom = showInline && selectionContainsAtom(editor);
   const inCode = editor.isActive("code");
-  const wikiMatches = linkMode ? wikiLinkMatches(ctx, linkUrl) : [];
+  const wikiMatches = linkMode ? wikiLinkMatches(host, linkUrl) : [];
   const contextKind = mode === "context" ? selectionContextKind(editor.state) : null;
 
   const runPanelInsert = (entry: SlashEntry) => {
@@ -436,7 +436,7 @@ export function MobileToolbar({ editor, ctx }: { editor: Editor; ctx: EditorCtx 
       insertParagraphAfter(editor, block);
     }
     const caret = editor.state.selection.from;
-    runSlash({ editor, range: { from: caret, to: caret }, entry, ctxRef });
+    runSlash({ editor, range: { from: caret, to: caret }, entry, hostRef });
     editor.view.focus();
   };
   const insertContext = slashContextAt(editor, from);
@@ -446,7 +446,7 @@ export function MobileToolbar({ editor, ctx }: { editor: Editor; ctx: EditorCtx 
       if (!slashAllowedInContext(item.id, insertContext)) continue;
       let group = insertGroups[insertGroups.length - 1];
       if (!group || group.id !== item.group) {
-        group = { id: item.group, heading: slashGroupLabel(item.group, ctx.lang), entries: [] };
+        group = { id: item.group, heading: slashGroupLabel(item.group, host.session.lang), entries: [] };
         insertGroups.push(group);
       }
       group.entries.push({ item });
@@ -461,24 +461,24 @@ export function MobileToolbar({ editor, ctx }: { editor: Editor; ctx: EditorCtx 
       if (!("insert" in entry) || !slashAllowedInContext(entry.insert, insertContext)) continue;
       let group = insertGroups.find((g) => g.id === "insert");
       if (!group) {
-        group = { id: "insert", heading: slashGroupLabel("insert", ctx.lang), entries: [] };
+        group = { id: "insert", heading: slashGroupLabel("insert", host.session.lang), entries: [] };
         insertGroups.push(group);
       }
       group.entries.push(entry);
     }
   }
   const panelEntryLabel = (entry: SlashEntry) =>
-    "item" in entry ? slashItemTitle(entry.item, ctx.lang) : tr(ctx.lang, entry.zh, entry.en);
+    "item" in entry ? slashItemTitle(entry.item, host.session.lang) : tr(host.session.lang, entry.zh, entry.en);
   const panelEntryHint = (entry: SlashEntry) =>
     "item" in entry ? entry.item.md : "";
   const moreActions: { label: string; run: () => void; active?: boolean }[] = [
-    { label: tr(ctx.lang, "标题", "Heading"), run: () => editor.chain().focus().toggleHeading({ level: 2 }).run(), active: editor.isActive("heading", { level: 2 }) },
-    { label: tr(ctx.lang, "引用", "Quote"), run: () => editor.chain().focus().toggleBlockquote().run(), active: editor.isActive("blockquote") },
-    { label: tr(ctx.lang, "无序列表", "Bulleted list"), run: () => editor.chain().focus().toggleBulletList().run(), active: editor.isActive("bulletList") },
-    { label: tr(ctx.lang, "有序列表", "Numbered list"), run: () => editor.chain().focus().toggleOrderedList().run(), active: editor.isActive("orderedList") },
-    { label: tr(ctx.lang, "待办", "To-do"), run: () => editor.chain().focus().toggleTaskList().run(), active: editor.isActive("taskList") },
+    { label: tr(host.session.lang, "标题", "Heading"), run: () => editor.chain().focus().toggleHeading({ level: 2 }).run(), active: editor.isActive("heading", { level: 2 }) },
+    { label: tr(host.session.lang, "引用", "Quote"), run: () => editor.chain().focus().toggleBlockquote().run(), active: editor.isActive("blockquote") },
+    { label: tr(host.session.lang, "无序列表", "Bulleted list"), run: () => editor.chain().focus().toggleBulletList().run(), active: editor.isActive("bulletList") },
+    { label: tr(host.session.lang, "有序列表", "Numbered list"), run: () => editor.chain().focus().toggleOrderedList().run(), active: editor.isActive("orderedList") },
+    { label: tr(host.session.lang, "待办", "To-do"), run: () => editor.chain().focus().toggleTaskList().run(), active: editor.isActive("taskList") },
     {
-      label: tr(ctx.lang, "缩进", "Indent"),
+      label: tr(host.session.lang, "缩进", "Indent"),
       run: () => {
         const item = editor.isActive("taskItem") ? "taskItem" : "listItem";
         // List sink first; a paragraph indents instead (Tab fallback).
@@ -486,31 +486,31 @@ export function MobileToolbar({ editor, ctx }: { editor: Editor; ctx: EditorCtx 
       },
     },
     {
-      label: tr(ctx.lang, "取消缩进", "Outdent"),
+      label: tr(host.session.lang, "取消缩进", "Outdent"),
       run: () => {
         const item = editor.isActive("taskItem") ? "taskItem" : "listItem";
         if (!editor.chain().focus().liftListItem(item).run()) handleTabFallback(editor, -1);
       },
     },
-    { label: tr(ctx.lang, "撤销", "Undo"), run: () => editor.chain().focus().undo().run() },
-    { label: tr(ctx.lang, "重做", "Redo"), run: () => editor.chain().focus().redo().run() },
+    { label: tr(host.session.lang, "撤销", "Undo"), run: () => editor.chain().focus().undo().run() },
+    { label: tr(host.session.lang, "重做", "Redo"), run: () => editor.chain().focus().redo().run() },
     {
-      label: tr(ctx.lang, "复制块", "Duplicate block"),
+      label: tr(host.session.lang, "复制块", "Duplicate block"),
       run: () => {
         const block = currentBlock(editor);
         if (block) duplicateBlock(editor, block);
       },
     },
     {
-      label: tr(ctx.lang, "删除块", "Delete block"),
+      label: tr(host.session.lang, "删除块", "Delete block"),
       run: () => {
         const block = currentBlock(editor);
         if (block) deleteBlock(editor, block);
       },
     },
     {
-      label: tr(ctx.lang, "源码", "Source"),
-      run: () => window.dispatchEvent(new CustomEvent("mica:toggle-source")),
+      label: tr(host.session.lang, "源码", "Source"),
+      run: () => host.commands.toggleSource(),
     },
   ];
   const turnBlock = panel === "turn" ? currentBlock(editor) : null;
@@ -535,7 +535,7 @@ export function MobileToolbar({ editor, ctx }: { editor: Editor; ctx: EditorCtx 
       // written by useKeyboardBar, not React state.
       style={panel ? { paddingBottom: 0 } : keyboardOpen ? { paddingBottom: 6 } : undefined}
       role="toolbar"
-      aria-label={tr(ctx.lang, "编辑工具栏", "Editor toolbar")}
+      aria-label={tr(host.session.lang, "编辑工具栏", "Editor toolbar")}
       // Pointerdown must not blur the editor: a blur drops the DOM
       // selection (and with it the Aa sub-bar) before the click
       // lands. Cancelling pointerdown keeps focus and selection;
@@ -552,8 +552,8 @@ export function MobileToolbar({ editor, ctx }: { editor: Editor; ctx: EditorCtx 
             autoFocus
             value={linkUrl}
             className="h-11 min-w-0 flex-1 text-base"
-            placeholder={tr(ctx.lang, "链接 URL 或笔记名", "URL or note name")}
-            aria-label={tr(ctx.lang, "链接", "Link")}
+            placeholder={tr(host.session.lang, "链接 URL 或笔记名", "URL or note name")}
+            aria-label={tr(host.session.lang, "链接", "Link")}
             onChange={(event) => setLinkUrl(event.target.value)}
             onKeyDown={(event) => {
               if (event.key === "Enter") applyLink();
@@ -572,7 +572,7 @@ export function MobileToolbar({ editor, ctx }: { editor: Editor; ctx: EditorCtx 
             onMouseDown={(event) => event.preventDefault()}
             onClick={applyLink}
           >
-            {tr(ctx.lang, "确定", "Apply")}
+            {tr(host.session.lang, "确定", "Apply")}
           </Button>
           {editor.isActive("link") && (
             <Button
@@ -585,7 +585,7 @@ export function MobileToolbar({ editor, ctx }: { editor: Editor; ctx: EditorCtx 
                 closeLink(false);
               }}
             >
-              {tr(ctx.lang, "移除链接", "Remove link")}
+              {tr(host.session.lang, "移除链接", "Remove link")}
             </Button>
           )}
           <Button
@@ -595,7 +595,7 @@ export function MobileToolbar({ editor, ctx }: { editor: Editor; ctx: EditorCtx 
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => closeLink(true)}
           >
-            {tr(ctx.lang, "取消", "Cancel")}
+            {tr(host.session.lang, "取消", "Cancel")}
           </Button>
         </div>
       )}
@@ -634,26 +634,26 @@ export function MobileToolbar({ editor, ctx }: { editor: Editor; ctx: EditorCtx 
         {inTable && (
           <>
             {tableBtn(
-              tr(ctx.lang, "在下方插入行", "Insert row below"),
-              tr(ctx.lang, "加行", "+Row"),
+              tr(host.session.lang, "在下方插入行", "Insert row below"),
+              tr(host.session.lang, "加行", "+Row"),
               () => editor.chain().focus().addRowAfter().run(),
               !editor.can().addRowAfter(),
             )}
             {tableBtn(
-              tr(ctx.lang, "在右侧插入列", "Insert column right"),
-              tr(ctx.lang, "加列", "+Col"),
+              tr(host.session.lang, "在右侧插入列", "Insert column right"),
+              tr(host.session.lang, "加列", "+Col"),
               () => editor.chain().focus().addColumnAfter().run(),
               !editor.can().addColumnAfter(),
             )}
             {tableBtn(
-              tr(ctx.lang, "删除行", "Delete row"),
-              tr(ctx.lang, "删行", "−Row"),
+              tr(host.session.lang, "删除行", "Delete row"),
+              tr(host.session.lang, "删行", "−Row"),
               () => editor.chain().focus().deleteRow().run(),
               !editor.can().deleteRow(),
             )}
             {tableBtn(
-              tr(ctx.lang, "删除列", "Delete column"),
-              tr(ctx.lang, "删列", "−Col"),
+              tr(host.session.lang, "删除列", "Delete column"),
+              tr(host.session.lang, "删列", "−Col"),
               () => editor.chain().focus().deleteColumn().run(),
               !editor.can().deleteColumn(),
             )}
@@ -664,23 +664,23 @@ export function MobileToolbar({ editor, ctx }: { editor: Editor; ctx: EditorCtx 
           <>
             <span className="mica-mobile-aa-chip" aria-hidden="true">Aa</span>
             {btn(
-              tr(ctx.lang, "转换为", "Turn into"),
+              tr(host.session.lang, "转换为", "Turn into"),
               () => openPanel("turn"),
               <Replace className="size-4" />,
               panel === "turn",
             )}
             {!inCode &&
-              btn(tr(ctx.lang, "加粗", "Bold"), () => editor.chain().focus().toggleBold().run(), <Bold className="size-4" />, editor.isActive("bold"), hasAtom)}
+              btn(tr(host.session.lang, "加粗", "Bold"), () => editor.chain().focus().toggleBold().run(), <Bold className="size-4" />, editor.isActive("bold"), hasAtom)}
             {!inCode &&
-              btn(tr(ctx.lang, "斜体", "Italic"), () => editor.chain().focus().toggleItalic().run(), <Italic className="size-4" />, editor.isActive("italic"), hasAtom)}
+              btn(tr(host.session.lang, "斜体", "Italic"), () => editor.chain().focus().toggleItalic().run(), <Italic className="size-4" />, editor.isActive("italic"), hasAtom)}
             {!inCode &&
-              btn(tr(ctx.lang, "删除线", "Strikethrough"), () => editor.chain().focus().toggleStrike().run(), <Strikethrough className="size-4" />, editor.isActive("strike"), hasAtom)}
+              btn(tr(host.session.lang, "删除线", "Strikethrough"), () => editor.chain().focus().toggleStrike().run(), <Strikethrough className="size-4" />, editor.isActive("strike"), hasAtom)}
             {!inCode &&
-              btn(tr(ctx.lang, "高亮", "Highlight"), () => editor.chain().focus().toggleHighlight().run(), <Highlighter className="size-4" />, editor.isActive("highlight"), hasAtom)}
-            {btn(tr(ctx.lang, "行内代码", "Inline code"), () => editor.chain().focus().toggleCode().run(), <Code className="size-4" />, inCode, hasAtom)}
+              btn(tr(host.session.lang, "高亮", "Highlight"), () => editor.chain().focus().toggleHighlight().run(), <Highlighter className="size-4" />, editor.isActive("highlight"), hasAtom)}
+            {btn(tr(host.session.lang, "行内代码", "Inline code"), () => editor.chain().focus().toggleCode().run(), <Code className="size-4" />, inCode, hasAtom)}
             {!inCode &&
               btn(
-                tr(ctx.lang, "链接", "Link"),
+                tr(host.session.lang, "链接", "Link"),
                 () => {
                   linkSelectionRef.current = selectionKey;
                   setLinkUrl(String(editor.getAttributes("link").href ?? ""));
@@ -693,7 +693,7 @@ export function MobileToolbar({ editor, ctx }: { editor: Editor; ctx: EditorCtx 
             <Separator orientation="vertical" className="mx-0.5 h-6 shrink-0 self-center" />
             {MOBILE_SYMBOLS.map((symbol) =>
               btn(
-                tr(ctx.lang, `插入 ${symbol}`, `Insert ${symbol}`),
+                tr(host.session.lang, `插入 ${symbol}`, `Insert ${symbol}`),
                 () => editor.chain().focus().insertContent(symbol).run(),
                 <span className="mono text-sm">{symbol}</span>,
                 false,
@@ -705,7 +705,7 @@ export function MobileToolbar({ editor, ctx }: { editor: Editor; ctx: EditorCtx 
               <>
                 <Separator orientation="vertical" className="mx-0.5 h-6 shrink-0 self-center" />
                 {btn(
-                  tr(ctx.lang, "行内公式", "Inline math"),
+                  tr(host.session.lang, "行内公式", "Inline math"),
                   () => {
                     const sel = editor.state.selection;
                     const latex = editor.state.doc.textBetween(sel.from, sel.to) || "x^2";
@@ -721,7 +721,7 @@ export function MobileToolbar({ editor, ctx }: { editor: Editor; ctx: EditorCtx 
                   hasAtom,
                 )}
                 {btn(
-                  tr(ctx.lang, "清除格式", "Clear format"),
+                  tr(host.session.lang, "清除格式", "Clear format"),
                   () => editor.chain().focus().unsetAllMarks().run(),
                   <Eraser className="size-4" />,
                   false,
@@ -737,15 +737,15 @@ export function MobileToolbar({ editor, ctx }: { editor: Editor; ctx: EditorCtx 
           <>
             <span className="mica-mobile-aa-chip" aria-hidden="true">
               {contextKind === "code"
-                ? tr(ctx.lang, "代码", "Code")
+                ? tr(host.session.lang, "代码", "Code")
                 : contextKind === "math"
-                  ? tr(ctx.lang, "公式", "Math")
-                  : tr(ctx.lang, "选区", "Sel")}
+                  ? tr(host.session.lang, "公式", "Math")
+                  : tr(host.session.lang, "选区", "Sel")}
             </span>
             {contextKind === "code" &&
               MOBILE_SYMBOLS.map((symbol) =>
                 btn(
-                  tr(ctx.lang, `插入 ${symbol}`, `Insert ${symbol}`),
+                  tr(host.session.lang, `插入 ${symbol}`, `Insert ${symbol}`),
                   () => editor.chain().focus().insertContent(symbol).run(),
                   <span className="mono text-sm">{symbol}</span>,
                   false,
@@ -756,25 +756,25 @@ export function MobileToolbar({ editor, ctx }: { editor: Editor; ctx: EditorCtx 
             {contextKind === "code" && (
               <Separator orientation="vertical" className="mx-0.5 h-6 shrink-0 self-center" />
             )}
-            {btn(tr(ctx.lang, "撤销", "Undo"), () => editor.chain().focus().undo().run(), <Undo2 className="size-4" />)}
-            {btn(tr(ctx.lang, "重做", "Redo"), () => editor.chain().focus().redo().run(), <Redo2 className="size-4" />)}
+            {btn(tr(host.session.lang, "撤销", "Undo"), () => editor.chain().focus().undo().run(), <Undo2 className="size-4" />)}
+            {btn(tr(host.session.lang, "重做", "Redo"), () => editor.chain().focus().redo().run(), <Redo2 className="size-4" />)}
             <Separator orientation="vertical" className="mx-0.5 h-6 shrink-0 self-center" />
-            {btn(tr(ctx.lang, "复制块", "Duplicate block"), () => {
+            {btn(tr(host.session.lang, "复制块", "Duplicate block"), () => {
               const block = currentBlock(editor);
               if (block) duplicateBlock(editor, block);
             }, <Copy className="size-4" />)}
-            {btn(tr(ctx.lang, "删除块", "Delete block"), () => {
+            {btn(tr(host.session.lang, "删除块", "Delete block"), () => {
               const block = currentBlock(editor);
               if (block) deleteBlock(editor, block);
             }, <Trash2 className="size-4" />)}
             {selectedBlocks(editor).length > 1 &&
               btn(
-                tr(ctx.lang, "转换为", "Turn into"),
+                tr(host.session.lang, "转换为", "Turn into"),
                 () => openPanel("turn"),
                 <Replace className="size-4" />,
                 panel === "turn",
               )}
-            {btn(tr(ctx.lang, "更多操作", "More actions"), () => openPanel("more"), <Ellipsis className="size-4" />, panel === "more")}
+            {btn(tr(host.session.lang, "更多操作", "More actions"), () => openPanel("more"), <Ellipsis className="size-4" />, panel === "more")}
           </>
         ) : mode === "table" ? (
           // Block actions do not apply inside a cell (heading/quote/
@@ -786,26 +786,26 @@ export function MobileToolbar({ editor, ctx }: { editor: Editor; ctx: EditorCtx 
           <>
             {cellSelectionInfo(editor.state) && (
               <>
-                {tableBtn(tr(ctx.lang, "复制选中单元格", "Copy selected cells"), tr(ctx.lang, "复制", "Copy"), () => {
+                {tableBtn(tr(host.session.lang, "复制选中单元格", "Copy selected cells"), tr(host.session.lang, "复制", "Copy"), () => {
                   const tsv = cellSelectionTsv(editor);
-                  if (tsv !== null) void copyText(tsv, ctx);
+                  if (tsv !== null) void copyText(tsv, host);
                 })}
-                {tableBtn(tr(ctx.lang, "剪切选中单元格", "Cut selected cells"), tr(ctx.lang, "剪切", "Cut"), () => {
+                {tableBtn(tr(host.session.lang, "剪切选中单元格", "Cut selected cells"), tr(host.session.lang, "剪切", "Cut"), () => {
                   const tsv = cellSelectionTsv(editor);
                   if (tsv === null) return;
                   const { from, to } = editor.state.selection;
                   void (async () => {
-                    if (!(await copyText(tsv, ctx))) return;
+                    if (!(await copyText(tsv, host))) return;
                     const now = editor.state.selection;
                     if (now.from === from && now.to === to && cellSelectionTsv(editor) === tsv) {
                       clearCellSelection(editor);
                     }
                   })();
                 })}
-                {tableBtn(tr(ctx.lang, "粘贴到选中单元格", "Paste into selected cells"), tr(ctx.lang, "粘贴", "Paste"), () =>
+                {tableBtn(tr(host.session.lang, "粘贴到选中单元格", "Paste into selected cells"), tr(host.session.lang, "粘贴", "Paste"), () =>
                   pasteFromClipboard({
                     editor,
-                    ctx,
+                    host,
                     messages: {
                       readBlocked: ["无法读取剪贴板", "Clipboard read blocked"],
                       selectionMoved: [
@@ -818,45 +818,45 @@ export function MobileToolbar({ editor, ctx }: { editor: Editor; ctx: EditorCtx 
                 <Separator orientation="vertical" className="mx-0.5 h-6 shrink-0 self-center" />
               </>
             )}
-            {btn(tr(ctx.lang, "撤销", "Undo"), () => editor.chain().focus().undo().run(), <Undo2 className="size-4" />)}
-            {btn(tr(ctx.lang, "重做", "Redo"), () => editor.chain().focus().redo().run(), <Redo2 className="size-4" />)}
+            {btn(tr(host.session.lang, "撤销", "Undo"), () => editor.chain().focus().undo().run(), <Undo2 className="size-4" />)}
+            {btn(tr(host.session.lang, "重做", "Redo"), () => editor.chain().focus().redo().run(), <Redo2 className="size-4" />)}
             <Separator orientation="vertical" className="mx-0.5 h-6 shrink-0 self-center" />
-            {btn(tr(ctx.lang, "源码", "Source"), () => {
-              window.dispatchEvent(new CustomEvent("mica:toggle-source"));
+            {btn(tr(host.session.lang, "源码", "Source"), () => {
+              host.commands.toggleSource();
             }, <FileCode2 className="size-4" />)}
           </>
         ) : (
           <>
-            {btn(tr(ctx.lang, "插入块", "Insert block"), () => openPanel("insert"), <Plus className="size-4" />, panel === "insert")}
+            {btn(tr(host.session.lang, "插入块", "Insert block"), () => openPanel("insert"), <Plus className="size-4" />, panel === "insert")}
             <Separator orientation="vertical" className="mx-0.5 h-6 shrink-0 self-center" />
-            {btn(tr(ctx.lang, "标题", "Heading"), () => editor.chain().focus().toggleHeading({ level: 2 }).run(), <Type className="size-4" />, editor.isActive("heading", { level: 2 }))}
-            {btn(tr(ctx.lang, "引用", "Quote"), () => editor.chain().focus().toggleBlockquote().run(), <Quote className="size-4" />, editor.isActive("blockquote"))}
-            {btn(tr(ctx.lang, "无序列表", "Bulleted list"), () => editor.chain().focus().toggleBulletList().run(), <List className="size-4" />, editor.isActive("bulletList"))}
-            {btn(tr(ctx.lang, "有序列表", "Numbered list"), () => editor.chain().focus().toggleOrderedList().run(), <ListOrdered className="size-4" />, editor.isActive("orderedList"))}
-            {btn(tr(ctx.lang, "待办", "To-do"), () => editor.chain().focus().toggleTaskList().run(), <ListTodo className="size-4" />, editor.isActive("taskList"))}
-            {btn(tr(ctx.lang, "缩进", "Indent"), () => {
+            {btn(tr(host.session.lang, "标题", "Heading"), () => editor.chain().focus().toggleHeading({ level: 2 }).run(), <Type className="size-4" />, editor.isActive("heading", { level: 2 }))}
+            {btn(tr(host.session.lang, "引用", "Quote"), () => editor.chain().focus().toggleBlockquote().run(), <Quote className="size-4" />, editor.isActive("blockquote"))}
+            {btn(tr(host.session.lang, "无序列表", "Bulleted list"), () => editor.chain().focus().toggleBulletList().run(), <List className="size-4" />, editor.isActive("bulletList"))}
+            {btn(tr(host.session.lang, "有序列表", "Numbered list"), () => editor.chain().focus().toggleOrderedList().run(), <ListOrdered className="size-4" />, editor.isActive("orderedList"))}
+            {btn(tr(host.session.lang, "待办", "To-do"), () => editor.chain().focus().toggleTaskList().run(), <ListTodo className="size-4" />, editor.isActive("taskList"))}
+            {btn(tr(host.session.lang, "缩进", "Indent"), () => {
               const item = editor.isActive("taskItem") ? "taskItem" : "listItem";
               if (!editor.chain().focus().sinkListItem(item).run()) handleTabFallback(editor, 1);
             }, <IndentIncrease className="size-4" />)}
-            {btn(tr(ctx.lang, "取消缩进", "Outdent"), () => {
+            {btn(tr(host.session.lang, "取消缩进", "Outdent"), () => {
               const item = editor.isActive("taskItem") ? "taskItem" : "listItem";
               if (!editor.chain().focus().liftListItem(item).run()) handleTabFallback(editor, -1);
             }, <IndentDecrease className="size-4" />)}
-            {btn(tr(ctx.lang, "撤销", "Undo"), () => editor.chain().focus().undo().run(), <Undo2 className="size-4" />)}
-            {btn(tr(ctx.lang, "重做", "Redo"), () => editor.chain().focus().redo().run(), <Redo2 className="size-4" />)}
+            {btn(tr(host.session.lang, "撤销", "Undo"), () => editor.chain().focus().undo().run(), <Undo2 className="size-4" />)}
+            {btn(tr(host.session.lang, "重做", "Redo"), () => editor.chain().focus().redo().run(), <Redo2 className="size-4" />)}
             <Separator orientation="vertical" className="mx-0.5 h-6 shrink-0 self-center" />
-            {btn(tr(ctx.lang, "复制块", "Duplicate block"), () => {
+            {btn(tr(host.session.lang, "复制块", "Duplicate block"), () => {
               const block = currentBlock(editor);
               if (block) duplicateBlock(editor, block);
             }, <Copy className="size-4" />)}
-            {btn(tr(ctx.lang, "删除块", "Delete block"), () => {
+            {btn(tr(host.session.lang, "删除块", "Delete block"), () => {
               const block = currentBlock(editor);
               if (block) deleteBlock(editor, block);
             }, <Trash2 className="size-4" />)}
-            {btn(tr(ctx.lang, "源码", "Source"), () => {
-              window.dispatchEvent(new CustomEvent("mica:toggle-source"));
+            {btn(tr(host.session.lang, "源码", "Source"), () => {
+              host.commands.toggleSource();
             }, <FileCode2 className="size-4" />)}
-            {btn(tr(ctx.lang, "更多操作", "More actions"), () => openPanel("more"), <Ellipsis className="size-4" />, panel === "more")}
+            {btn(tr(host.session.lang, "更多操作", "More actions"), () => openPanel("more"), <Ellipsis className="size-4" />, panel === "more")}
           </>
         )}
         </div>
@@ -865,8 +865,8 @@ export function MobileToolbar({ editor, ctx }: { editor: Editor; ctx: EditorCtx 
             keyboard away for the more-actions panel. */}
         {btn(
           panel
-            ? tr(ctx.lang, "显示键盘", "Show keyboard")
-            : tr(ctx.lang, "收起键盘", "Hide keyboard"),
+            ? tr(host.session.lang, "显示键盘", "Show keyboard")
+            : tr(host.session.lang, "收起键盘", "Hide keyboard"),
           () => (panel ? closePanel(true) : openPanel("more")),
           <Keyboard className="size-4" />,
           Boolean(panel),
@@ -880,10 +880,10 @@ export function MobileToolbar({ editor, ctx }: { editor: Editor; ctx: EditorCtx 
           role="group"
           aria-label={
             panel === "insert"
-              ? tr(ctx.lang, "插入块", "Insert block")
+              ? tr(host.session.lang, "插入块", "Insert block")
               : panel === "turn"
-                ? tr(ctx.lang, "转换为", "Turn into")
-                : tr(ctx.lang, "更多操作", "More actions")
+                ? tr(host.session.lang, "转换为", "Turn into")
+                : tr(host.session.lang, "更多操作", "More actions")
           }
         >
           {panel === "insert" &&
@@ -942,12 +942,12 @@ export function MobileToolbar({ editor, ctx }: { editor: Editor; ctx: EditorCtx 
                     const blocks = selectedBlocks(editor);
                     const block = currentBlock(editor);
                     closePanel(false);
-                    if (blocks.length > 1) runTurnIntoBlocks({ editor, blocks: blocks, id: entry.id, ctx });
+                    if (blocks.length > 1) runTurnIntoBlocks({ editor, blocks: blocks, id: entry.id, host });
                     else if (block) turnInto(editor, block, entry.id);
                     editor.view.focus();
                   }}
                 >
-                  <span>{tr(ctx.lang, entry.zh, entry.en)}</span>
+                  <span>{tr(host.session.lang, entry.zh, entry.en)}</span>
                 </button>
               ))}
             </div>

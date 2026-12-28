@@ -17,7 +17,8 @@ import { isCaptionParagraph } from "./missing";
 import { tr, type Lang } from "@/lib/i18n";
 import { CODE_LANGUAGES, loadCodeWrap, saveCodeWrap } from "@/lib/blockTools";
 import { errorMessage } from "@/lib/errorMessage";
-import { useReadOnlyTick, type CtxRef } from "./extensions";
+import { useReadOnlyTick } from "./extensions";
+import type { EditorHostRef } from "./host";
 import { allowKeyboard, nodePos, useTapTracker } from "./tapmodel";
 import { Button } from "../ui/button";
 import {
@@ -136,7 +137,7 @@ function MermaidBlock({
   const [theme, setTheme] = useState(
     () => document.documentElement.dataset.theme ?? "light",
   );
-  const hostRef = useRef<HTMLDivElement>(null);
+  const previewHostRef = useRef<HTMLDivElement>(null);
 
   // Re-render when the app theme flips (the SVG bakes in its palette).
   useEffect(() => {
@@ -153,9 +154,9 @@ function MermaidBlock({
   // Report the rendered height so the source view can reserve the
   // same space (size stability across the preview/source toggle).
   useEffect(() => {
-    const host = hostRef.current;
-    if (!host || loading) return;
-    onMeasuredHeight(host.getBoundingClientRect().height);
+    const previewHost = previewHostRef.current;
+    if (!previewHost || loading) return;
+    onMeasuredHeight(previewHost.getBoundingClientRect().height);
   }, [svg, error, loading, onMeasuredHeight]);
 
   useEffect(() => {
@@ -202,7 +203,7 @@ function MermaidBlock({
   if (error) {
     return (
       <div
-        ref={hostRef}
+        ref={previewHostRef}
         className="mermaid-block error"
         style={{ minHeight }}
         onDoubleClick={onDoubleClick}
@@ -215,7 +216,7 @@ function MermaidBlock({
   if (loading || !svg) {
     return (
       <div
-        ref={hostRef}
+        ref={previewHostRef}
         className="mermaid-block loading"
         style={{ minHeight }}
         onDoubleClick={onDoubleClick}
@@ -226,7 +227,7 @@ function MermaidBlock({
   }
   return (
     <div
-      ref={hostRef}
+      ref={previewHostRef}
       className="mermaid-block"
       style={{ minHeight }}
       onDoubleClick={onDoubleClick}
@@ -236,9 +237,9 @@ function MermaidBlock({
   );
 }
 
-function CodeBlockView({ node, updateAttributes, editor, getPos, selected, ctxRef }: ReactNodeViewProps & { ctxRef: CtxRef }) {
+function CodeBlockView({ node, updateAttributes, editor, getPos, selected, hostRef }: ReactNodeViewProps & { hostRef: EditorHostRef }) {
   useReadOnlyTick(editor);
-  const ctx = ctxRef.current;
+  const host = hostRef.current;
   const rawLanguage = String(node.attrs.language ?? "");
   const [language, ...restParts] = rawLanguage.split(/\s+/);
   const infoRest = restParts.join(" ");
@@ -392,8 +393,8 @@ function CodeBlockView({ node, updateAttributes, editor, getPos, selected, ctxRe
               size="xs"
               className="mica-code-lang-btn mono h-6 text-muted-foreground transition-transform motion-safe:active:scale-95"
               aria-expanded={langOpen}
-              disabled={ctx.readOnly}
-              aria-label={tr(ctx.lang, "代码语言", "Code language")}
+              disabled={host.session.readOnly}
+              aria-label={tr(host.session.lang, "代码语言", "Code language")}
               onMouseDown={(event) => event.preventDefault()}
             >
               {language || "text"}
@@ -404,7 +405,7 @@ function CodeBlockView({ node, updateAttributes, editor, getPos, selected, ctxRe
             side="bottom"
             sideOffset={6}
             className="mica-command-popover w-52"
-            aria-label={tr(ctx.lang, "选择代码语言", "Choose code language")}
+            aria-label={tr(host.session.lang, "选择代码语言", "Choose code language")}
             onCloseAutoFocus={(event) => event.preventDefault()}
           >
             <MotionIn>
@@ -417,8 +418,8 @@ function CodeBlockView({ node, updateAttributes, editor, getPos, selected, ctxRe
                 <CommandInput
                   autoFocus
                   value={langQuery}
-                  placeholder={tr(ctx.lang, "搜索语言", "Search language")}
-                  aria-label={tr(ctx.lang, "搜索语言", "Search language")}
+                  placeholder={tr(host.session.lang, "搜索语言", "Search language")}
+                  aria-label={tr(host.session.lang, "搜索语言", "Search language")}
                   onValueChange={(value) => {
                     setLangQuery(value);
                     const first = CODE_LANGUAGES.find((entry) =>
@@ -429,7 +430,7 @@ function CodeBlockView({ node, updateAttributes, editor, getPos, selected, ctxRe
                   onKeyDown={(event) => event.stopPropagation()}
                 />
                 <CommandList className="max-h-[220px]">
-                  <CommandEmpty>{tr(ctx.lang, "没有匹配的语言", "No matching language")}</CommandEmpty>
+                  <CommandEmpty>{tr(host.session.lang, "没有匹配的语言", "No matching language")}</CommandEmpty>
                   <CommandGroup>
                     {languages.map((entry) => (
                       <CommandItem
@@ -462,9 +463,9 @@ function CodeBlockView({ node, updateAttributes, editor, getPos, selected, ctxRe
           </PopoverContent>
         </Popover>
         <span className="mica-code-actions">
-          {isMermaid && !ctx.readOnly && (
+          {isMermaid && !host.session.readOnly && (
             <TipButton
-              label={preview ? tr(ctx.lang, "编辑源码", "Edit source") : tr(ctx.lang, "预览", "Preview")}
+              label={preview ? tr(host.session.lang, "编辑源码", "Edit source") : tr(host.session.lang, "预览", "Preview")}
               className="size-[26px] text-muted-foreground transition-transform motion-safe:active:scale-90"
               onMouseDown={(event) => event.preventDefault()}
               onClick={() => (preview ? enterSource() : setPreview(true))}
@@ -472,9 +473,9 @@ function CodeBlockView({ node, updateAttributes, editor, getPos, selected, ctxRe
               <Eye className="size-3.5" />
             </TipButton>
           )}
-          {!ctx.readOnly && (
+          {!host.session.readOnly && (
           <TipButton
-            label={tr(ctx.lang, "说明文字", "Caption")}
+            label={tr(host.session.lang, "说明文字", "Caption")}
             aria-pressed={Boolean(captionNode)}
             className={`size-[26px] text-muted-foreground transition-transform motion-safe:active:scale-90 ${captionNode ? "bg-accent text-accent-foreground" : ""}`}
             onMouseDown={(event) => event.preventDefault()}
@@ -484,7 +485,7 @@ function CodeBlockView({ node, updateAttributes, editor, getPos, selected, ctxRe
           </TipButton>
           )}
           <TipButton
-            label={tr(ctx.lang, "自动换行", "Wrap code")}
+            label={tr(host.session.lang, "自动换行", "Wrap code")}
             aria-pressed={wrap}
             className={`size-[26px] text-muted-foreground transition-transform motion-safe:active:scale-90 ${wrap ? "bg-accent text-accent-foreground" : ""}`}
             onMouseDown={(event) => event.preventDefault()}
@@ -498,14 +499,14 @@ function CodeBlockView({ node, updateAttributes, editor, getPos, selected, ctxRe
             <WrapText className="size-3.5" />
           </TipButton>
           <TipButton
-            label={copied ? tr(ctx.lang, "已复制", "Copied") : tr(ctx.lang, "复制代码", "Copy code")}
+            label={copied ? tr(host.session.lang, "已复制", "Copied") : tr(host.session.lang, "复制代码", "Copy code")}
             className="size-[26px] text-muted-foreground transition-transform motion-safe:active:scale-90"
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => {
               void (async () => {
                 if (!navigator.clipboard?.writeText) {
-                  ctx.onToast(
-                    tr(ctx.lang, "无法访问剪贴板，请手动复制", "Clipboard unavailable; copy manually"),
+                  host.ui.toast(
+                    tr(host.session.lang, "无法访问剪贴板，请手动复制", "Clipboard unavailable; copy manually"),
                     "error",
                   );
                   return;
@@ -518,8 +519,8 @@ function CodeBlockView({ node, updateAttributes, editor, getPos, selected, ctxRe
                   }
                   copiedTimerRef.current = window.setTimeout(() => setCopied(false), 1400);
                 } catch {
-                  ctx.onToast(
-                    tr(ctx.lang, "无法访问剪贴板，请手动复制", "Clipboard unavailable; copy manually"),
+                  host.ui.toast(
+                    tr(host.session.lang, "无法访问剪贴板，请手动复制", "Clipboard unavailable; copy manually"),
                     "error",
                   );
                 }
@@ -530,13 +531,13 @@ function CodeBlockView({ node, updateAttributes, editor, getPos, selected, ctxRe
           </TipButton>
         </span>
       </div>
-      {captionOpen && !ctx.readOnly && (
+      {captionOpen && !host.session.readOnly && (
         <div className="mica-code-caption-edit" contentEditable={false}>
           <input
             autoFocus
             defaultValue={captionNode?.node.textContent ?? ""}
-            placeholder={tr(ctx.lang, "说明文字（块下斜体行）", "Caption (italic line below)")}
-            aria-label={tr(ctx.lang, "说明文字", "Caption")}
+            placeholder={tr(host.session.lang, "说明文字（块下斜体行）", "Caption (italic line below)")}
+            aria-label={tr(host.session.lang, "说明文字", "Caption")}
             onBlur={(event) => { if (!captionCancelledRef.current) saveCaption(event.target.value); }}
             onKeyDown={(event) => {
               if (event.key === "Enter") (event.target as HTMLInputElement).blur();
@@ -553,19 +554,19 @@ function CodeBlockView({ node, updateAttributes, editor, getPos, selected, ctxRe
           onPointerDown={tap.onPointerDown}
           onMouseDown={tap.onMouseDown}
           onClick={() => {
-            if (ctx.readOnly) return;
+            if (host.session.readOnly) return;
             const decision = tap.decision("mermaid");
             if (decision === "select") tap.select();
             else if (decision === "edit") enterSource();
           }}
-          onDoubleClick={() => { if (!ctx.readOnly) enterSource(); }}
+          onDoubleClick={() => { if (!host.session.readOnly) enterSource(); }}
         >
           <MermaidBlock
             block={`\`\`\`mermaid\n${code}\n\`\`\``}
             code={code}
-            lang={ctx.lang}
+            lang={host.session.lang}
             minHeight={stableHeight}
-            onDoubleClick={() => { if (!ctx.readOnly) enterSource(); }}
+            onDoubleClick={() => { if (!host.session.readOnly) enterSource(); }}
             onMeasuredHeight={setPreviewHeight}
           />
           {/* The contentDOM stays mounted (ReactNodeView needs it)
@@ -588,10 +589,10 @@ function CodeBlockView({ node, updateAttributes, editor, getPos, selected, ctxRe
   );
 }
 
-export function makeCodeBlock(ctxRef: CtxRef, lowlight: unknown) {
+export function makeCodeBlock(hostRef: EditorHostRef, lowlight: unknown) {
   return CodeBlockLowlight.extend({
     addNodeView() {
-      return ReactNodeViewRenderer((props) => <CodeBlockView {...props} ctxRef={ctxRef} />);
+      return ReactNodeViewRenderer((props) => <CodeBlockView {...props} hostRef={hostRef} />);
     },
     // The stock renderer always uses a three-backtick fence, which
     // truncates code containing a ``` line of its own (the usual

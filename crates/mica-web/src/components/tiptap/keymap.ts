@@ -12,6 +12,7 @@ import { closeHistory } from "@tiptap/pm/history";
 import { isNodeRangeSelection } from "@tiptap/extension-node-range";
 import { currentBlock, duplicateBlock, moveBlock } from "./blockops";
 import { selectAllTableCells } from "./tablesel";
+import type { EditorHostRef } from "./host";
 import { enterMermaidPreviewSource } from "./codeview";
 import {
   deleteSelectedBlocks,
@@ -145,100 +146,103 @@ function atomMarkGuard(editor: Editor) {
   });
 }
 
-/** Block-selection keyboard layer (replication doc §3). */
-export const BlockKeys = Extension.create({
-  name: "micaBlockKeys",
-  // Ahead of the mark extensions so the atom guard sees Mod-b/i/…
-  // before they apply; every shortcut below returns false when it does
-  // not apply, so nothing else is shadowed.
-  priority: 1000,
-  addProseMirrorPlugins() {
-    return [atomMarkGuard(this.editor as Editor)];
-  },
-  addKeyboardShortcuts() {
-    const editor = this.editor as Editor;
-    return {
-      // Two-stage: text -> block selection -> cleared (AFFiNE).
-      Escape: () => escapeBlockSelection(editor),
-      "Shift-ArrowDown": () => shiftBlockRangeSelection(editor, 1),
-      "Shift-ArrowUp": () => shiftBlockRangeSelection(editor, -1),
-      "Mod-k": () => {
-        window.dispatchEvent(new CustomEvent("mica:link-editor"));
-        return true;
-      },
-      ArrowDown: () => stepBlockSelection(editor, 1),
-      ArrowUp: () => stepBlockSelection(editor, -1),
-      Enter: () => {
-        const { selection } = editor.state;
-        if (isNodeRangeSelection(selection)) return enterBlockSelection(editor);
-        return handleNodeSelectionEnter(editor);
-      },
-      "Mod-d": () => {
-        if (isNodeRangeSelection(editor.state.selection) && duplicateSelectedBlocks(editor)) {
+/** Block-selection keyboard layer (replication doc §3). Mod-k opens
+ *  the link dialog through the host session command. */
+export function makeBlockKeys(hostRef: EditorHostRef) {
+  return Extension.create({
+    name: "micaBlockKeys",
+    // Ahead of the mark extensions so the atom guard sees Mod-b/i/…
+    // before they apply; every shortcut below returns false when it does
+    // not apply, so nothing else is shadowed.
+    priority: 1000,
+    addProseMirrorPlugins() {
+      return [atomMarkGuard(this.editor as Editor)];
+    },
+    addKeyboardShortcuts() {
+      const editor = this.editor as Editor;
+      return {
+        // Two-stage: text -> block selection -> cleared (AFFiNE).
+        Escape: () => escapeBlockSelection(editor),
+        "Shift-ArrowDown": () => shiftBlockRangeSelection(editor, 1),
+        "Shift-ArrowUp": () => shiftBlockRangeSelection(editor, -1),
+        "Mod-k": () => {
+          hostRef.current.commands.openLinkEditor();
           return true;
-        }
-        const block = currentBlock(editor);
-        if (!block) return false;
-        duplicateBlock(editor, block);
-        return true;
-      },
-      "Mod-Shift-ArrowUp": () => {
-        if (isNodeRangeSelection(editor.state.selection)) return moveSelectedBlocks(editor, -1);
-        const block = currentBlock(editor);
-        return block ? moveBlock(editor, block, -1) : false;
-      },
-      "Mod-Shift-ArrowDown": () => {
-        if (isNodeRangeSelection(editor.state.selection)) return moveSelectedBlocks(editor, 1);
-        const block = currentBlock(editor);
-        return block ? moveBlock(editor, block, 1) : false;
-      },
-      "Mod-Enter": () => {
-        if (editor.isActive("taskItem")) {
-          const checked = Boolean(editor.getAttributes("taskItem").checked);
-          return editor.chain().focus().updateAttributes("taskItem", { checked: !checked }).run();
-        }
-        return false;
-      },
-      "Mod-a": () => {
-        const { selection, doc } = editor.state;
-        if (isNodeRangeSelection(selection)) {
-          const coversAll = selection.from === 0 && selection.to === doc.content.size;
-          if (coversAll) return editor.commands.selectAll();
-          return setBlockRangeSelection(editor, 0, doc.content.size);
-        }
-        // Cell rectangle: first Mod-a takes the whole table, the
-        // next falls through to the block-range cycle below.
-        if (selectAllTableCells(editor)) return true;
-        if (selection instanceof NodeSelection) {
-          return setBlockRangeSelection(editor, 0, doc.content.size);
-        }
-        const block = currentBlock(editor);
-        if (!block) return false;
-        const $from = doc.resolve(selection.from);
-        const parent = $from.parent;
-        const textSelected =
-          selection.from === $from.start() && selection.to === $from.end();
-        if (!textSelected && parent.isTextblock && parent.textContent.length > 0) {
-          editor.view.dispatch(
-            editor.state.tr.setSelection(
-              TextSelection.create(doc, $from.start(), $from.end()),
-            ),
-          );
+        },
+        ArrowDown: () => stepBlockSelection(editor, 1),
+        ArrowUp: () => stepBlockSelection(editor, -1),
+        Enter: () => {
+          const { selection } = editor.state;
+          if (isNodeRangeSelection(selection)) return enterBlockSelection(editor);
+          return handleNodeSelectionEnter(editor);
+        },
+        "Mod-d": () => {
+          if (isNodeRangeSelection(editor.state.selection) && duplicateSelectedBlocks(editor)) {
+            return true;
+          }
+          const block = currentBlock(editor);
+          if (!block) return false;
+          duplicateBlock(editor, block);
           return true;
-        }
-        return selectBlockRange(editor, block);
-      },
-      Delete: () =>
-        isNodeRangeSelection(editor.state.selection)
-          ? deleteSelectedBlocks(editor)
-          : deleteEmptyParagraph(editor, 1),
-      Backspace: () =>
-        isNodeRangeSelection(editor.state.selection)
-          ? deleteSelectedBlocks(editor)
-          : deleteEmptyParagraph(editor, -1),
-    };
-  },
-});
+        },
+        "Mod-Shift-ArrowUp": () => {
+          if (isNodeRangeSelection(editor.state.selection)) return moveSelectedBlocks(editor, -1);
+          const block = currentBlock(editor);
+          return block ? moveBlock(editor, block, -1) : false;
+        },
+        "Mod-Shift-ArrowDown": () => {
+          if (isNodeRangeSelection(editor.state.selection)) return moveSelectedBlocks(editor, 1);
+          const block = currentBlock(editor);
+          return block ? moveBlock(editor, block, 1) : false;
+        },
+        "Mod-Enter": () => {
+          if (editor.isActive("taskItem")) {
+            const checked = Boolean(editor.getAttributes("taskItem").checked);
+            return editor.chain().focus().updateAttributes("taskItem", { checked: !checked }).run();
+          }
+          return false;
+        },
+        "Mod-a": () => {
+          const { selection, doc } = editor.state;
+          if (isNodeRangeSelection(selection)) {
+            const coversAll = selection.from === 0 && selection.to === doc.content.size;
+            if (coversAll) return editor.commands.selectAll();
+            return setBlockRangeSelection(editor, 0, doc.content.size);
+          }
+          // Cell rectangle: first Mod-a takes the whole table, the
+          // next falls through to the block-range cycle below.
+          if (selectAllTableCells(editor)) return true;
+          if (selection instanceof NodeSelection) {
+            return setBlockRangeSelection(editor, 0, doc.content.size);
+          }
+          const block = currentBlock(editor);
+          if (!block) return false;
+          const $from = doc.resolve(selection.from);
+          const parent = $from.parent;
+          const textSelected =
+            selection.from === $from.start() && selection.to === $from.end();
+          if (!textSelected && parent.isTextblock && parent.textContent.length > 0) {
+            editor.view.dispatch(
+              editor.state.tr.setSelection(
+                TextSelection.create(doc, $from.start(), $from.end()),
+              ),
+            );
+            return true;
+          }
+          return selectBlockRange(editor, block);
+        },
+        Delete: () =>
+          isNodeRangeSelection(editor.state.selection)
+            ? deleteSelectedBlocks(editor)
+            : deleteEmptyParagraph(editor, 1),
+        Backspace: () =>
+          isNodeRangeSelection(editor.state.selection)
+            ? deleteSelectedBlocks(editor)
+            : deleteEmptyParagraph(editor, -1),
+      };
+    },
+  });
+}
 
 /**
  * Tab fallback (AFFiNE §2.16/2.17): paragraph indent + swallow.

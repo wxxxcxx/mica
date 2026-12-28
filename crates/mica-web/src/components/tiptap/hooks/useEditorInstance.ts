@@ -1,30 +1,31 @@
-// Editor instance lifecycle: template list for the slash menu, the
-// live EditorCtx handed to extensions/menus, debounced whole-document
-// serialisation, useEditor creation, and selection restore after a
-// recreation. Extracted verbatim from TiptapEditor; behaviour is
-// unchanged. One options object: the shell owns props/refs, this hook
-// owns everything derived from them.
-import { useEffect, useRef, useState } from "react";
+// Editor instance lifecycle: debounced whole-document serialisation,
+// useEditor creation against the EditorHost seam (../host), and
+// selection restore after a recreation. The shell owns the host; this
+// hook owns the live host ref handed to extensions and everything
+// derived from the editor instance. Host data/capabilities (templates,
+// previews, uploads) arrive through the host — no API client here.
+import { useEffect, useRef } from "react";
 import { useEditor, type Editor } from "@tiptap/react";
 import { TextSelection } from "@tiptap/pm/state";
-import { apiClient } from "@/lib/api";
-import { stripFrontmatter } from "@/lib/markdown";
 import { createDebounced } from "@/lib/debounce";
-import type { EditorCtx } from "../extensions";
+import type { EditorHost } from "../host";
 import { readingLinkAction } from "@/lib/readingMode";
-import { buildExtensions, type TiptapEditorProps } from "../build";
+import { buildExtensions } from "../build";
 import { insertPaste } from "../paste";
 import { blockAt, dropBoundary, insertBlocksCopy } from "../blockops";
 
 export type UseEditorInstanceOptions = {
-  props: TiptapEditorProps;
-  propsRef: { current: TiptapEditorProps };
+  host: EditorHost;
   gripDragRef: { current: boolean };
 };
 
 export function useEditorInstance(options: UseEditorInstanceOptions) {
-  const { props, propsRef, gripDragRef } = options;
-  const [templates, setTemplates] = useState<{ name: string; description?: string }[]>([]);
+  const { host, gripDragRef } = options;
+  // Live host for extension closures: replaced on every render so a
+  // note switch (or vault refresh) is visible without recreating the
+  // editor.
+  const hostRef = useRef<EditorHost>(host);
+  hostRef.current = host;
   // The live editor instance. useEditor options are captured when the
   // editor is created, so callbacks inside them must reach the current
   // editor through this ref — closing over the render-scope `editor`
@@ -33,57 +34,6 @@ export function useEditorInstance(options: UseEditorInstanceOptions) {
   const editorRef = useRef<Editor | null>(null);
   const selectionRef = useRef<{ notePath: string; from: number; to: number } | null>(null);
 
-  useEffect(() => {
-    let cancelled = false;
-    void apiClient.templates()
-      .then((items) => { if (!cancelled) setTemplates(items.map((t) => ({ name: t.name, description: t.description }))); })
-      .catch(() => undefined);
-    return () => { cancelled = true; };
-  }, []);
-
-  const ctxRef = useRef<EditorCtx>(null as unknown as EditorCtx);
-  ctxRef.current = {
-    lang: props.lang,
-    readOnly: props.readOnly ?? false,
-    notePath: props.notePath,
-    templates,
-    loadTemplateContent: async (name) => {
-      try {
-        const detail = await apiClient.template(name);
-        return detail.content;
-      } catch {
-        return null;
-      }
-    },
-    allNotes: props.allNotes,
-    attachments: props.attachments,
-    onWiki: props.onWiki,
-    onOpenTag: props.onOpenTag,
-    isWikiResolved: props.isWikiResolved,
-    wikiComplete: props.prefs.wikiComplete,
-    uploadFiles: props.uploadFiles,
-    onToast: props.onToast,
-    loadNotePreview: async (target) => {
-      const wanted = target.trim().toLowerCase();
-      const note = propsRef.current.allNotes.find((entry) => {
-        const stem = (entry.path.split("/").pop() ?? "").replace(/\.md$/i, "");
-        return (
-          stem.toLowerCase() === wanted ||
-          entry.title.toLowerCase() === wanted ||
-          (entry.aliases ?? []).some((alias) => alias.toLowerCase() === wanted)
-        );
-      });
-      if (!note || note.path === propsRef.current.notePath) return null;
-      try {
-        const detail = await apiClient.note(note.path);
-        const body = stripFrontmatter(detail.content, detail.frontmatter_format).trim();
-        return body.length > 600 ? `${body.slice(0, 600)}…` : body;
-      } catch {
-        return null;
-      }
-    },
-  };
-  const ctx = ctxRef.current;
   const emittedRef = useRef<string | null>(null);
   // Whole-document serialisation per keystroke is the long-note
   // bottleneck: coalesce typing bursts (250ms trailing, 1s max wait)
@@ -105,7 +55,7 @@ export function useEditorInstance(options: UseEditorInstanceOptions) {
         const normalized =
           markdown.endsWith("\n") || markdown === "" ? markdown : `${markdown}\n`;
         emittedRef.current = normalized;
-        propsRef.current.onChange(normalized);
+        hostRef.current.document.onChange(normalized);
       },
       250,
       1000,
@@ -114,22 +64,22 @@ export function useEditorInstance(options: UseEditorInstanceOptions) {
 
   const editor: Editor | null = useEditor(
     {
-      editable: !(props.readOnly ?? false),
-      extensions: buildExtensions(props, ctxRef),
-      content: props.value,
+      editable: !host.session.readOnly,
+      extensions: buildExtensions(hostRef),
+      content: host.document.value,
       contentType: "markdown",
-      enableInputRules: props.prefs.mdShortcuts,
+      enableInputRules: host.session.prefs.mdShortcuts,
       editorProps: {
         attributes: {
           class: "tiptap-doc",
-          spellcheck: String(props.prefs.spellcheck),
+          spellcheck: String(host.session.prefs.spellcheck),
         },
         handleClick: (_view, _pos, event) => {
           // Reading mode follows Markdown links with a plain click
           // (editing mode keeps click-to-place-caret). Wikilink and
           // #tag clicks have their own handlers and never reach an
           // anchor here; unsafe schemes stay inert.
-          if (!propsRef.current.readOnly) return false;
+          if (!hostRef.current.session.readOnly) return false;
           const anchor = (event.target as HTMLElement).closest?.("a[href]");
           if (!anchor || anchor.closest(".mica-link-card-wrap, .mica-file-card")) return false;
           const action = readingLinkAction(anchor.getAttribute("href") ?? "");
@@ -138,7 +88,7 @@ export function useEditorInstance(options: UseEditorInstanceOptions) {
             return true;
           }
           if (action.kind === "note") {
-            propsRef.current.onWiki(action.target, false);
+            hostRef.current.ui.openWiki(action.target, false);
             return true;
           }
           return false;
@@ -184,7 +134,7 @@ export function useEditorInstance(options: UseEditorInstanceOptions) {
       },
       onSelectionUpdate: ({ editor: ed }) => {
         selectionRef.current = {
-          notePath: propsRef.current.notePath,
+          notePath: hostRef.current.session.notePath,
           from: ed.state.selection.from,
           to: ed.state.selection.to,
         };
@@ -199,7 +149,7 @@ export function useEditorInstance(options: UseEditorInstanceOptions) {
     // mdShortcuts is read once when input-rule plugins are built, so
     // toggling it recreates the editor (selection restored below;
     // undo history resets). Everything else reads live refs.
-    [props.notePath, props.prefs.mdShortcuts],
+    [host.session.notePath, host.session.prefs.mdShortcuts],
   );
 
   useEffect(() => {
@@ -208,7 +158,7 @@ export function useEditorInstance(options: UseEditorInstanceOptions) {
     // Restore the cursor after an mdShortcuts-driven recreation of
     // the same note (a note switch starts at the top as before).
     const saved = selectionRef.current;
-    if (saved && saved.notePath === propsRef.current.notePath) {
+    if (saved && saved.notePath === hostRef.current.session.notePath) {
       const size = editor.state.doc.content.size;
       const from = Math.min(saved.from, size);
       const to = Math.min(saved.to, size);
@@ -225,5 +175,5 @@ export function useEditorInstance(options: UseEditorInstanceOptions) {
     };
   }, [editor]);
 
-  return { editor, ctx, editorRef, serializeRef, emittedRef };
+  return { editor, hostRef, editorRef, serializeRef, emittedRef };
 }

@@ -14,9 +14,9 @@ import {
 import {
   EXTERNAL_RELOAD_META,
   makeReadOnlyGuard,
-  type CtxRef,
 } from "../src/components/tiptap/extensions";
-import { buildExtensions, type TiptapEditorProps } from "../src/components/tiptap/build";
+import { buildExtensions } from "../src/components/tiptap/build";
+import { fakeHostRef } from "./fakeHost";
 
 describe("resolvePageMode", () => {
   test("blocks by default, reading when toggled", () => {
@@ -84,40 +84,12 @@ describe("readingLinkAction", () => {
 });
 
 describe("read-only transaction guard", () => {
-  const ctxRef = {
-    current: {
-      lang: "en",
-      readOnly: true,
-      allNotes: [],
-      attachments: [],
-      onWiki: () => undefined,
-      onOpenTag: () => undefined,
-      isWikiResolved: () => true,
-      wikiComplete: true,
-      uploadFiles: async () => [],
-      onToast: () => undefined,
-      loadNotePreview: async () => null,
-    },
-  } as unknown as CtxRef;
-  const props = {
-    lang: "en",
-    prefs: { spellcheck: false, wikiComplete: true, mdShortcuts: true },
-    notePath: "test.md",
-    value: "",
-    allNotes: [],
-    attachments: [],
-    onChange: () => undefined,
-    onWiki: () => undefined,
-    onOpenTag: () => undefined,
-    isWikiResolved: () => true,
-    uploadFiles: async () => [],
-    onToast: () => undefined,
-  } as unknown as TiptapEditorProps;
-  const schema = getSchema(buildExtensions(props, ctxRef));
+  const hostRef = fakeHostRef({ session: { readOnly: true } });
+  const schema = getSchema(buildExtensions(hostRef));
   const doc = schema.node("doc", null, [
     schema.node("paragraph", null, [schema.text("hello")]),
   ]);
-  const guard = makeReadOnlyGuard(ctxRef);
+  const guard = makeReadOnlyGuard(hostRef);
   const plugins = guard.config.addProseMirrorPlugins?.call({} as never) ?? [];
   const filter = plugins[0]?.spec.filterTransaction;
   if (!filter) throw new Error("guard plugin has no filterTransaction");
@@ -144,8 +116,8 @@ describe("read-only transaction guard", () => {
   });
 
   test("everything passes while editing", () => {
-    (ctxRef.current as { readOnly: boolean }).readOnly = false;
+    hostRef.current.session.readOnly = false;
     expect(filter(state.tr.insertText("x", 2), state)).toBe(true);
-    (ctxRef.current as { readOnly: boolean }).readOnly = true;
+    hostRef.current.session.readOnly = true;
   });
 });

@@ -1,13 +1,13 @@
 import { useTapTracker } from "../tapmodel";
-import type { CtxRef } from "./ctx";
+import type { EditorHostRef } from "../host";
 import { tr } from "@/lib/i18n";
 import { Node, mergeAttributes } from "@tiptap/core";
 import { NodeViewWrapper, ReactNodeViewRenderer, type ReactNodeViewProps } from "@tiptap/react";
 import { useEffect, useState } from "react";
 
 // ---------------------------------------------------------------------- TOC
-function TocView({ editor, ctxRef, getPos, selected }: ReactNodeViewProps & { ctxRef: CtxRef }) {
-  const ctx = ctxRef.current;
+function TocView({ editor, hostRef, getPos, selected }: ReactNodeViewProps & { hostRef: EditorHostRef }) {
+  const host = hostRef.current;
   const tap = useTapTracker(editor, getPos);
   const [, setTick] = useState(0);
   useEffect(() => {
@@ -40,9 +40,9 @@ function TocView({ editor, ctxRef, getPos, selected }: ReactNodeViewProps & { ct
       onMouseDown={tap.onMouseDown}
       onClick={onTocSurfaceClick}
     >
-      <div className="mica-toc-title">{tr(ctx.lang, "目录", "Table of contents")}</div>
+      <div className="mica-toc-title">{tr(host.session.lang, "目录", "Table of contents")}</div>
       {headings.length === 0 ? (
-        <div className="mica-toc-empty">{tr(ctx.lang, "暂无标题", "No headings yet")}</div>
+        <div className="mica-toc-empty">{tr(host.session.lang, "暂无标题", "No headings yet")}</div>
       ) : headings.map((heading) => (
         <button
           key={heading.pos}
@@ -51,15 +51,15 @@ function TocView({ editor, ctxRef, getPos, selected }: ReactNodeViewProps & { ct
           style={{ paddingLeft: `${(heading.level - 1) * 16 + 6}px` }}
           onMouseDown={(event) => {
             event.preventDefault();
-            if (!ctx.readOnly) tap.onMouseDown(event);
+            if (!host.session.readOnly) tap.onMouseDown(event);
           }}
           onClick={(event) => {
             event.stopPropagation();
-            if (!ctx.readOnly && tap.decision("toc") === "select") {
+            if (!host.session.readOnly && tap.decision("toc") === "select") {
               tap.select();
               return;
             }
-            if (!ctx.readOnly) {
+            if (!host.session.readOnly) {
               editor.chain().focus().setTextSelection(heading.pos + 1).run();
             }
             (editor.view.nodeDOM(heading.pos) as HTMLElement | null)?.scrollIntoView({ block: "center", behavior: "smooth" });
@@ -72,7 +72,7 @@ function TocView({ editor, ctxRef, getPos, selected }: ReactNodeViewProps & { ct
   );
 }
 
-export function makeToc(ctxRef: CtxRef) {
+export function makeToc(hostRef: EditorHostRef) {
   return Node.create({
     name: "tocBlock",
     group: "block",
@@ -83,7 +83,7 @@ export function makeToc(ctxRef: CtxRef) {
       return ["div", mergeAttributes(HTMLAttributes, { "data-type": "toc" }), "[[toc]]"];
     },
     addNodeView() {
-      return ReactNodeViewRenderer((props) => <TocView {...props} ctxRef={ctxRef} />);
+      return ReactNodeViewRenderer((props) => <TocView {...props} hostRef={hostRef} />);
     },
     markdownTokenizer: {
       name: "tocBlock",

@@ -1,18 +1,19 @@
 import { File as FileIcon } from "lucide-react";
 import { fileKindLabel, formatBytes } from "../missing";
 import { useTapTracker } from "../tapmodel";
-import { useReadOnlyTick, type CtxRef } from "./ctx";
+import { useReadOnlyTick } from "./readOnlyGuard";
+import type { EditorHostRef } from "../host";
 import { ImageTools, CaptionInput, EmbedResizeHandles } from "./imageTools";
-import { IMAGE_EXT, assetUrl } from "./shared";
+import { IMAGE_EXT } from "./shared";
 import { resolveAssetPath } from "@/lib/assetResolve";
 import { tr } from "@/lib/i18n";
 import type { Editor } from "@tiptap/core";
 import { NodeViewWrapper, type ReactNodeViewProps } from "@tiptap/react";
 import { useEffect, useRef, useState } from "react";
 
-export function WikiEmbedView({ node, ctxRef, updateAttributes, selected, editor, getPos }: ReactNodeViewProps & { ctxRef: CtxRef }) {
+export function WikiEmbedView({ node, hostRef, updateAttributes, selected, editor, getPos }: ReactNodeViewProps & { hostRef: EditorHostRef }) {
   useReadOnlyTick(editor);
-  const ctx = ctxRef.current;
+  const host = hostRef.current;
   const target = String(node.attrs.target ?? "");
   const caption = String(node.attrs.caption ?? "");
   const width = node.attrs.width as number | null;
@@ -28,7 +29,7 @@ export function WikiEmbedView({ node, ctxRef, updateAttributes, selected, editor
         onPointerDown={tap.onPointerDown}
         onMouseDown={tap.onMouseDown}
         onClick={(event: React.MouseEvent<HTMLElement>) => {
-          if (ctx.readOnly) return;
+          if (host.session.readOnly) return;
           // Tool buttons / resize handles / caption input are their
           // own entries; the tap model only governs the image body.
           if ((event.target as HTMLElement).closest(".mica-image-tools, .mica-resize-handle, input")) return;
@@ -45,13 +46,13 @@ export function WikiEmbedView({ node, ctxRef, updateAttributes, selected, editor
               : undefined
           }
         >
-          <img src={assetUrl(target, ctx)} alt={caption || target} draggable={false} />
+          <img src={host.vault.resolveAssetUrl(target)} alt={caption || target} draggable={false} />
           <EmbedResizeHandles
             width={width}
             onResize={(next) => updateAttributes({ width: next, height: null })}
           />
           <ImageTools
-            ctx={ctx}
+            host={host}
             editor={editor}
             src={target}
             onCaption={() => setEditingCaption(true)}
@@ -60,7 +61,7 @@ export function WikiEmbedView({ node, ctxRef, updateAttributes, selected, editor
         </span>
         {editingCaption ? (
           <CaptionInput
-            ctx={ctx}
+            host={host}
             value={caption}
             onSave={(next) => { updateAttributes({ caption: next }); setEditingCaption(false); }}
             onCancel={() => setEditingCaption(false)}
@@ -72,7 +73,7 @@ export function WikiEmbedView({ node, ctxRef, updateAttributes, selected, editor
     );
   }
   return (
-    <WikiEmbedMedia node={node} ctxRef={ctxRef} editor={editor} getPos={getPos} selected={selected} />
+    <WikiEmbedMedia node={node} hostRef={hostRef} editor={editor} getPos={getPos} selected={selected} />
   );
 }
 
@@ -81,19 +82,19 @@ export function WikiEmbedView({ node, ctxRef, updateAttributes, selected, editor
 
 function WikiEmbedMedia({
   node,
-  ctxRef,
+  hostRef,
   editor,
   getPos,
   selected,
 }: {
   node: ReactNodeViewProps["node"];
-  ctxRef: CtxRef;
+  hostRef: EditorHostRef;
   editor: Editor;
   getPos: ReactNodeViewProps["getPos"];
   selected: boolean;
 }) {
   useReadOnlyTick(editor);
-  const ctx = ctxRef.current;
+  const host = hostRef.current;
   const target = String(node.attrs.target ?? "");
   const label = String(node.attrs.alias || target);
   const [preview, setPreview] = useState<string | null>(null);
@@ -104,7 +105,7 @@ function WikiEmbedMedia({
   useEffect(() => {
     if (!isNote) return;
     let cancelled = false;
-    void ctx.loadNotePreview(target).then((text) => {
+    void host.vault.loadNotePreview(target).then((text) => {
       if (!cancelled) setPreview(text);
     });
     return () => {
@@ -121,7 +122,7 @@ function WikiEmbedMedia({
     // caption tap and the PDF open button.
     const runMediaAction = () => {
       if (isPdf) {
-        window.open(assetUrl(target, ctx), "_blank", "noopener,noreferrer");
+        window.open(host.vault.resolveAssetUrl(target), "_blank", "noopener,noreferrer");
         return;
       }
       const media = mediaRef.current;
@@ -154,16 +155,16 @@ function WikiEmbedMedia({
         }}
       >
         {isPdf ? (
-          <iframe src={assetUrl(target, ctx)} title={label} className="mica-embed-pdf" />
+          <iframe src={host.vault.resolveAssetUrl(target)} title={label} className="mica-embed-pdf" />
         ) : isVideo ? (
           <video
             ref={(el) => { mediaRef.current = el; }}
-            src={assetUrl(target, ctx)}
+            src={host.vault.resolveAssetUrl(target)}
             controls
             className="mica-embed-video"
           />
         ) : (
-          <audio ref={(el) => { mediaRef.current = el; }} src={assetUrl(target, ctx)} controls />
+          <audio ref={(el) => { mediaRef.current = el; }} src={host.vault.resolveAssetUrl(target)} controls />
         )}
         <span className="mica-embed-caption">{label}</span>
         {/* Touch shield: while unselected it covers the media
@@ -189,7 +190,7 @@ function WikiEmbedMedia({
               runMediaAction();
             }}
           >
-            {tr(ctx.lang, "打开", "Open")}
+            {tr(host.session.lang, "打开", "Open")}
           </button>
         )}
       </NodeViewWrapper>
@@ -205,15 +206,15 @@ function WikiEmbedMedia({
         onMouseDown={tap.onMouseDown}
         onClick={() => {
           // Reading mode has no selection stage: tap opens the note.
-          if (ctx.readOnly) {
-            ctx.onWiki(target, true);
+          if (host.session.readOnly) {
+            host.ui.openWiki(target, true);
             return;
           }
           // Touch: first tap selects the embed, second opens it.
           // Desktop keeps click-to-open on the head button below.
           const decision = tap.decision("noteEmbed");
           if (decision === "select") tap.select();
-          else if (decision === "edit") ctx.onWiki(target, true);
+          else if (decision === "edit") host.ui.openWiki(target, true);
         }}
       >
         <button
@@ -221,16 +222,16 @@ function WikiEmbedMedia({
           className="mica-embed-note-head"
           onMouseDown={(event) => event.preventDefault()}
           onClick={(event) => {
-            if (ctx.readOnly) {
+            if (host.session.readOnly) {
               event.stopPropagation();
-              ctx.onWiki(target, true);
+              host.ui.openWiki(target, true);
             } else if (tap.touch) {
               event.stopPropagation();
               const decision = tap.decision("noteEmbed");
               if (decision === "select") tap.select();
-              else if (decision === "edit") ctx.onWiki(target, true);
+              else if (decision === "edit") host.ui.openWiki(target, true);
             } else {
-              ctx.onWiki(target, true);
+              host.ui.openWiki(target, true);
             }
           }}
         >
@@ -245,10 +246,10 @@ function WikiEmbedMedia({
     // Markdown stays the plain ![[file]] embed.
     const resolvedPath = resolveAssetPath(
       target,
-      ctx.notePath,
-      ctx.attachments.map((entry) => entry.path),
+      host.session.notePath,
+      host.vault.attachments.map((entry) => entry.path),
     );
-    const attachment = ctx.attachments.find((entry) => entry.path === resolvedPath);
+    const attachment = host.vault.attachments.find((entry) => entry.path === resolvedPath);
     return (
       <NodeViewWrapper
         as="span"
@@ -258,7 +259,7 @@ function WikiEmbedMedia({
       >
         <a
           className="mica-file-card"
-          href={assetUrl(target, ctx)}
+          href={host.vault.resolveAssetUrl(target)}
           download
           contentEditable={false}
           onMouseDown={(event) => {
@@ -269,7 +270,7 @@ function WikiEmbedMedia({
             // Touch: first tap selects the attachment instead of
             // downloading it; second tap follows the download.
             // Reading mode downloads on the first tap.
-            if (!ctx.readOnly && tap.decision("attachment") === "select") {
+            if (!host.session.readOnly && tap.decision("attachment") === "select") {
               event.preventDefault();
               tap.select();
             }
@@ -307,7 +308,7 @@ function WikiEmbedMedia({
           // first tap selects, second opens; desktop opens.
           const decision = tap.decision("noteEmbed");
           if (decision === "select") tap.select();
-          else ctx.onWiki(target, true);
+          else host.ui.openWiki(target, true);
         }}
       >
         {label}

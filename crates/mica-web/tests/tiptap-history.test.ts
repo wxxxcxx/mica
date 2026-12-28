@@ -15,39 +15,12 @@ import { getSchema } from "@tiptap/core";
 import { EditorState, TextSelection } from "@tiptap/pm/state";
 import { closeHistory, history, redo, undo, undoDepth } from "@tiptap/pm/history";
 import { joinBackward, splitBlock } from "@tiptap/pm/commands";
-import { buildExtensions, type TiptapEditorProps } from "../src/components/tiptap/build";
-import type { CtxRef } from "../src/components/tiptap/extensions";
+import { buildExtensions } from "../src/components/tiptap/build";
+import { fakeHostRef } from "./fakeHost";
 
-const ctxRef = {
-  current: {
-    lang: "en",
-    allNotes: [],
-    attachments: [],
-    onWiki: () => undefined,
-    onOpenTag: () => undefined,
-    isWikiResolved: () => true,
-    wikiComplete: true,
-    uploadFiles: async () => [],
-    onToast: () => undefined,
-    loadNotePreview: async () => null,
-  },
-} as unknown as CtxRef;
-const props = {
-  lang: "en",
-  prefs: { spellcheck: false, wikiComplete: true, mdShortcuts: true },
-  notePath: "test.md",
-  value: "",
-  allNotes: [],
-  attachments: [],
-  onChange: () => undefined,
-  onWiki: () => undefined,
-  onOpenTag: () => undefined,
-  isWikiResolved: () => true,
-  uploadFiles: async () => [],
-  onToast: () => undefined,
-} as unknown as TiptapEditorProps;
+const hostRef = fakeHostRef();
 
-const schema = getSchema(buildExtensions(props, ctxRef));
+const schema = getSchema(buildExtensions(hostRef));
 const paragraph = (text?: string) =>
   schema.nodes.paragraph.create(null, text ? schema.text(text) : undefined);
 const docOf = (...blocks: ReturnType<typeof paragraph>[]) =>

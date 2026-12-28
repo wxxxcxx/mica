@@ -85,6 +85,10 @@ export type AppContextValue = {
   logout: () => Promise<void>;
   registerEditorFlush: (flush: (() => Promise<boolean>) | null) => void;
   flushEditor: () => Promise<boolean>;
+  // Source-mode toggle session command: EditorView registers its
+  // handler while mounted; palette/search invoke toggleSource.
+  registerToggleSource: (toggle: (() => void) | null) => void;
+  toggleSource: () => void;
   setHistoryPath: Dispatch<SetStateAction<string | null>>;
   setSaveState: Dispatch<SetStateAction<SaveState>>;
   handleWiki: (target: string, embed: boolean) => Promise<void>;

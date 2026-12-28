@@ -4,7 +4,8 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Input } from "../../ui/input";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../../ui/tooltip";
 import { joinCalloutEmoji, splitCalloutEmoji } from "../missing";
-import { useReadOnlyTick, type CtxRef } from "./ctx";
+import { useReadOnlyTick } from "./readOnlyGuard";
+import type { EditorHostRef } from "../host";
 import { CALLOUT_STYLES, CALLOUT_TYPES } from "@/lib/blockTools";
 import { tr } from "@/lib/i18n";
 import { Node, mergeAttributes } from "@tiptap/core";
@@ -13,9 +14,9 @@ import { Bold, Code, Highlighter, Italic, Strikethrough } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 // ----------------------------------------------------------------- Callout
-function CalloutView({ node, updateAttributes, ctxRef, editor }: ReactNodeViewProps & { ctxRef: CtxRef }) {
+function CalloutView({ node, updateAttributes, hostRef, editor }: ReactNodeViewProps & { hostRef: EditorHostRef }) {
   useReadOnlyTick(editor);
-  const ctx = ctxRef.current;
+  const host = hostRef.current;
   const kind = String(node.attrs.kind ?? "NOTE").toLowerCase();
   const emoji = String(node.attrs.emoji ?? "");
   const [menuOpen, setMenuOpen] = useState(false);
@@ -128,15 +129,15 @@ function CalloutView({ node, updateAttributes, ctxRef, editor }: ReactNodeViewPr
                 size="icon-sm"
                 className="ci callout-icon-btn transition-transform motion-safe:active:scale-90"
                 contentEditable={false}
-                disabled={ctx.readOnly}
-                aria-label={tr(ctx.lang, "切换 Callout 类型 / 图标", "Change callout type / icon")}
+                disabled={host.session.readOnly}
+                aria-label={tr(host.session.lang, "切换 Callout 类型 / 图标", "Change callout type / icon")}
               >
                 {emoji || style.icon}
               </Button>
             </DropdownMenuTrigger>
           </TooltipTrigger>
           <TooltipContent side="top" sideOffset={6}>
-            {tr(ctx.lang, "切换 Callout 类型 / 图标", "Change callout type / icon")}
+            {tr(host.session.lang, "切换 Callout 类型 / 图标", "Change callout type / icon")}
           </TooltipContent>
         </Tooltip>
         <DropdownMenuContent align="start" className="mica-callout-menu">
@@ -147,13 +148,13 @@ function CalloutView({ node, updateAttributes, ctxRef, editor }: ReactNodeViewPr
               onSelect={() => updateAttributes({ kind: type })}
             >
               <span aria-hidden="true">{CALLOUT_STYLES[type].icon}</span>
-              <span>{tr(ctx.lang, CALLOUT_STYLES[type].zh, CALLOUT_STYLES[type].en)}</span>
+              <span>{tr(host.session.lang, CALLOUT_STYLES[type].zh, CALLOUT_STYLES[type].en)}</span>
               <span className="callout-type-id">{type}</span>
             </DropdownMenuItem>
           ))}
           <div className="mica-callout-emoji" onKeyDown={(event) => event.stopPropagation()}>
             <EmojiPicker
-              lang={ctx.lang}
+              lang={host.session.lang}
               value={emoji}
               onPick={(picked) => { updateAttributes({ emoji: picked }); setMenuOpen(false); }}
               onRemove={() => { updateAttributes({ emoji: "" }); setMenuOpen(false); }}
@@ -164,22 +165,22 @@ function CalloutView({ node, updateAttributes, ctxRef, editor }: ReactNodeViewPr
       <div className="callout-content">
         <div className="mica-callout-title-wrap">
           {titleSelection && titleSelection.start !== titleSelection.end && (
-            <div className="mica-callout-title-menu" role="toolbar" aria-label={tr(ctx.lang, "标题格式", "Title format")}>
-              {titleFormatButton(tr(ctx.lang, "加粗", "Bold"), "**", <Bold className="size-4" />)}
-              {titleFormatButton(tr(ctx.lang, "斜体", "Italic"), "*", <Italic className="size-4" />)}
-              {titleFormatButton(tr(ctx.lang, "删除线", "Strikethrough"), "~~", <Strikethrough className="size-4" />)}
-              {titleFormatButton(tr(ctx.lang, "高亮", "Highlight"), "==", <Highlighter className="size-4" />)}
-              {titleFormatButton(tr(ctx.lang, "行内代码", "Inline code"), "`", <Code className="size-4" />)}
+            <div className="mica-callout-title-menu" role="toolbar" aria-label={tr(host.session.lang, "标题格式", "Title format")}>
+              {titleFormatButton(tr(host.session.lang, "加粗", "Bold"), "**", <Bold className="size-4" />)}
+              {titleFormatButton(tr(host.session.lang, "斜体", "Italic"), "*", <Italic className="size-4" />)}
+              {titleFormatButton(tr(host.session.lang, "删除线", "Strikethrough"), "~~", <Strikethrough className="size-4" />)}
+              {titleFormatButton(tr(host.session.lang, "高亮", "Highlight"), "==", <Highlighter className="size-4" />)}
+              {titleFormatButton(tr(host.session.lang, "行内代码", "Inline code"), "`", <Code className="size-4" />)}
             </div>
           )}
           <Input
             ref={titleInputRef}
             className="mica-callout-title h-auto border-0 px-0 shadow-none focus-visible:ring-0 dark:bg-transparent"
             contentEditable={false}
-            readOnly={ctx.readOnly}
+            readOnly={host.session.readOnly}
             value={title}
-            placeholder={tr(ctx.lang, style.zh, style.en)}
-            aria-label={tr(ctx.lang, "Callout 标题", "Callout title")}
+            placeholder={tr(host.session.lang, style.zh, style.en)}
+            aria-label={tr(host.session.lang, "Callout 标题", "Callout title")}
             onChange={(event) => {
               setTitle(event.target.value);
               if (composingRef.current) return;
@@ -228,7 +229,7 @@ function CalloutView({ node, updateAttributes, ctxRef, editor }: ReactNodeViewPr
   );
 }
 
-export function makeCallout(ctxRef: CtxRef) {
+export function makeCallout(hostRef: EditorHostRef) {
   return Node.create({
     name: "callout",
     group: "block",
@@ -257,7 +258,7 @@ export function makeCallout(ctxRef: CtxRef) {
       ];
     },
     addNodeView() {
-      return ReactNodeViewRenderer((props) => <CalloutView {...props} ctxRef={ctxRef} />);
+      return ReactNodeViewRenderer((props) => <CalloutView {...props} hostRef={hostRef} />);
     },
     markdownTokenizer: {
       name: "callout",

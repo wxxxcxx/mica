@@ -106,6 +106,8 @@ export function AppLayout() {
     openTagSearch,
     registerEditorFlush,
     flushEditor,
+    registerToggleSource,
+    toggleSource,
   } = useNavigation({
     view,
     editorSelected,
@@ -314,6 +316,8 @@ export function AppLayout() {
     logout,
     registerEditorFlush,
     flushEditor,
+    registerToggleSource,
+    toggleSource,
     setHistoryPath,
     setSaveState,
     handleWiki,

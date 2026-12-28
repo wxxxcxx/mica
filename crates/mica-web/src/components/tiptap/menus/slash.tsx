@@ -18,7 +18,8 @@ import {
 import { splitFrontmatter } from "@/lib/markdown";
 import { scanGuard } from "../guard";
 import { currentBlock, deleteBlock, duplicateBlock, turnInto, type TurnIntoId } from "../blockops";
-import { completionAllowed, type EditorCtx } from "../extensions";
+import { completionAllowed } from "../extensions";
+import type { EditorHostRef } from "../host";
 import {
   CommandEmpty,
   CommandGroup,
@@ -69,19 +70,19 @@ function slashEntryId(entry: SlashEntry): string {
 function runSlashUpload(
   editor: Editor,
   range: { from: number; to: number },
-  ctxRef: { current: EditorCtx },
+  hostRef: EditorHostRef,
 ) {
   const input = document.createElement("input");
   input.type = "file";
   input.multiple = true;
   input.setAttribute(
     "aria-label",
-    tr(ctxRef.current.lang, "上传附件", "Upload attachment"),
+    tr(hostRef.current.session.lang, "上传附件", "Upload attachment"),
   );
   input.onchange = () => {
     const files = [...(input.files ?? [])];
     if (files.length === 0) return;
-    const notePath = ctxRef.current.notePath;
+    const notePath = hostRef.current.session.notePath;
     let anchor = { ...range };
     const mapAnchor = ({ transaction }: { transaction: import("@tiptap/pm/state").Transaction }) => {
       anchor = {
@@ -90,14 +91,14 @@ function runSlashUpload(
       };
     };
     editor.on("transaction", mapAnchor);
-    void ctxRef.current
+    void hostRef.current.vault
       .uploadFiles(files)
       .then((paths) => {
         if (paths.length === 0) return;
-        if (editor.isDestroyed || ctxRef.current.notePath !== notePath) {
-          ctxRef.current.onToast(
+        if (editor.isDestroyed || hostRef.current.session.notePath !== notePath) {
+          hostRef.current.ui.toast(
             tr(
-              ctxRef.current.lang,
+              hostRef.current.session.lang,
               "已切换笔记，上传的文件未插入（可在附件中查看）",
               "Note changed; uploaded file was not inserted (see Attachments)",
             ),
@@ -117,7 +118,7 @@ function runSlashUpload(
           .run();
       })
       .catch((err: unknown) =>
-        ctxRef.current.onToast(
+        hostRef.current.ui.toast(
           err instanceof Error ? err.message : "Upload failed",
           "error",
         ),
@@ -131,19 +132,19 @@ export function runSlash({
   editor,
   range,
   entry,
-  ctxRef,
+  hostRef,
 }: {
   editor: Editor;
   range: { from: number; to: number };
   entry: SlashEntry;
-  ctxRef: { current: EditorCtx };
+  hostRef: EditorHostRef;
 }) {
-  const ctx = ctxRef.current;
+  const host = hostRef.current;
   // Defence in depth: items are filtered by context, but a stale menu
   // must never insert a block the drop context cannot hold.
   if (!slashAllowedInContext(slashEntryId(entry), slashContextAt(editor, range.from))) {
-    ctx.onToast(
-      tr(ctx.lang, "此处不能插入该块", "That block cannot be inserted here"),
+    host.ui.toast(
+      tr(host.session.lang, "此处不能插入该块", "That block cannot be inserted here"),
       "error",
     );
     return;
@@ -186,7 +187,7 @@ export function runSlash({
       chain.insertContent({ type: "linkCard", attrs: { url: "", title: "", bare: true } }).run();
     }
     else if (entry.insert === "upload") {
-      runSlashUpload(editor, range, ctxRef);
+      runSlashUpload(editor, range, hostRef);
     }    else chain.insertContent("![[").run();
     return;
   }
@@ -196,12 +197,12 @@ export function runSlash({
     // before inserting. Frontmatter (YAML/TOML/JSON) is stripped with
     // the shared splitter, and guard constructs block the insert
     // instead of being mangled by the block editor.
-    const notePath = ctx.notePath;
+    const notePath = host.session.notePath;
     const expectedText = editor.state.doc.textBetween(range.from, range.to);
-    void ctx.loadTemplateContent(entry.template).then((content) => {
-      const nowCtx = ctxRef.current;
+    void host.vault.loadTemplateContent(entry.template).then((content) => {
+      const nowHost = hostRef.current;
       if (content === null) {
-        nowCtx.onToast(tr(nowCtx.lang, "模板读取失败", "Template failed to load"), "error");
+        nowHost.ui.toast(tr(nowHost.session.lang, "模板读取失败", "Template failed to load"), "error");
         return;
       }
       const selection = editor.state.selection;
@@ -211,9 +212,9 @@ export function runSlash({
         editor.state.doc.textBetween(range.from, range.to) === expectedText &&
         selection.from >= range.from &&
         selection.to <= range.to;
-      if (nowCtx.notePath !== notePath || !rangeIntact) {
-        nowCtx.onToast(
-          tr(nowCtx.lang, "光标已移动，模板未插入", "Cursor moved; template not inserted"),
+      if (nowHost.session.notePath !== notePath || !rangeIntact) {
+        nowHost.ui.toast(
+          tr(nowHost.session.lang, "光标已移动，模板未插入", "Cursor moved; template not inserted"),
           "error",
         );
         return;
@@ -224,9 +225,9 @@ export function runSlash({
         ? [{ zh: "无法解析的 Frontmatter", en: "unparseable frontmatter" }]
         : scanGuard(body);
       if (guardHits.length > 0) {
-        nowCtx.onToast(
+        nowHost.ui.toast(
           tr(
-            nowCtx.lang,
+            nowHost.session.lang,
             `模板含块编辑会损坏的构造（${guardHits.map((hit) => hit.zh).join("、")}），未插入`,
             `Template contains constructs block editing would corrupt (${guardHits.map((hit) => hit.en).join(", ")}); not inserted`,
           ),
@@ -235,7 +236,7 @@ export function runSlash({
         return;
       }
       if (!body) {
-        nowCtx.onToast(tr(nowCtx.lang, "模板为空，未插入", "Template is empty; not inserted"), "info");
+        nowHost.ui.toast(tr(nowHost.session.lang, "模板为空，未插入", "Template is empty; not inserted"), "info");
         return;
       }
       editor
@@ -283,7 +284,7 @@ export function runSlash({
     case "tag": chain.insertContent("#").run(); break;
     default: chain.run();
   }
-  void ctx;
+  void host;
 }
 
 const SlashList = forwardRef<
@@ -391,7 +392,7 @@ const SlashList = forwardRef<
   );
 });
 
-export function makeSlash(ctxRef: { current: EditorCtx }) {
+export function makeSlash(hostRef: EditorHostRef) {
   return Extension.create({
     name: "micaSlash",
     addProseMirrorPlugins() {
@@ -413,10 +414,10 @@ export function makeSlash(ctxRef: { current: EditorCtx }) {
           allowSpaces: false,
           shouldShow: ({ editor: ed, range }) => completionAllowed(ed, range.from, "slash"),
           items: ({ query, editor: ed }) => {
-            const ctx = ctxRef.current;
+            const host = hostRef.current;
             const context = slashContextAt(ed, ed.state.selection.from);
             const allowed = (id: string) => slashAllowedInContext(id, context);
-            const items: SlashEntry[] = filterSlashItems(query, ctx.lang)
+            const items: SlashEntry[] = filterSlashItems(query, host.session.lang)
               .filter((item) => allowed(item.id))
               .map((item) => ({ item }));
             const q = query.toLowerCase();
@@ -433,7 +434,7 @@ export function makeSlash(ctxRef: { current: EditorCtx }) {
                 items.push({ turn: entry.id, zh: `转换为${entry.zh}`, en: `Turn into ${entry.en}` });
               }
             }
-            for (const tpl of ctx.templates) {
+            for (const tpl of host.vault.templates) {
               if (allowed("template") && q && match("template", "模板", tpl.name)) {
                 items.push({ template: tpl.name, zh: `插入模板：${tpl.name}`, en: `Insert template: ${tpl.name}` });
               }
@@ -441,7 +442,7 @@ export function makeSlash(ctxRef: { current: EditorCtx }) {
             return items;
           },
           command: ({ editor: ed, range, props }) =>
-            runSlash({ editor: ed, range, entry: props, ctxRef }),
+            runSlash({ editor: ed, range, entry: props, hostRef }),
           render: () => ({
             onStart(props: SuggestionProps<SlashEntry, SlashEntry>) {
               renderer = new ReactRenderer(SlashList, {
@@ -449,7 +450,7 @@ export function makeSlash(ctxRef: { current: EditorCtx }) {
                   items: props.items,
                   command: props.command,
                   dismiss: () => exitSuggestion(props.editor.view, slashKey),
-                  lang: ctxRef.current.lang,
+                  lang: hostRef.current.session.lang,
                 },
                 editor: props.editor,
               });
@@ -460,7 +461,7 @@ export function makeSlash(ctxRef: { current: EditorCtx }) {
                 items: props.items,
                 command: props.command,
                 dismiss: () => exitSuggestion(props.editor.view, slashKey),
-                lang: ctxRef.current.lang,
+                lang: hostRef.current.session.lang,
               });
             },
             onKeyDown({ event }) {

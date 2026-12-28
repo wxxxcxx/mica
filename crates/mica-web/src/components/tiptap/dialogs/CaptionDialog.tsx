@@ -1,7 +1,8 @@
 // Image / wiki-embed caption dialog: stored in the image alt or embed alias.
 import { useEffect, useState } from "react";
 import type { Editor } from "@tiptap/core";
-import { tr, type Lang } from "@/lib/i18n";
+import { tr } from "@/lib/i18n";
+import type { EditorHost } from "../host";
 import { Button } from "../../ui/button";
 import {
   Dialog,
@@ -24,15 +25,16 @@ export type CaptionTarget = {
 
 export function CaptionDialog({
   editor,
-  lang,
+  host,
   target,
   onClose,
 }: {
   editor: Editor;
-  lang: Lang;
+  host: EditorHost;
   target: CaptionTarget | null;
   onClose: () => void;
 }) {
+  const lang = host.session.lang;
   const [value, setValue] = useState("");
 
   useEffect(() => {

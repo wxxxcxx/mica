@@ -1,7 +1,8 @@
 // Source-edit dialog: raw Markdown for one block, parsed back on confirm.
 import { useEffect, useState } from "react";
 import type { Editor } from "@tiptap/core";
-import { tr, type Lang } from "@/lib/i18n";
+import { tr } from "@/lib/i18n";
+import type { EditorHost } from "../host";
 import { blockMarkdown, replaceBlockWithMarkdown, type BlockRef } from "../blockops";
 import { Button } from "../../ui/button";
 import {
@@ -16,17 +17,17 @@ import { Textarea } from "../../ui/textarea";
 
 export function SourceEditDialog({
   editor,
-  lang,
+  host,
   block,
   onClose,
-  onToast,
 }: {
   editor: Editor;
-  lang: Lang;
+  host: EditorHost;
   block: BlockRef | null;
   onClose: () => void;
-  onToast: (text: string, tone?: "info" | "error" | "success") => void;
 }) {
+  const lang = host.session.lang;
+  const onToast = host.ui.toast;
   const [draft, setDraft] = useState("");
 
   useEffect(() => {

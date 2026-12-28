@@ -12,10 +12,7 @@ export {
   READONLY_TOGGLE_META,
   makeReadOnlyGuard,
   useReadOnlyTick,
-  type CtxRef,
-  type EditorCtx,
-} from "./extensions/ctx";
-export { assetUrl } from "./extensions/shared";
+} from "./extensions/readOnlyGuard";
 export { makeWikiLink } from "./extensions/wikiLink";
 export {
   makeWikiEmbed,

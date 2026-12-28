@@ -1,8 +1,10 @@
 // Tiptap (ProseMirror) block editor — ADR 0019.
 //
-// Contract with EditorView: `value` is the note body Markdown (frontmatter
-// already split off outside the editor). The editor only calls onChange
-// after an actual document edit, so opening a note never rewrites it;
+// Contract with the host (./host EditorHost, adapted by EditorView):
+// host.document.value is the note body Markdown (frontmatter already
+// split off outside the editor). The editor only calls
+// host.document.onChange after an actual document edit, so opening a
+// note never rewrites it;
 // saving stays on EditorView's existing PATCH + expected_hash CAS path.
 // Whole-document canonicalisation on save is the accepted ADR 0019 trade-off.
 //
@@ -25,8 +27,7 @@ import { GripVertical, Plus } from "lucide-react";
 import "katex/dist/katex.min.css";
 import "./tiptap.scss";
 import { tr } from "@/lib/i18n";
-import { apiClient } from "@/lib/api";
-import type { TiptapEditorProps } from "./build";
+import type { EditorHost } from "./host";
 import {
   BlockMenuItems,
   BlockSelectionToolbar,
@@ -69,7 +70,8 @@ import { useEditorSync } from "./hooks/useEditorSync";
 import { textSelectionContainsPoint, useLongPressDrag } from "./hooks/useLongPressDrag";
 import { useMarqueeSelection } from "./hooks/useMarqueeSelection";
 
-export { buildExtensions, type TiptapEditorProps } from "./build";
+export { buildExtensions } from "./build";
+export type { EditorHost } from "./host";
 
 
 /**
@@ -107,9 +109,7 @@ function firstLineBaselineOffset(editor: Editor, pos: number): number {
   return Math.max(0, Math.min(56, Math.round(centre - 12)));
 }
 
-export function TiptapEditor(props: TiptapEditorProps) {
-  const propsRef = useRef(props);
-  propsRef.current = props;
+export function TiptapEditor({ host }: { host: EditorHost }) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const [hoverBlock, setHoverBlock] = useState<BlockRef | null>(null);
   const [handleOffset, setHandleOffset] = useState(0);
@@ -140,9 +140,8 @@ export function TiptapEditor(props: TiptapEditorProps) {
   const convertBusyRef = useRef(false);
   const contextTriggerRef = useRef<HTMLDivElement>(null);
 
-  const { editor, ctx, serializeRef, emittedRef } = useEditorInstance({
-    props,
-    propsRef,
+  const { editor, hostRef, serializeRef, emittedRef } = useEditorInstance({
+    host,
     gripDragRef,
   });
   const {
@@ -169,8 +168,8 @@ export function TiptapEditor(props: TiptapEditorProps) {
   useMarqueeSelection({ editor, wrapRef });
   useEditorSync({
     editor,
-    props,
-    propsRef,
+    host,
+    hostRef,
     serializeRef,
     emittedRef,
     setHoverBlock,
@@ -189,8 +188,8 @@ export function TiptapEditor(props: TiptapEditorProps) {
         try {
           const markdown = blockMarkdown(editor, block);
           const firstLine = markdown.split("\n")[0].replace(/^#+\s*/, "").trim();
-          const created = await apiClient.createNote({
-            title: firstLine.slice(0, 60) || tr(props.lang, "未命名", "Untitled"),
+          const created = await hostRef.current.vault.createNote({
+            title: firstLine.slice(0, 60) || tr(host.session.lang, "未命名", "Untitled"),
             body: `${markdown}\n`,
           });
           createdPath = created.path;
@@ -199,10 +198,10 @@ export function TiptapEditor(props: TiptapEditorProps) {
           // different block. Roll the new page back instead.
           const fresh = revalidateBlock(editor, block);
           if (!fresh) {
-            await apiClient.deleteNote(created.path).catch(() => undefined);
-            props.onToast(
+            await hostRef.current.vault.deleteNote(created.path).catch(() => undefined);
+            host.ui.toast(
               tr(
-                props.lang,
+                host.session.lang,
                 "块已变化，已取消转换（新建页面已删除）",
                 "Block changed; conversion cancelled and the new page removed",
               ),
@@ -211,7 +210,7 @@ export function TiptapEditor(props: TiptapEditorProps) {
             return;
           }
           const stem = (created.path.split("/").pop() ?? created.path).replace(/\.md$/i, "");
-          const stemTaken = propsRef.current.allNotes.some(
+          const stemTaken = hostRef.current.vault.notes.some(
             (note) =>
               note.path !== created.path &&
               (note.path.split("/").pop() ?? "").replace(/\.md$/i, "").toLowerCase() ===
@@ -227,12 +226,12 @@ export function TiptapEditor(props: TiptapEditorProps) {
               ]),
             ),
           );
-          props.onToast(tr(props.lang, "已转换为页面", "Turned into page"), "success");
+          host.ui.toast(tr(host.session.lang, "已转换为页面", "Turned into page"), "success");
         } catch (err) {
-          props.onToast(
+          host.ui.toast(
             createdPath
               ? tr(
-                  props.lang,
+                  host.session.lang,
                   `转换失败，新建页面保留在 ${createdPath}`,
                   `Conversion failed; new page kept at ${createdPath}`,
                 )
@@ -250,7 +249,7 @@ export function TiptapEditor(props: TiptapEditorProps) {
     onOrderedStart: (block) => setOrderedStartState(block),
     onImageCaption: (pos, kind, current, node) => setCaptionEdit({ pos, kind, value: current, node }),
     onReplaceImage: (pos, kind, node) => {
-      replaceImageRef.current = { pos, kind, node, notePath: propsRef.current.notePath };
+      replaceImageRef.current = { pos, kind, node, notePath: hostRef.current.session.notePath };
       replaceFileRef.current?.click();
     },
   };
@@ -261,7 +260,7 @@ export function TiptapEditor(props: TiptapEditorProps) {
     return blockAt(editor, found.pos) ?? currentBlock(editor);
   };
 
-  const readOnly = props.readOnly ?? false;
+  const readOnly = host.session.readOnly;
   return (
     <div
       className={readOnly ? "tiptap-wrap mica-readonly" : "tiptap-wrap"}
@@ -380,7 +379,7 @@ export function TiptapEditor(props: TiptapEditorProps) {
                 variant="ghost"
                 size="icon-xs"
                 className="mica-handle-btn mica-handle-plus h-6 w-[22px] text-muted-foreground transition-[background-color,color,transform] motion-safe:active:scale-90"
-                aria-label={tr(props.lang, "插入块", "Insert block")}
+                aria-label={tr(host.session.lang, "插入块", "Insert block")}
                 onPointerDown={() => { gripPressRef.current = null; }}
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={(event) => {
@@ -395,7 +394,7 @@ export function TiptapEditor(props: TiptapEditorProps) {
               </Button>
             </TooltipTrigger>
             <TooltipContent side="top" sideOffset={6}>
-              {tr(props.lang, "在下方插入空段落（Alt+点击在上方）", "Insert empty paragraph below (Alt+click above)")}
+              {tr(host.session.lang, "在下方插入空段落（Alt+点击在上方）", "Insert empty paragraph below (Alt+click above)")}
             </TooltipContent>
           </Tooltip>
           {/* Grip click only selects the block (AFFiNE drag-handle
@@ -410,7 +409,7 @@ export function TiptapEditor(props: TiptapEditorProps) {
                 variant="ghost"
                 size="icon-xs"
                 className="mica-handle-btn mica-grip h-6 w-[22px] text-muted-foreground transition-[background-color,color,transform] motion-safe:active:scale-90"
-                aria-label={tr(props.lang, "选中块", "Select block")}
+                aria-label={tr(host.session.lang, "选中块", "Select block")}
                 onPointerDown={(event) => {
                   event.stopPropagation();
                   gripPressRef.current = {
@@ -492,7 +491,7 @@ export function TiptapEditor(props: TiptapEditorProps) {
               </Button>
             </TooltipTrigger>
             <TooltipContent side="top" sideOffset={6}>
-              {tr(props.lang, "拖拽排序，点击选中块", "Drag to reorder, click to select block")}
+              {tr(host.session.lang, "拖拽排序，点击选中块", "Drag to reorder, click to select block")}
             </TooltipContent>
           </Tooltip>
         </span>
@@ -506,7 +505,7 @@ export function TiptapEditor(props: TiptapEditorProps) {
               variant="ghost"
               size="icon-xs"
               className="mica-floating-plus-btn h-6 w-[22px] text-muted-foreground transition-[background-color,color,transform] motion-safe:active:scale-90"
-              aria-label={tr(props.lang, "插入块（点击选择块类型）", "Insert block (click to choose a type)")}
+              aria-label={tr(host.session.lang, "插入块（点击选择块类型）", "Insert block (click to choose a type)")}
               onMouseDown={(event) => event.preventDefault()}
               onClick={() => insertSlashBlock(editor)}
             >
@@ -514,7 +513,7 @@ export function TiptapEditor(props: TiptapEditorProps) {
             </Button>
           </TooltipTrigger>
           <TooltipContent side="top" sideOffset={6}>
-            {tr(props.lang, "插入块（点击选择块类型）", "Insert block (click to choose a type)")}
+            {tr(host.session.lang, "插入块（点击选择块类型）", "Insert block (click to choose a type)")}
           </TooltipContent>
         </Tooltip>
       </FloatingMenu>
@@ -524,7 +523,7 @@ export function TiptapEditor(props: TiptapEditorProps) {
         shouldShow={({ editor: ed }) => !readOnly && selectionMenuShouldShow(ed)}
         options={{ placement: "top", offset: 8 }}
       >
-        <SelectionToolbar editor={editor} ctx={ctx} />
+        <SelectionToolbar editor={editor} host={host} />
       </BubbleMenu>
 
       {/* Controlled so a lifted long-press can veto Radix's own
@@ -555,7 +554,7 @@ export function TiptapEditor(props: TiptapEditorProps) {
             <BlockMenuItems
               editor={editor}
               block={(contextBlock ?? currentBlock(editor)) as BlockRef}
-              ctx={ctx}
+              host={host}
               actions={actions}
               variant="context"
               atPos={contextPos ?? undefined}
@@ -568,32 +567,32 @@ export function TiptapEditor(props: TiptapEditorProps) {
         <div className="mica-drop-indicator" style={{ top: dropTop }} aria-hidden="true" />
       )}
       {!readOnly && (
-        <BlockSelectionToolbar editor={editor} ctx={ctx} actions={actions} wrapRef={wrapRef} />
+        <BlockSelectionToolbar editor={editor} host={host} actions={actions} wrapRef={wrapRef} />
       )}
-      {!readOnly && <LinkHoverToolbar editor={editor} ctx={ctx} wrapRef={wrapRef} />}
-      {!readOnly && <TableOverlay editor={editor} ctx={ctx} wrapRef={wrapRef} />}
-      <FoldOverlay key={props.notePath} editor={editor} ctx={ctx} wrapRef={wrapRef} />
-      {!readOnly && <ListItemOverlay editor={editor} ctx={ctx} wrapRef={wrapRef} />}
-      {!readOnly && <MobileToolbar editor={editor} ctx={ctx} />}
+      {!readOnly && <LinkHoverToolbar editor={editor} host={host} wrapRef={wrapRef} />}
+      {!readOnly && <TableOverlay editor={editor} host={host} wrapRef={wrapRef} />}
+      <FoldOverlay key={host.session.notePath} editor={editor} host={host} wrapRef={wrapRef} />
+      {!readOnly && <ListItemOverlay editor={editor} host={host} wrapRef={wrapRef} />}
+      {!readOnly && <MobileToolbar editor={editor} host={host} />}
       <input
         ref={replaceFileRef}
         type="file"
         accept="image/*"
         hidden
-        aria-label={tr(props.lang, "替换图片", "Replace image")}
+        aria-label={tr(host.session.lang, "替换图片", "Replace image")}
         onChange={(event) => {
           const file = event.target.files?.[0];
           const target = replaceImageRef.current;
           event.target.value = "";
           if (!file || !target) return;
-          void propsRef.current.uploadFiles([file])
+          void hostRef.current.vault.uploadFiles([file])
             .then((paths) => {
               if (!paths[0]) return;
-              if (editor.isDestroyed || propsRef.current.notePath !== target.notePath) return;
+              if (editor.isDestroyed || hostRef.current.session.notePath !== target.notePath) return;
               const fresh = revalidateNode(editor, target.pos, target.node);
               if (!fresh || fresh.node.type.name !== target.kind) {
-                propsRef.current.onToast(
-                  tr(propsRef.current.lang, "图片已变化，未替换", "Image changed; not replaced"),
+                hostRef.current.ui.toast(
+                  tr(hostRef.current.session.lang, "图片已变化，未替换", "Image changed; not replaced"),
                   "error",
                 );
                 return;
@@ -606,43 +605,38 @@ export function TiptapEditor(props: TiptapEditorProps) {
               );
             })
             .catch((err: unknown) =>
-              propsRef.current.onToast(err instanceof Error ? err.message : "Upload failed", "error"),
+              hostRef.current.ui.toast(err instanceof Error ? err.message : "Upload failed", "error"),
             );
         }}
       />
 
       <SourceEditDialog
         editor={editor}
-        lang={props.lang}
+        host={host}
         block={sourceEdit}
         onClose={() => setSourceEdit(null)}
-        onToast={props.onToast}
       />
       <MoveBlockDialog
         editor={editor}
-        lang={props.lang}
-        allNotes={props.allNotes}
-        notePath={props.notePath}
+        host={host}
         block={moveTo}
         onClose={() => setMoveTo(null)}
-        onToast={props.onToast}
       />
       <OrderedStartDialog
         editor={editor}
-        lang={props.lang}
+        host={host}
         block={orderedStart}
         onClose={() => setOrderedStartState(null)}
       />
       <CaptionDialog
         editor={editor}
-        lang={props.lang}
+        host={host}
         target={captionEdit}
         onClose={() => setCaptionEdit(null)}
       />
       <LinkDialog
         editor={editor}
-        lang={props.lang}
-        allNotes={props.allNotes}
+        host={host}
         open={linkEditOpen}
         onClose={() => setLinkEditOpen(false)}
       />
