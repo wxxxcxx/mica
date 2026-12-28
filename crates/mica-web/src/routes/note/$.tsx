@@ -1,13 +1,14 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
-import { useAppContext } from "@/app/context";
+import { useVaultContext, useEditorContext } from "@/app/context";
 import { EditorEmpty, EditorView } from "@/pages/EditorView";
 import { NoteLoadingPreview } from "@/pages/NoteLoadingPreview";
 import { findNoteSummary, isNotePending } from "@/lib/noteLoading";
 
 function NotePage() {
-  const app = useAppContext();
+  const vault = useVaultContext();
+  const editor = useEditorContext();
   const { _splat } = Route.useParams();
-  const { note } = app;
+  const { note } = editor;
   const target = _splat?.replace(/\/+$/, "") ?? "";
   // Progressive open (design renderNote): while the detail request is
   // in flight, the properties head renders immediately from the
@@ -18,12 +19,12 @@ function NotePage() {
   const pending = isNotePending({
     targetPath: target,
     loadedPath: note?.path ?? null,
-    noteLoading: app.noteLoading,
+    noteLoading: editor.noteLoading,
   });
   if (pending) {
     return (
       <NoteLoadingPreview
-        summary={findNoteSummary(app.notes, target)}
+        summary={findNoteSummary(vault.notes, target)}
         targetPath={target}
       />
     );

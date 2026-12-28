@@ -3,20 +3,17 @@
 import { Folder, Home, Inbox, Plus, Search } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { tr } from "@/lib/i18n";
-import { useAppContext } from "@/app/context";
+import { useVaultContext, useNavigationContext, useSearchContext } from "@/app/context";
 import { useTranslation } from "@/app/preferences";
 
 export function MobileTabBar() {
   const { lang } = useTranslation();
-  const {
-    view,
-    inboxCount,
-    navigate,
-    openNewNote,
-    setSearchScope,
-    setSearchAutoFocus,
-    searchScrollRef,
-  } = useAppContext();
+  const vault = useVaultContext();
+  const navigation = useNavigationContext();
+  const search = useSearchContext();
+  const { view, navigate, openNewNote } = navigation;
+  const { inboxCount } = vault;
+  const { setSearchScope, setSearchAutoFocus, searchScrollRef } = search;
   return (
     <nav className="mobile-tabbar" aria-label={tr(lang, "主导航", "Main navigation")}>
       <button

@@ -1,4 +1,4 @@
-import { useAppContext } from "@/app/context";
+import { useVaultContext, useNavigationContext, useSessionContext } from "@/app/context";
 import { usePreferences } from "@/app/preferences";
 import { useToast } from "@/lib/toast";
 import { useIsMobile } from "@/lib/useMediaQuery";
@@ -22,22 +22,24 @@ import { HomeDataSkeleton, useDelayedSkeleton } from "@/components/LoadingSkelet
 import { CaptureBar } from "@/components/CaptureBar";
 
 export function HomeView() {
-  const app = useAppContext();
-  const { collectionReady, notes, tags, inboxCount, audit } = app;
+  const vault = useVaultContext();
+  const navigation = useNavigationContext();
+  const session = useSessionContext();
+  const { collectionReady, notes, tags, inboxCount, audit } = vault;
   const { lang, prefs } = usePreferences();
   const isMobile = useIsMobile();
   const dataReady = collectionReady.notes && collectionReady.tags && collectionReady.audit && collectionReady.inbox;
-  const nickname = app.auth?.nickname || app.auth?.username || "Mica";
-  const onOpenNote = app.openNote;
-  const onOpenTag = app.openTagSearch;
-  const onNavigate = app.navigate;
-  const onOpenSearch = () => app.openSearch("");
+  const nickname = session.auth?.nickname || session.auth?.username || "Mica";
+  const onOpenNote = navigation.openNote;
+  const onOpenTag = navigation.openTagSearch;
+  const onNavigate = navigation.navigate;
+  const onOpenSearch = () => navigation.openSearch("");
   const onCaptured = (item: InboxItem) => {
-    void app.invalidateData();
-    if (prefs.captureOpen) app.openNote(item.path);
+    void vault.invalidateData();
+    if (prefs.captureOpen) navigation.openNote(item.path);
   };
   const onToast = useToast();
-  const onNewNote = app.openNewNote;
+  const onNewNote = navigation.openNewNote;
   const reducedMotion = useReducedMotion();
   const showSkeleton = useDelayedSkeleton(!dataReady);
   const [showAllTags, setShowAllTags] = useState(false);

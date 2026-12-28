@@ -1,4 +1,4 @@
-import { useAppContext } from "@/app/context";
+import { useNavigationContext } from "@/app/context";
 import { useTranslation } from "@/app/preferences";
 import { useToast } from "@/lib/toast";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -14,10 +14,10 @@ import { stepForceLayout, type ForceNodeState } from "@/lib/forceLayout";
 import { errorMessage } from "@/lib/errorMessage";
 
 export function GraphView() {
-  const app = useAppContext();
+  const navigation = useNavigationContext();
   const { lang } = useTranslation();
-  const onOpenNote = app.openNote;
-  const onOpenTag = app.openTagSearch;
+  const onOpenNote = navigation.openNote;
+  const onOpenTag = navigation.openTagSearch;
   const onToast = useToast();
   const reducedMotion = useReducedMotion();
   const [graph, setGraph] = useState<VaultGraph | null>(null);

@@ -1,4 +1,4 @@
-import { useAppContext } from "@/app/context";
+import { useVaultContext, useNavigationContext } from "@/app/context";
 import { usePreferences } from "@/app/preferences";
 import { useToast } from "@/lib/toast";
 import { Fragment, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
@@ -116,13 +116,14 @@ function highlightName(name: string, query: string): React.ReactNode {
 }
 
 export function TagsView() {
-  const app = useAppContext();
-  const { notes, tags } = app;
+  const vault = useVaultContext();
+  const navigation = useNavigationContext();
+  const { notes, tags } = vault;
   const { lang, prefs } = usePreferences();
-  const onOpenTag = app.openTagSearch;
-  const onOpenNote = app.openNote;
+  const onOpenTag = navigation.openTagSearch;
+  const onOpenNote = navigation.openNote;
   const onToast = useToast();
-  const loading = !app.collectionReady.tags;
+  const loading = !vault.collectionReady.tags;
   const showSkeleton = useDelayedSkeleton(loading && tags.length === 0);
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<SortKey>("usage");
@@ -144,7 +145,7 @@ export function TagsView() {
     });
   }, [tags]);
 
-  const tagsError = app.collectionError.tags;
+  const tagsError = vault.collectionError.tags;
   const reportedError = useRef<Error | null>(null);
   useEffect(() => {
     if (tagsError && reportedError.current !== tagsError) {
@@ -296,7 +297,7 @@ export function TagsView() {
       await preview.execute();
       setPreview(null);
       setSelected(new Set());
-      void app.invalidateData(["tags", "notes", "audit"]);
+      void vault.invalidateData(["tags", "notes", "audit"]);
       onToast(tr(lang, "标签整理已完成", "Tag changes applied"), "success");
     } catch (err) {
       onToast(errorMessage(err, "Operation failed"), "error");
@@ -314,7 +315,7 @@ export function TagsView() {
       }
       setBatchDelete(null);
       setSelected(new Set());
-      void app.invalidateData(["tags", "notes", "audit"]);
+      void vault.invalidateData(["tags", "notes", "audit"]);
       onToast(tr(lang, `已删除 ${batchDelete.length} 个标签`, `Removed ${batchDelete.length} tag(s)`), "success");
     } catch (err) {
       onToast(errorMessage(err, "Delete failed"), "error");

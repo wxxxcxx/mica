@@ -1,4 +1,4 @@
-import { useAppContext } from "@/app/context";
+import { useVaultContext, useNavigationContext } from "@/app/context";
 import { usePreferences, useTranslation } from "@/app/preferences";
 import { useToast } from "@/lib/toast";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
@@ -174,13 +174,14 @@ type CompletionState = {
 const ALL_VARS = TEMPLATE_VAR_GROUPS.flatMap((group) => group.vars);
 
 export function TemplatesView() {
-  const app = useAppContext();
-  const { templates } = app;
+  const vault = useVaultContext();
+  const navigation = useNavigationContext();
+  const { templates } = vault;
   const { lang, prefs } = usePreferences();
-  const onOpenNote = app.openNote;
+  const onOpenNote = navigation.openNote;
   const onToast = useToast();
   const [bodies, setBodies] = useState<Record<string, string>>({});
-  const loading = !app.collectionReady.templates;
+  const loading = !vault.collectionReady.templates;
   const showSkeleton = useDelayedSkeleton(loading && templates.length === 0);
   const [query, setQuery] = useState("");
   const [editing, setEditing] = useState<EditingTemplate | null>(null);
@@ -224,7 +225,7 @@ export function TemplatesView() {
     };
   }, [templates]);
 
-  const templatesError = app.collectionError.templates;
+  const templatesError = vault.collectionError.templates;
   const reportedError = useRef<Error | null>(null);
   useEffect(() => {
     if (templatesError && reportedError.current !== templatesError) {
@@ -316,7 +317,7 @@ export function TemplatesView() {
     void apiClient
       .copyTemplate(tpl.name, name)
       .then(() => {
-        void app.invalidateData(["templates"]);
+        void vault.invalidateData(["templates"]);
         onToast(tr(lang, `已复制模板「${name}」`, `Duplicated template “${name}”`), "success");
       })
       .catch((err) => onToast(errorMessage(err, "Copy failed"), "error"));
@@ -326,7 +327,7 @@ export function TemplatesView() {
     void apiClient
       .deleteTemplate(tpl.name)
       .then(() => {
-        void app.invalidateData(["templates"]);
+        void vault.invalidateData(["templates"]);
         onToast(
           tr(
             lang,
@@ -424,7 +425,7 @@ export function TemplatesView() {
           }
           const savedName = editing.name.trim();
           setEditing(null);
-          void app.invalidateData(["templates"]);
+          void vault.invalidateData(["templates"]);
           onToast(
             editing.isNew
               ? tr(lang, `已创建模板「${savedName}」`, `Created template “${savedName}”`)
@@ -1125,7 +1126,7 @@ export function TemplatesView() {
             })
             .then((created) => {
               setPickerPreset(null);
-              void app.invalidateData();
+              void vault.invalidateData();
               onOpenNote(created.path);
               onToast(
                 template

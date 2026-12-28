@@ -1,4 +1,4 @@
-import { useAppContext } from "@/app/context";
+import { useVaultContext, useNavigationContext } from "@/app/context";
 import { usePreferences } from "@/app/preferences";
 import { useToast } from "@/lib/toast";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
@@ -21,10 +21,11 @@ import "./InboxView.scss";
 // Active/Archived switch (absent from the design) is kept so archived
 // captures stay reachable.
 export function InboxView() {
-  const app = useAppContext();
+  const vault = useVaultContext();
+  const navigation = useNavigationContext();
   const { lang, prefs } = usePreferences();
-  const onOpenNote = app.openNote;
-  const onRefresh = () => void app.invalidateData();
+  const onOpenNote = navigation.openNote;
+  const onRefresh = () => void vault.invalidateData();
   const onToast = useToast();
   const [groups, setGroups] = useState<InboxGroup[]>([]);
   const [archivedView, setArchivedView] = useState(false);

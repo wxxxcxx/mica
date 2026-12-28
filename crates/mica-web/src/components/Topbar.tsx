@@ -1,4 +1,4 @@
-import { useAppContext } from "@/app/context";
+import { useVaultContext, useNavigationContext, useSessionContext, useEditorContext } from "@/app/context";
 import { usePreferences } from "@/app/preferences";
 import { useState } from "react";
 import {
@@ -51,24 +51,29 @@ export function Topbar({
   rightOpen: boolean;
   onToggleRight?: () => void;
 }) {
-  const app = useAppContext();
-  const { view, saveState, offline, indexStatus, reindexing, healthCount, trashCount } = app;
+  const vault = useVaultContext();
+  const navigation = useNavigationContext();
+  const session = useSessionContext();
+  const editor = useEditorContext();
+  const { view } = navigation;
+  const { saveState } = editor;
+  const { offline, indexStatus, reindexing, healthCount, trashCount } = vault;
   const { lang, prefs, resolvedTheme: theme } = usePreferences();
   const selectedSummary =
-    app.note && app.note.path === app.selected ? app.note : app.notes.find((note) => note.path === app.selected);
+    editor.note && editor.note.path === navigation.selected ? editor.note : vault.notes.find((note) => note.path === navigation.selected);
   const noteTitle = selectedSummary?.title;
-  const notePath = app.selected;
+  const notePath = navigation.selected;
   const favorite = selectedSummary?.favorite;
   const indexNeedsRebuild = !!indexStatus?.needs_rebuild;
-  const onBack = app.goBack;
-  const onOpenSearch = () => app.openSearch("");
-  const onNavigate = app.navigate;
-  const onReindex = () => void app.reindex();
-  const auth = app.auth ?? undefined;
-  const templateCount = app.templates.length;
-  const tagCount = app.tags.length;
-  const attachmentCount = app.attachments.length;
-  const onLogout = () => void app.logout();
+  const onBack = navigation.goBack;
+  const onOpenSearch = () => navigation.openSearch("");
+  const onNavigate = navigation.navigate;
+  const onReindex = () => void vault.reindex();
+  const auth = session.auth ?? undefined;
+  const templateCount = vault.templates.length;
+  const tagCount = vault.tags.length;
+  const attachmentCount = vault.attachments.length;
+  const onLogout = () => void session.logout();
   const [avatarOpen, setAvatarOpen] = useState(false);
   const displayName = auth?.nickname || auth?.username || "Mica";
   const initial = (displayName[0] ?? "M").toUpperCase();

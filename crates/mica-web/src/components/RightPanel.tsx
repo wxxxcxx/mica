@@ -1,4 +1,4 @@
-import { useAppContext } from "@/app/context";
+import { useVaultContext, useNavigationContext, useEditorContext } from "@/app/context";
 import { useTranslation } from "@/app/preferences";
 import { useToast } from "@/lib/toast";
 import { useEffect, useRef, useState } from "react";
@@ -22,21 +22,23 @@ import {
 type Tab = "outline" | "links" | "attachments";
 
 export function RightPanel({ note, onClose }: { note: NoteDetail | null; onClose: () => void }) {
-  const app = useAppContext();
-  const { attachments } = app;
+  const vault = useVaultContext();
+  const navigation = useNavigationContext();
+  const editor = useEditorContext();
+  const { attachments } = vault;
   const { lang } = useTranslation();
-  const onOpenNote = app.openNote;
-  const onOpenTag = app.openTagSearch;
-  const onOpenGraphPage = () => app.navigate("graph");
-  const onOpenAttachments = () => app.navigate("attachments");
+  const onOpenNote = navigation.openNote;
+  const onOpenTag = navigation.openTagSearch;
+  const onOpenGraphPage = () => navigation.navigate("graph");
+  const onOpenAttachments = () => navigation.navigate("attachments");
   const onRefreshNote = () => {
     void (async () => {
-      if (!(await app.flushEditor())) return;
-      app.reloadSelectedNote();
-      void app.invalidateData();
+      if (!(await editor.flushEditor())) return;
+      editor.reloadSelectedNote();
+      void vault.invalidateData();
     })();
   };
-  const onBeforeAction = app.flushEditor;
+  const onBeforeAction = editor.flushEditor;
   const onToast = useToast();
   const [tab, setTab] = useState<Tab>("outline");
   const { ref: tabsRef, thumb: tabsThumb, hasThumb } = useSlidingThumb(tab);

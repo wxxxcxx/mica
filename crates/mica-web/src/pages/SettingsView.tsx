@@ -1,4 +1,4 @@
-import { useAppContext } from "@/app/context";
+import { useVaultContext, useNavigationContext, useSessionContext } from "@/app/context";
 import { usePreferences } from "@/app/preferences";
 import { useToast } from "@/lib/toast";
 import { useEffect, useMemo, useState } from "react";
@@ -76,14 +76,16 @@ type VaultDraft = {
 };
 
 export function SettingsView() {
-  const app = useAppContext();
-  const { indexStatus, reindexing, trashCount, healthCount } = app;
+  const vault = useVaultContext();
+  const navigation = useNavigationContext();
+  const session = useSessionContext();
+  const { indexStatus, reindexing, trashCount, healthCount } = vault;
   const { lang, prefs, setPrefs } = usePreferences();
-  const auth = app.auth ?? { auth_enabled: false, authenticated: true };
-  const onReindex = () => void app.reindex();
-  const onNavigate = app.navigate;
-  const onRefresh = () => void app.invalidateData();
-  const onLogout = () => void app.logout();
+  const auth = session.auth ?? { auth_enabled: false, authenticated: true };
+  const onReindex = () => void vault.reindex();
+  const onNavigate = navigation.navigate;
+  const onRefresh = () => void vault.invalidateData();
+  const onLogout = () => void session.logout();
   const onToast = useToast();
   const [tab, setTab] = useState<Tab>("general");
   const [mobileDetail, setMobileDetail] = useState(false);

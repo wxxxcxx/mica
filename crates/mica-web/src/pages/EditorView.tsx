@@ -1,4 +1,4 @@
-import { useAppContext } from "@/app/context";
+import { useVaultContext, useNavigationContext, useEditorContext } from "@/app/context";
 import { usePreferences, useTranslation } from "@/app/preferences";
 import { useToast } from "@/lib/toast";
 import { useIsMobile, useMediaQuery } from "@/lib/useMediaQuery";
@@ -135,20 +135,22 @@ function NoteBodyFade({ children }: { children: ReactNode }) {
 }
 
 export function EditorView({ note }: { note: NoteDetail }) {
-  const app = useAppContext();
-  const { attachments, templates } = app;
+  const vault = useVaultContext();
+  const navigation = useNavigationContext();
+  const editor = useEditorContext();
+  const { attachments, templates } = vault;
   const { lang, prefs } = usePreferences();
-  const allNotes = app.notes;
+  const allNotes = vault.notes;
   const onSaved = (updated: NoteDetail) => {
-    app.setNote(updated);
-    void app.invalidateData();
+    editor.setNote(updated);
+    void vault.invalidateData();
   };
-  const onWiki = (target: string, embed: boolean) => void app.handleWiki(target, embed);
-  const onOpenTag = app.openTagSearch;
+  const onWiki = (target: string, embed: boolean) => void editor.handleWiki(target, embed);
+  const onOpenTag = navigation.openTagSearch;
   const onToast = useToast();
-  const onOpenHistory = () => app.setHistoryPath(note.path);
-  const onSaveStateChange = app.setSaveState;
-  const onRegisterFlush = app.registerEditorFlush;
+  const onOpenHistory = () => editor.setHistoryPath(note.path);
+  const onSaveStateChange = editor.setSaveState;
+  const onRegisterFlush = editor.registerEditorFlush;
   const initial = noteBodyAndGuard(note.content, note.frontmatter_format);
   const initialBody = initial.body;
   const [title, setTitle] = useState(note.title);
@@ -446,10 +448,10 @@ export function EditorView({ note }: { note: NoteDetail }) {
   }
 
   // Source-mode toggle as a registered session command (command
-  // palette / search page invoke app.toggleSource; the editor's own
+  // palette / search page invoke editor.toggleSource; the editor's own
   // toolbar goes through host.commands.toggleSource). Re-registered
   // every render so the handler closure is never stale.
-  const onRegisterToggleSource = app.registerToggleSource;
+  const onRegisterToggleSource = editor.registerToggleSource;
   useEffect(() => {
     onRegisterToggleSource(toggleSourceMode);
     return () => onRegisterToggleSource(null);

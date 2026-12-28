@@ -1,8 +1,9 @@
 // Application shell: owns shell UI state, composes the route /
 // theme / scroll / navigation / vault / shortcut hooks (./hooks/*),
-// and provides the app context the page views consume. Behaviour
+// and provides the domain contexts the page views consume
+// (app/context.tsx). Behaviour
 // lives in the hooks; this file is composition and layout markup.
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { Outlet } from "@tanstack/react-router";
 import { apiClient } from "@/lib/api";
 import { tr } from "@/lib/i18n";
@@ -22,7 +23,18 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { HistoryModal } from "@/components/HistoryModal";
 import { NewNoteModal } from "@/components/NewNoteModal";
 import type { SearchScope } from "@/pages/SearchPage";
-import { AppContext, type AppContextValue } from "@/app/context";
+import {
+  EditorProvider,
+  NavigationProvider,
+  SearchProvider,
+  SessionProvider,
+  VaultProvider,
+  type EditorContextValue,
+  type NavigationContextValue,
+  type SearchContextValue,
+  type SessionContextValue,
+  type VaultContextValue,
+} from "@/app/context";
 import { MainTransition } from "@/app/MainTransition";
 import { MobileTabBar } from "@/app/MobileTabBar";
 import { PRIMARY_VIEWS, useRouteState } from "@/app/hooks/useRouteState";
@@ -201,7 +213,7 @@ function AppShell() {
     });
   }, [rightOpen, sidebarOpen]);
 
-  function openNewNote() {
+  const openNewNote = useCallback(() => {
     const selectedDir = selected?.includes("/")
       ? selected.slice(0, selected.lastIndexOf("/"))
       : "";
@@ -228,7 +240,7 @@ function AppShell() {
     }
     setNewNoteFolder(targetFolder);
     setNewNoteOpen(true);
-  }
+  }, [filesDir, invalidateData, lang, openNote, prefs, selected, toast, view]);
 
   useGlobalShortcuts({
     view,
@@ -252,15 +264,14 @@ function AppShell() {
   const activeTag = (paletteOpen ? paletteQuery : searchQuery).trim().startsWith("#")
     ? (paletteOpen ? paletteQuery : searchQuery).trim().slice(1).trim() || null
     : null;
-  const appContextValue: AppContextValue = {
-    view,
-    saveState,
-    offline,
-    activeTag,
-    auth,
+  // One memoized value per domain context: a change in one
+  // domain (save state, search scope) must not re-render the
+  // other domains' consumers.
+  const vaultValue = useMemo<VaultContextValue>(
+    () => ({ offline, collectionReady, collectionError, notes, folders, folderIcons, tags, attachments, templates, indexStatus, audit, inboxCount, trashCount, healthCount, reindexing, refreshData, invalidateData, reindex }),
+    [offline,
     collectionReady,
     collectionError,
-    noteLoading,
     notes,
     folders,
     folderIcons,
@@ -273,36 +284,53 @@ function AppShell() {
     trashCount,
     healthCount,
     reindexing,
-    note,
-    setNote,
+    refreshData,
+    invalidateData,
+    reindex],
+  );
+  const navigationValue = useMemo<NavigationContextValue>(
+    () => ({ view, selected, filesDir, navigate, openNote, openSearch, openTagSearch, drillDir, goBack, openNewNote }),
+    [view,
     selected,
     filesDir,
-    searchQuery,
-    searchScope,
-    setSearchScope,
-    searchAutoFocus,
-    setSearchAutoFocus,
-    searchScrollRef,
     navigate,
     openNote,
     openSearch,
     openTagSearch,
     drillDir,
     goBack,
-    openNewNote,
-    refreshData,
-    invalidateData,
-    reindex,
-    logout,
+    openNewNote],
+  );
+  const sessionValue = useMemo<SessionContextValue>(
+    () => ({ auth, logout }),
+    [auth,
+    logout],
+  );
+  const editorValue = useMemo<EditorContextValue>(
+    () => ({ saveState, setSaveState, noteLoading, note, setNote, registerEditorFlush, flushEditor, registerToggleSource, toggleSource, handleWiki, reloadSelectedNote, setHistoryPath }),
+    [saveState,
+    setSaveState,
+    noteLoading,
+    note,
+    setNote,
     registerEditorFlush,
     flushEditor,
     registerToggleSource,
     toggleSource,
-    setHistoryPath,
-    setSaveState,
     handleWiki,
     reloadSelectedNote,
-  };
+    setHistoryPath],
+  );
+  const searchValue = useMemo<SearchContextValue>(
+    () => ({ searchQuery, activeTag, searchScope, setSearchScope, searchAutoFocus, setSearchAutoFocus, searchScrollRef }),
+    [searchQuery,
+    activeTag,
+    searchScope,
+    setSearchScope,
+    searchAutoFocus,
+    setSearchAutoFocus,
+    searchScrollRef],
+  );
 
   if (authLoading) {
     return (
@@ -325,7 +353,11 @@ function AppShell() {
   }
 
   return (
-    <AppContext.Provider value={appContextValue}>
+    <VaultProvider value={vaultValue}>
+    <NavigationProvider value={navigationValue}>
+    <SessionProvider value={sessionValue}>
+    <EditorProvider value={editorValue}>
+    <SearchProvider value={searchValue}>
     <TooltipProvider delayDuration={420}>
     <div data-view={view} className={cn("app", prefs.compact && "compact", !sidebarOpen && "sidebar-collapsed")}>
       <Sidebar
@@ -498,6 +530,10 @@ function AppShell() {
       <Toaster position="bottom-right" offset={16} closeButton />
     </div>
     </TooltipProvider>
-    </AppContext.Provider>
+    </SearchProvider>
+    </EditorProvider>
+    </SessionProvider>
+    </NavigationProvider>
+    </VaultProvider>
   );
 }

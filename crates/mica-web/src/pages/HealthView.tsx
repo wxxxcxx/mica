@@ -1,4 +1,4 @@
-import { useAppContext } from "@/app/context";
+import { useVaultContext, useNavigationContext } from "@/app/context";
 import { useTranslation } from "@/app/preferences";
 import { useToast } from "@/lib/toast";
 import { useEffect, useState } from "react";
@@ -21,10 +21,11 @@ type RepairPrompt = {
 };
 
 export function HealthView() {
-  const app = useAppContext();
+  const vault = useVaultContext();
+  const navigation = useNavigationContext();
   const { lang } = useTranslation();
-  const onOpenNote = app.openNote;
-  const onRefresh = () => void app.invalidateData();
+  const onOpenNote = navigation.openNote;
+  const onRefresh = () => void vault.invalidateData();
   const onToast = useToast();
   const [report, setReport] = useState<AuditReport | null>(null);
   const [loading, setLoading] = useState(true);

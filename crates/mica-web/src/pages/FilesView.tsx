@@ -1,4 +1,4 @@
-import { useAppContext } from "@/app/context";
+import { useVaultContext, useNavigationContext, useEditorContext } from "@/app/context";
 import { usePreferences } from "@/app/preferences";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -35,15 +35,18 @@ type RenameState = {
 type DialogState = { kind: "new-note-template"; parent: string; template: string };
 
 export function FilesView({ currentDir }: { currentDir: string | null }) {
-  const app = useAppContext();
-  const { collectionReady, notes, folders, folderIcons, templates, selected } = app;
+  const vault = useVaultContext();
+  const navigation = useNavigationContext();
+  const editor = useEditorContext();
+  const { collectionReady, notes, folders, folderIcons, templates } = vault;
+  const { selected } = navigation;
   const { lang, prefs } = usePreferences();
   const dataReady = collectionReady.notes && collectionReady.folders;
-  const onCurrentDirChange = app.drillDir;
-  const onOpenNote = app.openNote;
+  const onCurrentDirChange = navigation.drillDir;
+  const onOpenNote = navigation.openNote;
   const onRefresh = (scope?: readonly VaultCollection[]) =>
-    void app.invalidateData(scope);
-  const onOpenHistory = app.setHistoryPath;
+    void vault.invalidateData(scope);
+  const onOpenHistory = editor.setHistoryPath;
   const tree = useMemo(() => buildTree(notes, folders), [notes, folders]);
   const allFolders = useMemo(() => allFolderPaths(tree), [tree]);
   const actions = useFileEntryActions({

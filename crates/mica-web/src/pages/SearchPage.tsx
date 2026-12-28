@@ -1,4 +1,4 @@
-import { useAppContext } from "@/app/context";
+import { useVaultContext, useNavigationContext, useEditorContext, useSearchContext } from "@/app/context";
 import { usePreferences, useThemePreference } from "@/app/preferences";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Clock, FileText, Hash, Paperclip, Search, X } from "lucide-react";
@@ -25,25 +25,28 @@ function parseTagQuery(raw: string): string | null {
 }
 
 export function SearchPage({ query, onQueryChange }: { query: string; onQueryChange: (next: string) => void }) {
-  const app = useAppContext();
-  const { collectionReady, notes, tags } = app;
+  const vault = useVaultContext();
+  const navigation = useNavigationContext();
+  const editor = useEditorContext();
+  const search = useSearchContext();
+  const { collectionReady, notes, tags } = vault;
   const { lang, prefs } = usePreferences();
   const { resolvedTheme, toggleTheme } = useThemePreference();
   const dataReady = collectionReady.notes && collectionReady.tags;
-  const scope = app.searchScope;
-  const onScopeChange = app.setSearchScope;
-  const autoFocus = app.searchAutoFocus;
-  const initialScroll = app.searchScrollRef.current;
+  const scope = search.searchScope;
+  const onScopeChange = search.setSearchScope;
+  const autoFocus = search.searchAutoFocus;
+  const initialScroll = search.searchScrollRef.current;
   const onScrollChange = (top: number) => {
-    app.searchScrollRef.current = top;
+    search.searchScrollRef.current = top;
   };
-  const onBack = app.goBack;
-  const onOpenNote = app.openNote;
-  const onNavigate = app.navigate;
-  const onNewNote = app.openNewNote;
-  const onReindex = () => void app.reindex();
+  const onBack = navigation.goBack;
+  const onOpenNote = navigation.openNote;
+  const onNavigate = navigation.navigate;
+  const onNewNote = navigation.openNewNote;
+  const onReindex = () => void vault.reindex();
   const onToggleTheme = () => toggleTheme(resolvedTheme === "dark" ? "light" : "dark");
-  const onToggleSource = app.toggleSource;
+  const onToggleSource = editor.toggleSource;
   const [recent, setRecent] = useState<string[]>(() => loadRecentSearches());
   const inputRef = useRef<HTMLInputElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);

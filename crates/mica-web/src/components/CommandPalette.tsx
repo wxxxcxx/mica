@@ -1,4 +1,4 @@
-import { useAppContext } from "@/app/context";
+import { useVaultContext, useNavigationContext, useEditorContext } from "@/app/context";
 import { usePreferences, useThemePreference } from "@/app/preferences";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Clock, FileText, Hash, Paperclip, Plus, X } from "lucide-react";
@@ -56,17 +56,19 @@ export function CommandPalette({
   /** Leave the palette for the full-text results page with this query. */
   onOpenFullSearch: (query: string) => void;
 }) {
-  const app = useAppContext();
-  const { notes, tags } = app;
+  const vault = useVaultContext();
+  const navigation = useNavigationContext();
+  const editor = useEditorContext();
+  const { notes, tags } = vault;
   const { lang, prefs } = usePreferences();
   const { resolvedTheme, toggleTheme } = useThemePreference();
-  const onOpenNote = app.openNote;
-  const onOpenTag = app.openTagSearch;
-  const onNavigate = app.navigate;
-  const onNewNote = app.openNewNote;
-  const onReindex = () => void app.reindex();
+  const onOpenNote = navigation.openNote;
+  const onOpenTag = navigation.openTagSearch;
+  const onNavigate = navigation.navigate;
+  const onNewNote = navigation.openNewNote;
+  const onReindex = () => void vault.reindex();
   const onToggleTheme = () => toggleTheme(resolvedTheme === "dark" ? "light" : "dark");
-  const onToggleSource = app.toggleSource;
+  const onToggleSource = editor.toggleSource;
   const [recent, setRecent] = useState<string[]>(() => loadRecentSearches());
   const inputRef = useRef<HTMLInputElement>(null);
   const { hits, searching, trimmed } = useNoteSearch({ query, limit: 30, enabled: open });

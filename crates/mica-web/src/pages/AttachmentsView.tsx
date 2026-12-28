@@ -1,4 +1,4 @@
-import { useAppContext } from "@/app/context";
+import { useVaultContext, useNavigationContext } from "@/app/context";
 import { usePreferences } from "@/app/preferences";
 import { useToast } from "@/lib/toast";
 import { useEffect, useRef, useState } from "react";
@@ -13,11 +13,12 @@ import { ConfirmModal, Lens, Modal, SettingSelect } from "@/components/ui";
 import { AttachmentsSkeleton, useDelayedSkeleton } from "@/components/LoadingSkeleton";
 
 export function AttachmentsView() {
-  const app = useAppContext();
+  const vault = useVaultContext();
+  const navigation = useNavigationContext();
   const { lang, prefs } = usePreferences();
-  const onRefresh = () => void app.invalidateData();
+  const onRefresh = () => void vault.invalidateData();
   const onToast = useToast();
-  const onOpenNote = app.openNote;
+  const onOpenNote = navigation.openNote;
   const [items, setItems] = useState<AttachmentInfo[]>([]);
   const [orphansOnly, setOrphansOnly] = useState(false);
   const [query, setQuery] = useState("");

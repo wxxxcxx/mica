@@ -1,4 +1,4 @@
-import { useAppContext } from "@/app/context";
+import { useVaultContext, useNavigationContext, useEditorContext } from "@/app/context";
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import {
   ChevronRight,
@@ -58,14 +58,17 @@ type DragPreview = {
 };
 
 export function FileTree({ onOpen }: { onOpen: (path: string) => void }) {
-  const app = useAppContext();
+  const vault = useVaultContext();
+  const navigation = useNavigationContext();
+  const editor = useEditorContext();
   const { prefs, t } = usePreferences();
   const toast = useToast();
-  const { notes, folders, folderIcons, selected } = app;
+  const { notes, folders, folderIcons } = vault;
+  const { selected } = navigation;
   const templatePicker = prefs.newNoteTemplatePicker;
   const onRefresh = (scope?: readonly VaultCollection[]) =>
-    void app.invalidateData(scope);
-  const onOpenHistory = app.setHistoryPath;
+    void vault.invalidateData(scope);
+  const onOpenHistory = editor.setHistoryPath;
   const tree = useMemo(() => buildTree(notes, folders), [notes, folders]);
   const allFolders = useMemo(() => allFolderPaths(tree), [tree]);
   const actions = useFileEntryActions({

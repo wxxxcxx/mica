@@ -1,4 +1,4 @@
-import { useAppContext } from "@/app/context";
+import { useVaultContext } from "@/app/context";
 import { usePreferences } from "@/app/preferences";
 import { useToast } from "@/lib/toast";
 import { useEffect, useState } from "react";
@@ -12,9 +12,9 @@ import { ConfirmModal } from "@/components/ui";
 import { TrashSkeleton, useDelayedSkeleton } from "@/components/LoadingSkeleton";
 
 export function TrashView() {
-  const app = useAppContext();
+  const vault = useVaultContext();
   const { lang, prefs } = usePreferences();
-  const onRefresh = () => void app.invalidateData();
+  const onRefresh = () => void vault.invalidateData();
   const onToast = useToast();
   const [entries, setEntries] = useState<TrashEntry[]>([]);
   const [purgeId, setPurgeId] = useState<string | null>(null);

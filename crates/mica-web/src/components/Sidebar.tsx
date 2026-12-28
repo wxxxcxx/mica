@@ -1,4 +1,4 @@
-import { useAppContext } from "@/app/context";
+import { useVaultContext, useNavigationContext, useSessionContext, useSearchContext } from "@/app/context";
 import { usePreferences } from "@/app/preferences";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -49,18 +49,23 @@ export type ViewName =
   | "settings";
 
 export function Sidebar({ mobileOpen, onCloseMobile, onCollapse }: { mobileOpen: boolean; onCloseMobile: () => void; onCollapse: () => void }) {
-  const app = useAppContext();
+  const vault = useVaultContext();
+  const navigation = useNavigationContext();
+  const session = useSessionContext();
+  const search = useSearchContext();
   const { lang, prefs } = usePreferences();
-  const { view, collectionReady, notes, folders, tags, selected, indexStatus, healthCount, inboxCount, trashCount, activeTag, reindexing } = app;
-  const auth = app.auth ?? { auth_enabled: false, authenticated: true };
-  const templateCount = app.templates.length;
-  const attachmentCount = app.attachments.length;
-  const onNavigate = app.navigate;
-  const onOpenNote = app.openNote;
-  const onOpenSearch = () => app.openSearch("");
-  const onOpenTag = app.openTagSearch;
-  const onReindex = () => void app.reindex();
-  const onLogout = () => void app.logout();
+  const { view, selected } = navigation;
+  const { collectionReady, notes, folders, tags, indexStatus, healthCount, inboxCount, trashCount, reindexing } = vault;
+  const { activeTag } = search;
+  const auth = session.auth ?? { auth_enabled: false, authenticated: true };
+  const templateCount = vault.templates.length;
+  const attachmentCount = vault.attachments.length;
+  const onNavigate = navigation.navigate;
+  const onOpenNote = navigation.openNote;
+  const onOpenSearch = () => navigation.openSearch("");
+  const onOpenTag = navigation.openTagSearch;
+  const onReindex = () => void vault.reindex();
+  const onLogout = () => void session.logout();
   const [userMenu, setUserMenu] = useState(false);
   const sbPblurTopRef = useRef<HTMLDivElement>(null);
   const sbPblurBotRef = useRef<HTMLDivElement>(null);
