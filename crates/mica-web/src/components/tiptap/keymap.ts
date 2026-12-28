@@ -10,6 +10,7 @@ import { NodeSelection, TextSelection } from "@tiptap/pm/state";
 import { closeHistory } from "@tiptap/pm/history";
 import { isNodeRangeSelection } from "@tiptap/extension-node-range";
 import { currentBlock, duplicateBlock, moveBlock } from "./blockops";
+import { enterMermaidPreviewSource } from "./codeview";
 import {
   deleteSelectedBlocks,
   duplicateSelectedBlocks,
@@ -29,12 +30,21 @@ import {
  * paragraph below, Notion-style. The old code always placed the
  * caret at from+1, which is not a valid text position inside an
  * atom and could throw.
+ *
+ * A Mermaid preview is the one rendered textblock: Enter enters its
+ * source through the NodeView's enterSource (the second-tap path),
+ * which flips preview off and unregisters the guard before placing
+ * the caret. Placing the caret directly left the preview mounted
+ * and the guard bounced the selection back to RenderedSelected.
  */
 export function handleNodeSelectionEnter(editor: Editor): boolean {
   const { selection, doc } = editor.state;
   if (!(selection instanceof NodeSelection)) return false;
   try {
     const node = selection.node;
+    if (node.type.name === "codeBlock" && enterMermaidPreviewSource(node)) {
+      return true;
+    }
     if (node.isTextblock && !node.isAtom) {
       const inside = Math.min(selection.from + 1, selection.to - 1);
       editor.view.dispatch(

@@ -39,6 +39,41 @@ let mermaidCounter = 0;
 // across transactions, and the NodeView re-registers on change.
 const previewMermaidNodes = new Set<PMNode>();
 
+// The NodeView's enterSource for each preview block, so keyboard
+// entry (Enter on the NodeSelection, ./keymap) takes the exact same
+// path as the second tap / eye button: unregister from the guard,
+// flip preview off, caret at the end of the source. Moving the caret
+// inside without this would leave the preview mounted (hidden,
+// inert source) and the guard would bounce the selection straight
+// back to a NodeSelection.
+const previewMermaidEnterSource = new Map<PMNode, () => void>();
+
+/** Register a preview block and its enter-source action; returns the
+ *  cleanup that unregisters both. */
+export function registerMermaidPreview(
+  node: PMNode,
+  enterSource: () => void,
+): () => void {
+  previewMermaidNodes.add(node);
+  previewMermaidEnterSource.set(node, enterSource);
+  return () => {
+    previewMermaidNodes.delete(node);
+    if (previewMermaidEnterSource.get(node) === enterSource) {
+      previewMermaidEnterSource.delete(node);
+    }
+  };
+}
+
+/** Explicitly enter the source of a preview block. False when the
+ *  node is not a mounted Mermaid preview (source mode, plain code),
+ *  so the caller falls back to the ordinary textblock behaviour. */
+export function enterMermaidPreviewSource(node: PMNode): boolean {
+  const enterSource = previewMermaidEnterSource.get(node);
+  if (!enterSource) return false;
+  enterSource();
+  return true;
+}
+
 export function makeMermaidGuard() {
   return Extension.create({
     name: "micaMermaidGuard",
@@ -270,13 +305,9 @@ function CodeBlockView({ node, updateAttributes, editor, getPos, selected, ctxRe
   useEffect(() => {
     if (isMermaid) setPreview(true);
   }, [isMermaid]);
-  useEffect(() => {
-    if (!isMermaid || !preview) return;
-    previewMermaidNodes.add(node);
-    return () => {
-      previewMermaidNodes.delete(node);
-    };
-  }, [isMermaid, preview, node]);
+  // Latest enterSource for the preview registry below (registered
+  // once per node, but the closure captures code/getPos per render).
+  const enterSourceRef = useRef<() => void>(() => undefined);
   const copiedTimerRef = useRef<number | null>(null);
   useEffect(
     () => () => {
@@ -306,15 +337,34 @@ function CodeBlockView({ node, updateAttributes, editor, getPos, selected, ctxRe
     // (its effect cleanup only runs after the re-render).
     previewMermaidNodes.delete(node);
     setPreview(false);
-    const pos = nodePos(getPos);
-    if (pos === null) return;
-    allowKeyboard(editor);
-    editor
-      .chain()
-      .focus()
-      .setTextSelection(pos + 1 + code.length)
-      .run();
+    const placeCaretAtEnd = () => {
+      if (editor.isDestroyed) return;
+      const pos = nodePos(getPos);
+      if (pos === null) return;
+      const current = editor.state.doc.nodeAt(pos);
+      if (!current || current.type.name !== "codeBlock") return;
+      allowKeyboard(editor);
+      editor
+        .chain()
+        .focus()
+        .setTextSelection(pos + 1 + current.textContent.length)
+        .run();
+    };
+    placeCaretAtEnd();
+    // Coming from a NodeSelection (Enter, second tap, double-click)
+    // the caret above lands in the still-hidden source, and
+    // ProseMirror's DOM-selection sync after the preview unmounts
+    // pulls it back to the start of the block. Re-place it once the
+    // source view has rendered so it stays at the end, as intended.
+    requestAnimationFrame(placeCaretAtEnd);
   };
+  useEffect(() => {
+    enterSourceRef.current = enterSource;
+  });
+  useEffect(() => {
+    if (!isMermaid || !preview) return;
+    return registerMermaidPreview(node, () => enterSourceRef.current());
+  }, [isMermaid, preview, node]);
 
   return (
     <NodeViewWrapper

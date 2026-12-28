@@ -6,7 +6,13 @@
 import { describe, expect, test } from "bun:test";
 import { MarkdownManager } from "@tiptap/markdown";
 import { getSchema, type Editor } from "@tiptap/core";
-import { EditorState, NodeSelection, type Transaction } from "@tiptap/pm/state";
+import {
+  EditorState,
+  NodeSelection,
+  TextSelection,
+  type Plugin,
+  type Transaction,
+} from "@tiptap/pm/state";
 import { buildExtensions, type TiptapEditorProps } from "../src/components/tiptap/TiptapEditor";
 import {
   INLINE_MATH_INPUT_RE,
@@ -23,6 +29,10 @@ import {
   type BlockRef,
 } from "../src/components/tiptap/blockops";
 import { handleNodeSelectionEnter } from "../src/components/tiptap/keymap";
+import {
+  makeMermaidGuard,
+  registerMermaidPreview,
+} from "../src/components/tiptap/codeview";
 import { topLevelBlocks } from "../src/components/tiptap/missing";
 import { filterSlashItems } from "../src/lib/slash";
 import { normalizeAssetTarget, resolveAssetPath } from "../src/lib/assetResolve";
@@ -310,6 +320,104 @@ describe("Enter on atoms", () => {
     const editor = fakeEditor("a\n\n---\n\nb");
     selectNode(editor, "horizontalRule");
     expect(handleNodeSelectionEnter(editor)).toBe(true);
+  });
+
+  // fakeEditor has no plugins, so the Mermaid guard's
+  // appendTransaction never runs there; this variant installs it.
+  const guardedEditor = (markdown: string) => {
+    const doc = schema.nodeFromJSON(manager.parse(markdown));
+    const plugins =
+      (
+        makeMermaidGuard().config.addProseMirrorPlugins as
+          | (() => Plugin[])
+          | undefined
+      )?.() ?? [];
+    let state = EditorState.create({ schema, doc, plugins });
+    const editor = {
+      schema,
+      markdown: manager,
+      get state() {
+        return state;
+      },
+      view: {
+        dispatch(tr: Transaction) {
+          state = state.apply(tr);
+        },
+        focus() {},
+      },
+    };
+    return editor as unknown as Editor & { state: EditorState };
+  };
+
+  test("Enter on a Mermaid preview enters source via enterSource", () => {
+    const editor = guardedEditor("```mermaid\ngraph TD\n```\n\nbeta");
+    selectNode(editor, "codeBlock");
+    const { from: pos, node } = editor.state.selection as NodeSelection;
+    let entered = false;
+    let unregister = () => undefined;
+    // Mimic the NodeView's enterSource: unregister from the guard
+    // before placing the caret at the end of the source.
+    unregister = registerMermaidPreview(node, () => {
+      entered = true;
+      unregister();
+      editor.view.dispatch(
+        editor.state.tr.setSelection(
+          TextSelection.create(editor.state.doc, pos + 1 + node.textContent.length),
+        ),
+      );
+    });
+    try {
+      expect(handleNodeSelectionEnter(editor)).toBe(true);
+      expect(entered).toBe(true);
+      // The guard must not bounce this explicit entry back.
+      expect(editor.state.selection instanceof TextSelection).toBe(true);
+      expect(editor.state.selection.from).toBe(pos + 1 + node.textContent.length);
+    } finally {
+      unregister();
+    }
+  });
+
+  test("guard still bounces a stray caret out of a Mermaid preview", () => {
+    const editor = guardedEditor("```mermaid\ngraph TD\n```\n\nbeta");
+    selectNode(editor, "codeBlock");
+    const { from: pos, node } = editor.state.selection as NodeSelection;
+    let entered = false;
+    const unregister = registerMermaidPreview(node, () => {
+      entered = true;
+    });
+    try {
+      // Ordinary caret movement into the hidden source (no explicit
+      // enter) is bounced back to the NodeSelection.
+      editor.view.dispatch(
+        editor.state.tr.setSelection(TextSelection.create(editor.state.doc, pos + 1)),
+      );
+      expect(entered).toBe(false);
+      expect(editor.state.selection instanceof NodeSelection).toBe(true);
+      expect(editor.state.selection.from).toBe(pos);
+    } finally {
+      unregister();
+    }
+  });
+
+  test("Enter on a Mermaid block already in source mode takes the caret inside", () => {
+    const editor = guardedEditor("```mermaid\ngraph TD\n```\n\nbeta");
+    selectNode(editor, "codeBlock");
+    const pos = editor.state.selection.from;
+    expect(handleNodeSelectionEnter(editor)).toBe(true);
+    expect(editor.state.selection instanceof TextSelection).toBe(true);
+    expect(editor.state.selection.from).toBe(pos + 1);
+  });
+
+  test("Enter on block math opens a paragraph below (block atom)", () => {
+    const editor = fakeEditor("$$E = mc^2$$\n\nbeta");
+    selectNode(editor, "blockMath");
+    expect(handleNodeSelectionEnter(editor)).toBe(true);
+    expect(blocks(editor).map((block) => block.node.type.name)).toEqual([
+      "blockMath",
+      "paragraph",
+      "paragraph",
+    ]);
+    expect(editor.state.selection instanceof TextSelection).toBe(true);
   });
 });
 
