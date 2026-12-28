@@ -1202,12 +1202,14 @@ export function AppLayout() {
           setNewNoteOpen(false);
           navigate("templates");
         }}
-        onCreate={(template, title) => {
+        onToast={toast}
+        onCreate={(template, title, clipboard) => {
           void apiClient
             .createNote({
               title,
               folder: newNoteFolder || undefined,
               template: template || undefined,
+              clipboard,
             })
             .then((created) => {
               setNewNoteOpen(false);

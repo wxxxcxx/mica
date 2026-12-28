@@ -243,19 +243,49 @@ export function hasUnclosedTemplateVar(text: string): boolean {
   return /\{\{(?![^}\n]*\}\})/.test(text);
 }
 
+/** Markers previews swap for the caret / clipboard placeholder. */
+export const TEMPLATE_CURSOR_MARK = "\uE000";
+export const TEMPLATE_CLIPBOARD_MARK = "\uE001";
+
+export type TemplatePreviewContext = {
+  /** Generated file name for {{filename}} (design: title + ".md"). */
+  filename?: string;
+  /** Folder for {{folder}}; empty string means the vault root. */
+  folder?: string;
+  /** Render {{clipboard}} as TEMPLATE_CLIPBOARD_MARK instead of text. */
+  clipboardMark?: boolean;
+};
+
 /** Sample substitution for template previews: variables render as values, {{cursor}} as a caret marker. */
-export function resolveTemplateVars(text: string, lang: Lang, title?: string): string {
+export function resolveTemplateVars(
+  text: string,
+  lang: Lang,
+  title?: string,
+  context?: TemplatePreviewContext,
+): string {
   const pad = (n: number) => String(n).padStart(2, "0");
+  const isoWeek = (date: Date) => {
+    const target = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
+    const day = target.getUTCDay() || 7;
+    target.setUTCDate(target.getUTCDate() + 4 - day);
+    const yearStart = new Date(Date.UTC(target.getUTCFullYear(), 0, 1));
+    return Math.ceil(((target.getTime() - yearStart.getTime()) / 86400000 + 1) / 7);
+  };
+  const weekday = (date: Date) =>
+    new Intl.DateTimeFormat(lang === "zh" ? "zh-CN" : "en-US", { weekday: "long" }).format(date);
   const formatDate = (date: Date, format: string) =>
     format
       .replace(/YYYY/g, String(date.getFullYear()))
+      .replace(/dddd/g, weekday(date))
       .replace(/MM/g, pad(date.getMonth() + 1))
       .replace(/DD/g, pad(date.getDate()))
       .replace(/HH/g, pad(date.getHours()))
       .replace(/mm/g, pad(date.getMinutes()))
       .replace(/ss/g, pad(date.getSeconds()))
+      .replace(/ww/g, pad(isoWeek(date)))
       .replace(/M/g, String(date.getMonth() + 1))
-      .replace(/D/g, String(date.getDate()));
+      .replace(/D/g, String(date.getDate()))
+      .replace(/w/g, String(isoWeek(date)));
   const shifted = (arg: string | undefined): Date => {
     const date = new Date();
     const match = arg?.match(/^([+-]\d+)([dwmyh])$/);
@@ -268,44 +298,58 @@ export function resolveTemplateVars(text: string, lang: Lang, title?: string): s
     else if (match[2] === "h") date.setHours(date.getHours() + amount);
     return date;
   };
-  const isoWeek = (date: Date) => {
-    const target = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
-    const day = target.getUTCDay() || 7;
-    target.setUTCDate(target.getUTCDate() + 4 - day);
-    const yearStart = new Date(Date.UTC(target.getUTCFullYear(), 0, 1));
-    return Math.ceil(((target.getTime() - yearStart.getTime()) / 86400000 + 1) / 7);
+  // Time variables share one shape: optional offset, optional format.
+  const timeValue = (arg: string | undefined, fallback: string): string => {
+    const parts = (arg ?? "").split(":");
+    const offset = /^[+-]\d+[dwmyh]$/.test(parts[0]) ? parts.shift() : undefined;
+    return formatDate(shifted(offset), parts.join(":") || fallback);
   };
+  let cursorUsed = false;
   return text.replace(/\{\{([a-zA-Z]+)(?::([^}]*))?\}\}/g, (code, name: string, arg?: string) => {
     switch (name.toLowerCase()) {
-      case "date": {
-        const parts = (arg ?? "").split(":");
-        const offset = /^[+-]\d+[dwmyh]$/.test(parts[0]) ? parts.shift() : undefined;
-        return formatDate(shifted(offset), parts.join(":") || "YYYY-MM-DD");
-      }
-      case "time": {
-        const date = shifted(arg);
-        return `${pad(date.getHours())}:${pad(date.getMinutes())}`;
-      }
-      case "datetime": {
-        const date = shifted(arg);
-        return `${formatDate(date, "YYYY-MM-DD")} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
-      }
+      case "date":
+        return timeValue(arg, "YYYY-MM-DD");
+      case "time":
+        return timeValue(arg, "HH:mm");
+      case "datetime":
+        return timeValue(arg, "YYYY-MM-DD HH:mm");
       case "weekday":
-        return new Intl.DateTimeFormat(lang === "zh" ? "zh-CN" : "en-US", { weekday: "long" }).format(new Date());
+        return timeValue(arg, "dddd");
       case "week":
-        return String(isoWeek(new Date()));
+        return timeValue(arg, "w");
       case "title":
         return title || tr(lang, "示例标题", "Sample title");
       case "filename":
-        return "sample-note";
+        return context?.filename ?? "sample-note";
       case "folder":
-        return tr(lang, "（库根目录）", "(vault root)");
+        return context?.folder ?? tr(lang, "（库根目录）", "(vault root)");
       case "cursor":
-        return "\uE000";
+        if (cursorUsed) return "";
+        cursorUsed = true;
+        return TEMPLATE_CURSOR_MARK;
       case "clipboard":
-        return tr(lang, "剪贴板文本", "Clipboard text");
+        return context?.clipboardMark
+          ? TEMPLATE_CLIPBOARD_MARK
+          : tr(lang, "剪贴板文本", "Clipboard text");
       default:
         return code;
     }
   });
+}
+
+/** File name a generated title would get (design sanitizeFileName). */
+export function sanitizeTemplateFileName(title: string): string {
+  const cleaned = title.replace(/[\\/:*?"<>|]/g, " ").replace(/\s+/g, " ").trim();
+  return cleaned || "untitled";
+}
+
+/** Name for a duplicated template: "X 副本", then "X 副本 2", ... */
+export function duplicateTemplateName(existing: string[], name: string, lang: Lang): string {
+  const suffix = lang === "zh" ? " 副本" : " copy";
+  let candidate = `${name}${suffix}`;
+  let counter = 2;
+  while (existing.some((item) => item.toLowerCase() === candidate.toLowerCase())) {
+    candidate = `${name}${suffix} ${counter++}`;
+  }
+  return candidate;
 }

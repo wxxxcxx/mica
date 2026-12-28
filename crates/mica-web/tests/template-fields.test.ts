@@ -1,10 +1,15 @@
 import { describe, expect, test } from "bun:test";
 import {
   buildTemplateContent,
+  duplicateTemplateName,
   extractTemplateVars,
   hasUnclosedTemplateVar,
   isKnownTemplateVar,
   parseTemplateContent,
+  resolveTemplateVars,
+  sanitizeTemplateFileName,
+  TEMPLATE_CLIPBOARD_MARK,
+  TEMPLATE_CURSOR_MARK,
 } from "../src/lib/templateFields";
 
 describe("template fields", () => {
@@ -99,5 +104,36 @@ describe("template fields", () => {
     expect(isKnownTemplateVar("{{bogus}}")).toBe(false);
     expect(hasUnclosedTemplateVar("{{date")).toBe(true);
     expect(hasUnclosedTemplateVar("{{date}} ok")).toBe(false);
+  });
+
+  test("preview resolution: filename, folder, clipboard and cursor marks", () => {
+    const out = resolveTemplateVars("{{filename}}|{{folder}}|{{clipboard}}|{{cursor}}|{{cursor}}", "en", "My Note", {
+      filename: "My Note.md",
+      folder: "",
+      clipboardMark: true,
+    });
+    expect(out).toBe(`My Note.md||${TEMPLATE_CLIPBOARD_MARK}|${TEMPLATE_CURSOR_MARK}|`);
+    // Without a context the older sample values stay.
+    expect(resolveTemplateVars("{{filename}} {{folder}}", "en")).toBe("sample-note (vault root)");
+    // Unknown variables stay as written.
+    expect(resolveTemplateVars("{{bogus}}", "en")).toBe("{{bogus}}");
+  });
+
+  test("preview resolution: week and weekday offsets", () => {
+    const week = Number(resolveTemplateVars("{{week}}", "en"));
+    const nextWeek = Number(resolveTemplateVars("{{week:+1w}}", "en"));
+    expect(nextWeek === week + 1 || (week >= 52 && nextWeek === 1)).toBe(true);
+    expect(resolveTemplateVars("{{weekday}}", "en")).not.toBe(
+      resolveTemplateVars("{{weekday:+1d}}", "en"),
+    );
+  });
+
+  test("duplicate naming and file name sanitizing", () => {
+    expect(duplicateTemplateName(["会议纪要"], "会议纪要", "zh")).toBe("会议纪要 副本");
+    expect(duplicateTemplateName(["会议纪要", "会议纪要 副本"], "会议纪要", "zh")).toBe("会议纪要 副本 2");
+    expect(duplicateTemplateName(["Daily", "Daily copy"], "Daily", "en")).toBe("Daily copy 2");
+    expect(sanitizeTemplateFileName("2026-12-28 每日记录")).toBe("2026-12-28 每日记录");
+    expect(sanitizeTemplateFileName("a/b:c")).toBe("a b c");
+    expect(sanitizeTemplateFileName("  ")).toBe("untitled");
   });
 });

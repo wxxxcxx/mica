@@ -17,7 +17,7 @@ use crate::error::MicaError;
 use crate::index::{FileDiagnostic, VaultIndex};
 use crate::model::{NoteId, validate_cover, validate_icon};
 use crate::parse::{extract_frontmatter, frontmatter_raw_map};
-use crate::store::VaultStore;
+use crate::store::{VaultStore, system_time_to_iso8601};
 use crate::trash::{TrashDeleteReport, trash_note};
 
 pub use manage::{copy_template, create_template, save_note_as_template, update_template};
@@ -42,6 +42,9 @@ pub struct TemplateInfo {
     pub icon: Option<String>,
     #[serde(default)]
     pub use_count: u64,
+    /// File modification time (ISO 8601 UTC), for "updated" labels.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub updated_at: Option<String>,
 }
 
 /// Full template details including raw file content.
@@ -79,11 +82,20 @@ pub(super) fn templates_directory(config: &VaultConfig) -> Result<String, MicaEr
     files::templates_directory(config)
 }
 
+/// Modification time of a template file as ISO 8601, when readable.
+pub(super) fn template_updated_at(abs_path: &std::path::Path) -> Option<String> {
+    std::fs::metadata(abs_path)
+        .and_then(|meta| meta.modified())
+        .ok()
+        .map(system_time_to_iso8601)
+}
+
 pub(super) fn template_info_from_content(
     name: &str,
     path: &str,
     content: &str,
     use_count: u64,
+    updated_at: Option<String>,
 ) -> TemplateInfo {
     let extraction = extract_frontmatter(content);
     let frontmatter = extraction.frontmatter;
@@ -109,6 +121,7 @@ pub(super) fn template_info_from_content(
         tags: frontmatter.tags,
         icon: frontmatter.icon,
         use_count,
+        updated_at,
     }
 }
 
@@ -156,6 +169,7 @@ pub fn list_templates_with_diagnostics(
                     &entry.rel_path,
                     &content,
                     use_count,
+                    template_updated_at(&entry.abs_path),
                 ));
             }
             Err(err) => diagnostics.push(FileDiagnostic {
@@ -187,7 +201,13 @@ pub fn get_template(
         .collect();
     let counts = usage::load_counts_lenient(store)?;
     let use_count = counts.get(&entry.name).copied().unwrap_or(0);
-    let info = template_info_from_content(&entry.name, &entry.rel_path, &content, use_count);
+    let info = template_info_from_content(
+        &entry.name,
+        &entry.rel_path,
+        &content,
+        use_count,
+        template_updated_at(&entry.abs_path),
+    );
     Ok(TemplateDetail {
         info,
         content,

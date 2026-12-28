@@ -22,35 +22,49 @@ export function NewNoteModal({
   folder,
   templates,
   busy,
+  presetTemplate,
   onClose,
   onCreate,
   onManageTemplates,
+  onToast,
 }: {
   open: boolean;
   lang: Lang;
   folder: string;
   templates: TemplateInfo[];
   busy?: boolean;
+  /** Preselect this template (gallery "use"); blank stays the default otherwise. */
+  presetTemplate?: string;
   onClose: () => void;
   /** title 为 undefined 时由模板 title_format 生成 */
-  onCreate: (template: string, title: string | undefined) => void;
+  onCreate: (template: string, title: string | undefined, clipboard?: string) => void;
   onManageTemplates?: () => void;
+  onToast?: (text: string, tone?: "info" | "error" | "success") => void;
 }) {
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState("");
+  const [readingClipboard, setReadingClipboard] = useState(false);
   const [previewBody, setPreviewBody] = useState<string | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
 
+  const wasOpenRef = useRef(false);
   useEffect(() => {
-    if (!open) return;
+    // Reset only on the open transition: a background refresh replacing
+    // the templates array must not clear the user's selection.
+    if (!open) {
+      wasOpenRef.current = false;
+      return;
+    }
+    if (wasOpenRef.current) return;
+    wasOpenRef.current = true;
     setQuery("");
-    setSelected("");
+    setSelected(presetTemplate && templates.some((t) => t.name === presetTemplate) ? presetTemplate : "");
     if (window.innerWidth > 767) {
       const timer = window.setTimeout(() => searchRef.current?.focus(), 40);
       return () => window.clearTimeout(timer);
     }
-  }, [open]);
+  }, [open, presetTemplate, templates]);
 
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -89,9 +103,35 @@ export function NewNoteModal({
   }, [open, tpl]);
 
   function confirm() {
-    if (busy) return;
-    if (!tpl) onCreate("", blankTitle);
-    else onCreate(tpl.name, tpl.title_format ? undefined : tpl.name);
+    if (busy || readingClipboard) return;
+    if (!tpl) {
+      onCreate("", blankTitle);
+      return;
+    }
+    const title = tpl.title_format ? undefined : tpl.name;
+    // Only read the clipboard when the template actually leaves a
+    // {{clipboard}} blank; unreadable clipboard creates with it empty.
+    const needsClipboard = /\{\{\s*clipboard\s*\}\}/.test(
+      `${tpl.title_format ?? ""}\n${previewBody ?? ""}`,
+    );
+    if (!needsClipboard) {
+      onCreate(tpl.name, title);
+      return;
+    }
+    if (!navigator.clipboard?.readText) {
+      onCreate(tpl.name, title, "");
+      onToast?.(tr(lang, "没读到剪贴板，{{clipboard}} 已留空", "Could not read the clipboard — {{clipboard}} left empty"), "info");
+      return;
+    }
+    setReadingClipboard(true);
+    void navigator.clipboard
+      .readText()
+      .then((text) => onCreate(tpl.name, title, text || ""))
+      .catch(() => {
+        onCreate(tpl.name, title, "");
+        onToast?.(tr(lang, "没读到剪贴板，{{clipboard}} 已留空", "Could not read the clipboard — {{clipboard}} left empty"), "info");
+      })
+      .finally(() => setReadingClipboard(false));
   }
 
   // Double-clicking the blank option must create a blank note even if a
@@ -159,9 +199,11 @@ export function NewNoteModal({
           <button type="button" className="btn btn-ghost" onClick={onClose}>
             {tr(lang, "取消", "Cancel")}
           </button>
-          <button type="button" className="btn btn-primary" disabled={busy} onClick={confirm}>
+          <button type="button" className="btn btn-primary" disabled={busy || readingClipboard} onClick={confirm}>
             <PenLine className="size-3.5" />
-            {tr(lang, "创建笔记", "Create note")}
+            {readingClipboard
+              ? tr(lang, "读取剪贴板…", "Reading clipboard…")
+              : tr(lang, "创建笔记", "Create note")}
           </button>
         </>
       }

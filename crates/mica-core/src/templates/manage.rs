@@ -6,8 +6,8 @@ use serde_json::{Map, Value};
 
 use super::files;
 use super::{
-    TemplateDetail, TemplateInfo, get_template, template_info_from_content, templates_directory,
-    usage,
+    TemplateDetail, TemplateInfo, get_template, template_info_from_content, template_updated_at,
+    templates_directory, usage,
 };
 use crate::config::VaultConfig;
 use crate::edit::{FrontmatterPatch, json_string_array, update_frontmatter};
@@ -60,6 +60,7 @@ pub fn create_template(
         &rel_path,
         &stored,
         use_count,
+        template_updated_at(&store.root().join(&rel_path)),
     ))
 }
 
@@ -166,5 +167,6 @@ pub fn save_note_as_template(
         &rel_path,
         &stored,
         use_count,
+        template_updated_at(&store.root().join(&rel_path)),
     ))
 }

@@ -74,6 +74,7 @@ export type TemplateInfo = {
   tags: string[];
   icon?: string;
   use_count: number;
+  updated_at?: string;
 };
 
 export type TemplateDetail = TemplateInfo & {
