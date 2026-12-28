@@ -33,6 +33,7 @@ import { buildExtensions, type TiptapEditorProps } from "./build";
 import {
   BlockMenuItems,
   BlockSelectionToolbar,
+  LinkHoverToolbar,
   MobileToolbar,
   SelectionToolbar,
   selectionContainsAtom,
@@ -1383,6 +1384,7 @@ export function TiptapEditor(props: TiptapEditorProps) {
       {!readOnly && (
         <BlockSelectionToolbar editor={editor} ctx={ctx} actions={actions} wrapRef={wrapRef} />
       )}
+      {!readOnly && <LinkHoverToolbar editor={editor} ctx={ctx} wrapRef={wrapRef} />}
       {!readOnly && <TableOverlay editor={editor} ctx={ctx} wrapRef={wrapRef} />}
       <FoldOverlay key={props.notePath} editor={editor} ctx={ctx} wrapRef={wrapRef} />
       {!readOnly && <ListItemOverlay editor={editor} ctx={ctx} wrapRef={wrapRef} />}

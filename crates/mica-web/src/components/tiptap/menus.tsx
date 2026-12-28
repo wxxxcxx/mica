@@ -16,6 +16,7 @@ import {
   Code,
   Copy,
   Ellipsis,
+  ExternalLink,
   Eraser,
   FileCode2,
   Highlighter,
@@ -28,6 +29,7 @@ import {
   ListOrdered,
   ListTodo,
   MoreHorizontal,
+  Pencil,
   Plus,
   Repeat2,
   Quote,
@@ -54,7 +56,8 @@ import {
   type SlashItemDef,
 } from "@/lib/slash";
 import { splitFrontmatter } from "@/lib/markdown";
-import { normalizeLinkHref } from "@/lib/linkSafety";
+import { isSafeHref, normalizeLinkHref } from "@/lib/linkSafety";
+import { linkClickOpens, linkRangeAt, openLinkHref, type LinkRange } from "./linkhover";
 import { scanGuard } from "./guard";
 import { insertPaste } from "./paste";
 import {
@@ -84,6 +87,7 @@ import {
   alignTableColumn,
   blockMarkdown,
   canTurnInto,
+  canTurnIntoBlocks,
   clearTableColumn,
   clearTableRow,
   currentBlock,
@@ -98,6 +102,7 @@ import {
   moveBlock,
   tableAt,
   turnInto,
+  turnIntoBlocks,
   type BlockRef,
   type TurnIntoId,
 } from "./blockops";
@@ -137,12 +142,18 @@ const TURN_INTO: { id: TurnIntoId; zh: string; en: string }[] = [
   { id: "h1", zh: "标题 1", en: "Heading 1" },
   { id: "h2", zh: "标题 2", en: "Heading 2" },
   { id: "h3", zh: "标题 3", en: "Heading 3" },
+  { id: "h4", zh: "标题 4", en: "Heading 4" },
+  { id: "h5", zh: "标题 5", en: "Heading 5" },
+  { id: "h6", zh: "标题 6", en: "Heading 6" },
   { id: "ul", zh: "无序列表", en: "Bulleted list" },
   { id: "ol", zh: "有序列表", en: "Numbered list" },
   { id: "todo", zh: "待办", en: "To-do" },
   { id: "quote", zh: "引用", en: "Quote" },
   { id: "callout", zh: "Callout", en: "Callout" },
   { id: "code", zh: "代码块", en: "Code block" },
+  { id: "math", zh: "公式", en: "Equation" },
+  { id: "divider", zh: "分割线", en: "Divider" },
+  { id: "table", zh: "表格", en: "Table" },
 ];
 
 /** Resolves true only when the text actually reached the clipboard. */
@@ -158,6 +169,33 @@ async function copyText(text: string, ctx: EditorCtx): Promise<boolean> {
   } catch {
     ctx.onToast(tr(ctx.lang, "无法访问剪贴板，请用快捷键", "Clipboard unavailable; use the shortcut"), "error");
     return false;
+  }
+}
+
+/** Batch turn-into with a skipped-count toast (never silent). */
+function runTurnIntoBlocks(
+  editor: Editor,
+  blocks: BlockRef[],
+  id: TurnIntoId,
+  ctx: EditorCtx,
+): void {
+  const result = turnIntoBlocks(editor, blocks, id);
+  if (!result) {
+    ctx.onToast(
+      tr(ctx.lang, "这些块无法转换为该类型", "These blocks cannot turn into that type"),
+      "error",
+    );
+    return;
+  }
+  if (result.skipped > 0) {
+    ctx.onToast(
+      tr(
+        ctx.lang,
+        `已转换 ${result.converted} 个块，${result.skipped} 个无法转换已保留`,
+        `Turned ${result.converted} blocks; ${result.skipped} could not convert and were kept`,
+      ),
+      "info",
+    );
   }
 }
 
@@ -244,6 +282,22 @@ export function BlockMenuItems({
           {tr(ctx.lang, "下移块", "Move down")}
         </Item>
         <Sep />
+        <Sub>
+          <SubTrigger>
+            {tr(ctx.lang, `转换为（${rangeBlocks.length} 个块）`, `Turn into (${rangeBlocks.length} blocks)`)}
+          </SubTrigger>
+          <SubContent>
+            {TURN_INTO.map((entry) => (
+              <Item
+                key={entry.id}
+                disabled={!canTurnIntoBlocks(editor.schema, rangeBlocks, entry.id)}
+                onSelect={() => runTurnIntoBlocks(editor, rangeBlocks, entry.id, ctx)}
+              >
+                {tr(ctx.lang, entry.zh, entry.en)}
+              </Item>
+            ))}
+          </SubContent>
+        </Sub>
         <Item className="text-destructive" onSelect={() => deleteSelectedBlocks(editor)}>
           {tr(ctx.lang, "删除选中块", "Delete selected blocks")}
         </Item>
@@ -656,8 +710,8 @@ export function BlockSelectionToolbar({
           {tr(ctx.lang, `${blocks.length} 个块`, `${blocks.length} blocks`)}
         </span>
       )}
-      {single && (
-        <DropdownMenu>
+      {blocks.length >= 1 && (
+        <DropdownMenu modal={false}>
           <DropdownMenuTrigger asChild>
             <Button
               type="button"
@@ -665,17 +719,33 @@ export function BlockSelectionToolbar({
               size="sm"
               className="h-8 gap-1 px-2"
               aria-label={tr(ctx.lang, "转换为", "Turn into")}
+              onMouseDown={keepSelection}
             >
               <Repeat2 className="size-4" />
               {tr(ctx.lang, "转换", "Turn into")}
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="start" side="bottom" className="mica-block-sheet">
+          <DropdownMenuContent
+            align="start"
+            side="bottom"
+            className="mica-block-sheet"
+            // Turn-into refocuses the editor; Radix returning focus
+            // to the trigger would swallow the next Ctrl+Z.
+            onCloseAutoFocus={(event) => event.preventDefault()}
+          >
             {TURN_INTO.map((entry) => (
               <DropdownMenuItem
                 key={entry.id}
-                disabled={!canTurnInto(editor.schema, single.node, entry.id)}
-                onSelect={() => turnInto(editor, single, entry.id)}
+                disabled={
+                  single
+                    ? !canTurnInto(editor.schema, single.node, entry.id)
+                    : !canTurnIntoBlocks(editor.schema, blocks, entry.id)
+                }
+                onSelect={() =>
+                  single
+                    ? turnInto(editor, single, entry.id)
+                    : runTurnIntoBlocks(editor, blocks, entry.id, ctx)
+                }
               >
                 {tr(ctx.lang, entry.zh, entry.en)}
               </DropdownMenuItem>
@@ -707,7 +777,7 @@ export function BlockSelectionToolbar({
         <Trash2 className="size-4" />
         {tr(ctx.lang, "删除", "Delete")}
       </Button>
-      <DropdownMenu>
+      <DropdownMenu modal={false}>
         <DropdownMenuTrigger asChild>
           <Button
             type="button"
@@ -715,6 +785,7 @@ export function BlockSelectionToolbar({
             size="icon-sm"
             className="h-8 w-8"
             aria-label={tr(ctx.lang, "更多块操作", "More block actions")}
+            onMouseDown={keepSelection}
           >
             <MoreHorizontal className="size-4" />
           </Button>
@@ -1340,6 +1411,9 @@ function runSlash(
     case "h1": chain.setHeading({ level: 1 }).run(); break;
     case "h2": chain.setHeading({ level: 2 }).run(); break;
     case "h3": chain.setHeading({ level: 3 }).run(); break;
+    case "h4": chain.setHeading({ level: 4 }).run(); break;
+    case "h5": chain.setHeading({ level: 5 }).run(); break;
+    case "h6": chain.setHeading({ level: 6 }).run(); break;
     case "p": chain.setParagraph().run(); break;
     case "quote": chain.setBlockquote().run(); break;
     case "divider": chain.setHorizontalRule().run(); break;
@@ -2000,6 +2074,9 @@ export function MobileToolbar({ editor, ctx }: { editor: Editor; ctx: EditorCtx 
     },
   ];
   const turnBlock = panel === "turn" ? currentBlock(editor) : null;
+  // A block-range selection turns as a batch from the same panel.
+  const turnBlocks = panel === "turn" ? selectedBlocks(editor) : [];
+  const batchTurn = turnBlocks.length > 1;
 
   return (
     <BodyPortal>
@@ -2250,6 +2327,13 @@ export function MobileToolbar({ editor, ctx }: { editor: Editor; ctx: EditorCtx 
               const block = currentBlock(editor);
               if (block) deleteBlock(editor, block);
             }, <Trash2 className="size-4" />)}
+            {selectedBlocks(editor).length > 1 &&
+              btn(
+                tr(ctx.lang, "转换为", "Turn into"),
+                () => openPanel("turn"),
+                <Replace className="size-4" />,
+                panel === "turn",
+              )}
             {btn(tr(ctx.lang, "更多操作", "More actions"), () => openPanel("more"), <Ellipsis className="size-4" />, panel === "more")}
           </>
         ) : mode === "table" ? (
@@ -2427,11 +2511,17 @@ export function MobileToolbar({ editor, ctx }: { editor: Editor; ctx: EditorCtx 
                   key={entry.id}
                   type="button"
                   className="mica-mobile-panel-item"
-                  disabled={!turnBlock || !canTurnInto(editor.schema, turnBlock.node, entry.id)}
+                  disabled={
+                    batchTurn
+                      ? !canTurnIntoBlocks(editor.schema, turnBlocks, entry.id)
+                      : !turnBlock || !canTurnInto(editor.schema, turnBlock.node, entry.id)
+                  }
                   onClick={() => {
+                    const blocks = selectedBlocks(editor);
                     const block = currentBlock(editor);
                     closePanel(false);
-                    if (block) turnInto(editor, block, entry.id);
+                    if (blocks.length > 1) runTurnIntoBlocks(editor, blocks, entry.id, ctx);
+                    else if (block) turnInto(editor, block, entry.id);
                     editor.view.focus();
                   }}
                 >
@@ -2444,5 +2534,307 @@ export function MobileToolbar({ editor, ctx }: { editor: Editor; ctx: EditorCtx 
       )}
     </div>
     </BodyPortal>
+  );
+}
+
+// ---------------------------------------------------------- link hover
+/**
+ * Hover toolbar for external (Markdown) links: Open / Copy / Edit /
+ * Remove, floating above the link as an overlay (no layout change).
+ *
+ * Click policy (see linkhover.ts): plain click only places the
+ * caret — editing link text must never navigate away — while
+ * Mod-click, middle click and the Open button open the target in a
+ * new tab. AFFiNE opens on plain click; Mica trades that for a
+ * click that cannot lose the editing position. Touch has no hover:
+ * tapping a link places the caret and the mobile Aa bar edits it.
+ */
+export function LinkHoverToolbar({
+  editor,
+  ctx,
+  wrapRef,
+}: {
+  editor: Editor;
+  ctx: EditorCtx;
+  wrapRef: { current: HTMLDivElement | null };
+}) {
+  const [target, setTarget] = useState<{
+    range: LinkRange;
+    top: number;
+    left: number;
+  } | null>(null);
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState("");
+  const hideTimer = useRef<number | null>(null);
+  const editingRef = useRef(false);
+  editingRef.current = editing;
+  const targetRef = useRef(target);
+  targetRef.current = target;
+  const ctxRef = useRef(ctx);
+  ctxRef.current = ctx;
+
+  useEffect(() => {
+    let dom: HTMLElement;
+    try {
+      dom = editor.view.dom;
+    } catch {
+      return;
+    }
+    const anchorOf = (event: Event): HTMLAnchorElement | null => {
+      const el = event.target as HTMLElement | null;
+      const anchor = el?.closest?.("a[href]") as HTMLAnchorElement | null;
+      if (!anchor || !dom.contains(anchor)) return null;
+      // Wiki links and card/image tools own their click behaviour.
+      if (
+        anchor.dataset.type === "wiki-link" ||
+        anchor.classList.contains("wikilink") ||
+        anchor.closest(".link-card, .mica-image-tools, .mica-link-card-tools")
+      ) {
+        return null;
+      }
+      return anchor;
+    };
+    const cancelHide = () => {
+      if (hideTimer.current !== null) window.clearTimeout(hideTimer.current);
+      hideTimer.current = null;
+    };
+    const scheduleHide = () => {
+      if (editingRef.current) return;
+      cancelHide();
+      hideTimer.current = window.setTimeout(() => setTarget(null), 280);
+    };
+    const showFor = (anchor: HTMLAnchorElement) => {
+      const wrap = wrapRef.current;
+      if (!wrap) return;
+      let range: LinkRange | null = null;
+      try {
+        const pos = editor.view.posAtDOM(anchor, 0);
+        range =
+          linkRangeAt(editor.state.doc, pos + 1) ??
+          linkRangeAt(editor.state.doc, pos);
+      } catch {
+        range = null;
+      }
+      // Fall back to the DOM href when the mark cannot be located
+      // (range stays empty; Edit then refuses rather than guessing).
+      const href = range?.href ?? anchor.getAttribute("href") ?? "";
+      if (!href) return;
+      const wrapRect = wrap.getBoundingClientRect();
+      const rect = anchor.getBoundingClientRect();
+      const top = rect.top - wrapRect.top - 40;
+      const left = Math.max(
+        0,
+        Math.min(rect.left - wrapRect.left, Math.max(0, wrapRect.width - 320)),
+      );
+      cancelHide();
+      setTarget({
+        range: range ?? { from: -1, to: -1, href },
+        top: top < -44 ? rect.bottom - wrapRect.top + 6 : top,
+        left,
+      });
+    };
+    const onMouseOver = (event: MouseEvent) => {
+      const anchor = anchorOf(event);
+      if (anchor) showFor(anchor);
+    };
+    const onMouseOut = (event: MouseEvent) => {
+      const anchor = anchorOf(event);
+      if (!anchor) return;
+      const next = event.relatedTarget as HTMLElement | null;
+      if (next && (anchor.contains(next) || next.closest?.(".mica-link-hover"))) {
+        return;
+      }
+      scheduleHide();
+    };
+    const openHref = (href: string) => {
+      if (!openLinkHref(href)) {
+        ctxRef.current.onToast(
+          tr(ctxRef.current.lang, "不支持的链接协议，未打开", "Unsupported link scheme; not opened"),
+          "error",
+        );
+      }
+    };
+    const onClick = (event: MouseEvent) => {
+      const anchor = anchorOf(event);
+      if (!anchor) return;
+      // The editor is contentEditable, but never let the anchor's
+      // own navigation fire: plain click = caret, Mod-click = open.
+      event.preventDefault();
+      if (linkClickOpens(event)) {
+        event.stopPropagation();
+        openHref(anchor.getAttribute("href") ?? "");
+      }
+    };
+    const onAuxClick = (event: MouseEvent) => {
+      const anchor = anchorOf(event);
+      if (!anchor || event.button !== 1) return;
+      event.preventDefault();
+      openHref(anchor.getAttribute("href") ?? "");
+    };
+    const onScroll = () => {
+      if (!editingRef.current) setTarget(null);
+    };
+    const onTransaction = () => {
+      const current = targetRef.current;
+      if (!current || current.range.from < 0) return;
+      const range = linkRangeAt(editor.state.doc, current.range.from + 1);
+      if (!range || range.href !== current.range.href) {
+        if (!editingRef.current) setTarget(null);
+      }
+    };
+    dom.addEventListener("mouseover", onMouseOver);
+    dom.addEventListener("mouseout", onMouseOut);
+    dom.addEventListener("click", onClick);
+    dom.addEventListener("auxclick", onAuxClick);
+    document.addEventListener("scroll", onScroll, true);
+    editor.on("transaction", onTransaction);
+    return () => {
+      dom.removeEventListener("mouseover", onMouseOver);
+      dom.removeEventListener("mouseout", onMouseOut);
+      dom.removeEventListener("click", onClick);
+      dom.removeEventListener("auxclick", onAuxClick);
+      document.removeEventListener("scroll", onScroll, true);
+      editor.off("transaction", onTransaction);
+      cancelHide();
+    };
+  }, [editor, wrapRef]);
+
+  if (!target) return null;
+  const { range } = target;
+  const close = () => {
+    setEditing(false);
+    setTarget(null);
+  };
+  const applyEdit = () => {
+    const href = normalizeLinkHref(draft);
+    if (!href) {
+      if (draft.trim()) {
+        ctx.onToast(
+          tr(ctx.lang, "不支持的链接协议", "Unsupported link scheme"),
+          "error",
+        );
+      }
+      return;
+    }
+    // Re-validate the range still carries the same link.
+    const now = range.from >= 0 ? linkRangeAt(editor.state.doc, range.from + 1) : null;
+    if (!now || now.href !== range.href || now.from !== range.from || now.to !== range.to) {
+      ctx.onToast(
+        tr(ctx.lang, "链接已变化，未修改", "Link changed; not edited"),
+        "error",
+      );
+      close();
+      return;
+    }
+    const markType = editor.schema.marks.link;
+    const trx = editor.state.tr
+      .removeMark(now.from, now.to, markType)
+      .addMark(now.from, now.to, markType.create({ href }));
+    editor.view.dispatch(trx);
+    editor.view.focus();
+    close();
+  };
+  const removeLink = () => {
+    const now = range.from >= 0 ? linkRangeAt(editor.state.doc, range.from + 1) : null;
+    if (now && now.href === range.href) {
+      editor.view.dispatch(
+        editor.state.tr.removeMark(now.from, now.to, editor.schema.marks.link),
+      );
+      editor.view.focus();
+    }
+    close();
+  };
+  return (
+    <div
+      className="mica-link-hover"
+      role="toolbar"
+      aria-label={tr(ctx.lang, "链接操作", "Link actions")}
+      style={{ top: target.top, left: target.left }}
+      onMouseEnter={() => {
+        if (hideTimer.current !== null) window.clearTimeout(hideTimer.current);
+        hideTimer.current = null;
+      }}
+      onMouseLeave={() => {
+        if (!editing) setTarget(null);
+      }}
+      onMouseDown={(event) => {
+        if (!(event.target as HTMLElement).closest("input")) {
+          event.preventDefault();
+        }
+      }}
+    >
+      {editing ? (
+        <>
+          <Input
+            autoFocus
+            value={draft}
+            className="h-8 w-56"
+            placeholder={tr(ctx.lang, "链接 URL", "Link URL")}
+            aria-label={tr(ctx.lang, "链接 URL", "Link URL")}
+            onChange={(event) => setDraft(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") applyEdit();
+              else if (event.key === "Escape") close();
+              else return;
+              event.preventDefault();
+              event.stopPropagation();
+            }}
+          />
+          <Button type="button" variant="ghost" size="xs" onClick={applyEdit}>
+            {tr(ctx.lang, "确定", "Apply")}
+          </Button>
+          <Button type="button" variant="ghost" size="xs" onClick={close}>
+            {tr(ctx.lang, "取消", "Cancel")}
+          </Button>
+        </>
+      ) : (
+        <>
+          <span className="mica-link-hover-href" title={range.href}>
+            {range.href}
+          </span>
+          <TipButton
+            label={tr(ctx.lang, "打开链接 (Cmd/Ctrl+点击)", "Open link (Cmd/Ctrl+click)")}
+            className="size-8"
+            disabled={!isSafeHref(range.href)}
+            onClick={() => {
+              if (!openLinkHref(range.href)) {
+                ctx.onToast(
+                  tr(ctx.lang, "不支持的链接协议，未打开", "Unsupported link scheme; not opened"),
+                  "error",
+                );
+              }
+            }}
+          >
+            <ExternalLink className="size-4" />
+          </TipButton>
+          <TipButton
+            label={tr(ctx.lang, "复制链接", "Copy link")}
+            className="size-8"
+            onClick={() => void copyText(range.href, ctx)}
+          >
+            <Copy className="size-4" />
+          </TipButton>
+          <TipButton
+            label={tr(ctx.lang, "编辑链接", "Edit link")}
+            className="size-8"
+            disabled={range.from < 0}
+            onClick={() => {
+              setDraft(range.href);
+              setEditing(true);
+            }}
+          >
+            <Pencil className="size-4" />
+          </TipButton>
+          <TipButton
+            label={tr(ctx.lang, "移除链接", "Remove link")}
+            className="size-8"
+            disabled={range.from < 0}
+            onClick={removeLink}
+          >
+            <Unlink className="size-4" />
+          </TipButton>
+        </>
+      )}
+    </div>
   );
 }

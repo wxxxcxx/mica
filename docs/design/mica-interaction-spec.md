@@ -252,6 +252,50 @@ stateDiagram-v2
     Reading --> Reading: tap link / wikilink / tag (navigate), fold toggle
 ```
 
+## Turn into and external links (P2, 2026-12-28)
+
+Turn-into targets, identical in the block menu, floating block
+toolbar, slash `/turn …` entries and the mobile turn panel
+(`menus.tsx` `TURN_INTO`): Paragraph, Heading 1-6, Bulleted /
+Numbered / To-do list, Quote, Callout, Code block, Equation,
+Divider, Table. Slash insert and the mobile insert panel likewise
+offer Heading 4-6 (`lib/slash.ts` `SLASH_ITEMS`; callout/quote
+contexts allow them, table cells do not). Conversion semantics
+(`blockops.ts` `turnIntoNodes`):
+
+| Target | Semantics |
+|---|---|
+| Heading 4-6 | Single-line text blocks only, like H1-H3 |
+| Equation | Plain-text lines become the LaTeX source (paragraph / simple list / quote / callout / code); inline atoms (wiki link, image) refuse rather than drop |
+| Divider | **Empty blocks only** — a divider carries no text, so converting a non-empty block is disabled instead of discarding its text |
+| Table | 2 columns, at least 2 rows; each source paragraph/line lands in the first column of its own row (inline content, marks and atoms preserved), second column empty. One paragraph → 2x2 with the original text in the header cell |
+| (source) Equation | LaTeX lines convert like code lines (paragraph/heading/list/quote/callout/code/table/divider-if-empty) |
+| (source) Divider | Every target starts empty |
+| (source) Table / TOC / link card / embed | Refused: no safe whole-block conversion |
+
+Batch turn: with a block-range selection, the block menu, floating
+toolbar and mobile context bar (turn entry appears for multi-block
+selections) offer the same Turn-into list. Every convertible block
+converts in **one transaction** (one undo), the resulting span
+stays block-selected, and blocks that cannot convert safely are
+left untouched and reported in a toast with converted/skipped
+counts (`blockops.ts` `turnIntoBlocks`, `menus.tsx`
+`runTurnIntoBlocks`) — never a silent half-apply, and never
+all-or-nothing blocking a mostly-convertible selection.
+
+External (Markdown) links (`menus.tsx` `LinkHoverToolbar`,
+`linkhover.ts`):
+
+| Action | Behaviour |
+|---|---|
+| Hover (mouse) | Floating toolbar above the link: href, Open, Copy, Edit (inline URL input, scheme-validated), Remove. Overlay only, no layout change; hides on leave/scroll |
+| Plain click | Places the caret only; **never opens**, so editing link text cannot navigate away |
+| Mod-click (Cmd/Ctrl) / middle click | Opens in a new tab (`noopener,noreferrer`); unsafe schemes (`javascript:` etc.) refuse with a toast |
+| Touch tap | Places the caret; no hover toolbar — the mobile Aa bar edits the link |
+
+Wiki links and link cards keep their own click behaviour and get
+no hover toolbar.
+
 ## Differences from AFFiNE and trade-offs
 
 Only differences evidenced by code comments and the merged
@@ -270,6 +314,9 @@ was not re-verified for this document.
 | Mobile reorder | — (not evidenced) | long-press lift + clone overlay; grip hidden on phones | HTML5 drag never fires for touch; clone (not the block DOM) avoids ProseMirror DOM-observer reverts (`TiptapEditor.tsx` `liftBlock`) |
 | Stationary long-press | — | opens block menu (preserves pre-existing Mica behaviour) | Grip hidden, so menu needs a touch entry |
 | Paragraph Tab indent | indent level on the block model, multiple levels | one level of 2 leading spaces stored as paragraph text; further Tab swallowed | Markdown has no paragraph-indent form: 1-3 leading spaces re-parse as the same paragraph (file-preserved, visible via `white-space: break-spaces`), 4+ becomes an indented code block. External Markdown readers strip the spaces, so the level renders in Mica only (`keymap.ts` `handleTabFallback`) |
+| Link click | opens on plain click (per gap audit B3) | plain click places caret; Mod/middle click or hover Open opens | Editing-first: a click on link text can never lose the editing position; cost is one modifier (`linkhover.ts`) |
+| Turn into Divider | target offered for any block | empty blocks only | Never discards text to make a rule (`blockops.ts` `dividerNode`) |
+| Batch turn into | applies to the selection | convertible blocks convert, others kept + counted in a toast | Mixed selections stay usable without silent loss (`turnIntoBlocks`) |
 | Data model | AFFiNE block store | plain Markdown files remain the only source of truth | Project invariant; every state above is view/selection state only |
 | Reading mode | header toggle, local `isReadOnlyMode`, resets per document, separate from permission `store.readonly` | same shape: header toggle, per-note session state, reset on switch; no permission channel exists in Mica | Reading is a viewing lock against mis-taps, not a stored preference — a persisted lock would surprise the next note (`lib/readingMode.ts`) |
 | Table column widths | AFFiNE persists widths in its block store | session-only drag widths, dropped on save/reload | Markdown tables have no width syntax; inventing one would break the plain-file invariant (B26) |
@@ -290,6 +337,12 @@ was not re-verified for this document.
 - Unit tests: 319 passing (`bun test tests` in
   `crates/mica-web`), typecheck clean, production build clean
   (2026-12-28 merge).
+- Unit tests: 346 passing (`bun test tests` in
+  `crates/mica-web`, incl. 14 new turn-into/link tests in
+  `tests/tiptap-p2-turn-link.test.ts`), typecheck clean
+  (2026-12-28, P2 turn/link branch). Production build was
+  OOM-killed in the shared VM during this branch's verification;
+  headless checks ran against the Vite dev server instead.
 - Headless Chromium (mock API, production `dist`): desktop
   Escape→block-select→ArrowDown→Escape; mobile fresh-load image
   two-stage tap, long-press lift/drag/drop reorder, panel swap at
@@ -319,6 +372,20 @@ was not re-verified for this document.
   `ctx.readOnly` on toggle (checkbox stayed enabled, code caption
   button stayed) — they now re-render on the
   `READONLY_TOGGLE_META` transaction (`useReadOnlyTick`).
+- Headless Chromium (mock API, Vite dev server, P2 turn/link):
+  15/15 — link hover toolbar (Open/Copy/Edit/Remove), plain click
+  places caret without navigating, Mod-click opens a new tab,
+  3-block batch turn to Heading 4 from the floating toolbar with
+  one-undo revert, paragraph→2x2 table with original text in the
+  header cell, slash menu offers Heading 4-6, mobile insert panel
+  offers Heading 4-6/Equation/Divider/Table. Screenshots and
+  `results.json` under `~/workspace/your_files/mica-affine-test/turn-link/`.
+  That check also exposed a pre-existing defect: the floating
+  toolbar's modal Radix menus locked body pointer-events, so the
+  release click landed on `<html>` and closed the menu + cleared
+  the block selection; both menus are now `modal={false}`, the
+  triggers keep the selection on mousedown, and the turn menu
+  does not steal focus back on close (Ctrl+Z reaches the editor).
 - Two merge-time defects found by that check and fixed:
   panel-owned `inputmode="none"` was cleared by tap-model sync;
   `MobileToolbar` effect accessed `editor.view.dom` before mount
