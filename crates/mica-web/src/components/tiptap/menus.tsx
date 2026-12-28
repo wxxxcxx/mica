@@ -518,6 +518,40 @@ export function BlockMenuItems({
 
 
 /**
+ * Pointerdown targets that must not clear a block selection: the
+ * editor wrap itself, plus every editor-owned surface that lives
+ * outside it. Radix menus/dialogs/popovers portal to <body>; the
+ * mobile toolbar (with its panel nested inside) renders through
+ * BodyPortal, so without the exemption tapping its context-bar
+ * copy/delete/more cleared the selection in the capture phase
+ * before the button's click could act on the selected block
+ * (2026-12-28 audit P1-3). The floating block toolbar and the
+ * selection bubble currently mount inside the wrap, but are named
+ * explicitly so moving them to a portal cannot reintroduce the
+ * same bug. Mirrors the tap model's document-click exemption in
+ * tapmodel.ts. Structural types keep the predicate unit-testable
+ * without a DOM.
+ */
+export function pointerDownKeepsBlockSelection(
+  target: unknown,
+  wrap: { contains: (node: never) => boolean } | null,
+): boolean {
+  if (!target) return false;
+  if (wrap?.contains(target as never)) return true;
+  if (typeof target !== "object") return false;
+  const closest = (target as { closest?: unknown }).closest;
+  if (typeof closest !== "function") return false;
+  return Boolean(
+    (closest as (selector: string) => unknown).call(
+      target,
+      "[data-radix-popper-content-wrapper], [role='dialog'], [role='menu'], " +
+        ".mica-mobile-toolbar, .mica-mobile-panel, " +
+        ".mica-block-selection-toolbar, .mica-sel-toolbar",
+    ),
+  );
+}
+
+/**
  * Floating toolbar for a block-range selection (AFFiNE Flag.Block
  * toolbar): the grip click only selects, operations live here.
  * Turn-into (single block), duplicate and delete act directly; the
@@ -547,20 +581,13 @@ export function BlockSelectionToolbar({
     window.addEventListener("resize", bump);
     document.addEventListener("scroll", bump, true);
     // Clicking outside the editor clears the block selection
-    // (AFFiNE: click elsewhere exits BlockSelection). Radix menus
-    // and dialogs portal outside the wrap and must not clear it.
+    // (AFFiNE: click elsewhere exits BlockSelection). Editor-owned
+    // surfaces outside the wrap (Radix portals, the mobile
+    // toolbar) must not clear it — see
+    // pointerDownKeepsBlockSelection.
     const onPointerDown = (event: PointerEvent) => {
       if (!isNodeRangeSelection(editor.state.selection)) return;
-      const target = event.target as HTMLElement | null;
-      if (!target) return;
-      if (wrapRef.current?.contains(target)) return;
-      if (
-        target.closest(
-          "[data-radix-popper-content-wrapper], [role='dialog'], [role='menu']",
-        )
-      ) {
-        return;
-      }
+      if (pointerDownKeepsBlockSelection(event.target, wrapRef.current)) return;
       clearBlockSelection(editor);
     };
     document.addEventListener("pointerdown", onPointerDown, true);
