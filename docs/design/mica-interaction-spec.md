@@ -23,11 +23,46 @@ keyboard and gesture state:
 | `MenuOpen` | Block menu (context menu / floating-toolbar More) open over a block | before opening, `blockops.ts` `ensureMenuSelection` first locates the caret at the click/press point, unless an existing text selection covering that point or a block range covering the block is preserved; atom blocks are left untouched, so the selection may stay elsewhere |
 | `Lifted` (mobile) | Long-press lifted a block; clone overlay floats, drop indicator may show | editor blurred, click suppressed |
 | `PanelOpen` (mobile) | Tool panel swapped with the keyboard at keyboard height | selection preserved, `inputmode="none"`, focus kept |
+| `Reading` | Page-level reading mode: body, title and properties are view-only; links still navigate | editor `editable=false`, blurred; caret/selection saved for restore on exit |
 
 `selectionSuppressesKeyboard` (`components/tiptap/tapmodel.ts`) is
 true exactly in `BlockSelected` and `RenderedSelected`; those states
 keep `inputmode="none"` on phones so focus and toolbars stay while
 the on-screen keyboard stays down.
+
+## Reading mode
+
+Page-level read/edit toggle in the editor header (official shadcn
+`Toggle`, 阅读/Reading ↔ 编辑/Edit), modelled on AFFiNE's header
+toggle (local `isReadOnlyMode`, separate from permission readonly;
+Mica has no permission channel, so this is the only read-only
+state). It is per-note session state in `EditorView`: never
+persisted, reset on note switch, so opening a note always lands
+editable. Reading and source mode are mutually exclusive
+(`lib/readingMode.ts` `resolvePageMode`): entering source clears
+reading, the toggle is disabled while source shows (guarded notes
+included), and leaving source lands in editing, not back in
+reading.
+
+| Current | Action | Condition | Next | Side effects | Evidence |
+|---|---|---|---|---|---|
+| TextEdit / BlockSelected / RenderedSelected / Cleared | header toggle （阅读/Reading) | block editor showing | Reading | pending serialisation flushes; caret/selection saved; `editable=false`, blur (mobile keyboard drops); drag handle, floating `+`, bubble menu, block toolbar, table overlay, list-item tools and mobile keyboard toolbar hidden/unmounted; block menu vetoed (native context menu instead); title read-only, properties fieldset disabled, cover/icon editing hidden/disabled; header bar pinned so the exit stays visible | `EditorView.tsx` `readingMode`, page-actions `Toggle`; `TiptapEditor.tsx` readOnly effect + render gates; `tiptap.scss` `.mica-readonly` |
+| Reading | header toggle （编辑/Edit) | — | TextEdit | `editable=true`; saved selection restored (clamped into the current doc, nearest text position if it landed in an atom) and editor refocused — on phones the keyboard rises, since switching to edit is explicit; scroll position untouched (same DOM, no remount) | `TiptapEditor.tsx` readOnly effect; `lib/readingMode.ts` `clampSelection` |
+| Reading | type / task checkbox / keymap command / NodeView edit | — | Reading (unchanged) | `editable=false` stops typing; every document-changing transaction is additionally filtered at the plugin layer, so programmatic edits (checkbox, caption, callout title, math, link card, code language) cannot land; task checkbox renders disabled, callout title read-only, image tools keep fullscreen only, code head keeps wrap/copy only | `extensions.tsx` `makeReadOnlyGuard` (`filterTransaction`), NodeView `ctx.readOnly` branches; `codeview.tsx` |
+| Reading | click wikilink / note embed / attachment | — | (navigation) | opens the note / downloads on first tap — no select-first stage in reading | `extensions.tsx` `WikiLinkView`, `WikiEmbedMedia` readOnly branches |
+| Reading | click Markdown link | http(s)/mailto/tel | (new tab) | plain click follows the link (editing keeps click-to-place-caret) | `TiptapEditor.tsx` `handleClick`; `lib/readingMode.ts` `readingLinkAction` |
+| Reading | click Markdown link | relative `.md` | (navigation) | opens that note via the wikilink resolver; fragments, unsafe schemes and non-note relatives stay inert | `lib/readingMode.ts` `readingLinkAction` |
+| Reading | click #tag / TOC entry / link card | — | (navigation / scroll) | tag opens the tag page; TOC scrolls without focusing; link card body opens its URL | `extensions.tsx` tag decoration, `TocView`, `LinkCardView` |
+| Reading | fold triangle | — | Reading (fold toggled) | folding is view state and stays available | `overlays.tsx` `FoldOverlay` (not gated) |
+| Reading | source toggle / shortcut | — | Source | reading cleared; leaving source lands in editing | `EditorView.tsx` `enterSourceMode` |
+| Source (incl. guarded) | header toggle | — | Source (unchanged) | toggle disabled with explanatory title; switch to blocks first | `EditorView.tsx` `canToggleReading` |
+| Reading | switch note | — | TextEdit (new note) | reading resets, like AFFiNE's per-document toggle | `EditorView.tsx` note-load effect |
+| Reading | external reload (conflict resolution) | — | Reading (new content) | the replacement transaction carries `EXTERNAL_RELOAD_META`, the one document change the guard lets through | `TiptapEditor.tsx` value effect; `extensions.tsx` `makeReadOnlyGuard` |
+
+Task checkboxes are deliberately not toggleable in reading: a
+check is a document edit plus autosave, and reading exists to make
+mis-taps harmless (AFFiNE's read-only likewise blocks edits; its
+toggle is a viewing mode, not a task surface).
 
 ## Desktop transitions
 
@@ -155,6 +190,12 @@ stateDiagram-v2
     TextEdit --> MenuOpen: right-click
     Cleared --> TextEdit: click text
     Cleared --> BlockSelected: grip click
+    TextEdit --> Reading: header toggle
+    BlockSelected --> Reading: header toggle
+    Cleared --> Reading: header toggle
+    Reading --> TextEdit: header toggle (caret restored, refocus)
+    Reading --> Source: source toggle (reading cleared)
+    Source --> TextEdit: source toggle (never back to Reading)
 ```
 
 Mobile:
@@ -177,6 +218,10 @@ stateDiagram-v2
     Lifted --> MenuOpen: release unmoved
     Lifted --> BlockSelected: drag + release, drop commits (moved block selected, focused)
     Lifted --> Retained: Escape / cancel / 2nd finger, or own-boundary drop (selection unchanged, blurred only)
+    TextEdit --> Reading: header toggle (keyboard + toolbar drop)
+    Cleared --> Reading: header toggle
+    Reading --> TextEdit: header toggle (caret restored, keyboard rises)
+    Reading --> Reading: tap link / wikilink / tag (navigate), fold toggle
 ```
 
 ## Differences from AFFiNE and trade-offs
@@ -198,6 +243,7 @@ was not re-verified for this document.
 | Stationary long-press | — | opens block menu (preserves pre-existing Mica behaviour) | Grip hidden, so menu needs a touch entry |
 | Paragraph Tab indent | indent level on the block model, multiple levels | one level of 2 leading spaces stored as paragraph text; further Tab swallowed | Markdown has no paragraph-indent form: 1-3 leading spaces re-parse as the same paragraph (file-preserved, visible via `white-space: break-spaces`), 4+ becomes an indented code block. External Markdown readers strip the spaces, so the level renders in Mica only (`keymap.ts` `handleTabFallback`) |
 | Data model | AFFiNE block store | plain Markdown files remain the only source of truth | Project invariant; every state above is view/selection state only |
+| Reading mode | header toggle, local `isReadOnlyMode`, resets per document, separate from permission `store.readonly` | same shape: header toggle, per-note session state, reset on switch; no permission channel exists in Mica | Reading is a viewing lock against mis-taps, not a stored preference — a persisted lock would surprise the next note (`lib/readingMode.ts`) |
 
 ## Verification status
 
@@ -219,6 +265,20 @@ was not re-verified for this document.
   multi-line selection indent ±2 spaces, list sink/lift and
   first-item swallow, table cell jump and first-cell Shift-Tab
   swallow.
+- Reading mode (2026-12-28, `fix/p2-reading-toggle`): unit tests
+  345 passing incl. 13 new (`tests/reading-mode.test.ts`),
+  typecheck clean, production build clean. Headless Chromium
+  (mock API, production `dist`) 25/25: desktop toggle,
+  `contenteditable=false`, handle hidden, checkbox disabled and
+  click-inert, typing inert, no block menu, wikilink / relative
+  `.md` / external link navigation, reading→source→blocks,
+  caret restore; mobile toggle visible, keyboard toolbar gone,
+  body tap raises nothing, wikilink tap navigates. Screenshots
+  under `~/workspace/your_files/mica-reading-test/`. One defect
+  found by that check and fixed: React NodeViews did not re-read
+  `ctx.readOnly` on toggle (checkbox stayed enabled, code caption
+  button stayed) — they now re-render on the
+  `READONLY_TOGGLE_META` transaction (`useReadOnlyTick`).
 - Two merge-time defects found by that check and fixed:
   panel-owned `inputmode="none"` was cleared by tap-model sync;
   `MobileToolbar` effect accessed `editor.view.dom` before mount

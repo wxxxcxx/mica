@@ -673,3 +673,24 @@
   .tiptap-doc .mica-code-block pre { padding-top: 52px; }
   .mica-code-caption-edit { top: 52px; }
 }
+
+/* Reading mode (page-level read/edit toggle): editing affordances
+   disappear, view affordances (fold triangles, code copy/wrap,
+   image fullscreen, links) stay. Layout never changes. */
+.mica-readonly .mica-drag-handle,
+.mica-readonly .mica-floating-plus,
+.mica-readonly .mica-resize-handle,
+.mica-readonly .mica-callout-title-menu { display: none !important; }
+.mica-readonly .tiptap-doc .is-empty::before { content: none; }
+.mica-readonly .tiptap-doc .ProseMirror-selectednode,
+.mica-readonly .mica-block-math[data-selected],
+.mica-readonly .mica-embed-image[data-selected] .mica-embed-frame,
+.mica-readonly .mica-file-card-wrap[data-selected] .mica-file-card,
+.mica-readonly .mica-embed-note[data-selected],
+.mica-readonly .mica-link-card-wrap[data-selected] .link-card,
+.mica-readonly .mica-code-block[data-selected] .mermaid-block { outline: none; }
+.mica-readonly .mica-inline-math,
+.mica-readonly .mica-block-math { cursor: default; }
+.mica-readonly .mica-inline-math:hover,
+.mica-readonly .mica-block-math:hover { background: none; }
+.mica-readonly .tiptap-doc a[href] { cursor: pointer; }
