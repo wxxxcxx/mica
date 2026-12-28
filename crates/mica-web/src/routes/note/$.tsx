@@ -1,27 +1,38 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { useAppContext } from "@/app/context";
 import { EditorEmpty, EditorView } from "@/components/EditorView";
-import { EditorSkeleton, useDelayedSkeleton } from "@/components/LoadingSkeleton";
+import { NoteLoadingPreview } from "@/components/NoteLoadingPreview";
+import { findNoteSummary, isNotePending } from "@/lib/noteLoading";
 
 function NotePage() {
   const app = useAppContext();
   const { _splat } = Route.useParams();
   const { note } = app;
   const target = _splat?.replace(/\/+$/, "") ?? "";
-  // The loaded note is not the one the URL names while a fetch is in
-  // flight (first open, or switching notes). Fast loads keep showing
-  // the previous note and swap straight to the new one; only a load
-  // still pending after the skeleton delay shows the placeholder.
-  const pending = app.noteLoading && note?.path !== target;
-  const showSkeleton = useDelayedSkeleton(pending);
-  if (showSkeleton) {
-    return <EditorSkeleton lang={app.lang} pageWidth={app.prefs.pageWidth} />;
+  // Progressive open (design renderNote): while the detail request is
+  // in flight, the properties head renders immediately from the
+  // cached note summary and only the body waits — never the previous
+  // note, a full-page skeleton, or a blank frame. The editor mounts
+  // once the detail lands and its body BlurFades in under the head
+  // that is already on screen.
+  const pending = isNotePending({
+    targetPath: target,
+    loadedPath: note?.path ?? null,
+    noteLoading: app.noteLoading,
+  });
+  if (pending) {
+    return (
+      <NoteLoadingPreview
+        lang={app.lang}
+        prefs={app.prefs}
+        summary={findNoteSummary(app.notes, target)}
+        targetPath={target}
+      />
+    );
   }
   if (!note) {
-    // Still fetching the first note: blank for the delay window rather
-    // than flashing "choose a note"; a settled failure keeps the
-    // empty state (404 already redirects home in the layout).
-    if (pending) return <div className="editor-view" aria-busy="true" />;
+    // Settled without a note (fetch failed; 404 already redirects
+    // home in the layout).
     return <EditorEmpty lang={app.lang} />;
   }
   return (

@@ -28,6 +28,7 @@ import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ProgressiveBlur } from "@/components/ui/progressive-blur";
 import { BlurFade } from "@/components/ui/blur-fade";
+import { Skeleton } from "@/components/ui/skeleton";
 import { HistoryModal } from "@/components/HistoryModal";
 import { NewNoteModal } from "@/components/NewNoteModal";
 import type { SearchScope } from "@/components/SearchPage";
@@ -95,12 +96,18 @@ const LAST_NOTE_KEY = "mica.lastNote.v1";
 function MainTransition({
   children,
   className = "h-full",
+  animate = true,
 }: {
   children: ReactNode;
   className?: string;
+  animate?: boolean;
 }) {
   const reducedMotion = useReducedMotion();
   const [settled, setSettled] = useState(false);
+  // The editor opts out: locally cached note data placeholders the
+  // page immediately, and a whole-page fade from transparent would
+  // hide exactly that data on entry/switch. Only the body fades.
+  if (!animate) return <div className={className}>{children}</div>;
   return (
     <BlurFade
       className={cn(className, settled && "main-transition-settled")}
@@ -180,6 +187,15 @@ export function AppLayout() {
   const [authLoading, setAuthLoading] = useState(true);
   const [dataReady, setDataReady] = useState(false);
   const [noteLoading, setNoteLoading] = useState(false);
+  // Flip to loading in the same render that first names a new note,
+  // not in the fetch effect after paint: the note page keys its
+  // progressive preview off this, and an effect-late flip would paint
+  // one frame of the previous note (or the empty state) first.
+  const [prevEditorSelected, setPrevEditorSelected] = useState<string | null>(null);
+  if (editorSelected !== prevEditorSelected) {
+    setPrevEditorSelected(editorSelected);
+    if (editorSelected) setNoteLoading(true);
+  }
   const [note, setNote] = useState<NoteDetail | null>(null);
   const [notes, setNotes] = useState<NoteSummary[]>([]);
   const [folders, setFolders] = useState<string[]>([]);
@@ -220,6 +236,11 @@ export function AppLayout() {
   const [showScrollProgress, setShowScrollProgress] = useState(false);
   const showScrollProgressRef = useRef(false);
   const editorFlushRef = useRef<(() => Promise<boolean>) | null>(null);
+  // Latest URL-named note, for dropping stale detail responses that
+  // resolve after a switch (the fetch effect cancels its own, but
+  // reloadSelectedNote below has no effect cleanup to cancel with).
+  const editorSelectedRef = useRef(editorSelected);
+  editorSelectedRef.current = editorSelected;
   // Highest history index reached in this session; forward navigation is
   // available while the current index is below it. A push truncates the
   // forward stack, so the maximum resets to the pushed index.
@@ -544,7 +565,11 @@ export function AppLayout() {
     if (!selected) return;
     void apiClient
       .note(selected)
-      .then((detail) => setNote(detail))
+      .then((detail) => {
+        // A switch during the reload wins: landing the old detail
+        // would strand the new note on its preview with no refetch.
+        if (editorSelectedRef.current === detail.path) setNote(detail);
+      })
       .catch(() => undefined);
   }, [selected]);
 
@@ -655,18 +680,30 @@ export function AppLayout() {
   }, [canForward, router]);
 
   const isPrimaryView = PRIMARY_VIEWS.includes(view);
-  // BlurFade replay key for the main area. Editor keys on the loaded
-  // note's path only: saving (new note object, same path) and typing
-  // never retrigger or remount, while switching notes does — after the
-  // router blocker has flushed the previous note. Search query is
-  // deliberately excluded so typing there keeps focus/state.
+  // BlurFade replay key for the main area. The editor key is
+  // constant across notes: switching notes shows the locally cached
+  // summary (title/tags/icon/cover/excerpt) immediately at full
+  // opacity as the placeholder, and only the body fades in when the
+  // detail lands — a per-note key re-faded the whole page from
+  // transparent on every switch, hiding data already on hand; the
+  // editor also opts out of the enter fade entirely (animate=false
+  // below). Search query is deliberately excluded so typing there keeps
+  // focus/state.
   const mainTransitionKey =
     view === "editor"
-      ? `editor:${note?.path ?? editorSelected ?? ""}`
+      ? "editor"
       : view === "files"
         ? `files:${filesDirParam ?? ""}`
         : view;
   const canGoBack = canGoBackInHistory || !isPrimaryView || (view === "files" && !!filesDirParam);
+  // Locally cached summary for the selected note: while its detail is
+  // in flight the shell shows this (title, favorite) instead of the
+  // previous note's, matching the editor's progressive preview.
+  const selectedSummary =
+    note && note.path === selected
+      ? note
+      : (notes.find((item) => item.path === selected) ?? null);
+  const loadedEditorNote = note && note.path === editorSelected ? note : null;
 
   const healthCount = useMemo(() => healthIssueCount(audit), [audit]);
 
@@ -1047,9 +1084,9 @@ export function AppLayout() {
           prefs={prefs}
           theme={resolvedTheme}
           view={view}
-          noteTitle={note?.title}
+          noteTitle={selectedSummary?.title}
           notePath={selected}
-          favorite={note?.favorite}
+          favorite={selectedSummary?.favorite}
           saveState={saveState}
           mobileNavOpen={mobileSidebar}
           sidebarHidden={!sidebarOpen}
@@ -1077,12 +1114,12 @@ export function AppLayout() {
           reindexing={reindexing}
           onLogout={() => void logout()}
           rightOpen={rightOpen}
-          onToggleRight={view === "editor" && note ? () => setRightOpen((value) => !value) : undefined}
+          onToggleRight={view === "editor" ? () => setRightOpen((value) => !value) : undefined}
           onToggleFavorite={
-            view === "editor" && note
+            view === "editor" && loadedEditorNote
               ? () => {
                   void apiClient
-                    .favoriteNote(note.path, !note.favorite)
+                    .favoriteNote(loadedEditorNote.path, !loadedEditorNote.favorite)
                     .then((updated) => {
                       setNote((current) => (current ? { ...current, favorite: updated.favorite } : current));
                       void refreshData();
@@ -1131,16 +1168,41 @@ export function AppLayout() {
             <MainTransition
               key={mainTransitionKey}
               className={view === "files" ? "min-h-full" : "h-full"}
+              animate={view !== "editor"}
             >
               <Outlet />
             </MainTransition>
             </main>
           </div>
 
-          {view === "editor" && note && rightOpen && (
+          {view === "editor" && rightOpen && !loadedEditorNote && (noteLoading || note) && (
+            // Detail in flight: keep the panel's width with a
+            // skeleton instead of showing the previous note's
+            // outline/counts or collapsing the editor column.
+            <aside
+              className="right-panel"
+              aria-busy="true"
+              aria-label={tr(lang, "右侧面板", "Right panel")}
+              data-right-panel-skeleton="true"
+            >
+              <div className="rp-tabs" aria-hidden="true">
+                <Skeleton className="h-[27px] flex-1 rounded-[6px]" />
+                <Skeleton className="h-[27px] flex-1 rounded-[6px]" />
+                <Skeleton className="h-[27px] flex-1 rounded-[6px]" />
+              </div>
+              <div className="rp-scroll" aria-hidden="true">
+                <div className="flex flex-col gap-[12px] pt-[6px]">
+                  {["72%", "88%", "56%", "80%", "64%"].map((w) => (
+                    <Skeleton key={w} style={{ width: w, height: 12 }} />
+                  ))}
+                </div>
+              </div>
+            </aside>
+          )}
+          {view === "editor" && loadedEditorNote && rightOpen && (
             <RightPanel
               lang={lang}
-              note={note}
+              note={loadedEditorNote}
               attachments={attachments}
               onOpenNote={openNote}
               onOpenTag={openTagSearch}

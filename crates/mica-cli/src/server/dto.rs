@@ -199,6 +199,11 @@ pub struct NoteSummaryDto {
     pub icon: Option<String>,
     #[serde(default)]
     pub favorite: bool,
+    /// Plain-text body excerpt from the index, so list caches can
+    /// placeholder a note's body before its detail request lands
+    /// (and home cards can show it without a detail fetch).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub excerpt: String,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub extra: BTreeMap<String, serde_json::Value>,
 }
@@ -273,6 +278,7 @@ impl NoteSummaryDto {
             cover: summary.cover.clone(),
             icon: summary.icon.clone(),
             favorite: summary.favorite,
+            excerpt: summary.excerpt.clone(),
             extra: summary.extra.clone(),
         }
     }
