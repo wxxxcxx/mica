@@ -39,6 +39,7 @@ import { makeSlash } from "./menus";
 import { makeFoldExtension } from "./missing";
 import { makeBlockRangeExtension } from "./selection";
 import { makeTapModel } from "./tapmodel";
+import { makeSurround } from "./surround";
 import { BlockKeys } from "./keymap";
 import { lowlight } from "./languages";
 
@@ -103,6 +104,9 @@ export function buildExtensions(props: TiptapEditorProps, ctxRef: CtxRef) {
     // Mobile tap model: rendered blocks select first (no keyboard),
     // edit on second tap; text blocks edit on first tap (./tapmodel).
     makeTapModel(),
+    // Typing a bracket/quote/backtick over a selection wraps it;
+    // `[[选中]]` converts to a wiki link (./surround).
+    makeSurround(),
     makeTagDecoration(ctxRef),
     makeCompletion(ctxRef),
     makeSlash(ctxRef),

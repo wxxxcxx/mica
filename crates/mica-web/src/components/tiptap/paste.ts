@@ -11,8 +11,11 @@
 // - Markdown: parsed only on strong signals — paired inline delimiters
 //   or block markers — so ordinary prose containing `*_`~[` is not
 //   mangled, while a single line of inline Markdown does parse
+// - a single URL pasted over a text selection links the selected text
+//   instead of replacing it (Notion/AFFiNE behaviour)
 import type { Editor, JSONContent } from "@tiptap/core";
 import { DOMParser as PmDomParser } from "@tiptap/pm/model";
+import { TextSelection } from "@tiptap/pm/state";
 
 // ------------------------------------------------------------------- TSV
 
@@ -374,6 +377,58 @@ function insertHtml(editor: Editor, html: string, inlineOnly: boolean): boolean 
 }
 
 /**
+ * The href when the clipboard text is exactly one URL, else null.
+ * `www.` hosts gain an `https://` scheme and an angle-bracketed
+ * autolink unwraps; only http/https/mailto count, so a pasted
+ * `javascript:` or a sentence containing a URL never links a selection.
+ */
+export function singlePastedUrl(text: string): string | null {
+  let candidate = text.trim();
+  if (candidate.startsWith("<") && candidate.endsWith(">")) {
+    candidate = candidate.slice(1, -1).trim();
+  }
+  if (!candidate || /\s/.test(candidate)) return null;
+  if (/^www\./i.test(candidate)) candidate = `https://${candidate}`;
+  let url: URL;
+  try {
+    url = new URL(candidate);
+  } catch {
+    return null;
+  }
+  if (url.protocol === "mailto:") return url.pathname.includes("@") ? candidate : null;
+  if (url.protocol !== "http:" && url.protocol !== "https:") return null;
+  return url.hostname.includes(".") || url.hostname === "localhost" ? candidate : null;
+}
+
+/**
+ * Paste-a-URL-over-selection: keep the selected text, give it the link
+ * mark. Only a plain-text selection inside one text block links —
+ * atoms, cross-block ranges and code contexts keep the ordinary paste
+ * paths. Returns false when this paste is not a link-the-selection.
+ */
+function linkSelectionWithUrl(editor: Editor, text: string): boolean {
+  const href = singlePastedUrl(text);
+  if (!href) return false;
+  const { selection } = editor.state;
+  if (!(selection instanceof TextSelection) || selection.empty) return false;
+  const { from, to, $from, $to } = selection;
+  if (!$from.sameParent($to) || !$from.parent.isTextblock) return false;
+  let linkable = true;
+  editor.state.doc.nodesBetween(from, to, (node) => {
+    if (node.isInline && !node.isText && node.type.name !== "hardBreak") linkable = false;
+    return linkable;
+  });
+  const link = editor.schema.marks.link;
+  if (!linkable || !link) return false;
+  // addMark replaces any existing link mark on the range; the
+  // selection itself is untouched, so the linked text stays selected.
+  const tr = editor.state.tr.addMark(from, to, link.create({ href }));
+  editor.view.dispatch(tr.scrollIntoView());
+  editor.view.focus();
+  return true;
+}
+
+/**
  * Insert pasted content honouring the drop context. Returns false only
  * for ordinary plain text in a normal context, where the caller should
  * let ProseMirror's default paste run (handlePaste) — menu paste passes
@@ -395,6 +450,11 @@ export function insertPaste(
     editor.view.focus();
     return true;
   }
+
+  // Before TSV/HTML/Markdown handling (a copied link's HTML flavour
+  // must not shadow it), after the plain/code context above. A
+  // collapsed caret falls through to the existing paste behaviour.
+  if (linkSelectionWithUrl(editor, text)) return true;
 
   const tsv = parseTsv(text);
   if (context === "cell") {

@@ -56,6 +56,10 @@ the on-screen keyboard stays down.
 | TextEdit | right-click | — | MenuOpen | caret located from click point first (`ensureMenuSelection`; covering text/block selection preserved, atom block untouched) | `TiptapEditor.tsx` `onContextMenu`, `ContextMenu`; `blockops.ts` `ensureMenuSelection` |
 | RenderedSelected (block math) | click | math is two-stage on every pointer | edit (math editor opens) | desktop keeps old behaviour for other rendered types (`default`) | `tapmodel.ts` `decideTap`; `extensions.tsx` math view |
 | TextEdit | click rendered block (non-math) | desktop pointer | default ProseMirror behaviour | no two-stage on desktop | `tapmodel.ts` `decideTap` |
+| TextEdit | paste a single URL | non-empty plain-text selection inside one text block (not code block / inline code); clipboard is exactly one http/https/mailto URL (`www.` gains `https://`, `<…>` unwraps) | TextEdit (selection unchanged) | selected text kept and given the link mark, replacing any existing href; the HTML flavour of a copied link does not shadow it; collapsed caret, cross-block/atom selections and non-URL pastes keep the existing paste paths | `paste.ts` `insertPaste` → `linkSelectionWithUrl`, `singlePastedUrl` |
+| TextEdit | type opening bracket/quote ``( [ { ' " （ 【 《 〈 「 『 “ ‘ «`` | non-empty selection inside one text block, not code block / inline-code text | TextEdit (selection on inner text) | selection wrapped in the pair instead of replaced; the pair does not inherit the selection's marks; closing characters and collapsed caret type normally | `surround.ts` `surroundTransaction`, `SURROUND_PAIRS` (plugin `handleTextInput`) |
+| TextEdit | type `` ` `` | as above, selection is plain text without a backtick | TextEdit (selection unchanged) | selection becomes inline code (code mark), not literal backticks, so it serialises as a code span | `surround.ts` `surroundTransaction` |
+| TextEdit | type `[` with `[`/`]` already hugging the selection (i.e. `[` typed twice) | selection is plain text and a valid wiki target (no `[]\|#` or newline) | TextEdit (caret after the link) | `[选中]` converts to a `wikiLink` node `[[选中]]`; an invalid target wraps literally as `[[…]]` text instead | `surround.ts` `surroundTransaction` |
 
 ## Mobile transitions
 
@@ -203,6 +207,15 @@ was not re-verified for this document.
   panel-owned `inputmode="none"` was cleared by tap-model sync;
   `MobileToolbar` effect accessed `editor.view.dom` before mount
   and crashed the tree on reload.
+- Paste-link + surround (2026-12-28, `fix/p2-paste-link`): 348 unit
+  tests passing (16 new in `tests/tiptap-p2-paste-link.test.ts`),
+  typecheck clean. Headless Chromium with the real `TiptapEditor`
+  mounted (esbuild harness, CDP input): real-clipboard Ctrl+V of a
+  URL over a selection produced `[文档](https://example.com/docs)`;
+  `（` wrapped a selection; `[` once wrapped literally and twice
+  converted to `[[笔记]]` with a rendered wiki link; backtick made
+  inline code; `(` over code-block and inline-code selections
+  replaced instead of wrapping.
 
 ## Unconfirmed / real-device checklist
 
