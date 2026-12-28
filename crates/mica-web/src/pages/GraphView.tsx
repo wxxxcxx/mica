@@ -13,6 +13,7 @@ import { GraphCanvasSkeleton, PillSkeleton, useDelayedSkeleton } from "@/compone
 import { stepForceLayout, type ForceNodeState } from "@/lib/forceLayout";
 import { errorMessage } from "@/lib/errorMessage";
 import { emptyStateSmallClass } from "@/lib/homeEditorClasses";
+import { Button } from "@/components/ui/button";
 
 export function GraphView() {
   const navigation = useNavigationContext();
@@ -341,17 +342,17 @@ export function GraphView() {
     <div className="graph-view">
       <div className="graph-toolbar">
         <div className="graph-tools">
-          <span className="muted-text">{tr(lang, "全部笔记与标签 · 全部深度", "All notes and tags · full depth")}</span>
-          <button type="button" className="btn btn-outline btn-xs" onClick={() => setLayoutTick((v) => v + 1)}>
+          <span className="muted-text text-[12.5px] text-muted-foreground">{tr(lang, "全部笔记与标签 · 全部深度", "All notes and tags · full depth")}</span>
+          <Button variant="outline" type="button" className="btn btn-outline btn-xs h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto border-[color:var(--border-strong)] bg-card shadow-[var(--shadow-sm)] hover:bg-accent h-[27px] px-2 text-xs" onClick={() => setLayoutTick((v) => v + 1)}>
             <RefreshCw className="size-3.5" /> {tr(lang, "重新布局", "Relayout")}
-          </button>
+          </Button>
         </div>
         <div className="graph-zoom">
-          <button type="button" className="btn btn-ghost btn-xs" aria-label={tr(lang, "放大", "Zoom in")} onClick={() => zoomCenter(1.25)}>+</button>
-          <button type="button" className="btn btn-ghost btn-xs" aria-label={tr(lang, "缩小", "Zoom out")} onClick={() => zoomCenter(0.8)}>−</button>
-          <button type="button" className="btn btn-ghost btn-xs" onClick={() => setTransform(fitTransformRef.current)}>
+          <Button variant="ghost" type="button" className="btn btn-ghost btn-xs h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto hover:bg-[var(--sidebar-hover)] [&.active]:bg-[var(--sidebar-hover)] h-[27px] px-2 text-xs" aria-label={tr(lang, "放大", "Zoom in")} onClick={() => zoomCenter(1.25)}>+</Button>
+          <Button variant="ghost" type="button" className="btn btn-ghost btn-xs h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto hover:bg-[var(--sidebar-hover)] [&.active]:bg-[var(--sidebar-hover)] h-[27px] px-2 text-xs" aria-label={tr(lang, "缩小", "Zoom out")} onClick={() => zoomCenter(0.8)}>−</Button>
+          <Button variant="ghost" type="button" className="btn btn-ghost btn-xs h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto hover:bg-[var(--sidebar-hover)] [&.active]:bg-[var(--sidebar-hover)] h-[27px] px-2 text-xs" onClick={() => setTransform(fitTransformRef.current)}>
             {Math.round(transform.k * 100)}%
-          </button>
+          </Button>
         </div>
         <div className="graph-meta">
           {graph ? (
@@ -361,7 +362,7 @@ export function GraphView() {
           ) : (
             showSkeleton && <PillSkeleton className="h-[16px] w-[120px]" />
           )}
-          {graph?.truncated && <Badge variant="secondary" className="badge amber ml-2">{tr(lang, "已截断", "Truncated")}</Badge>}
+          {graph?.truncated && <Badge variant="secondary" className="badge amber ml-2 inline-flex items-center gap-1 rounded-full bg-secondary px-2 py-[3px] text-[11.5px] leading-none font-medium whitespace-nowrap text-secondary-foreground [&.green]:bg-[rgba(15,123,108,0.13)] [&.green]:text-[#0f7b6c] dark:[&.green]:text-[#4cc2ab] [&.amber]:bg-[rgba(245,158,11,0.15)] [&.amber]:text-[#b45309] dark:[&.amber]:text-[#fbbf24]">{tr(lang, "已截断", "Truncated")}</Badge>}
         </div>
       </div>
       <div className="graph-canvas" ref={canvasRef}>
@@ -417,7 +418,7 @@ export function GraphView() {
                 return (
                   <g
                     key={node.id}
-                    className="graph-node"
+                    className="graph-node cursor-pointer [&_text]:fill-[var(--foreground)] [&_text]:text-[9px] [&_circle]:transition-[r] [&_circle]:duration-150"
                     transform={`translate(${pos.x}, ${pos.y})`}
                     opacity={dim ? 0.22 : 1}
                     onPointerDown={() => {

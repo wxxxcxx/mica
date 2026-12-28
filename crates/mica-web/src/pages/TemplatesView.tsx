@@ -58,6 +58,7 @@ import {
   useDelayedSkeleton,
 } from "@/components/LoadingSkeleton";
 import "./templates.scss";
+import { Button } from "@/components/ui/button";
 
 /**
  * Template management, synced to docs/design/ui-design.html
@@ -598,10 +599,10 @@ export function TemplatesView() {
         }}
       >
         <div className="tple-top">
-          <button type="button" className="btn btn-outline tple-back" onClick={() => setEditing(null)}>
+          <Button variant="outline" type="button" className="btn btn-outline tple-back h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto border-[color:var(--border-strong)] bg-card shadow-[var(--shadow-sm)] hover:bg-accent" onClick={() => setEditing(null)}>
             <ChevronLeft className="size-3.5" />
             {tr(lang, "模板管理", "Templates")}
-          </button>
+          </Button>
           <div className="tple-id">
             <div className="tpl-icon-field">
               <button
@@ -672,9 +673,9 @@ export function TemplatesView() {
           )}
           <div className="tple-top-acts">
             {dirty && (
-              <button
+              <Button variant="ghost"
                 type="button"
-                className="btn btn-ghost"
+                className="btn btn-ghost h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto hover:bg-[var(--sidebar-hover)] [&.active]:bg-[var(--sidebar-hover)]"
                 onClick={() =>
                   setEditing({
                     ...editing,
@@ -685,14 +686,14 @@ export function TemplatesView() {
                 }
               >
                 {tr(lang, "放弃草稿", "Discard draft")}
-              </button>
+              </Button>
             )}
-            <button type="button" className="btn btn-ghost" onClick={() => setEditing(null)}>
+            <Button variant="ghost" type="button" className="btn btn-ghost h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto hover:bg-[var(--sidebar-hover)] [&.active]:bg-[var(--sidebar-hover)]" onClick={() => setEditing(null)}>
               {tr(lang, "取消", "Cancel")}
-            </button>
-            <button type="button" className="btn btn-primary" disabled={saving} onClick={save}>
+            </Button>
+            <Button variant="default" type="button" className="btn btn-primary h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto bg-primary text-primary-foreground shadow-[var(--shadow-sm)] hover:opacity-[0.88]" disabled={saving} onClick={save}>
               {saveLabel}
-            </button>
+            </Button>
           </div>
         </div>
 
@@ -783,7 +784,7 @@ export function TemplatesView() {
                 }}
               >
                 {fields.tags.map((tag) => (
-                  <span key={tag} className="badge tag-badge">
+                  <span key={tag} className="badge tag-badge inline-flex items-center gap-1 rounded-full bg-secondary px-2 py-[3px] text-[11.5px] leading-none font-medium whitespace-nowrap text-secondary-foreground [&.green]:bg-[rgba(15,123,108,0.13)] [&.green]:text-[#0f7b6c] dark:[&.green]:text-[#4cc2ab] [&.amber]:bg-[rgba(245,158,11,0.15)] [&.amber]:text-[#b45309] dark:[&.amber]:text-[#fbbf24] border border-transparent px-[7px] py-0.5 hover:border-[color:var(--border-strong)] [&>span]:text-[10px] [&>span]:text-muted-foreground [&.tier-xl]:text-[13px] [&.tier-lg]:text-xs [&.tier-md]:text-[11.5px] [&.tier-sm]:text-[10.5px] [&.active]:bg-primary [&.active]:text-primary-foreground">
                     #{tag}
                     <button
                       type="button"
@@ -880,7 +881,7 @@ export function TemplatesView() {
                         </span>
                         <span className="v">
                           {fields.tags.map((tag) => (
-                            <span key={tag} className="badge tag-badge">
+                            <span key={tag} className="badge tag-badge inline-flex items-center gap-1 rounded-full bg-secondary px-2 py-[3px] text-[11.5px] leading-none font-medium whitespace-nowrap text-secondary-foreground [&.green]:bg-[rgba(15,123,108,0.13)] [&.green]:text-[#0f7b6c] dark:[&.green]:text-[#4cc2ab] [&.amber]:bg-[rgba(245,158,11,0.15)] [&.amber]:text-[#b45309] dark:[&.amber]:text-[#fbbf24] border border-transparent px-[7px] py-0.5 hover:border-[color:var(--border-strong)] [&>span]:text-[10px] [&>span]:text-muted-foreground [&.tier-xl]:text-[13px] [&.tier-lg]:text-xs [&.tier-md]:text-[11.5px] [&.tier-sm]:text-[10.5px] [&.active]:bg-primary [&.active]:text-primary-foreground">
                               #{tag}
                             </span>
                           ))}
@@ -1006,12 +1007,12 @@ export function TemplatesView() {
         </div>
 
         <div className="tple-foot">
-          <button type="button" className="btn btn-outline" onClick={() => setEditing(null)}>
+          <Button variant="outline" type="button" className="btn btn-outline h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto border-[color:var(--border-strong)] bg-card shadow-[var(--shadow-sm)] hover:bg-accent" onClick={() => setEditing(null)}>
             {tr(lang, "取消", "Cancel")}
-          </button>
-          <button type="button" className="btn btn-primary" disabled={saving} onClick={save}>
+          </Button>
+          <Button variant="default" type="button" className="btn btn-primary h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto bg-primary text-primary-foreground shadow-[var(--shadow-sm)] hover:opacity-[0.88]" disabled={saving} onClick={save}>
             {saveLabel}
-          </button>
+          </Button>
         </div>
       </div>
     );
@@ -1057,9 +1058,9 @@ export function TemplatesView() {
             )}
           </p>
           <p className="tpl-empty-acts">
-            <button type="button" className="btn btn-primary" onClick={openNew}>
+            <Button variant="default" type="button" className="btn btn-primary h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto bg-primary text-primary-foreground shadow-[var(--shadow-sm)] hover:opacity-[0.88]" onClick={openNew}>
               {tr(lang, "新建模板", "New template")}
-            </button>
+            </Button>
           </p>
         </div>
       )}
@@ -1072,9 +1073,9 @@ export function TemplatesView() {
           <h3>{tr(lang, "没有符合条件的模板", "No templates match")}</h3>
           <p>{tr(lang, "换个关键词，或清除搜索试试。", "Try another keyword, or clear the search.")}</p>
           <p className="tpl-empty-acts">
-            <button type="button" className="btn btn-outline" onClick={() => setQuery("")}>
+            <Button variant="outline" type="button" className="btn btn-outline h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto border-[color:var(--border-strong)] bg-card shadow-[var(--shadow-sm)] hover:bg-accent" onClick={() => setQuery("")}>
               {tr(lang, "清除搜索", "Clear search")}
-            </button>
+            </Button>
           </p>
         </div>
       )}
@@ -1194,15 +1195,15 @@ function TemplateCard({
           }}
         >
           <DropdownMenuTrigger asChild>
-            <button
+            <Button variant="ghost" size="icon"
               type="button"
-              className="icon-btn tpl-sc-more"
+              className="icon-btn tpl-sc-more size-[30px] shrink-0 rounded-md text-muted-foreground transition-[background-color,color] duration-150 hover:bg-[var(--sidebar-hover)] hover:text-foreground disabled:opacity-40 [&.on]:text-[var(--brand3)] [&_svg:not([class*='size-'])]:size-auto"
               aria-label={tr(lang, "更多操作", "More actions")}
               title={tr(lang, "更多操作", "More actions")}
               onClick={(event) => event.stopPropagation()}
             >
               <MoreHorizontal className="size-4" />
-            </button>
+            </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-[220px]" onClick={(event) => event.stopPropagation()}>
             <DropdownMenuLabel className="truncate">{tpl.name}</DropdownMenuLabel>
@@ -1235,7 +1236,7 @@ function TemplateCard({
         {tpl.tags.length > 0 && (
           <div className="tpl-proof-tags">
             {tpl.tags.map((tag) => (
-              <span key={tag} className="badge tag-badge">
+              <span key={tag} className="badge tag-badge inline-flex items-center gap-1 rounded-full bg-secondary px-2 py-[3px] text-[11.5px] leading-none font-medium whitespace-nowrap text-secondary-foreground [&.green]:bg-[rgba(15,123,108,0.13)] [&.green]:text-[#0f7b6c] dark:[&.green]:text-[#4cc2ab] [&.amber]:bg-[rgba(245,158,11,0.15)] [&.amber]:text-[#b45309] dark:[&.amber]:text-[#fbbf24] border border-transparent px-[7px] py-0.5 hover:border-[color:var(--border-strong)] [&>span]:text-[10px] [&>span]:text-muted-foreground [&.tier-xl]:text-[13px] [&.tier-lg]:text-xs [&.tier-md]:text-[11.5px] [&.tier-sm]:text-[10.5px] [&.active]:bg-primary [&.active]:text-primary-foreground">
                 #{tag}
               </span>
             ))}
@@ -1259,19 +1260,19 @@ function TemplateCard({
               ` · Updated ${formatDisplay(tpl.updated_at, prefs)}`,
             )}
         </span>
-        <button
+        <Button variant="ghost"
           type="button"
-          className="btn btn-ghost"
+          className="btn btn-ghost h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto hover:bg-[var(--sidebar-hover)] [&.active]:bg-[var(--sidebar-hover)]"
           onClick={(event) => {
             event.stopPropagation();
             onEdit();
           }}
         >
           {tr(lang, "编辑", "Edit")}
-        </button>
-        <button
+        </Button>
+        <Button variant="default"
           type="button"
-          className="btn btn-primary"
+          className="btn btn-primary h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto bg-primary text-primary-foreground shadow-[var(--shadow-sm)] hover:opacity-[0.88]"
           onClick={(event) => {
             event.stopPropagation();
             onUse();
@@ -1279,7 +1280,7 @@ function TemplateCard({
         >
           <PenLine className="size-3.5" />
           {tr(lang, "用此新建", "Use template")}
-        </button>
+        </Button>
       </div>
     </article>
   );

@@ -12,6 +12,7 @@ import { errorMessage } from "@/lib/errorMessage";
 import { ConfirmModal, Lens, Modal, SettingSelect } from "@/components/ui";
 import { AttachmentsSkeleton, useDelayedSkeleton } from "@/components/LoadingSkeleton";
 import { emptyIconClass, emptyStateSmallClass } from "@/lib/homeEditorClasses";
+import { Button } from "@/components/ui/button";
 
 export function AttachmentsView() {
   const vault = useVaultContext();
@@ -88,30 +89,30 @@ export function AttachmentsView() {
         </div>
         <div className="utility-actions">
           <input ref={inputRef} type="file" multiple hidden onChange={(e) => void upload(e.target.files)} />
-          <button type="button" className="btn btn-primary" onClick={() => inputRef.current?.click()}>
+          <Button variant="default" type="button" className="btn btn-primary h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto bg-primary text-primary-foreground shadow-[var(--shadow-sm)] hover:opacity-[0.88]" onClick={() => inputRef.current?.click()}>
             <Upload className="size-3.5" /> {tr(lang, "上传附件", "Upload")}
-          </button>
-          <button type="button" className="btn btn-outline" disabled={orphanCount === 0} onClick={() => setCleanupConfirm(true)}>
+          </Button>
+          <Button variant="outline" type="button" className="btn btn-outline h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto border-[color:var(--border-strong)] bg-card shadow-[var(--shadow-sm)] hover:bg-accent" disabled={orphanCount === 0} onClick={() => setCleanupConfirm(true)}>
             <Trash2 className="size-3.5" /> {tr(lang, `清理孤儿（${orphanCount}）`, `Clean orphans (${orphanCount})`)}
-          </button>
+          </Button>
         </div>
       </div>
       {missing.length > 0 && (
         <div className="missing-assets-summary" role="status">
           <strong>{tr(lang, `缺失附件 ${missing.length} 个`, `${missing.length} missing attachment(s)`)}</strong>
-          <span className="muted-text">
+          <span className="muted-text text-[12.5px] text-muted-foreground">
             {tr(lang, "笔记引用了不存在的文件：", "Notes reference files that do not exist:")}
           </span>
           {missing.slice(0, 6).map((item) => (
             <span key={item.id} className="missing-asset-item">
               <span className="mono">{item.target}</span>
-              <button type="button" className="link-btn mono text-xs" onClick={() => onOpenNote(item.source_id)}>
+              <Button variant="link" type="button" className="link-btn mono text-xs h-auto gap-[3px] p-0 font-normal text-[var(--link)] hover:text-[var(--link)] hover:underline [&_svg:not([class*='size-'])]:size-auto" onClick={() => onOpenNote(item.source_id)}>
                 {item.source_id}
-              </button>
+              </Button>
             </span>
           ))}
           {missing.length > 6 && (
-            <span className="muted-text">{tr(lang, `等 ${missing.length} 个，详见库健康`, `and ${missing.length - 6} more — see Vault health`)}</span>
+            <span className="muted-text text-[12.5px] text-muted-foreground">{tr(lang, `等 ${missing.length} 个，详见库健康`, `and ${missing.length - 6} more — see Vault health`)}</span>
           )}
         </div>
       )}
@@ -144,7 +145,7 @@ export function AttachmentsView() {
         <button type="button" className={cn("chip-btn", orphansOnly && "active")} onClick={() => setOrphansOnly(true)}>
           {tr(lang, "仅孤儿", "Orphans")} {orphanCount}
         </button>
-        <span className="muted-text self-center">{tr(lang, `被引用 ${referencedCount}`, `${referencedCount} referenced`)}</span>
+        <span className="muted-text self-center text-[12.5px] text-muted-foreground">{tr(lang, `被引用 ${referencedCount}`, `${referencedCount} referenced`)}</span>
       </div>
       {showSkeleton && <AttachmentsSkeleton />}
       {!loading && visible.length === 0 && (
@@ -178,16 +179,16 @@ export function AttachmentsView() {
               {item.referenced_by.length > 0 && (
                 <div className="attachment-refs">
                   {item.referenced_by.map((ref) => (
-                    <button key={ref} type="button" className="link-btn mono text-xs" onClick={() => onOpenNote(ref)}>
+                    <Button variant="link" key={ref} type="button" className="link-btn mono text-xs h-auto gap-[3px] p-0 font-normal text-[var(--link)] hover:text-[var(--link)] hover:underline [&_svg:not([class*='size-'])]:size-auto" onClick={() => onOpenNote(ref)}>
                       {ref}
-                    </button>
+                    </Button>
                   ))}
                 </div>
               )}
             </div>
-            <button type="button" className="btn btn-ghost btn-xs" onClick={() => setDeleteItem(item)}>
+            <Button variant="ghost" type="button" className="btn btn-ghost btn-xs h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto hover:bg-[var(--sidebar-hover)] [&.active]:bg-[var(--sidebar-hover)] h-[27px] px-2 text-xs" onClick={() => setDeleteItem(item)}>
               <Trash2 className="size-3.5" />
-            </button>
+            </Button>
           </div>
         ))}
       </div>
@@ -224,7 +225,7 @@ export function AttachmentsView() {
         {previewItem && (
           <div className="attachment-preview">
             <Lens className="preview-lens" src={assetUrl(previewItem.path)} alt={previewItem.path} />
-            <p className="muted-text mt-2">
+            <p className="muted-text mt-2 text-[12.5px] text-muted-foreground">
               {previewItem.kind} · {formatBytes(previewItem.size)}
               {previewItem.modified ? ` · ${formatDateTime(previewItem.modified, prefs)}` : ""}
             </p>

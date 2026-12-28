@@ -45,7 +45,7 @@ export function MainTransition({
   if (!animate) return <div className={className}>{children}</div>;
   return (
     <BlurFade
-      className={cn(className, settled && "main-transition-settled")}
+      className={cn(className, settled && "main-transition-settled [filter:none]!")}
       duration={reducedMotion ? 0 : 0.36}
       offset={reducedMotion ? 0 : 6}
       blur={reducedMotion ? "0px" : "6px"}

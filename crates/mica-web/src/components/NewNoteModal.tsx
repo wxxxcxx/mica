@@ -9,6 +9,7 @@ import { stripFrontmatter } from "@/lib/markdown";
 import { resolveTemplateVars } from "@/lib/templateFields";
 import { Modal } from "./ui";
 import { DelayedSkeleton, PreviewLinesSkeleton } from "@/components/LoadingSkeleton";
+import { Button } from "@/components/ui/button";
 
 /**
  * 新建笔记（设计稿 openTemplatePicker）：先选模板，空白笔记默认选中；
@@ -183,24 +184,24 @@ export function NewNoteModal({
       footer={
         <>
           {onManageTemplates && (
-            <button
+            <Button variant="ghost"
               type="button"
-              className="btn btn-ghost tpl-pick-manage"
+              className="btn btn-ghost tpl-pick-manage h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto hover:bg-[var(--sidebar-hover)] [&.active]:bg-[var(--sidebar-hover)]"
               onClick={onManageTemplates}
             >
               <LayoutTemplate className="size-3.5" />
               {t("模板管理", "Templates")}
-            </button>
+            </Button>
           )}
-          <button type="button" className="btn btn-ghost" onClick={onClose}>
+          <Button variant="ghost" type="button" className="btn btn-ghost h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto hover:bg-[var(--sidebar-hover)] [&.active]:bg-[var(--sidebar-hover)]" onClick={onClose}>
             {t("取消", "Cancel")}
-          </button>
-          <button type="button" className="btn btn-primary" disabled={busy || readingClipboard} onClick={confirm}>
+          </Button>
+          <Button variant="default" type="button" className="btn btn-primary h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto bg-primary text-primary-foreground shadow-[var(--shadow-sm)] hover:opacity-[0.88]" disabled={busy || readingClipboard} onClick={confirm}>
             <PenLine className="size-3.5" />
             {readingClipboard
               ? t("读取剪贴板…", "Reading clipboard…")
               : t("创建笔记", "Create note")}
-          </button>
+          </Button>
         </>
       }
     >
@@ -288,7 +289,7 @@ export function NewNoteModal({
                         </span>
                         <span className="v">
                           {tpl.tags.map((tag) => (
-                            <span key={tag} className="badge">
+                            <span key={tag} className="badge inline-flex items-center gap-1 rounded-full bg-secondary px-2 py-[3px] text-[11.5px] leading-none font-medium whitespace-nowrap text-secondary-foreground [&.green]:bg-[rgba(15,123,108,0.13)] [&.green]:text-[#0f7b6c] dark:[&.green]:text-[#4cc2ab] [&.amber]:bg-[rgba(245,158,11,0.15)] [&.amber]:text-[#b45309] dark:[&.amber]:text-[#fbbf24]">
                               #{tag}
                             </span>
                           ))}
@@ -388,7 +389,7 @@ function TemplateOption({
       <span className="o-main">
         <span className="o-t">
           <span>{name}</span>
-          {isBlank && <span className="badge">{defaultLabel}</span>}
+          {isBlank && <span className="badge inline-flex items-center gap-1 rounded-full bg-secondary px-2 py-[3px] text-[11.5px] leading-none font-medium whitespace-nowrap text-secondary-foreground [&.green]:bg-[rgba(15,123,108,0.13)] [&.green]:text-[#0f7b6c] dark:[&.green]:text-[#4cc2ab] [&.amber]:bg-[rgba(245,158,11,0.15)] [&.amber]:text-[#b45309] dark:[&.amber]:text-[#fbbf24]">{defaultLabel}</span>}
         </span>
         {desc && <span className="o-d">{desc}</span>}
       </span>

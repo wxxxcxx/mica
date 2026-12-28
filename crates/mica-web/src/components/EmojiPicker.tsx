@@ -3,6 +3,7 @@ import { Dices, Trash2 } from "lucide-react";
 import { useTranslation } from "@/app/preferences";
 import { cn } from "@/lib/utils";
 import { EMOJI_CATEGORIES, randomEmoji } from "@/lib/presets";
+import { Button } from "@/components/ui/button";
 
 /** Shared emoji picker: category tabs, grid, random, custom text, remove. */
 export function EmojiPicker({
@@ -72,10 +73,10 @@ export function EmojiPicker({
           }}
         />
         {onRemove && value && (
-          <button type="button" className="btn btn-ghost btn-xs" onClick={onRemove}>
+          <Button variant="ghost" type="button" className="btn btn-ghost btn-xs h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto hover:bg-[var(--sidebar-hover)] [&.active]:bg-[var(--sidebar-hover)] h-[27px] px-2 text-xs" onClick={onRemove}>
             <Trash2 className="size-3.5" />
             {t("移除", "Remove")}
-          </button>
+          </Button>
         )}
       </div>
     </div>

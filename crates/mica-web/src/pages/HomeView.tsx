@@ -61,6 +61,7 @@ import {
   subClass,
   tagCountClass,
 } from "@/lib/homeEditorClasses";
+import { Button } from "@/components/ui/button";
 
 export function HomeView() {
   const vault = useVaultContext();
@@ -141,12 +142,12 @@ export function HomeView() {
             )}
           </p>
           <div className={emptyActionsClass}>
-            <RippleButton type="button" className="btn btn-primary ripple-btn" onClick={onNewNote}>
+            <RippleButton type="button" className="btn btn-primary ripple-btn h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto bg-primary text-primary-foreground shadow-[var(--shadow-sm)] hover:opacity-[0.88]" onClick={onNewNote}>
               <FilePlus2 className="size-4" /> {tr(lang, "新建第一篇", "New note")}
             </RippleButton>
-            <button type="button" className="btn btn-outline" onClick={() => onNavigate("inbox")}>
+            <Button variant="outline" type="button" className="btn btn-outline h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto border-[color:var(--border-strong)] bg-card shadow-[var(--shadow-sm)] hover:bg-accent" onClick={() => onNavigate("inbox")}>
               <Inbox className="size-4" /> {tr(lang, "去收件箱捕获", "Open inbox")}
-            </button>
+            </Button>
           </div>
         </div>
       </div>
@@ -187,9 +188,9 @@ export function HomeView() {
           <h2 className={secHClass}>
             <Clock className="size-4" /> {tr(lang, "最近编辑", "Recently edited")}
             <span className="sp flex-1" />
-            <button
+            <Button variant="ghost"
               type="button"
-              className={cn("btn btn-ghost btn-xs", secHBtnClass)}
+              className={cn("btn btn-ghost btn-xs h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto hover:bg-[var(--sidebar-hover)] [&.active]:bg-[var(--sidebar-hover)] h-[27px] px-2 text-xs", secHBtnClass)}
               onClick={() => {
                 // Phone: all notes is the files page. Wider: the
                 // sidebar tree is resident, so jump via search.
@@ -198,7 +199,7 @@ export function HomeView() {
               }}
             >
               {tr(lang, "全部笔记", "All notes")} <ArrowRight className="size-3.5" />
-            </button>
+            </Button>
           </h2>
           <div className={cardGridClass}>
             {recent.map((note, index) => (
@@ -235,7 +236,7 @@ export function HomeView() {
                 )}
                 <div className={mcMetaClass}>
                   {note.tags.slice(0, 2).map((tag) => (
-                    <span key={tag} className="tag-badge tier-sm">
+                    <span key={tag} className="tag-badge tier-sm inline-flex items-center gap-1 rounded-full border border-transparent bg-secondary px-[7px] py-0.5 text-[11.5px] whitespace-nowrap text-secondary-foreground hover:border-[color:var(--border-strong)] [&>span]:text-[10px] [&>span]:text-muted-foreground [&.tier-xl]:text-[13px] [&.tier-lg]:text-xs [&.tier-md]:text-[11.5px] [&.tier-sm]:text-[10.5px] [&.active]:bg-primary [&.active]:text-primary-foreground">
                       #{tag}
                     </span>
                   ))}
@@ -250,12 +251,12 @@ export function HomeView() {
           <h2 className={cn(secHClass, "sec-h-tags mt-[30px]")}>
             <Tag className="size-4" /> {tr(lang, "热门标签", "Popular tags")}
           </h2>
-          <div className={homeTagCloudClass}>
+          <div className={cn("tag-cloud flex flex-wrap gap-1 px-1.5 pt-0.5 pb-1.5", homeTagCloudClass)}>
             {(showAllTags ? sortedTags : sortedTags.slice(0, 6)).map((tag) => (
               <button
                 key={tag.tag}
                 type="button"
-                className={cn("tag-badge tier-md", homeTagBadgeClass)}
+                className={cn("tag-badge tier-md inline-flex items-center gap-1 rounded-full border border-transparent bg-secondary px-[7px] py-0.5 text-[11.5px] whitespace-nowrap text-secondary-foreground hover:border-[color:var(--border-strong)] [&>span]:text-[10px] [&>span]:text-muted-foreground [&.tier-xl]:text-[13px] [&.tier-lg]:text-xs [&.tier-md]:text-[11.5px] [&.tier-sm]:text-[10.5px] [&.active]:bg-primary [&.active]:text-primary-foreground", homeTagBadgeClass)}
                 title={`#${tag.tag} · ${tr(lang, `${tag.count} 篇`, `${tag.count} notes`)}`}
                 aria-label={`${tr(lang, "搜索标签", "Search tag")} #${tag.tag}，${tr(lang, `${tag.count} 篇`, `${tag.count} notes`)}`}
                 onClick={() => onOpenTag(tag.tag)}
@@ -266,7 +267,7 @@ export function HomeView() {
             {sortedTags.length > 6 && (
               <button
                 type="button"
-                className={cn("tag-badge tier-md tag-cloud-more", homeTagBadgeClass)}
+                className={cn("tag-badge tier-md inline-flex items-center gap-1 rounded-full border border-transparent bg-secondary px-[7px] py-0.5 text-[11.5px] whitespace-nowrap text-secondary-foreground hover:border-[color:var(--border-strong)] [&>span]:text-[10px] [&>span]:text-muted-foreground [&.tier-xl]:text-[13px] [&.tier-lg]:text-xs [&.tier-md]:text-[11.5px] [&.tier-sm]:text-[10.5px] [&.active]:bg-primary [&.active]:text-primary-foreground border-dashed border-[color:var(--border-strong)] text-muted-foreground", "tag-cloud-more", homeTagBadgeClass)}
                 aria-expanded={showAllTags}
                 onClick={() => setShowAllTags((v) => !v)}
               >
@@ -275,7 +276,7 @@ export function HomeView() {
                   : tr(lang, `更多 +${sortedTags.length - 6}`, `More +${sortedTags.length - 6}`)}
               </button>
             )}
-            {tags.length === 0 && <span className="muted-text">{tr(lang, "还没有标签", "No tags yet")}</span>}
+            {tags.length === 0 && <span className="muted-text text-[12.5px] text-muted-foreground">{tr(lang, "还没有标签", "No tags yet")}</span>}
           </div>
         </div>
 
@@ -285,7 +286,7 @@ export function HomeView() {
           </h2>
           <div className={favListClass}>
             {favorites.length === 0 && (
-              <span className="muted-text">{tr(lang, "还没有收藏，点笔记右上角的星标收藏", "No favorites yet — star a note to pin it here")}</span>
+              <span className="muted-text text-[12.5px] text-muted-foreground">{tr(lang, "还没有收藏，点笔记右上角的星标收藏", "No favorites yet — star a note to pin it here")}</span>
             )}
             {favorites.map((note) => (
               <button
@@ -302,19 +303,19 @@ export function HomeView() {
               </button>
             ))}
           </div>
-          <div className={homeIndexCardClass}>
+          <div className={cn("index-card home-index-card mx-0.5 my-1.5 flex w-full flex-col gap-1.5 rounded-[9px] border border-[color:var(--border)] bg-card px-2.5 py-[9px] text-left text-xs shadow-[var(--shadow-sm)]", homeIndexCardClass)}>
             <div className={homeIndexRowClass}>
-              <span className="dot-live" />
+              <span className="dot-live size-[7px] shrink-0 rounded-full bg-[#0f7b6c] [&.busy]:animate-[dot-pulse_1.2s_infinite] [&.busy]:bg-[var(--brand1)] [&.warn]:bg-[var(--brand3)]" />
               <span className="font-semibold">{tr(lang, "文件变化自动更新中", "Watching file changes")}</span>
             </div>
             <div className={healthCardSubClass}>
               {tr(lang, "变化自动纳入 · 需要时手动重建", "Changes update automatically · rebuild when needed")}
             </div>
           </div>
-          <button type="button" className={homeHealthCardClass} onClick={() => onNavigate("health")}>
+          <button type="button" className={cn("index-card health-card home-health-card mx-0.5 my-1.5 flex w-full flex-col gap-1.5 rounded-[9px] border border-[color:var(--border)] bg-card px-2.5 py-[9px] text-left text-xs shadow-[var(--shadow-sm)]", homeHealthCardClass)} onClick={() => onNavigate("health")}>
             <span className={healthRowClass}>
               <span className="font-semibold">{tr(lang, "库健康", "Vault health")}</span>
-              <Badge variant="secondary" className={cn("badge", healthTotal ? "amber" : "green")}>
+              <Badge variant="secondary" className={cn("badge inline-flex items-center gap-1 rounded-full bg-secondary px-2 py-[3px] text-[11.5px] leading-none font-medium whitespace-nowrap text-secondary-foreground [&.green]:bg-[rgba(15,123,108,0.13)] [&.green]:text-[#0f7b6c] dark:[&.green]:text-[#4cc2ab] [&.amber]:bg-[rgba(245,158,11,0.15)] [&.amber]:text-[#b45309] dark:[&.amber]:text-[#fbbf24]", healthTotal ? "amber" : "green")}>
                 {healthTotal ? tr(lang, `${healthTotal} 项待处理`, `${healthTotal} item(s)`) : tr(lang, "无问题", "All clear")}
               </Badge>
             </span>
@@ -370,7 +371,7 @@ function StatCard({
       </div>
       <span
         className={cn(
-          "badge",
+          "badge stat-delta inline-flex items-center gap-1 rounded-full bg-secondary px-2 py-[3px] text-[11.5px] leading-none font-medium whitespace-nowrap text-secondary-foreground [&.green]:bg-[rgba(15,123,108,0.13)] [&.green]:text-[#0f7b6c] dark:[&.green]:text-[#4cc2ab] [&.amber]:bg-[rgba(245,158,11,0.15)] [&.amber]:text-[#b45309] dark:[&.amber]:text-[#fbbf24]",
           statDeltaClass,
           tone === "teal" ? badgeTealClass : tone === "violet" ? badgeVioletClass : tone,
         )}

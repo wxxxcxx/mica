@@ -27,6 +27,8 @@ import {
   useFileEntryActions,
   type FileEntryMenuAction,
 } from "./FileEntryActions";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 
 type DialogState = { kind: "new-note"; folder: string };
 
@@ -362,11 +364,11 @@ export function FileTree({ onOpen }: { onOpen: (path: string) => void }) {
   function renderInlineRow(depth: number) {
     if (!inline) return null;
     return (
-      <div className="tree-row tree-inline-row" style={{ paddingLeft: depth * 12 + 20 }}>
+      <div className="tree-row tree-inline-row group relative flex min-h-[27px] items-center gap-0.5 rounded-[5px] pr-0.5 hover:bg-[var(--sidebar-hover)] [&.active]:bg-[var(--sidebar-active)] gap-1.5 text-muted-foreground" style={{ paddingLeft: depth * 12 + 20 }}>
         {inline.kind === "new-folder" ? <FolderPlus className="size-4" /> : <FilePlus2 className="size-4" />}
-        <input
+        <Input
           ref={inlineInputRef}
-          className="tree-inline-input"
+          className="tree-inline-input h-[26px]! w-auto min-w-0 flex-1 rounded-md border-[color:var(--link)] bg-card px-[7px] py-0 text-[13px] text-foreground shadow-[0_0_0_3px_var(--ring)] outline-none md:text-[13px] dark:bg-card focus-visible:border-[color:var(--link)] focus-visible:shadow-[0_0_0_3px_var(--ring)] focus-visible:ring-0"
           value={inline.value}
           aria-label={
             inline.kind === "new-folder"
@@ -425,13 +427,13 @@ export function FileTree({ onOpen }: { onOpen: (path: string) => void }) {
   };
 
   return (
-    <div className="tree-wrap">
+    <div className="tree-wrap flex shrink-0 flex-col border-t border-[color:var(--border)] pt-1.5">
       <div
-        className={cn("tree-head", dragTarget === "" && "drag-over")}
+        className={cn("tree-head flex items-center justify-between pt-0 pr-1 pb-0.5 pl-2 text-[11px] font-[650] tracking-[0.04em] text-muted-foreground uppercase", dragTarget === "" && "drag-over")}
         data-folder-drop=""
       >
         <span>{t("笔记", "Notes")}</span>
-        <div className="tree-actions">
+        <div className="tree-actions flex gap-px [&_.icon-btn]:size-6!">
           <IconButton title={t("在根目录新建笔记", "New note in root")} onClick={() => openNewNote("")}>
             <FilePlus2 className="size-3.5" />
           </IconButton>
@@ -458,7 +460,7 @@ export function FileTree({ onOpen }: { onOpen: (path: string) => void }) {
 
       <div
         ref={scrollRef}
-        className={cn("tree-scroll", dragActive && "dragging")}
+        className={cn("tree-scroll pb-1", dragActive && "dragging")}
       >
         <TreeContext.Provider value={treeContext}>
           {tree.dirs.map((dir) => (
@@ -469,7 +471,7 @@ export function FileTree({ onOpen }: { onOpen: (path: string) => void }) {
             <NoteRow key={note.path} note={note} depth={0} />
           ))}
           {tree.dirs.length === 0 && tree.notes.length === 0 && (
-            <p className="tree-empty">{t("还没有笔记", "No notes yet")}</p>
+            <p className="tree-empty px-3 py-2.5 text-[12.5px] text-muted-foreground">{t("还没有笔记", "No notes yet")}</p>
           )}
         </TreeContext.Provider>
       </div>
@@ -575,35 +577,35 @@ function TreeDir({ node, depth }: { node: DirNode; depth: number }) {
   return (
     <div>
       <div
-        className={cn("tree-row", dragTarget === node.path && "drag-over")}
+        className={cn("tree-row group relative flex min-h-[27px] items-center gap-0.5 rounded-[5px] pr-0.5 hover:bg-[var(--sidebar-hover)] [&.active]:bg-[var(--sidebar-active)]", dragTarget === node.path && "drag-over")}
         style={{ paddingLeft: depth * 12 + 4 }}
         data-folder-drop={node.path}
         onPointerDown={(event) => startDragProps.onPointerDown(event, node.path, true)}
         onClickCapture={startDragProps.onClickCapture}
       >
-        <button type="button" className={cn("tree-twist", isOpen && "open")} onClick={() => onToggle(node.path)} aria-label={isOpen ? "Collapse" : "Expand"} aria-expanded={isOpen}>
+        <button type="button" className={cn("tree-twist inline-flex h-[22px] w-5 shrink-0 items-center justify-center text-muted-foreground", isOpen && "open")} onClick={() => onToggle(node.path)} aria-label={isOpen ? "Collapse" : "Expand"} aria-expanded={isOpen}>
           <ChevronRight className="size-3.5" />
         </button>
-        <button type="button" className="tree-label" onClick={() => onToggle(node.path)}>
+        <button type="button" className="tree-label flex h-[26px] min-w-0 flex-1 items-center gap-1.5 truncate text-left text-[13px] [&_svg]:shrink-0 [&_svg]:text-muted-foreground" onClick={() => onToggle(node.path)}>
           {icon ? <span className="folder-icon">{icon}</span> : isOpen ? <FolderOpen className="size-4" /> : <Folder className="size-4" />}
           <span className="truncate">{node.name}</span>
         </button>
-        <div className="tree-row-actions">
+        <div className="tree-row-actions hidden items-center gap-px group-hover:flex group-focus-within:flex">
           <Tip label={t("新建笔记", "New note")}>
-            <button type="button" className="mini-btn" aria-label={t("新建笔记", "New note")} onClick={() => onNewNote(node.path)}>
+            <Button variant="ghost" size="icon" type="button" className="mini-btn size-[22px] shrink-0 rounded text-muted-foreground hover:bg-[var(--sidebar-active)] hover:text-foreground [&_svg:not([class*='size-'])]:size-auto" aria-label={t("新建笔记", "New note")} onClick={() => onNewNote(node.path)}>
               <FilePlus2 className="size-3.5" />
-            </button>
+            </Button>
           </Tip>
           <Tip label={t("新建子目录", "New subfolder")}>
-            <button type="button" className="mini-btn" aria-label={t("新建子目录", "New subfolder")} onClick={() => onNewFolder(node.path)}>
+            <Button variant="ghost" size="icon" type="button" className="mini-btn size-[22px] shrink-0 rounded text-muted-foreground hover:bg-[var(--sidebar-active)] hover:text-foreground [&_svg:not([class*='size-'])]:size-auto" aria-label={t("新建子目录", "New subfolder")} onClick={() => onNewFolder(node.path)}>
               <FolderPlus className="size-3.5" />
-            </button>
+            </Button>
           </Tip>
           <div className="relative">
             <Tip label={t("更多", "More")}>
-              <button type="button" className="mini-btn" data-dropdown-trigger aria-label={t("更多", "More")} aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => onMenu(menuOpen ? null : `dir:${node.path}`)}>
+              <Button variant="ghost" size="icon" type="button" className="mini-btn size-[22px] shrink-0 rounded text-muted-foreground hover:bg-[var(--sidebar-active)] hover:text-foreground [&_svg:not([class*='size-'])]:size-auto" data-dropdown-trigger aria-label={t("更多", "More")} aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => onMenu(menuOpen ? null : `dir:${node.path}`)}>
                 <MoreHorizontal className="size-3.5" />
-              </button>
+              </Button>
             </Tip>
             <Dropdown open={menuOpen} onClose={() => onMenu(null)} className="context-menu">
               <FileEntryMenuItems
@@ -643,23 +645,23 @@ function NoteRow({ note, depth }: { note: NoteSummary; depth: number }) {
   const entry: FileEntry = { path, isFolder: false, title: note.title, favorite: note.favorite };
   return (
     <div
-      className={cn("tree-row note-row", selected === path && "active")}
+      className={cn("tree-row note-row group relative flex min-h-[27px] items-center gap-0.5 rounded-[5px] pr-0.5 hover:bg-[var(--sidebar-hover)] [&.active]:bg-[var(--sidebar-active)]", selected === path && "active")}
       data-note-path={path}
       style={{ paddingLeft: depth * 12 + 20 }}
       onPointerDown={(event) => startDragProps.onPointerDown(event, path, false)}
       onClickCapture={startDragProps.onClickCapture}
     >
-      <button type="button" className="tree-label" onClick={() => onOpen(path)}>
-        {note.icon ? <span className="note-icon">{note.icon}</span> : <FileText className="size-4" />}
+      <button type="button" className="tree-label flex h-[26px] min-w-0 flex-1 items-center gap-1.5 truncate text-left text-[13px] [&_svg]:shrink-0 [&_svg]:text-muted-foreground" onClick={() => onOpen(path)}>
+        {note.icon ? <span className="note-icon w-4 text-center text-[13px]">{note.icon}</span> : <FileText className="size-4" />}
         <span className="truncate">{note.title || path}</span>
         {note.favorite && <Star className="size-3 shrink-0 fill-current text-[var(--brand3)]" />}
       </button>
-      <div className="tree-row-actions">
+      <div className="tree-row-actions hidden items-center gap-px group-hover:flex group-focus-within:flex">
         <div className="relative">
           <Tip label={t("更多", "More")}>
-            <button type="button" className="mini-btn" data-dropdown-trigger aria-label={t("更多", "More")} aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => onMenu(menuOpen ? null : path)}>
+            <Button variant="ghost" size="icon" type="button" className="mini-btn size-[22px] shrink-0 rounded text-muted-foreground hover:bg-[var(--sidebar-active)] hover:text-foreground [&_svg:not([class*='size-'])]:size-auto" data-dropdown-trigger aria-label={t("更多", "More")} aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => onMenu(menuOpen ? null : path)}>
               <MoreHorizontal className="size-3.5" />
-            </button>
+            </Button>
           </Tip>
           <Dropdown open={menuOpen} onClose={() => onMenu(null)} className="context-menu right">
             <FileEntryMenuItems

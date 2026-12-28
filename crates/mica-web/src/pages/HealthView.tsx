@@ -20,6 +20,7 @@ import {
   statLabelClass,
   statNumClass,
 } from "@/lib/homeEditorClasses";
+import { Button } from "@/components/ui/button";
 
 type RepairPrompt = {
   issueId: string;
@@ -104,12 +105,12 @@ export function HealthView() {
           <HealthSection title={tr(lang, "死链", "Broken links")} count={report.broken_links.length}>
             {report.broken_links.map((item) => (
               <div key={item.id} className="health-row">
-                <button type="button" className="link-btn mono" onClick={() => onOpenNote(item.source_id)}>{item.source_id}</button>
+                <Button variant="link" type="button" className="link-btn mono h-auto gap-[3px] p-0 text-xs font-normal text-[var(--link)] hover:text-[var(--link)] hover:underline [&_svg:not([class*='size-'])]:size-auto" onClick={() => onOpenNote(item.source_id)}>{item.source_id}</Button>
                 <span className="mono text-xs">{item.raw_target}</span>
                 <div className="health-actions">
-                  <button
+                  <Button variant="outline"
                     type="button"
-                    className="btn btn-outline btn-xs"
+                    className="btn btn-outline btn-xs h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto border-[color:var(--border-strong)] bg-card shadow-[var(--shadow-sm)] hover:bg-accent h-[27px] px-2 text-xs"
                     onClick={() => setRepairPrompt({
                       issueId: item.id,
                       action: "remove-link",
@@ -118,10 +119,10 @@ export function HealthView() {
                     })}
                   >
                     {tr(lang, "移除链接", "Remove link")}
-                  </button>
-                  <button
+                  </Button>
+                  <Button variant="outline"
                     type="button"
-                    className="btn btn-outline btn-xs"
+                    className="btn btn-outline btn-xs h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto border-[color:var(--border-strong)] bg-card shadow-[var(--shadow-sm)] hover:bg-accent h-[27px] px-2 text-xs"
                     onClick={() => setRepairPrompt({
                       issueId: item.id,
                       action: "create-note",
@@ -130,7 +131,7 @@ export function HealthView() {
                     })}
                   >
                     {tr(lang, "创建目标笔记", "Create note")}
-                  </button>
+                  </Button>
                 </div>
               </div>
             ))}
@@ -138,12 +139,12 @@ export function HealthView() {
           <HealthSection title={tr(lang, "歧义链接", "Ambiguous links")} count={report.ambiguous_links.length}>
             {report.ambiguous_links.map((item) => (
               <div key={item.id} className="health-row">
-                <button type="button" className="link-btn mono" onClick={() => onOpenNote(item.source_id)}>{item.source_id}</button>
+                <Button variant="link" type="button" className="link-btn mono h-auto gap-[3px] p-0 text-xs font-normal text-[var(--link)] hover:text-[var(--link)] hover:underline [&_svg:not([class*='size-'])]:size-auto" onClick={() => onOpenNote(item.source_id)}>{item.source_id}</Button>
                 <span className="mono text-xs">{item.raw_target} → {item.candidates.join(", ")}</span>
                 <div className="health-actions">
-                  <button
+                  <Button variant="outline"
                     type="button"
-                    className="btn btn-outline btn-xs"
+                    className="btn btn-outline btn-xs h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto border-[color:var(--border-strong)] bg-card shadow-[var(--shadow-sm)] hover:bg-accent h-[27px] px-2 text-xs"
                     onClick={() => setRepairPrompt({
                       issueId: item.id,
                       action: "full-path",
@@ -152,7 +153,7 @@ export function HealthView() {
                     })}
                   >
                     {tr(lang, "改为全路径", "Use full path")}
-                  </button>
+                  </Button>
                 </div>
               </div>
             ))}
@@ -160,11 +161,11 @@ export function HealthView() {
           <HealthSection title={tr(lang, "孤儿笔记", "Orphan notes")} count={report.orphan_notes.length}>
             {(report.orphan_issues ?? report.orphan_notes.map((id) => ({ id: `orphan:${id}:`, note_id: id }))).map((issue) => (
               <div key={issue.id} className="health-row">
-                <button type="button" className="link-btn mono" onClick={() => onOpenNote(issue.note_id)}>{issue.note_id}</button>
+                <Button variant="link" type="button" className="link-btn mono h-auto gap-[3px] p-0 text-xs font-normal text-[var(--link)] hover:text-[var(--link)] hover:underline [&_svg:not([class*='size-'])]:size-auto" onClick={() => onOpenNote(issue.note_id)}>{issue.note_id}</Button>
                 <div className="health-actions">
-                  <button
+                  <Button variant="outline"
                     type="button"
-                    className="btn btn-outline btn-xs"
+                    className="btn btn-outline btn-xs h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto border-[color:var(--border-strong)] bg-card shadow-[var(--shadow-sm)] hover:bg-accent h-[27px] px-2 text-xs"
                     onClick={() => setRepairPrompt({
                       issueId: issue.id,
                       action: "dismiss",
@@ -173,7 +174,7 @@ export function HealthView() {
                     })}
                   >
                     {tr(lang, "标记已处理", "Dismiss")}
-                  </button>
+                  </Button>
                 </div>
               </div>
             ))}
@@ -181,19 +182,19 @@ export function HealthView() {
           <HealthSection title={tr(lang, "孤立笔记", "Isolated notes")} count={report.isolated_notes.length}>
             {report.isolated_notes.map((id) => (
               <div key={id} className="health-row">
-                <button type="button" className="link-btn mono" onClick={() => onOpenNote(id)}>{id}</button>
+                <Button variant="link" type="button" className="link-btn mono h-auto gap-[3px] p-0 text-xs font-normal text-[var(--link)] hover:text-[var(--link)] hover:underline [&_svg:not([class*='size-'])]:size-auto" onClick={() => onOpenNote(id)}>{id}</Button>
               </div>
             ))}
           </HealthSection>
           <HealthSection title={tr(lang, "缺失附件", "Missing assets")} count={report.missing_assets.length}>
             {report.missing_assets.map((item) => (
               <div key={item.id} className="health-row">
-                <button type="button" className="link-btn mono" onClick={() => onOpenNote(item.source_id)}>{item.source_id}</button>
+                <Button variant="link" type="button" className="link-btn mono h-auto gap-[3px] p-0 text-xs font-normal text-[var(--link)] hover:text-[var(--link)] hover:underline [&_svg:not([class*='size-'])]:size-auto" onClick={() => onOpenNote(item.source_id)}>{item.source_id}</Button>
                 <span className="mono text-xs">{item.target}</span>
                 <div className="health-actions">
-                  <button
+                  <Button variant="outline"
                     type="button"
-                    className="btn btn-outline btn-xs"
+                    className="btn btn-outline btn-xs h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto border-[color:var(--border-strong)] bg-card shadow-[var(--shadow-sm)] hover:bg-accent h-[27px] px-2 text-xs"
                     onClick={() => setRepairPrompt({
                       issueId: item.id,
                       action: "remove-reference",
@@ -202,7 +203,7 @@ export function HealthView() {
                     })}
                   >
                     {tr(lang, "移除引用", "Remove reference")}
-                  </button>
+                  </Button>
                 </div>
               </div>
             ))}

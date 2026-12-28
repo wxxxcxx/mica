@@ -23,6 +23,7 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { TagRowsSkeleton, useDelayedSkeleton } from "@/components/LoadingSkeleton";
 import { emptyIconClass, emptyStateSmallClass } from "@/lib/homeEditorClasses";
+import { Button } from "@/components/ui/button";
 
 type SortKey = "usage" | "name" | "recent" | "family";
 type FilterKey = "all" | "tidy" | "nested" | "parent";
@@ -396,30 +397,30 @@ export function TagsView() {
           </div>
         )}
         <div className="tag-detail-actions">
-          <button
+          <Button variant="outline"
             type="button"
-            className="btn btn-outline btn-xs"
+            className="btn btn-outline btn-xs h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto border-[color:var(--border-strong)] bg-card shadow-[var(--shadow-sm)] hover:bg-accent h-[27px] px-2 text-xs"
             onClick={() => setRenameState({ tag: tag.tag, value: tag.tag })}
           >
             <Pencil className="size-3.5" /> {tr(lang, "重命名", "Rename")}
-          </button>
-          <button
+          </Button>
+          <Button variant="outline"
             type="button"
-            className="btn btn-outline btn-xs"
+            className="btn btn-outline btn-xs h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto border-[color:var(--border-strong)] bg-card shadow-[var(--shadow-sm)] hover:bg-accent h-[27px] px-2 text-xs"
             onClick={() => setMergeState({ sources: [tag.tag], target: "" })}
           >
             <Merge className="size-3.5" /> {tr(lang, "合并到其他标签", "Merge into…")}
-          </button>
-          <button
+          </Button>
+          <Button variant="ghost"
             type="button"
-            className="btn btn-ghost btn-xs"
+            className="btn btn-ghost btn-xs h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto hover:bg-[var(--sidebar-hover)] [&.active]:bg-[var(--sidebar-hover)] h-[27px] px-2 text-xs"
             onClick={() => startDelete(tag.tag)}
           >
             <Trash2 className="size-3.5" /> {tr(lang, "删除标签（只摘标签）", "Delete tag (tag only)")}
-          </button>
-          <button type="button" className="btn btn-ghost btn-xs" onClick={() => onOpenTag(tag.tag)}>
+          </Button>
+          <Button variant="ghost" type="button" className="btn btn-ghost btn-xs h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto hover:bg-[var(--sidebar-hover)] [&.active]:bg-[var(--sidebar-hover)] h-[27px] px-2 text-xs" onClick={() => onOpenTag(tag.tag)}>
             <Search className="size-3.5" /> {tr(lang, "搜索此标签", "Search this tag")}
-          </button>
+          </Button>
         </div>
       </div>
     );
@@ -441,12 +442,12 @@ export function TagsView() {
           </p>
         </div>
         <div className="tag-summary">
-          <Badge variant="secondary" className="badge">{tags.length} {tr(lang, "个标签", "tags")}</Badge>
-          <Badge variant="secondary" className="badge">{totalUses} {tr(lang, "次使用", "uses")}</Badge>
+          <Badge variant="secondary" className="badge inline-flex items-center gap-1 rounded-full bg-secondary px-2 py-[3px] text-[11.5px] leading-none font-medium whitespace-nowrap text-secondary-foreground [&.green]:bg-[rgba(15,123,108,0.13)] [&.green]:text-[#0f7b6c] dark:[&.green]:text-[#4cc2ab] [&.amber]:bg-[rgba(245,158,11,0.15)] [&.amber]:text-[#b45309] dark:[&.amber]:text-[#fbbf24]">{tags.length} {tr(lang, "个标签", "tags")}</Badge>
+          <Badge variant="secondary" className="badge inline-flex items-center gap-1 rounded-full bg-secondary px-2 py-[3px] text-[11.5px] leading-none font-medium whitespace-nowrap text-secondary-foreground [&.green]:bg-[rgba(15,123,108,0.13)] [&.green]:text-[#0f7b6c] dark:[&.green]:text-[#4cc2ab] [&.amber]:bg-[rgba(245,158,11,0.15)] [&.amber]:text-[#b45309] dark:[&.amber]:text-[#fbbf24]">{totalUses} {tr(lang, "次使用", "uses")}</Badge>
           {nestedCount > 0 && (
-            <Badge variant="secondary" className="badge">{nestedCount} {tr(lang, "个嵌套", "nested")}</Badge>
+            <Badge variant="secondary" className="badge inline-flex items-center gap-1 rounded-full bg-secondary px-2 py-[3px] text-[11.5px] leading-none font-medium whitespace-nowrap text-secondary-foreground [&.green]:bg-[rgba(15,123,108,0.13)] [&.green]:text-[#0f7b6c] dark:[&.green]:text-[#4cc2ab] [&.amber]:bg-[rgba(245,158,11,0.15)] [&.amber]:text-[#b45309] dark:[&.amber]:text-[#fbbf24]">{nestedCount} {tr(lang, "个嵌套", "nested")}</Badge>
           )}
-          <Badge variant="secondary" className="badge">
+          <Badge variant="secondary" className="badge inline-flex items-center gap-1 rounded-full bg-secondary px-2 py-[3px] text-[11.5px] leading-none font-medium whitespace-nowrap text-secondary-foreground [&.green]:bg-[rgba(15,123,108,0.13)] [&.green]:text-[#0f7b6c] dark:[&.green]:text-[#4cc2ab] [&.amber]:bg-[rgba(245,158,11,0.15)] [&.amber]:text-[#b45309] dark:[&.amber]:text-[#fbbf24]">
             {tr(lang, `待整理（≤${TIDY_MAX} 篇）`, `To tidy (≤${TIDY_MAX})`)} {tidyTags.length}
           </Badge>
         </div>
@@ -472,19 +473,19 @@ export function TagsView() {
             </button>
           ))}
           {tidyTags.length > 4 && <span>{tr(lang, "等", "…")}</span>}
-          <span className="muted-text">
+          <span className="muted-text text-[12.5px] text-muted-foreground">
             {tr(lang, "低频标签往往是同义词或一次性标记，合并或删除能让标签更干净。", "Low-use tags are often synonyms or one-offs; merging or removing them keeps tags clean.")}
           </span>
-          <button
+          <Button variant="outline"
             type="button"
-            className="btn btn-outline btn-xs ml-auto"
+            className="btn btn-outline btn-xs ml-auto h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto border-[color:var(--border-strong)] bg-card shadow-[var(--shadow-sm)] hover:bg-accent h-[27px] px-2 text-xs"
             onClick={() => {
               setFilter("tidy");
               setQuery("");
             }}
           >
             {tr(lang, "查看待整理", "View to-tidy")}
-          </button>
+          </Button>
         </div>
       )}
 
@@ -512,28 +513,28 @@ export function TagsView() {
         {selected.size > 0 && (
           <div className="batch-bar">
             <span>{tr(lang, `已选 ${selected.size} 项`, `${selected.size} selected`)}</span>
-            <button
+            <Button variant="outline"
               type="button"
-              className="btn btn-outline btn-xs"
+              className="btn btn-outline btn-xs h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto border-[color:var(--border-strong)] bg-card shadow-[var(--shadow-sm)] hover:bg-accent h-[27px] px-2 text-xs"
               onClick={() => setMergeState({ sources: [...selected], target: "" })}
             >
               <Merge className="size-3.5" /> {tr(lang, "批量合并", "Merge")}
-            </button>
-            <button
+            </Button>
+            <Button variant="outline"
               type="button"
-              className="btn btn-danger btn-xs"
+              className="btn btn-danger btn-xs h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto border-[color:rgba(224,62,62,0.4)] bg-card text-destructive shadow-none hover:bg-[rgba(224,62,62,0.08)] hover:text-destructive h-[27px] px-2 text-xs"
               onClick={() => setBatchDelete([...selected])}
             >
               <Trash2 className="size-3.5" /> {tr(lang, "批量删除", "Delete")}
-            </button>
-            <button type="button" className="btn btn-ghost btn-xs" onClick={() => setSelected(new Set())}>
+            </Button>
+            <Button variant="ghost" type="button" className="btn btn-ghost btn-xs h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto hover:bg-[var(--sidebar-hover)] [&.active]:bg-[var(--sidebar-hover)] h-[27px] px-2 text-xs" onClick={() => setSelected(new Set())}>
               {tr(lang, "取消选择", "Clear")}
-            </button>
+            </Button>
           </div>
         )}
       </div>
       <div className="tag-filters" role="group" aria-label={tr(lang, "标签筛选", "Filter tags")}>
-        <span className="muted-text">{tr(lang, "筛选", "Filter")}</span>
+        <span className="muted-text text-[12.5px] text-muted-foreground">{tr(lang, "筛选", "Filter")}</span>
         {(
           [
             ["all", tr(lang, "全部", "All")],
@@ -569,16 +570,16 @@ export function TagsView() {
                 : tr(lang, "当前筛选下没有标签", "No tags under this filter")}
           </h3>
           {tags.length > 0 && (
-            <button
+            <Button variant="outline"
               type="button"
-              className="btn btn-outline"
+              className="btn btn-outline h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto border-[color:var(--border-strong)] bg-card shadow-[var(--shadow-sm)] hover:bg-accent"
               onClick={() => {
                 setQuery("");
                 setFilter("all");
               }}
             >
               {tr(lang, "清除搜索与筛选", "Clear search and filters")}
-            </button>
+            </Button>
           )}
         </div>
       )}
@@ -678,9 +679,9 @@ export function TagsView() {
                     ? `${tr(lang, "最近使用", "Last used")} ${formatDisplay(tag.last_used, prefs)}`
                     : tr(lang, "未使用", "Unused")}
                 </span>
-                <button
+                <Button variant="outline"
                   type="button"
-                  className="btn btn-outline btn-xs tag-manage-btn"
+                  className="btn btn-outline btn-xs tag-manage-btn h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto border-[color:var(--border-strong)] bg-card shadow-[var(--shadow-sm)] hover:bg-accent h-[27px] px-2 text-xs"
                   aria-expanded={isExpanded}
                   aria-label={tr(
                     lang,
@@ -691,7 +692,7 @@ export function TagsView() {
                 >
                   {isExpanded ? tr(lang, "收起", "Collapse") : tr(lang, "管理", "Manage")}
                   <ChevronDown className={cn("size-3.5", isExpanded && "rotate-180")} />
-                </button>
+                </Button>
               </div>
               {isExpanded && renderDetail(row)}
             </Fragment>
@@ -706,27 +707,27 @@ export function TagsView() {
         onClose={() => setRenameState(null)}
         footer={
           <>
-            <button type="button" className="btn btn-outline" onClick={() => setRenameState(null)}>
+            <Button variant="outline" type="button" className="btn btn-outline h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto border-[color:var(--border-strong)] bg-card shadow-[var(--shadow-sm)] hover:bg-accent" onClick={() => setRenameState(null)}>
               {tr(lang, "取消", "Cancel")}
-            </button>
-            <button
+            </Button>
+            <Button variant="default"
               type="button"
-              className="btn btn-primary"
+              className="btn btn-primary h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto bg-primary text-primary-foreground shadow-[var(--shadow-sm)] hover:opacity-[0.88]"
               onClick={() => renameState && startRename(renameState.tag, renameState.value)}
             >
               {tr(lang, "预览变更", "Preview")}
-            </button>
+            </Button>
           </>
         }
       >
-        <label className="field-label">{tr(lang, "新标签名（可含 / 表示嵌套）", "New tag name (use / for nesting)")}</label>
+        <label className="field-label mb-[5px] block text-xs font-semibold">{tr(lang, "新标签名（可含 / 表示嵌套）", "New tag name (use / for nesting)")}</label>
         <Input
-          className="setting-input"
+          className="setting-input h-8! w-full rounded-[7px] border-[color:var(--border-strong)] bg-background px-[9px] py-0 text-[13px] text-foreground shadow-none outline-none md:text-[13px] dark:bg-background focus-visible:border-[color:var(--link)] focus-visible:shadow-[0_0_0_3px_var(--ring)] focus-visible:ring-0 disabled:bg-muted disabled:opacity-55"
           value={renameState?.value ?? ""}
           onChange={(e) => renameState && setRenameState({ ...renameState, value: e.target.value })}
           autoFocus
         />
-        <p className="muted-text mt-2">
+        <p className="muted-text mt-2 text-[12.5px] text-muted-foreground">
           {tr(lang, "如果目标标签已存在，会自动转为合并预览。子标签会跟随父标签一起改名。", "If the target tag already exists, this becomes a merge preview. Child tags follow a renamed parent.")}
         </p>
       </Modal>
@@ -738,22 +739,22 @@ export function TagsView() {
         onClose={() => setMergeState(null)}
         footer={
           <>
-            <button type="button" className="btn btn-outline" onClick={() => setMergeState(null)}>
+            <Button variant="outline" type="button" className="btn btn-outline h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto border-[color:var(--border-strong)] bg-card shadow-[var(--shadow-sm)] hover:bg-accent" onClick={() => setMergeState(null)}>
               {tr(lang, "取消", "Cancel")}
-            </button>
-            <button
+            </Button>
+            <Button variant="default"
               type="button"
-              className="btn btn-primary"
+              className="btn btn-primary h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto bg-primary text-primary-foreground shadow-[var(--shadow-sm)] hover:opacity-[0.88]"
               onClick={() => mergeState && startMerge(mergeState.sources, mergeState.target)}
             >
               {tr(lang, "预览合并", "Preview merge")}
-            </button>
+            </Button>
           </>
         }
       >
-        <label className="field-label">{tr(lang, "合并到", "Merge into")}</label>
+        <label className="field-label mb-[5px] block text-xs font-semibold">{tr(lang, "合并到", "Merge into")}</label>
         <Input
-          className="setting-input"
+          className="setting-input h-8! w-full rounded-[7px] border-[color:var(--border-strong)] bg-background px-[9px] py-0 text-[13px] text-foreground shadow-none outline-none md:text-[13px] dark:bg-background focus-visible:border-[color:var(--link)] focus-visible:shadow-[0_0_0_3px_var(--ring)] focus-visible:ring-0 disabled:bg-muted disabled:opacity-55"
           list="mica-tag-targets"
           value={mergeState?.target ?? ""}
           onChange={(e) => mergeState && setMergeState({ ...mergeState, target: e.target.value })}
@@ -774,12 +775,12 @@ export function TagsView() {
         onClose={() => setPreview(null)}
         footer={
           <>
-            <button type="button" className="btn btn-outline" onClick={() => setPreview(null)}>
+            <Button variant="outline" type="button" className="btn btn-outline h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto border-[color:var(--border-strong)] bg-card shadow-[var(--shadow-sm)] hover:bg-accent" onClick={() => setPreview(null)}>
               {tr(lang, "取消", "Cancel")}
-            </button>
-            <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void executePreview()}>
+            </Button>
+            <Button variant="default" type="button" className="btn btn-primary h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto bg-primary text-primary-foreground shadow-[var(--shadow-sm)] hover:opacity-[0.88]" disabled={busy} onClick={() => void executePreview()}>
               {busy ? tr(lang, "处理中…", "Applying…") : tr(lang, "确认执行", "Apply")}
-            </button>
+            </Button>
           </>
         }
       >
@@ -796,10 +797,10 @@ export function TagsView() {
                 </div>
               ))}
               {preview.plan.affected_notes.length > 12 && (
-                <div className="muted-text">… {preview.plan.affected_notes.length - 12} {tr(lang, "篇更多", "more")}</div>
+                <div className="muted-text text-[12.5px] text-muted-foreground">… {preview.plan.affected_notes.length - 12} {tr(lang, "篇更多", "more")}</div>
               )}
               {preview.plan.affected_notes.length === 0 && (
-                <p className="muted-text">{tr(lang, "没有笔记受影响。", "No notes are affected.")}</p>
+                <p className="muted-text text-[12.5px] text-muted-foreground">{tr(lang, "没有笔记受影响。", "No notes are affected.")}</p>
               )}
             </div>
           </>

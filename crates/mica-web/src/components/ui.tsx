@@ -56,6 +56,7 @@ import {
   CommandList,
 } from "@/components/ui/command";
 import { Check, ChevronsUpDown } from "lucide-react";
+import { Button } from "@/components/ui/button";
 
 // Adapter layer over the official Magic UI / shadcn/ui components in
 // ./ui/*.tsx (vendored from their registries). Call sites keep the
@@ -95,9 +96,9 @@ export function IconButton({
 }) {
   return (
     <Tip label={title}>
-      <button
+      <Button variant="ghost" size="icon"
         type="button"
-        className={cn("icon-btn", active && "on", className)}
+        className={cn("icon-btn size-[30px] shrink-0 rounded-md text-muted-foreground transition-[background-color,color] duration-150 hover:bg-[var(--sidebar-hover)] hover:text-foreground disabled:opacity-40 [&.on]:text-[var(--brand3)] [&_svg:not([class*='size-'])]:size-auto", active && "on", className)}
         aria-label={title}
         aria-pressed={ariaPressed}
         aria-expanded={ariaExpanded}
@@ -105,7 +106,7 @@ export function IconButton({
         disabled={disabled}
       >
         {children}
-      </button>
+      </Button>
     </Tip>
   );
 }
@@ -207,7 +208,7 @@ export function Segmented<T extends string>({
       }}
       aria-label={label}
       disabled={disabled}
-      className={cn("seg-control", hasThumb && "has-seg-thumb", className)}
+      className={cn("seg-control inline-flex gap-px rounded-lg bg-secondary p-0.5 [&>button]:min-w-0 [&>button]:rounded-md [&>button]:px-[9px] [&>button]:py-1 [&>button]:text-xs [&>button]:font-normal [&>button]:whitespace-nowrap [&>button]:text-muted-foreground [&>button:hover:not(:disabled)]:text-foreground [&>button:hover:not(.active)]:bg-transparent [&>button.active]:bg-card [&>button.active]:font-semibold [&>button.active]:text-foreground [&>button.active]:shadow-[var(--shadow-sm)] [&>button:disabled]:opacity-50", hasThumb && "has-seg-thumb", className)}
     >
       {thumb}
       {options.map((option) => (
@@ -256,20 +257,20 @@ export function Modal({
       }}
     >
       <DialogContent
-        className={cn("modal gap-0 p-0 sm:max-w-none", wide && "wide")}
+        className={cn("modal gap-0 p-0 sm:max-w-none flex max-h-[86dvh] w-[min(440px,100%)] flex-col overflow-hidden rounded-[14px] border-[color:var(--border-strong)] bg-card shadow-[var(--shadow-lg)] [&.wide]:w-[min(760px,100%)]", wide && "wide")}
         showCloseButton={dismissible}
         onEscapeKeyDown={dismissible ? undefined : (event) => event.preventDefault()}
         onPointerDownOutside={dismissible ? undefined : (event) => event.preventDefault()}
         {...(subtitle ? {} : { "aria-describedby": undefined })}
       >
-        <div className="modal-head">
+        <div className="modal-head flex items-start justify-between gap-3 pt-4 pr-11 pb-2 pl-[18px] [&_h2]:m-0 [&_h2]:text-base [&_h2]:font-[680] [&_p]:mt-1 [&_p]:text-xs [&_p]:text-muted-foreground">
           <div>
             <DialogTitle>{title}</DialogTitle>
             {subtitle && <DialogDescription>{subtitle}</DialogDescription>}
           </div>
         </div>
-        <div className="modal-body">{children}</div>
-        {footer && <div className="modal-foot">{footer}</div>}
+        <div className="modal-body overflow-y-auto px-[18px] pt-2 pb-3.5">{children}</div>
+        {footer && <div className="modal-foot flex justify-end gap-2 border-t border-[color:var(--border)] px-[18px] pt-2.5 pb-3.5">{footer}</div>}
       </DialogContent>
     </Dialog>
   );
@@ -308,24 +309,24 @@ export function ConfirmModal({
         if (!next) onClose();
       }}
     >
-      <AlertDialogContent className="modal gap-0 p-0 sm:max-w-none">
-        <div className="modal-head">
+      <AlertDialogContent className="modal gap-0 p-0 sm:max-w-none flex max-h-[86dvh] w-[min(440px,100%)] flex-col overflow-hidden rounded-[14px] border-[color:var(--border-strong)] bg-card shadow-[var(--shadow-lg)] [&.wide]:w-[min(760px,100%)]">
+        <div className="modal-head flex items-start justify-between gap-3 pt-4 pr-11 pb-2 pl-[18px] [&_h2]:m-0 [&_h2]:text-base [&_h2]:font-[680] [&_p]:mt-1 [&_p]:text-xs [&_p]:text-muted-foreground">
           <div>
             <AlertDialogTitle>{title}</AlertDialogTitle>
           </div>
         </div>
-        <div className="modal-body">
+        <div className="modal-body overflow-y-auto px-[18px] pt-2 pb-3.5">
           <AlertDialogDescription className="text-sm text-[var(--muted-foreground)]">
             {message}
           </AlertDialogDescription>
         </div>
-        <div className="modal-foot">
-          <AlertDialogCancel variant="outline" className="btn btn-outline" disabled={busy}>
+        <div className="modal-foot flex justify-end gap-2 border-t border-[color:var(--border)] px-[18px] pt-2.5 pb-3.5">
+          <AlertDialogCancel variant="outline" className="btn btn-outline h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto border-[color:var(--border-strong)] bg-card shadow-[var(--shadow-sm)] hover:bg-accent" disabled={busy}>
             {t("取消", "Cancel")}
           </AlertDialogCancel>
           <AlertDialogAction
             variant={danger ? "destructive" : "default"}
-            className={cn("btn", danger ? "btn-danger" : "btn-primary")}
+            className={cn("btn h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto", danger ? "btn-danger border-[color:rgba(224,62,62,0.4)] bg-card text-destructive shadow-none hover:bg-[rgba(224,62,62,0.08)] hover:text-destructive" : "btn-primary bg-primary text-primary-foreground shadow-[var(--shadow-sm)] hover:opacity-[0.88]")}
             disabled={busy}
             onClick={(event) => {
               if (onConfirm() instanceof Promise) event.preventDefault();
@@ -638,7 +639,7 @@ export function SettingSelect({
             aria-expanded={open}
             aria-label={ariaLabel}
             disabled={disabled}
-            className={cn("setting-input setting-combobox", className)}
+            className={cn("setting-input setting-combobox h-8! w-full rounded-[7px] border-[color:var(--border-strong)] bg-background px-[9px] py-0 text-[13px] text-foreground shadow-none outline-none md:text-[13px] dark:bg-background focus-visible:border-[color:var(--link)] focus-visible:shadow-[0_0_0_3px_var(--ring)] focus-visible:ring-0 disabled:bg-muted disabled:opacity-55", className)}
           >
             <span className="truncate" style={current?.sampleStyle}>
               {current?.label ?? value}
@@ -689,7 +690,7 @@ export function SettingSelect({
       onValueChange={(next) => onChange(next === BLANK_VALUE ? "" : next)}
       disabled={disabled}
     >
-      <SelectTrigger aria-label={ariaLabel} className={cn("setting-input", className)}>
+      <SelectTrigger aria-label={ariaLabel} className={cn("setting-input h-8! w-full rounded-[7px] border-[color:var(--border-strong)] bg-background px-[9px] py-0 text-[13px] text-foreground shadow-none outline-none md:text-[13px] dark:bg-background focus-visible:border-[color:var(--link)] focus-visible:shadow-[0_0_0_3px_var(--ring)] focus-visible:ring-0 disabled:bg-muted disabled:opacity-55", className)}>
         <SelectValue />
       </SelectTrigger>
       <SelectContent>

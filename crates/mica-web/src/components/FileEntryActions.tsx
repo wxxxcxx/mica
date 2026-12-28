@@ -25,6 +25,7 @@ import { cn } from "@/lib/utils";
 import { ConfirmModal, Modal } from "./ui";
 import { EmojiPicker } from "./EmojiPicker";
 import { Input } from "./ui/input";
+import { Button } from "@/components/ui/button";
 
 /**
  * Shared file-entry actions for the sidebar tree and the files page:
@@ -178,21 +179,21 @@ export function useFileEntryActions(options: {
         footer={
           <>
             {textDialog?.kind === "folder-icon" && (
-              <button
+              <Button variant="outline"
                 type="button"
-                className="btn btn-outline"
+                className="btn btn-outline h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto border-[color:var(--border-strong)] bg-card shadow-[var(--shadow-sm)] hover:bg-accent"
                 disabled={busy}
                 onClick={() => void confirm({ type: "folder-icon", path: textDialog.path, icon: null })}
               >
                 <X className="size-3.5" /> {t("清除图标", "Clear")}
-              </button>
+              </Button>
             )}
-            <button type="button" className="btn btn-outline" onClick={() => setDialog(null)}>
+            <Button variant="outline" type="button" className="btn btn-outline h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto border-[color:var(--border-strong)] bg-card shadow-[var(--shadow-sm)] hover:bg-accent" onClick={() => setDialog(null)}>
               {t("取消", "Cancel")}
-            </button>
-            <button
+            </Button>
+            <Button variant="default"
               type="button"
-              className="btn btn-primary"
+              className="btn btn-primary h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto bg-primary text-primary-foreground shadow-[var(--shadow-sm)] hover:opacity-[0.88]"
               disabled={busy || (textDialog?.kind !== "folder-icon" && !textDialog?.value.trim())}
               onClick={() => {
                 if (!textDialog) return;
@@ -206,11 +207,11 @@ export function useFileEntryActions(options: {
               }}
             >
               {t("保存", "Save")}
-            </button>
+            </Button>
           </>
         }
       >
-        <label className="field-label">
+        <label className="field-label mb-[5px] block text-xs font-semibold">
           {textDialog?.kind === "rename-folder"
             ? t("新目录名称", "New folder name")
             : textDialog?.kind === "rename-note"
@@ -220,7 +221,7 @@ export function useFileEntryActions(options: {
                 : t("模板名称", "Template name")}
         </label>
         <Input
-          className="setting-input"
+          className="setting-input h-8! w-full rounded-[7px] border-[color:var(--border-strong)] bg-background px-[9px] py-0 text-[13px] text-foreground shadow-none outline-none md:text-[13px] dark:bg-background focus-visible:border-[color:var(--link)] focus-visible:shadow-[0_0_0_3px_var(--ring)] focus-visible:ring-0 disabled:bg-muted disabled:opacity-55"
           value={textDialog?.value ?? ""}
           onChange={(event) => {
             if (textDialog) setDialog({ ...textDialog, value: event.target.value });

@@ -68,9 +68,8 @@ export function CaptureBar({
       />
       <RippleButton
         type="button"
-        // h-10! : the unlayered shared .btn height (32px) would
-        // otherwise beat the layered utility on mobile.
-        className="btn btn-primary ripple-btn max-[767px]:h-10! max-[767px]:flex-[1_1_100%]"
+        // Mobile height/flex from batch 1; shell btn utilities (batch 3) are the base.
+        className="btn btn-primary ripple-btn h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto bg-primary text-primary-foreground shadow-[var(--shadow-sm)] hover:opacity-[0.88] max-[767px]:h-10! max-[767px]:flex-[1_1_100%]"
         onClick={() => void capture()}
         disabled={capturing}
         aria-busy={capturing || undefined}

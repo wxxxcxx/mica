@@ -53,6 +53,7 @@ import { coverPresetOf } from "@/lib/presets";
 import { noteTitleFromPath } from "@/lib/noteLoading";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useDelayedSkeleton } from "@/components/LoadingSkeleton";
+import { Button } from "@/components/ui/button";
 
 // Progressive note-open preview (design renderNote): the properties
 // head — cover, icon, title, aliases, tags, updated time — appears
@@ -148,27 +149,27 @@ export function NoteLoadingPreview({
   return (
     <div className={editorViewClass} data-note-preview={targetPath} aria-busy="true">
       <div className={pageActionsClass} aria-hidden="true">
-        <button type="button" className="btn btn-ghost btn-xs" disabled style={{ opacity: 1 }} tabIndex={-1}>
+        <Button variant="ghost" type="button" className="btn btn-ghost btn-xs h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto hover:bg-[var(--sidebar-hover)] [&.active]:bg-[var(--sidebar-hover)] h-[27px] px-2 text-xs" disabled style={{ opacity: 1 }} tabIndex={-1}>
           <BookOpen className="size-3.5" />
           {tr(lang, "阅读", "Reading")}
-        </button>
-        <button
+        </Button>
+        <Button variant="ghost"
           type="button"
-          className={cn("btn btn-ghost btn-xs", propsOpen && pageActionActiveClass)}
+          className={cn("btn btn-ghost btn-xs h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto hover:bg-[var(--sidebar-hover)] [&.active]:bg-[var(--sidebar-hover)] h-[27px] px-2 text-xs", propsOpen && pageActionActiveClass)}
           onClick={() => setPropsOpen((v) => !v)}
           aria-expanded={propsOpen}
         >
           <SlidersHorizontal className="size-3.5" />
           {tr(lang, "属性", "Properties")}
-        </button>
-        <button type="button" className="btn btn-ghost btn-xs" disabled style={{ opacity: 1 }} tabIndex={-1}>
+        </Button>
+        <Button variant="ghost" type="button" className="btn btn-ghost btn-xs h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto hover:bg-[var(--sidebar-hover)] [&.active]:bg-[var(--sidebar-hover)] h-[27px] px-2 text-xs" disabled style={{ opacity: 1 }} tabIndex={-1}>
           <History className="size-3.5" />
           {tr(lang, "历史", "History")}
-        </button>
-        <button type="button" className="btn btn-ghost btn-xs" disabled style={{ opacity: 1 }} tabIndex={-1}>
+        </Button>
+        <Button variant="ghost" type="button" className="btn btn-ghost btn-xs h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto hover:bg-[var(--sidebar-hover)] [&.active]:bg-[var(--sidebar-hover)] h-[27px] px-2 text-xs" disabled style={{ opacity: 1 }} tabIndex={-1}>
           <FileCode2 className="size-3.5" />
           {tr(lang, "源码模式", "Source")}
-        </button>
+        </Button>
       </div>
 
       <div className={editorScrollClass}>
@@ -189,12 +190,12 @@ export function NoteLoadingPreview({
               />
             )}
             <div className={coverActionsClass} aria-hidden="true">
-              <button type="button" className={cn("btn btn-xs", coverActionBtnClass)} disabled style={{ opacity: 1 }} tabIndex={-1}>
+              <Button variant="ghost" type="button" className={cn("btn btn-xs h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto h-[27px] px-2 text-xs", coverActionBtnClass)} disabled style={{ opacity: 1 }} tabIndex={-1}>
                 {tr(lang, "更换封面", "Change cover")}
-              </button>
-              <button type="button" className={cn("btn btn-xs", coverActionBtnClass)} disabled style={{ opacity: 1 }} tabIndex={-1}>
+              </Button>
+              <Button variant="ghost" type="button" className={cn("btn btn-xs h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto h-[27px] px-2 text-xs", coverActionBtnClass)} disabled style={{ opacity: 1 }} tabIndex={-1}>
                 {tr(lang, "移除", "Remove")}
-              </button>
+              </Button>
             </div>
           </div>
         )}
@@ -207,16 +208,16 @@ export function NoteLoadingPreview({
         >
           {!hasCover && prefs.showCover && (
             <div className={coverAddWrapClass} aria-hidden="true">
-              <button
+              <Button variant="ghost"
                 type="button"
-                className={cn("btn btn-ghost btn-xs", coverAddClass)}
+                className={cn("btn btn-ghost btn-xs h-8 gap-1.5 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,opacity] duration-150 active:scale-[0.98] disabled:opacity-45 [&_svg:not([class*='size-'])]:size-auto hover:bg-[var(--sidebar-hover)] [&.active]:bg-[var(--sidebar-hover)] h-[27px] px-2 text-xs", coverAddClass)}
                 disabled
                 style={{ opacity: 0 }}
                 tabIndex={-1}
               >
                 <ImagePlus className="size-3.5" />
                 {tr(lang, "添加封面", "Add cover")}
-              </button>
+              </Button>
             </div>
           )}
 
@@ -271,7 +272,7 @@ export function NoteLoadingPreview({
                         <span className={propEmptyClass}>{tr(lang, "暂无别名", "No aliases")}</span>
                       )}
                       {(summary.aliases ?? []).map((alias) => (
-                        <span key={alias} className={cn("tag-chip", aliasChipClass)}>
+                        <span key={alias} className={cn("tag-chip alias-chip inline-flex items-center gap-1 rounded-full border border-transparent bg-secondary px-[7px] py-0.5 text-[11.5px] whitespace-nowrap text-secondary-foreground", aliasChipClass)}>
                           <button type="button" className={aliasCopyClass} disabled>
                             {alias}
                           </button>
@@ -301,7 +302,7 @@ export function NoteLoadingPreview({
                   ) : (
                     <>
                       {summary.tags.map((tag) => (
-                        <span key={tag} className="tag-chip">
+                        <span key={tag} className="tag-chip inline-flex items-center gap-1 rounded-full border border-transparent bg-secondary px-[7px] py-0.5 text-[11.5px] whitespace-nowrap text-secondary-foreground">
                           <button type="button" className={aliasCopyClass} disabled>
                             #{tag}
                           </button>
