@@ -1078,6 +1078,7 @@ export function EditorView({
         )}
         <article
           className={cn("editor-page", hasCover && "has-cover")}
+          data-page-width={prefs.pageWidth}
           style={{ maxWidth: prefs.pageWidth === "narrow" ? 680 : prefs.pageWidth === "wide" ? 920 : 780 }}
         >
           {!hasCover && prefs.showCover && (
