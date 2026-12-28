@@ -1,6 +1,7 @@
 // Post-creation editor synchronisation: pending-serialisation flush
 // on hide/note switch, hover snapshot freshness, live preferences,
-// reading-mode toggle, external reload, the link-editor event, and
+// reading-mode toggle, external reload, link-editor command
+// registration, and
 // drag-handle lane hover. Extracted verbatim from TiptapEditor, in
 // the original effect order.
 import { useEffect, useRef, type Dispatch, type SetStateAction } from "react";
@@ -10,15 +11,15 @@ import { tr } from "@/lib/i18n";
 import type { createDebounced } from "@/lib/debounce";
 import { EXTERNAL_RELOAD_META, READONLY_TOGGLE_META } from "../extensions";
 import { clampSelection } from "@/lib/readingMode";
-import type { TiptapEditorProps } from "../build";
+import type { EditorHost, EditorHostRef } from "../host";
 import { selectionContainsAtom } from "../menus";
 import { blockAt, revalidateBlock, type BlockRef } from "../blockops";
 import type { Node as PMNode } from "@tiptap/pm/model";
 
 export type UseEditorSyncOptions = {
   editor: Editor | null;
-  props: TiptapEditorProps;
-  propsRef: { current: TiptapEditorProps };
+  host: EditorHost;
+  hostRef: EditorHostRef;
   serializeRef: { current: ReturnType<typeof createDebounced> | null };
   emittedRef: { current: string | null };
   setHoverBlock: Dispatch<SetStateAction<BlockRef | null>>;
@@ -29,8 +30,8 @@ export type UseEditorSyncOptions = {
 export function useEditorSync(options: UseEditorSyncOptions) {
   const {
     editor,
-    props,
-    propsRef,
+    host,
+    hostRef,
     serializeRef,
     emittedRef,
     setHoverBlock,
@@ -52,7 +53,7 @@ export function useEditorSync(options: UseEditorSyncOptions) {
       document.removeEventListener("visibilitychange", onVisibility);
       serializeRef.current?.flush();
     };
-  }, [props.notePath]);
+  }, [host.session.notePath]);
 
   // Keep the hover snapshot fresh: typing above the hovered block
   // shifts its position and can change its content/neighbours, so a
@@ -94,8 +95,8 @@ export function useEditorSync(options: UseEditorSyncOptions) {
   // switch. (mdShortcuts recreates the editor, above.)
   useEffect(() => {
     if (!editor || editor.isDestroyed) return;
-    editor.view.dom.setAttribute("spellcheck", String(props.prefs.spellcheck));
-  }, [editor, props.prefs.spellcheck]);
+    editor.view.dom.setAttribute("spellcheck", String(host.session.prefs.spellcheck));
+  }, [editor, host.session.prefs.spellcheck]);
   useEffect(() => {
     if (!editor || editor.isDestroyed) return;
     const placeholder = editor.extensionManager.extensions.find(
@@ -103,27 +104,27 @@ export function useEditorSync(options: UseEditorSyncOptions) {
     );
     if (placeholder) {
       placeholder.options.placeholder = tr(
-        props.lang,
+        host.session.lang,
         "输入 / 插入块，或直接开始写…",
         "Type / for blocks, or just start writing…",
       );
     }
-    // Nudge decorations/menus/node views to re-read ctx.lang.
+    // Nudge decorations/menus/node views to re-read host.session.lang.
     editor.view.dispatch(editor.state.tr.setMeta("preventUpdate", true));
-  }, [editor, props.lang]);
+  }, [editor, host.session.lang]);
 
   // Reading mode: entering saves the caret/selection and blurs (the
   // mobile keyboard drops with it); leaving restores the selection
   // near where it was and refocuses. The document, scroll position
   // and undo history are untouched — only `editable` flips, plus a
-  // meta transaction so NodeViews re-read ctx.readOnly. Pending
+  // meta transaction so NodeViews re-read host.session.readOnly. Pending
   // serialisation flushes first so the last edit is not stranded
   // behind the guard (it reads the doc; it never writes it).
   const readingSelectionRef = useRef<{ from: number; to: number } | null>(null);
-  const wasReadOnlyRef = useRef(props.readOnly ?? false);
+  const wasReadOnlyRef = useRef(host.session.readOnly);
   useEffect(() => {
     if (!editor || editor.isDestroyed) return;
-    const readOnly = props.readOnly ?? false;
+    const readOnly = host.session.readOnly;
     if (readOnly === wasReadOnlyRef.current && editor.isEditable === !readOnly) return;
     wasReadOnlyRef.current = readOnly;
     if (readOnly) {
@@ -164,16 +165,16 @@ export function useEditorSync(options: UseEditorSyncOptions) {
         .setMeta("preventUpdate", true)
         .setMeta(READONLY_TOGGLE_META, true),
     );
-  }, [editor, props.readOnly]);
+  }, [editor, host.session.readOnly]);
 
   useEffect(() => {
     if (!editor || editor.isDestroyed) return;
-    if (emittedRef.current === props.value) return;
+    if (emittedRef.current === host.document.value) return;
     // A pending serialisation of the pre-reload doc must not land
     // after the external content replaces it.
     serializeRef.current?.cancel();
-    if (editor.getMarkdown() === props.value.replace(/\n$/, "")) return;
-    emittedRef.current = props.value;
+    if (editor.getMarkdown() === host.document.value.replace(/\n$/, "")) return;
+    emittedRef.current = host.document.value;
     // External reload (conflict resolution, another window's edit):
     // the replacement must not enter undo history, and the existing
     // undo/redo stacks must be dropped — otherwise Ctrl+Z resurrects
@@ -188,7 +189,7 @@ export function useEditorSync(options: UseEditorSyncOptions) {
       .chain()
       .setMeta("addToHistory", false)
       .setMeta(EXTERNAL_RELOAD_META, true)
-      .setContent(props.value, { contentType: "markdown", emitUpdate: false })
+      .setContent(host.document.value, { contentType: "markdown", emitUpdate: false })
       .run();
     const { doc, schema, plugins } = editor.state;
     const selection = TextSelection.near(
@@ -197,20 +198,22 @@ export function useEditorSync(options: UseEditorSyncOptions) {
     editor.view.updateState(EditorState.create({ schema, doc, plugins, selection }));
     // Let menus/overlays re-evaluate against the fresh state.
     editor.view.dispatch(editor.state.tr.setMeta("preventUpdate", true));
-  }, [editor, props.value]);
+  }, [editor, host.document.value]);
 
   useEffect(() => {
     if (!editor) return;
     const open = () => {
-      if (propsRef.current.readOnly) return;
+      if (hostRef.current.session.readOnly) return;
       if (editor.isActive("codeBlock") || selectionContainsAtom(editor)) return;
       if (editor.state.selection.empty && editor.isActive("link")) {
         editor.chain().focus().extendMarkRange("link").run();
       }
       setLinkEditOpen(true);
     };
-    window.addEventListener("mica:link-editor", open);
-    return () => window.removeEventListener("mica:link-editor", open);
+    // Session command slot (host.commands): the Mod-k keymap invokes
+    // openLinkEditor; the opener with its guards registers here.
+    hostRef.current.commands.registerLinkEditor(open);
+    return () => hostRef.current.commands.registerLinkEditor(null);
   }, [editor]);
 
   // The drag handle lives in the lane left of the text, outside the

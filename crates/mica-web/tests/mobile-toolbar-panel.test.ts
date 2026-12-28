@@ -10,8 +10,8 @@ import { MarkdownManager } from "@tiptap/markdown";
 import { getSchema } from "@tiptap/core";
 import { EditorState, NodeSelection, TextSelection } from "@tiptap/pm/state";
 import type { Node as PMNode } from "@tiptap/pm/model";
-import { buildExtensions, type TiptapEditorProps } from "../src/components/tiptap/TiptapEditor";
-import type { CtxRef } from "../src/components/tiptap/extensions";
+import { buildExtensions } from "../src/components/tiptap/build";
+import { fakeHostRef } from "./fakeHost";
 import {
   mobileBarMode,
   pointerDownKeepsBlockSelection,
@@ -98,37 +98,9 @@ describe("swapPanelTranslateY", () => {
 });
 
 // ---------------------------------------------------------- bar mode
-const ctxRef = {
-  current: {
-    lang: "en",
-    allNotes: [],
-    attachments: [],
-    onWiki: () => undefined,
-    onOpenTag: () => undefined,
-    isWikiResolved: () => true,
-    wikiComplete: true,
-    uploadFiles: async () => [],
-    onToast: () => undefined,
-    loadNotePreview: async () => null,
-  },
-} as unknown as CtxRef;
+const hostRef = fakeHostRef();
 
-const props = {
-  lang: "en",
-  prefs: { spellcheck: false, wikiComplete: true },
-  notePath: "test.md",
-  value: "",
-  allNotes: [],
-  attachments: [],
-  onChange: () => undefined,
-  onWiki: () => undefined,
-  onOpenTag: () => undefined,
-  isWikiResolved: () => true,
-  uploadFiles: async () => [],
-  onToast: () => undefined,
-} as unknown as TiptapEditorProps;
-
-const extensions = buildExtensions(props, ctxRef);
+const extensions = buildExtensions(hostRef);
 const schema = getSchema(extensions);
 const manager = new MarkdownManager({
   extensions,

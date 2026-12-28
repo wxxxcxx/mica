@@ -1,7 +1,8 @@
 // Ordered-list start-number dialog: writes the first item number to Markdown.
 import { useEffect, useState } from "react";
 import type { Editor } from "@tiptap/core";
-import { tr, type Lang } from "@/lib/i18n";
+import { tr } from "@/lib/i18n";
+import type { EditorHost } from "../host";
 import { setOrderedStart, type BlockRef } from "../blockops";
 import { Button } from "../../ui/button";
 import {
@@ -16,15 +17,16 @@ import { Input } from "../../ui/input";
 
 export function OrderedStartDialog({
   editor,
-  lang,
+  host,
   block,
   onClose,
 }: {
   editor: Editor;
-  lang: Lang;
+  host: EditorHost;
   block: BlockRef | null;
   onClose: () => void;
 }) {
+  const lang = host.session.lang;
   const [value, setValue] = useState("1");
 
   useEffect(() => {

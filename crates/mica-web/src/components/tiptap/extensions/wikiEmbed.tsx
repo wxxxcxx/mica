@@ -1,4 +1,4 @@
-import type { CtxRef } from "./ctx";
+import type { EditorHostRef } from "../host";
 import { IMAGE_EXT, splitWikiInner, joinWiki } from "./shared";
 import { WikiEmbedView } from "./wikiEmbedView";
 import { Node, mergeAttributes } from "@tiptap/core";
@@ -44,7 +44,7 @@ export function wikiEmbedAliasParts(
   return parts;
 }
 
-export function makeWikiEmbed(ctxRef: CtxRef) {
+export function makeWikiEmbed(hostRef: EditorHostRef) {
   return Node.create({
     name: "wikiEmbed",
     group: "inline",
@@ -85,7 +85,7 @@ export function makeWikiEmbed(ctxRef: CtxRef) {
       ];
     },
     addNodeView() {
-      return ReactNodeViewRenderer((props) => <WikiEmbedView {...props} ctxRef={ctxRef} />);
+      return ReactNodeViewRenderer((props) => <WikiEmbedView {...props} hostRef={hostRef} />);
     },
     markdownTokenizer: {
       name: "wikiEmbed",

@@ -3,8 +3,8 @@
 import { describe, expect, test } from "bun:test";
 import { MarkdownManager } from "@tiptap/markdown";
 import { getSchema } from "@tiptap/core";
-import { buildExtensions, type TiptapEditorProps } from "../src/components/tiptap/TiptapEditor";
-import type { CtxRef } from "../src/components/tiptap/extensions";
+import { buildExtensions } from "../src/components/tiptap/build";
+import { fakeHostRef } from "./fakeHost";
 import {
   foldablesIn,
   foldedKeysContaining,
@@ -13,41 +13,10 @@ import {
   splitCalloutEmoji,
 } from "../src/components/tiptap/missing";
 
-const ctxRef = {
-  current: {
-    lang: "en",
-    notePath: "test.md",
-    templates: [],
-    loadTemplateContent: async () => null,
-    allNotes: [],
-    attachments: [],
-    onWiki: () => undefined,
-    onOpenTag: () => undefined,
-    isWikiResolved: () => true,
-    wikiComplete: true,
-    uploadFiles: async () => [],
-    onToast: () => undefined,
-    loadNotePreview: async () => null,
-  },
-} as unknown as CtxRef;
-
-const props = {
-  lang: "en",
-  prefs: { spellcheck: false, wikiComplete: true },
-  notePath: "test.md",
-  value: "",
-  allNotes: [],
-  attachments: [],
-  onChange: () => undefined,
-  onWiki: () => undefined,
-  onOpenTag: () => undefined,
-  isWikiResolved: () => true,
-  uploadFiles: async () => [],
-  onToast: () => undefined,
-} as unknown as TiptapEditorProps;
+const hostRef = fakeHostRef();
 
 const manager = new MarkdownManager({
-  extensions: buildExtensions(props, ctxRef),
+  extensions: buildExtensions(hostRef),
   indentation: { style: "space", size: 2 },
 });
 const roundTrip = (src: string) =>
@@ -91,7 +60,7 @@ describe("pure helpers", () => {
     expect(joinCalloutEmoji("", "Title")).toBe("Title");
   });
   test("toggle headings fold their section", () => {
-    const schema = getSchema(buildExtensions(props, ctxRef));
+    const schema = getSchema(buildExtensions(hostRef));
     const doc = schema.nodeFromJSON(
       manager.parse("# A\n\none\n\n## B\n\ntwo\n\n# C\n\nthree") as never,
     );
@@ -105,7 +74,7 @@ describe("pure helpers", () => {
     expect(doc.textBetween(rangesB[0].from, rangesB[0].to)).toBe("two");
   });
   test("fold keys survive renaming the title / first line", () => {
-    const schema = getSchema(buildExtensions(props, ctxRef));
+    const schema = getSchema(buildExtensions(hostRef));
     const keysOf = (src: string) =>
       foldablesIn(schema.nodeFromJSON(manager.parse(src) as never))
         .map((f) => f.key)
@@ -124,7 +93,7 @@ describe("pure helpers", () => {
     );
   });
   test("cursor inside a folded range reports the fold to expand", () => {
-    const schema = getSchema(buildExtensions(props, ctxRef));
+    const schema = getSchema(buildExtensions(hostRef));
     const doc = schema.nodeFromJSON(
       manager.parse("## T\n\nsecret body\n\n## U\n\nother") as never,
     );
@@ -136,7 +105,7 @@ describe("pure helpers", () => {
     expect(foldedKeysContaining(doc, folded, foldables[0].pos + 1)).toEqual([]);
   });
   test("list fold hides nested list only", () => {
-    const schema = getSchema(buildExtensions(props, ctxRef));
+    const schema = getSchema(buildExtensions(hostRef));
     const doc = schema.nodeFromJSON(
       manager.parse("- parent\n  - child\n- sibling") as never,
     );

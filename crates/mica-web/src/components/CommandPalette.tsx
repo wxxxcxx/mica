@@ -63,7 +63,7 @@ export function CommandPalette({
   const onNewNote = app.openNewNote;
   const onReindex = () => void app.reindex();
   const onToggleTheme = () => app.toggleTheme(app.resolvedTheme === "dark" ? "light" : "dark");
-  const onToggleSource = () => window.dispatchEvent(new Event("mica:toggle-source"));
+  const onToggleSource = app.toggleSource;
   const [recent, setRecent] = useState<string[]>(() => loadRecentSearches());
   const inputRef = useRef<HTMLInputElement>(null);
   const { hits, searching, trimmed } = useNoteSearch({ query, limit: 30, enabled: open });

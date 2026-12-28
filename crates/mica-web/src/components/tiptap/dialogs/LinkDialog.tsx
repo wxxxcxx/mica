@@ -2,9 +2,9 @@
 // from the note list; also removes an existing link.
 import { useEffect, useState } from "react";
 import type { Editor } from "@tiptap/core";
-import { tr, type Lang } from "@/lib/i18n";
+import { tr } from "@/lib/i18n";
+import type { EditorHost } from "../host";
 import { normalizeLinkHref } from "@/lib/linkSafety";
-import type { NoteSummary } from "@/lib/types";
 import { Button } from "../../ui/button";
 import {
   Dialog,
@@ -30,17 +30,17 @@ function applyLink(editor: Editor, href: string) {
 
 export function LinkDialog({
   editor,
-  lang,
-  allNotes,
+  host,
   open,
   onClose,
 }: {
   editor: Editor;
-  lang: Lang;
-  allNotes: NoteSummary[];
+  host: EditorHost;
   open: boolean;
   onClose: () => void;
 }) {
+  const lang = host.session.lang;
+  const allNotes = host.vault.notes;
   const [value, setValue] = useState("");
   const [error, setError] = useState("");
   const submit = () => {

@@ -1,7 +1,7 @@
 import { useTapTracker } from "../tapmodel";
-import { useReadOnlyTick, type CtxRef } from "./ctx";
+import { useReadOnlyTick } from "./readOnlyGuard";
+import type { EditorHostRef } from "../host";
 import { ImageTools, CaptionInput, EmbedResizeHandles } from "./imageTools";
-import { assetUrl } from "./shared";
 import { Image } from "@tiptap/extension-image";
 import { Link } from "@tiptap/extension-link";
 import { NodeViewWrapper, ReactNodeViewRenderer, type ReactNodeViewProps } from "@tiptap/react";
@@ -25,12 +25,12 @@ function MdImageView({
   node,
   selected,
   updateAttributes,
-  ctxRef,
+  hostRef,
   editor,
   getPos,
-}: ReactNodeViewProps & { ctxRef: CtxRef }) {
+}: ReactNodeViewProps & { hostRef: EditorHostRef }) {
   useReadOnlyTick(editor);
-  const ctx = ctxRef.current;
+  const host = hostRef.current;
   const src = String(node.attrs.src ?? "");
   const alt = String(node.attrs.alt ?? "");
   const width = node.attrs.width ? Number(node.attrs.width) : null;
@@ -44,7 +44,7 @@ function MdImageView({
       onPointerDown={tap.onPointerDown}
       onMouseDown={tap.onMouseDown}
       onClick={(event: React.MouseEvent<HTMLElement>) => {
-        if (ctx.readOnly) return;
+        if (host.session.readOnly) return;
         if ((event.target as HTMLElement).closest(".mica-image-tools, .mica-resize-handle, input")) return;
         const decision = tap.decision("image");
         if (decision === "select") tap.select();
@@ -52,10 +52,10 @@ function MdImageView({
       }}
     >
       <span className="mica-embed-frame" style={width ? { width: `${width}px` } : undefined}>
-        <img src={assetUrl(src, ctx)} alt={alt} draggable={false} />
+        <img src={host.vault.resolveAssetUrl(src)} alt={alt} draggable={false} />
         <EmbedResizeHandles width={width} onResize={(next) => updateAttributes({ width: next })} />
         <ImageTools
-          ctx={ctx}
+          host={host}
           editor={editor}
           src={src}
           onCaption={() => setEditingCaption(true)}
@@ -64,7 +64,7 @@ function MdImageView({
       </span>
       {editingCaption ? (
         <CaptionInput
-          ctx={ctx}
+          host={host}
           value={alt}
           onSave={(next) => { updateAttributes({ alt: next }); setEditingCaption(false); }}
           onCancel={() => setEditingCaption(false)}
@@ -76,7 +76,7 @@ function MdImageView({
   );
 }
 
-export function makeMicaImage(ctxRef: CtxRef) {
+export function makeMicaImage(hostRef: EditorHostRef) {
   return Image.extend({
     addAttributes() {
       return {
@@ -94,7 +94,7 @@ export function makeMicaImage(ctxRef: CtxRef) {
       };
     },
     addNodeView() {
-      return ReactNodeViewRenderer((props) => <MdImageView {...props} ctxRef={ctxRef} />);
+      return ReactNodeViewRenderer((props) => <MdImageView {...props} hostRef={hostRef} />);
     },
     markdownTokenizer: {
       name: "image",

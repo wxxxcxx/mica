@@ -1,39 +1,16 @@
-// Editor context shared by every custom extension: the host page's
-// callbacks/state handed to NodeViews via a ref, plus the reading-mode
-// guard that keys off it.
-import type { Lang } from "@/lib/i18n";
-import type { AttachmentInfo, NoteSummary } from "@/lib/types";
+// Reading-mode guard keyed off the EditorHost (see ../host): the
+// transaction filter, its meta flags, and the NodeView re-render tick.
 import { Extension, type Editor } from "@tiptap/core";
 import { Plugin } from "@tiptap/pm/state";
-import { useEffect, useState, type MutableRefObject } from "react";
-
-export type EditorCtx = {
-  lang: Lang;
-  /** Page-level reading mode: view-only, no document edits. */
-  readOnly: boolean;
-  notePath: string;
-  templates: { name: string; description?: string }[];
-  loadTemplateContent: (name: string) => Promise<string | null>;
-  allNotes: NoteSummary[];
-  attachments: AttachmentInfo[];
-  onWiki: (target: string, embed: boolean) => void;
-  onOpenTag: (tag: string) => void;
-  isWikiResolved: (target: string) => boolean;
-  wikiComplete: boolean;
-  uploadFiles: (files: File[]) => Promise<string[]>;
-  onToast: (text: string, tone?: "info" | "error" | "success") => void;
-  /** Read-only excerpt of an embedded note; null when unresolvable. */
-  loadNotePreview: (target: string) => Promise<string | null>;
-};
-
-export type CtxRef = MutableRefObject<EditorCtx>;
+import { useEffect, useState } from "react";
+import type { EditorHostRef } from "../host";
 
 /** Meta flag for the external-reload replacement, the one document
  *  change allowed through the reading-mode guard. */
 export const EXTERNAL_RELOAD_META = "micaExternalReload";
 
 /** Meta flag on the transaction dispatched when reading mode flips,
- *  so NodeViews re-read ctx.readOnly (React node views do not
+ *  so NodeViews re-read host.session.readOnly (React node views do not
  *  re-render on a bare meta transaction). */
 export const READONLY_TOGGLE_META = "micaReadOnlyToggle";
 
@@ -63,14 +40,14 @@ export function useReadOnlyTick(editor: Editor) {
  * the plugin layer. Selection/meta transactions (fold, TOC jump)
  * pass; the external-reload replacement carries EXTERNAL_RELOAD_META.
  */
-export function makeReadOnlyGuard(ctxRef: CtxRef) {
+export function makeReadOnlyGuard(hostRef: EditorHostRef) {
   return Extension.create({
     name: "micaReadOnlyGuard",
     addProseMirrorPlugins() {
       return [
         new Plugin({
           filterTransaction: (transaction) =>
-            !ctxRef.current.readOnly ||
+            !hostRef.current.session.readOnly ||
             !transaction.docChanged ||
             transaction.getMeta(EXTERNAL_RELOAD_META) === true,
         }),

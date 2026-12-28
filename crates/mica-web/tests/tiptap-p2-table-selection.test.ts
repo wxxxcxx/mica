@@ -7,8 +7,8 @@ import { getSchema, type Editor } from "@tiptap/core";
 import { MarkdownManager } from "@tiptap/markdown";
 import { EditorState, TextSelection, type Transaction } from "@tiptap/pm/state";
 import { CellSelection } from "@tiptap/pm/tables";
-import { buildExtensions, type TiptapEditorProps } from "../src/components/tiptap/build";
-import type { CtxRef } from "../src/components/tiptap/extensions";
+import { buildExtensions } from "../src/components/tiptap/build";
+import { fakeHostRef } from "./fakeHost";
 import { insertPaste, parseTsv } from "../src/components/tiptap/paste";
 import {
   cellSelectionInfo,
@@ -21,38 +21,9 @@ import {
 import { mobileBarMode } from "../src/components/tiptap/menus";
 import { tableAt } from "../src/components/tiptap/blockops";
 
-const ctxRef = {
-  current: {
-    lang: "en",
-    notePath: "test.md",
-    allNotes: [],
-    attachments: [],
-    onWiki: () => undefined,
-    onOpenTag: () => undefined,
-    isWikiResolved: () => true,
-    wikiComplete: true,
-    uploadFiles: async () => [],
-    onToast: () => undefined,
-    loadNotePreview: async () => null,
-  },
-} as unknown as CtxRef;
+const hostRef = fakeHostRef();
 
-const props = {
-  lang: "en",
-  prefs: { spellcheck: false, wikiComplete: true },
-  notePath: "test.md",
-  value: "",
-  allNotes: [],
-  attachments: [],
-  onChange: () => undefined,
-  onWiki: () => undefined,
-  onOpenTag: () => undefined,
-  isWikiResolved: () => true,
-  uploadFiles: async () => [],
-  onToast: () => undefined,
-} as unknown as TiptapEditorProps;
-
-const extensions = buildExtensions(props, ctxRef);
+const extensions = buildExtensions(hostRef);
 const schema = getSchema(extensions);
 const manager = new MarkdownManager({
   extensions,

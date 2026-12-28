@@ -10,7 +10,7 @@ import {
   openLinkHref,
   type LinkRange,
 } from "../linkhover";
-import { type EditorCtx } from "../extensions";
+import type { EditorHost } from "../host";
 import { Button } from "../../ui/button";
 import { Input } from "../../ui/input";
 import { TipButton } from "../official";
@@ -29,11 +29,11 @@ import { copyText } from "./shared";
  */
 export function LinkHoverToolbar({
   editor,
-  ctx,
+  host,
   wrapRef,
 }: {
   editor: Editor;
-  ctx: EditorCtx;
+  host: EditorHost;
   wrapRef: { current: HTMLDivElement | null };
 }) {
   const [target, setTarget] = useState<{
@@ -48,8 +48,8 @@ export function LinkHoverToolbar({
   editingRef.current = editing;
   const targetRef = useRef(target);
   targetRef.current = target;
-  const ctxRef = useRef(ctx);
-  ctxRef.current = ctx;
+  const hostRef = useRef(host);
+  hostRef.current = host;
 
   useEffect(() => {
     let dom: HTMLElement;
@@ -126,8 +126,8 @@ export function LinkHoverToolbar({
     };
     const openHref = (href: string) => {
       if (!openLinkHref(href)) {
-        ctxRef.current.onToast(
-          tr(ctxRef.current.lang, "不支持的链接协议，未打开", "Unsupported link scheme; not opened"),
+        hostRef.current.ui.toast(
+          tr(hostRef.current.session.lang, "不支持的链接协议，未打开", "Unsupported link scheme; not opened"),
           "error",
         );
       }
@@ -187,8 +187,8 @@ export function LinkHoverToolbar({
     const href = normalizeLinkHref(draft);
     if (!href) {
       if (draft.trim()) {
-        ctx.onToast(
-          tr(ctx.lang, "不支持的链接协议", "Unsupported link scheme"),
+        host.ui.toast(
+          tr(host.session.lang, "不支持的链接协议", "Unsupported link scheme"),
           "error",
         );
       }
@@ -197,8 +197,8 @@ export function LinkHoverToolbar({
     // Re-validate the range still carries the same link.
     const now = range.from >= 0 ? linkRangeAt(editor.state.doc, range.from + 1) : null;
     if (!now || now.href !== range.href || now.from !== range.from || now.to !== range.to) {
-      ctx.onToast(
-        tr(ctx.lang, "链接已变化，未修改", "Link changed; not edited"),
+      host.ui.toast(
+        tr(host.session.lang, "链接已变化，未修改", "Link changed; not edited"),
         "error",
       );
       close();
@@ -226,7 +226,7 @@ export function LinkHoverToolbar({
     <div
       className="mica-link-hover"
       role="toolbar"
-      aria-label={tr(ctx.lang, "链接操作", "Link actions")}
+      aria-label={tr(host.session.lang, "链接操作", "Link actions")}
       style={{ top: target.top, left: target.left }}
       onMouseEnter={() => {
         if (hideTimer.current !== null) window.clearTimeout(hideTimer.current);
@@ -247,8 +247,8 @@ export function LinkHoverToolbar({
             autoFocus
             value={draft}
             className="h-8 w-56"
-            placeholder={tr(ctx.lang, "链接 URL", "Link URL")}
-            aria-label={tr(ctx.lang, "链接 URL", "Link URL")}
+            placeholder={tr(host.session.lang, "链接 URL", "Link URL")}
+            aria-label={tr(host.session.lang, "链接 URL", "Link URL")}
             onChange={(event) => setDraft(event.target.value)}
             onKeyDown={(event) => {
               if (event.key === "Enter") applyEdit();
@@ -259,10 +259,10 @@ export function LinkHoverToolbar({
             }}
           />
           <Button type="button" variant="ghost" size="xs" onClick={applyEdit}>
-            {tr(ctx.lang, "确定", "Apply")}
+            {tr(host.session.lang, "确定", "Apply")}
           </Button>
           <Button type="button" variant="ghost" size="xs" onClick={close}>
-            {tr(ctx.lang, "取消", "Cancel")}
+            {tr(host.session.lang, "取消", "Cancel")}
           </Button>
         </>
       ) : (
@@ -271,13 +271,13 @@ export function LinkHoverToolbar({
             {range.href}
           </span>
           <TipButton
-            label={tr(ctx.lang, "打开链接 (Cmd/Ctrl+点击)", "Open link (Cmd/Ctrl+click)")}
+            label={tr(host.session.lang, "打开链接 (Cmd/Ctrl+点击)", "Open link (Cmd/Ctrl+click)")}
             className="size-8"
             disabled={!isSafeHref(range.href)}
             onClick={() => {
               if (!openLinkHref(range.href)) {
-                ctx.onToast(
-                  tr(ctx.lang, "不支持的链接协议，未打开", "Unsupported link scheme; not opened"),
+                host.ui.toast(
+                  tr(host.session.lang, "不支持的链接协议，未打开", "Unsupported link scheme; not opened"),
                   "error",
                 );
               }
@@ -286,14 +286,14 @@ export function LinkHoverToolbar({
             <ExternalLink className="size-4" />
           </TipButton>
           <TipButton
-            label={tr(ctx.lang, "复制链接", "Copy link")}
+            label={tr(host.session.lang, "复制链接", "Copy link")}
             className="size-8"
-            onClick={() => void copyText(range.href, ctx)}
+            onClick={() => void copyText(range.href, host)}
           >
             <Copy className="size-4" />
           </TipButton>
           <TipButton
-            label={tr(ctx.lang, "编辑链接", "Edit link")}
+            label={tr(host.session.lang, "编辑链接", "Edit link")}
             className="size-8"
             disabled={range.from < 0}
             onClick={() => {
@@ -304,7 +304,7 @@ export function LinkHoverToolbar({
             <Pencil className="size-4" />
           </TipButton>
           <TipButton
-            label={tr(ctx.lang, "移除链接", "Remove link")}
+            label={tr(host.session.lang, "移除链接", "Remove link")}
             className="size-8"
             disabled={range.from < 0}
             onClick={removeLink}

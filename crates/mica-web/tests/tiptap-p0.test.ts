@@ -6,43 +6,15 @@
 import { describe, expect, test } from "bun:test";
 import { MarkdownManager } from "@tiptap/markdown";
 import { getSchema } from "@tiptap/core";
-import { buildExtensions, type TiptapEditorProps } from "../src/components/tiptap/TiptapEditor";
-import type { CtxRef } from "../src/components/tiptap/extensions";
+import { buildExtensions } from "../src/components/tiptap/build";
+import { fakeHostRef } from "./fakeHost";
 import { joinFrontmatter, noteBodyAndGuard, scanGuard, splitFrontmatter } from "../src/components/tiptap/guard";
 import { stripFrontmatter } from "../src/lib/markdown";
 
-const ctxRef = {
-  current: {
-    lang: "en",
-    allNotes: [],
-    attachments: [],
-    onWiki: () => undefined,
-    onOpenTag: () => undefined,
-    isWikiResolved: () => true,
-    wikiComplete: true,
-    uploadFiles: async () => [],
-    onToast: () => undefined,
-    loadNotePreview: async () => null,
-  },
-} as unknown as CtxRef;
-
-const props = {
-  lang: "en",
-  prefs: { spellcheck: false, wikiComplete: true },
-  notePath: "test.md",
-  value: "",
-  allNotes: [],
-  attachments: [],
-  onChange: () => undefined,
-  onWiki: () => undefined,
-  onOpenTag: () => undefined,
-  isWikiResolved: () => true,
-  uploadFiles: async () => [],
-  onToast: () => undefined,
-} as unknown as TiptapEditorProps;
+const hostRef = fakeHostRef();
 
 const manager = new MarkdownManager({
-  extensions: buildExtensions(props, ctxRef),
+  extensions: buildExtensions(hostRef),
   indentation: { style: "space", size: 2 },
 });
 const rt = (src: string) => manager.serialize(manager.parse(src)).replace(/\n+$/, "");
@@ -274,7 +246,7 @@ describe("P0-6 block atoms only at top level", () => {
 
 describe("constructed docs are schema-valid", () => {
   test("empty tasks, demoted atoms and regrouped lists load in the editor", () => {
-    const schema = getSchema(buildExtensions(props, ctxRef));
+    const schema = getSchema(buildExtensions(hostRef));
     for (const src of [
       "- [ ]\n- [ ] b",
       "- plain\n- [ ]",

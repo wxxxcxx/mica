@@ -3,8 +3,7 @@
 import { Button } from "../../ui/button";
 import { Input } from "../../ui/input";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../../ui/tooltip";
-import type { EditorCtx } from "./ctx";
-import { assetUrl } from "./shared";
+import type { EditorHost } from "../host";
 import { tr } from "@/lib/i18n";
 import type { Editor } from "@tiptap/core";
 import { useEffect, useRef } from "react";
@@ -12,32 +11,32 @@ import { useEffect, useRef } from "react";
 /** Caption / replace / download / full-screen tools shared by wiki-embed
  *  and Markdown images (replication doc §10). Overlay only. */
 export function ImageTools({
-  ctx,
+  host,
   src,
   onCaption,
   onReplace,
   editor,
 }: {
-  ctx: EditorCtx;
+  host: EditorHost;
   src: string;
   onCaption: () => void;
   onReplace: (path: string) => void;
   editor: Editor;
 }) {
   const fileRef = useRef<HTMLInputElement>(null);
-  const tools: [string, () => void][] = ctx.readOnly
+  const tools: [string, () => void][] = host.session.readOnly
     ? [
         [
-          tr(ctx.lang, "全屏", "Full screen"),
-          () => window.open(assetUrl(src, ctx), "_blank", "noopener,noreferrer"),
+          tr(host.session.lang, "全屏", "Full screen"),
+          () => window.open(host.vault.resolveAssetUrl(src), "_blank", "noopener,noreferrer"),
         ],
       ]
     : [
-        [tr(ctx.lang, "图注", "Caption"), onCaption],
-        [tr(ctx.lang, "替换", "Replace"), () => fileRef.current?.click()],
+        [tr(host.session.lang, "图注", "Caption"), onCaption],
+        [tr(host.session.lang, "替换", "Replace"), () => fileRef.current?.click()],
         [
-          tr(ctx.lang, "全屏", "Full screen"),
-          () => window.open(assetUrl(src, ctx), "_blank", "noopener,noreferrer"),
+          tr(host.session.lang, "全屏", "Full screen"),
+          () => window.open(host.vault.resolveAssetUrl(src), "_blank", "noopener,noreferrer"),
         ],
       ];
   return (
@@ -62,13 +61,13 @@ export function ImageTools({
       <Tooltip>
         <TooltipTrigger asChild>
           <Button asChild variant="secondary" size="xs" className="h-7 shadow-xs transition-transform motion-safe:active:scale-95">
-            <a href={assetUrl(src, ctx)} download onMouseDown={(e) => e.stopPropagation()}>
-              {tr(ctx.lang, "下载", "Download")}
+            <a href={host.vault.resolveAssetUrl(src)} download onMouseDown={(e) => e.stopPropagation()}>
+              {tr(host.session.lang, "下载", "Download")}
             </a>
           </Button>
         </TooltipTrigger>
         <TooltipContent side="top" sideOffset={6}>
-          {tr(ctx.lang, "下载", "Download")}
+          {tr(host.session.lang, "下载", "Download")}
         </TooltipContent>
       </Tooltip>
       <input
@@ -76,18 +75,18 @@ export function ImageTools({
         type="file"
         accept="image/*"
         hidden
-        aria-label={tr(ctx.lang, "替换图片", "Replace image")}
+        aria-label={tr(host.session.lang, "替换图片", "Replace image")}
         onChange={(event) => {
           const file = event.target.files?.[0];
           event.target.value = "";
           if (!file) return;
-          const notePath = ctx.notePath;
-          void ctx.uploadFiles([file]).then((paths) => {
+          const notePath = host.session.notePath;
+          void host.vault.uploadFiles([file]).then((paths) => {
             // Async upload: if the note changed meanwhile this editor
             // is destroyed and updateAttributes would target a stale
             // node; drop the replacement instead.
             if (!paths[0] || editor.isDestroyed) return;
-            if (ctx.notePath !== notePath) return;
+            if (host.session.notePath !== notePath) return;
             onReplace(paths[0]);
           });
         }}
@@ -97,12 +96,12 @@ export function ImageTools({
 }
 
 export function CaptionInput({
-  ctx,
+  host,
   value,
   onSave,
   onCancel,
 }: {
-  ctx: EditorCtx;
+  host: EditorHost;
   value: string;
   onSave: (caption: string) => void;
   onCancel: () => void;
@@ -117,7 +116,7 @@ export function CaptionInput({
       autoFocus
       className="mica-caption-input h-8 text-center"
       defaultValue={value}
-      aria-label={tr(ctx.lang, "图注", "Caption")}
+      aria-label={tr(host.session.lang, "图注", "Caption")}
       onBlur={(event) => {
         if (settledRef.current) return;
         settledRef.current = true;

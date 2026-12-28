@@ -9,9 +9,7 @@ import { TableKit } from "@tiptap/extension-table";
 import { Highlight } from "@tiptap/extension-highlight";
 import { Placeholder } from "@tiptap/extension-placeholder";
 import { FileHandler } from "@tiptap/extension-file-handler";
-import { tr, type Lang } from "@/lib/i18n";
-import type { Prefs } from "@/lib/prefs";
-import type { AttachmentInfo, NoteSummary } from "@/lib/types";
+import { tr } from "@/lib/i18n";
 import { errorMessage } from "@/lib/errorMessage";
 import {
   MicaHardBreak,
@@ -34,8 +32,8 @@ import {
   makeReadOnlyGuard,
   makeWikiEmbed,
   makeWikiLink,
-  type CtxRef,
 } from "./extensions";
+import type { EditorHostRef } from "./host";
 import { makeCodeBlock, makeMermaidGuard } from "./codeview";
 import { makeSlash } from "./menus";
 import { makeFoldExtension } from "./missing";
@@ -43,28 +41,13 @@ import { makeBlockRangeExtension } from "./selection";
 import { makeTableSelectionExtension } from "./tablesel";
 import { makeTapModel } from "./tapmodel";
 import { makeSurround } from "./surround";
-import { BlockKeys, TabFallbackKeys } from "./keymap";
+import { makeBlockKeys, TabFallbackKeys } from "./keymap";
 import { lowlight } from "./languages";
 
-export type TiptapEditorProps = {
-  lang: Lang;
-  /** Page-level reading mode: editor is view-only (see lib/readingMode). */
-  readOnly?: boolean;
-  prefs: Prefs;
-  /** Note path; changing it remounts the editor with the new body. */
-  notePath: string;
-  value: string;
-  allNotes: NoteSummary[];
-  attachments: AttachmentInfo[];
-  onChange: (markdown: string) => void;
-  onWiki: (target: string, embed: boolean) => void;
-  onOpenTag: (tag: string) => void;
-  isWikiResolved: (target: string) => boolean;
-  uploadFiles: (files: File[]) => Promise<string[]>;
-  onToast: (text: string, tone?: "info" | "error" | "success") => void;
-};
-
-export function buildExtensions(props: TiptapEditorProps, ctxRef: CtxRef) {
+/** Assemble every extension against the one host seam. The ref (not a
+ *  snapshot) so long-lived extension closures always reach the current
+ *  note's host after a note switch. */
+export function buildExtensions(hostRef: EditorHostRef) {
   return [
     StarterKit.configure({
       underline: false,
@@ -94,21 +77,21 @@ export function buildExtensions(props: TiptapEditorProps, ctxRef: CtxRef) {
     makeOrderedList(),
     makeListItem(),
     makeTaskList(),
-    makeTaskItem(ctxRef).configure({ nested: true }),
+    makeTaskItem(hostRef).configure({ nested: true }),
     Highlight,
-    makeMicaImage(ctxRef),
+    makeMicaImage(hostRef),
     Placeholder.configure({
-      placeholder: tr(props.lang, "输入 / 插入块，或直接开始写…", "Type / for blocks, or just start writing…"),
+      placeholder: tr(hostRef.current.session.lang, "输入 / 插入块，或直接开始写…", "Type / for blocks, or just start writing…"),
     }),
-    makeInlineMath(ctxRef),
-    makeBlockMath(ctxRef),
-    makeWikiEmbed(ctxRef),
-    makeWikiLink(ctxRef),
-    makeLinkCard(ctxRef),
-    makeToc(ctxRef),
-    makeCallout(ctxRef),
+    makeInlineMath(hostRef),
+    makeBlockMath(hostRef),
+    makeWikiEmbed(hostRef),
+    makeWikiLink(hostRef),
+    makeLinkCard(hostRef),
+    makeToc(hostRef),
+    makeCallout(hostRef),
     makeFoldExtension(),
-    makeReadOnlyGuard(ctxRef),
+    makeReadOnlyGuard(hostRef),
     // Block-range selection decorations built on the official
     // NodeRangeSelection (see ./selection); BlockKeys below owns the
     // keyboard shortcuts for it.
@@ -121,12 +104,12 @@ export function buildExtensions(props: TiptapEditorProps, ctxRef: CtxRef) {
     // Typing a bracket/quote/backtick over a selection wraps it;
     // `[[选中]]` converts to a wiki link (./surround).
     makeSurround(),
-    makeTagDecoration(ctxRef),
-    makeCompletion(ctxRef),
-    makeSlash(ctxRef),
-    makeCodeBlock(ctxRef, lowlight),
+    makeTagDecoration(hostRef),
+    makeCompletion(hostRef),
+    makeSlash(hostRef),
+    makeCodeBlock(hostRef, lowlight),
     makeMermaidGuard(),
-    BlockKeys,
+    makeBlockKeys(hostRef),
     // Tab fallback at priority 10: paragraph indent / swallow, only
     // after stock code/list/table/menu Tab handlers decline.
     TabFallbackKeys,
@@ -139,22 +122,22 @@ export function buildExtensions(props: TiptapEditorProps, ctxRef: CtxRef) {
       // handler returns false after onPaste, and the text/html paste
       // then inserted a second copy next to the uploaded image.
       consumePasteEvent: true,
-      // ctxRef (not the build-time props) so uploads always use the
-      // current note's callbacks after a note switch.
-      onPaste: (editor, files) => void insertUploaded(editor, ctxRef, files),
-      onDrop: (editor, files, pos) => void insertUploaded(editor, ctxRef, files, pos),
+      // Via hostRef so uploads always use the current note's host
+      // after a note switch.
+      onPaste: (editor, files) => void insertUploaded(editor, hostRef, files),
+      onDrop: (editor, files, pos) => void insertUploaded(editor, hostRef, files, pos),
     }),
   ];
 }
 
 async function insertUploaded(
   editor: Editor,
-  ctxRef: CtxRef,
+  hostRef: EditorHostRef,
   files: File[],
   pos?: number,
 ) {
-  const ctx = ctxRef.current;
-  const notePath = ctx.notePath;
+  const host = hostRef.current;
+  const notePath = host.session.notePath;
   // Anchor the insertion point and map it through every transaction
   // while the upload is in flight, so typing meanwhile cannot make
   // the embed land in (or split) a different block.
@@ -164,17 +147,17 @@ async function insertUploaded(
   };
   editor.on("transaction", mapAnchor);
   try {
-    const paths = await ctx.uploadFiles(files);
+    const paths = await host.vault.uploadFiles(files);
     const content = paths.map((path) => `![[${path}]]`).join("\n\n");
     if (!content) return;
     // Re-validate before inserting: a note switch destroys this
-    // editor (and changes ctx.notePath); inserting into the stale
+    // editor (and changes host.session.notePath); inserting into the stale
     // editor would silently lose the embed, inserting into the new
     // note would corrupt it.
-    if (editor.isDestroyed || ctxRef.current.notePath !== notePath) {
-      ctxRef.current.onToast(
+    if (editor.isDestroyed || hostRef.current.session.notePath !== notePath) {
+      hostRef.current.ui.toast(
         tr(
-          ctxRef.current.lang,
+          hostRef.current.session.lang,
           "已切换笔记，上传的文件未插入（可在附件中查看）",
           "Note changed; uploaded file was not inserted (see Attachments)",
         ),
@@ -189,7 +172,7 @@ async function insertUploaded(
       .insertContentAt(at, content, { contentType: "markdown" })
       .run();
   } catch (err) {
-    ctxRef.current.onToast(errorMessage(err, "Upload failed"), "error");
+    hostRef.current.ui.toast(errorMessage(err, "Upload failed"), "error");
   } finally {
     editor.off("transaction", mapAnchor);
   }

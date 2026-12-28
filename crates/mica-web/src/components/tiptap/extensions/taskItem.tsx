@@ -1,5 +1,6 @@
 import { Checkbox } from "../../ui/checkbox";
-import { useReadOnlyTick, type CtxRef } from "./ctx";
+import { useReadOnlyTick } from "./readOnlyGuard";
+import type { EditorHostRef } from "../host";
 import { demoteBlockAtoms, stripBlankLineIndent } from "./lists";
 import { tr } from "@/lib/i18n";
 import type { MarkdownToken } from "@tiptap/core";
@@ -9,7 +10,7 @@ import { NodeViewContent, NodeViewWrapper, ReactNodeViewRenderer, type ReactNode
 // ---------------------------------------------------------------- task item
 /** Official shadcn Checkbox in a NodeView; checked text gets a
  *  strikethrough + muted colour (transition only, layout unchanged). */
-function TaskItemView({ node, updateAttributes, ctxRef, editor }: ReactNodeViewProps & { ctxRef: CtxRef }) {
+function TaskItemView({ node, updateAttributes, hostRef, editor }: ReactNodeViewProps & { hostRef: EditorHostRef }) {
   useReadOnlyTick(editor);
   const checked = Boolean(node.attrs.checked);
   return (
@@ -22,8 +23,8 @@ function TaskItemView({ node, updateAttributes, ctxRef, editor }: ReactNodeViewP
       <span className="mica-task-check" contentEditable={false}>
         <Checkbox
           checked={checked}
-          disabled={ctxRef.current.readOnly}
-          aria-label={tr(ctxRef.current.lang, checked ? "标记为未完成" : "标记为已完成", checked ? "Mark as not done" : "Mark as done")}
+          disabled={hostRef.current.session.readOnly}
+          aria-label={tr(hostRef.current.session.lang, checked ? "标记为未完成" : "标记为已完成", checked ? "Mark as not done" : "Mark as done")}
           className="transition-transform motion-safe:active:scale-90"
           onMouseDown={(event) => event.preventDefault()}
           onCheckedChange={(value) => updateAttributes({ checked: value === true })}
@@ -38,10 +39,10 @@ function TaskItemView({ node, updateAttributes, ctxRef, editor }: ReactNodeViewP
   );
 }
 
-export function makeTaskItem(ctxRef: CtxRef) {
+export function makeTaskItem(hostRef: EditorHostRef) {
   return TaskItem.extend({
     addNodeView() {
-      return ReactNodeViewRenderer((props) => <TaskItemView {...props} ctxRef={ctxRef} />);
+      return ReactNodeViewRenderer((props) => <TaskItemView {...props} hostRef={hostRef} />);
     },
     parseMarkdown(token, helpers) {
       // Block atoms (link card / TOC) nested under a task item demote
@@ -54,8 +55,8 @@ export function makeTaskItem(ctxRef: CtxRef) {
         ) ?? []
       );
     },
-    renderMarkdown(node, helpers, ctx) {
-      return stripBlankLineIndent(this.parent?.(node, helpers, ctx) ?? "");
+    renderMarkdown(node, helpers, host) {
+      return stripBlankLineIndent(this.parent?.(node, helpers, host) ?? "");
     },
   });
 }

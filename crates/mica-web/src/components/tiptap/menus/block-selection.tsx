@@ -12,7 +12,7 @@ import {
   DropdownMenuTrigger,
 } from "../../ui/dropdown-menu";
 import { canTurnInto, canTurnIntoBlocks, turnInto } from "../blockops";
-import { type EditorCtx } from "../extensions";
+import type { EditorHost } from "../host";
 import {
   clearBlockSelection,
   deleteSelectedBlocks,
@@ -69,12 +69,12 @@ export function pointerDownKeepsBlockSelection(
  */
 export function BlockSelectionToolbar({
   editor,
-  ctx,
+  host,
   actions,
   wrapRef,
 }: {
   editor: Editor;
-  ctx: EditorCtx;
+  host: EditorHost;
   actions: BlockMenuActions;
   wrapRef: { current: HTMLDivElement | null };
 }) {
@@ -136,12 +136,12 @@ export function BlockSelectionToolbar({
     <div
       className="mica-block-selection-toolbar"
       role="toolbar"
-      aria-label={tr(ctx.lang, "块操作", "Block actions")}
+      aria-label={tr(host.session.lang, "块操作", "Block actions")}
       style={{ top, left }}
     >
       {blocks.length > 1 && (
         <span className="mica-block-selection-count">
-          {tr(ctx.lang, `${blocks.length} 个块`, `${blocks.length} blocks`)}
+          {tr(host.session.lang, `${blocks.length} 个块`, `${blocks.length} blocks`)}
         </span>
       )}
       {blocks.length >= 1 && (
@@ -152,11 +152,11 @@ export function BlockSelectionToolbar({
               variant="ghost"
               size="sm"
               className="h-8 gap-1 px-2"
-              aria-label={tr(ctx.lang, "转换为", "Turn into")}
+              aria-label={tr(host.session.lang, "转换为", "Turn into")}
               onMouseDown={keepSelection}
             >
               <Repeat2 className="size-4" />
-              {tr(ctx.lang, "转换", "Turn into")}
+              {tr(host.session.lang, "转换", "Turn into")}
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent
@@ -178,10 +178,10 @@ export function BlockSelectionToolbar({
                 onSelect={() =>
                   single
                     ? turnInto(editor, single, entry.id)
-                    : runTurnIntoBlocks({ editor, blocks: blocks, id: entry.id, ctx })
+                    : runTurnIntoBlocks({ editor, blocks: blocks, id: entry.id, host })
                 }
               >
-                {tr(ctx.lang, entry.zh, entry.en)}
+                {tr(host.session.lang, entry.zh, entry.en)}
               </DropdownMenuItem>
             ))}
           </DropdownMenuContent>
@@ -192,24 +192,24 @@ export function BlockSelectionToolbar({
         variant="ghost"
         size="sm"
         className="h-8 gap-1 px-2"
-        aria-label={tr(ctx.lang, "复制块", "Duplicate block")}
+        aria-label={tr(host.session.lang, "复制块", "Duplicate block")}
         onMouseDown={keepSelection}
         onClick={() => duplicateSelectedBlocks(editor)}
       >
         <Copy className="size-4" />
-        {tr(ctx.lang, "复制", "Duplicate")}
+        {tr(host.session.lang, "复制", "Duplicate")}
       </Button>
       <Button
         type="button"
         variant="ghost"
         size="sm"
         className="h-8 gap-1 px-2 text-destructive"
-        aria-label={tr(ctx.lang, "删除块", "Delete block")}
+        aria-label={tr(host.session.lang, "删除块", "Delete block")}
         onMouseDown={keepSelection}
         onClick={() => deleteSelectedBlocks(editor)}
       >
         <Trash2 className="size-4" />
-        {tr(ctx.lang, "删除", "Delete")}
+        {tr(host.session.lang, "删除", "Delete")}
       </Button>
       <DropdownMenu modal={false}>
         <DropdownMenuTrigger asChild>
@@ -218,7 +218,7 @@ export function BlockSelectionToolbar({
             variant="ghost"
             size="icon-sm"
             className="h-8 w-8"
-            aria-label={tr(ctx.lang, "更多块操作", "More block actions")}
+            aria-label={tr(host.session.lang, "更多块操作", "More block actions")}
             onMouseDown={keepSelection}
           >
             <MoreHorizontal className="size-4" />
@@ -228,7 +228,7 @@ export function BlockSelectionToolbar({
           <BlockMenuItems
             editor={editor}
             block={blocks[0]}
-            ctx={ctx}
+            host={host}
             actions={actions}
             variant="dropdown"
           />

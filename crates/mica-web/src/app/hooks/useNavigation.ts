@@ -72,6 +72,13 @@ export function useNavigation(options: UseNavigationOptions) {
     if (!flush) return true;
     return flush();
   }, []);
+  const toggleSourceRef = useRef<(() => void) | null>(null);
+  const registerToggleSource = useCallback((toggle: (() => void) | null) => {
+    toggleSourceRef.current = toggle;
+  }, []);
+  const toggleSource = useCallback(() => {
+    toggleSourceRef.current?.();
+  }, []);
 
   // Every navigation (in-app callbacks, browser back/forward, redirects)
   // flushes the editor first through the router blocker, so the
@@ -252,5 +259,7 @@ export function useNavigation(options: UseNavigationOptions) {
     openTagSearch,
     registerEditorFlush,
     flushEditor,
+    registerToggleSource,
+    toggleSource,
   };
 }

@@ -3,7 +3,8 @@ import { Popover, PopoverAnchor, PopoverContent } from "../../ui/popover";
 import { Textarea } from "../../ui/textarea";
 import { MotionIn } from "../official";
 import { useTapTracker } from "../tapmodel";
-import { useReadOnlyTick, type CtxRef } from "./ctx";
+import { useReadOnlyTick } from "./readOnlyGuard";
+import type { EditorHostRef } from "../host";
 import { tr } from "@/lib/i18n";
 import { InputRule } from "@tiptap/core";
 import { InlineMath, BlockMath } from "@tiptap/extension-mathematics";
@@ -15,13 +16,13 @@ import { useEffect, useRef, useState } from "react";
 function MathEditor({
   latex,
   block,
-  ctxRef,
+  hostRef,
   onSave,
   onCancel,
 }: {
   latex: string;
   block: boolean;
-  ctxRef: CtxRef;
+  hostRef: EditorHostRef;
   onSave: (latex: string) => void;
   onCancel: () => void;
 }) {
@@ -42,7 +43,7 @@ function MathEditor({
         value={draft}
         rows={block ? 3 : 1}
         className="mono min-h-0 resize-y text-[13.5px]"
-        aria-label={tr(ctxRef.current.lang, "TeX 公式", "TeX formula")}
+        aria-label={tr(hostRef.current.session.lang, "TeX 公式", "TeX formula")}
         onChange={(event) => setDraft(event.target.value)}
         onKeyDown={(event) => {
           if (event.key === "Enter" && (event.metaKey || event.ctrlKey || !block)) {
@@ -65,7 +66,7 @@ function MathEditor({
           onMouseDown={(e) => e.preventDefault()}
           onClick={() => onSave(draft.trim())}
         >
-          {tr(ctxRef.current.lang, "确定", "Done")}
+          {tr(hostRef.current.session.lang, "确定", "Done")}
         </Button>
         <Button
           type="button"
@@ -75,14 +76,14 @@ function MathEditor({
           onMouseDown={(e) => e.preventDefault()}
           onClick={onCancel}
         >
-          {tr(ctxRef.current.lang, "取消", "Cancel")}
+          {tr(hostRef.current.session.lang, "取消", "Cancel")}
         </Button>
       </span>
     </div>
   );
 }
 
-function makeMathView(block: boolean, ctxRef: CtxRef) {
+function makeMathView(block: boolean, hostRef: EditorHostRef) {
   return function MathView({ node, updateAttributes, editor, getPos, selected }: ReactNodeViewProps) {
     useReadOnlyTick(editor);
     const [editing, setEditing] = useState(false);
@@ -128,7 +129,7 @@ function makeMathView(block: boolean, ctxRef: CtxRef) {
               title={latex}
               onMouseDown={(event) => event.preventDefault()}
               onClick={() => {
-                if (ctxRef.current.readOnly) return;
+                if (hostRef.current.session.readOnly) return;
                 if (!block) {
                   setEditing(true);
                   return;
@@ -139,15 +140,15 @@ function makeMathView(block: boolean, ctxRef: CtxRef) {
               }}
             />
           </PopoverAnchor>
-          {block && selected && !editing && !ctxRef.current.readOnly && (
+          {block && selected && !editing && !hostRef.current.session.readOnly && (
             <button
               type="button"
               className="mica-math-edit-btn"
-              aria-label={tr(ctxRef.current.lang, "编辑公式", "Edit formula")}
+              aria-label={tr(hostRef.current.session.lang, "编辑公式", "Edit formula")}
               onMouseDown={(event) => event.preventDefault()}
               onClick={() => setEditing(true)}
             >
-              {tr(ctxRef.current.lang, "编辑", "Edit")}
+              {tr(hostRef.current.session.lang, "编辑", "Edit")}
             </button>
           )}
           <PopoverContent
@@ -155,14 +156,14 @@ function makeMathView(block: boolean, ctxRef: CtxRef) {
             side="bottom"
             sideOffset={8}
             className="mica-math-popover w-80"
-            aria-label={tr(ctxRef.current.lang, "编辑公式", "Edit formula")}
+            aria-label={tr(hostRef.current.session.lang, "编辑公式", "Edit formula")}
             onCloseAutoFocus={(event) => event.preventDefault()}
           >
             <MotionIn>
               <MathEditor
                 latex={latex}
                 block={block}
-                ctxRef={ctxRef}
+                hostRef={hostRef}
                 onSave={(next) => {
                   updateAttributes({ latex: next });
                   closeEditor();
@@ -197,7 +198,7 @@ export function isInlineMathLatex(latex: string): boolean {
   return true;
 }
 
-export function makeInlineMath(ctxRef: CtxRef) {
+export function makeInlineMath(hostRef: EditorHostRef) {
   return InlineMath.extend({
     markdownTokenizer: {
       name: "inlineMath",
@@ -224,12 +225,12 @@ export function makeInlineMath(ctxRef: CtxRef) {
       ];
     },
     addNodeView() {
-      return ReactNodeViewRenderer(makeMathView(false, ctxRef));
+      return ReactNodeViewRenderer(makeMathView(false, hostRef));
     },
   });
 }
 
-export function makeBlockMath(ctxRef: CtxRef) {
+export function makeBlockMath(hostRef: EditorHostRef) {
   return BlockMath.extend({
     // Mica convention: $$…$$ block (stock input rule is $$$…$$$).
     addInputRules() {
@@ -254,7 +255,7 @@ export function makeBlockMath(ctxRef: CtxRef) {
       ];
     },
     addNodeView() {
-      return ReactNodeViewRenderer(makeMathView(true, ctxRef));
+      return ReactNodeViewRenderer(makeMathView(true, hostRef));
     },
   });
 }

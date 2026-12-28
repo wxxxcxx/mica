@@ -1,7 +1,7 @@
 import { CommandEmpty, CommandGroup, CommandItem, CommandList, CommandShortcut } from "../../ui/command";
 import { completionTrailingSpace, matchCompletion, type CompletionTrigger } from "../completion";
 import { SuggestionShell, usePointerSelect } from "../official";
-import type { EditorCtx, CtxRef } from "./ctx";
+import type { EditorHost, EditorHostRef } from "../host";
 import { tr, type Lang } from "@/lib/i18n";
 import { Extension, type Editor } from "@tiptap/core";
 import { PluginKey } from "@tiptap/pm/state";
@@ -135,7 +135,7 @@ const SuggestionList = forwardRef<
   );
 });
 
-function suggestionRender(ctxRef: CtxRef, pluginKey: PluginKey) {
+function suggestionRender(hostRef: EditorHostRef, pluginKey: PluginKey) {
   let renderer: ReactRenderer<SuggestionListHandle> | null = null;
   let unmount: (() => void) | null = null;
   return {
@@ -145,7 +145,7 @@ function suggestionRender(ctxRef: CtxRef, pluginKey: PluginKey) {
           items: props.items,
           command: props.command,
           dismiss: () => exitSuggestion(props.editor.view, pluginKey),
-          lang: ctxRef.current.lang,
+          lang: hostRef.current.session.lang,
         },
         editor: props.editor,
       });
@@ -156,7 +156,7 @@ function suggestionRender(ctxRef: CtxRef, pluginKey: PluginKey) {
         items: props.items,
         command: props.command,
         dismiss: () => exitSuggestion(props.editor.view, pluginKey),
-        lang: ctxRef.current.lang,
+        lang: hostRef.current.session.lang,
       });
     },
     onKeyDown({ event }: { event: KeyboardEvent }) {
@@ -177,11 +177,11 @@ function noteStem(path: string): string {
 }
 
 function wikiItems({
-  ctx,
+  host,
   query,
   embed,
 }: {
-  ctx: EditorCtx;
+  host: EditorHost;
   query: string;
   embed: boolean;
 }): CompletionItem[] {
@@ -189,13 +189,13 @@ function wikiItems({
   // Same-stem notes in different folders: the bare stem would resolve to
   // whichever note the resolver finds first, so insert the full path.
   const stemCounts = new Map<string, number>();
-  for (const note of ctx.allNotes) {
+  for (const note of host.vault.notes) {
     const stem = noteStem(note.path).toLowerCase();
     stemCounts.set(stem, (stemCounts.get(stem) ?? 0) + 1);
   }
-  const notes = ctx.allNotes
+  const notes = host.vault.notes
     // Never suggest the note being edited (self-link / self-embed).
-    .filter((note) => note.path !== ctx.notePath)
+    .filter((note) => note.path !== host.session.notePath)
     .map((note) => ({ note, stem: noteStem(note.path) }))
     .filter(
       ({ note, stem }) =>
@@ -215,7 +215,7 @@ function wikiItems({
       };
     });
   if (!embed) return notes;
-  const files = ctx.attachments
+  const files = host.vault.attachments
     .filter((file) => !q || file.path.toLowerCase().includes(q))
     .slice(0, 8)
     .map((file) => ({
@@ -248,12 +248,12 @@ function trailingSpaceFor({
   return completionTrailingSpace({ kind, beforeText, afterChar });
 }
 
-export function makeCompletion(ctxRef: CtxRef) {
+export function makeCompletion(hostRef: EditorHostRef) {
   return Extension.create({
     name: "micaCompletion",
     addProseMirrorPlugins() {
       const editor = this.editor as Editor;
-      const enabled = () => ctxRef.current.wikiComplete;
+      const enabled = () => hostRef.current.session.prefs.wikiComplete;
       const wikiKey = new PluginKey("micaWikiCompletion");
       const embedKey = new PluginKey("micaEmbedCompletion");
       const tagKey = new PluginKey("micaTagCompletion");
@@ -268,7 +268,7 @@ export function makeCompletion(ctxRef: CtxRef) {
           allowedPrefixes: null,
           findSuggestionMatch: completionMatcher("[["),
           shouldShow: ({ editor: ed, range }) => enabled() && completionAllowed(ed, range.from, "wiki"),
-          items: ({ query }) => wikiItems({ ctx: ctxRef.current, query, embed: false }),
+          items: ({ query }) => wikiItems({ host: hostRef.current, query, embed: false }),
           command: ({ editor: ed, range, props }) => {
             const target = props.target ?? props.label;
             const space = trailingSpaceFor({ editor: ed, range, kind: "wiki" });
@@ -281,7 +281,7 @@ export function makeCompletion(ctxRef: CtxRef) {
               ])
               .run();
           },
-          render: () => suggestionRender(ctxRef, wikiKey),
+          render: () => suggestionRender(hostRef, wikiKey),
         }),
         Suggestion<CompletionItem, CompletionItem>({
           editor,
@@ -293,7 +293,7 @@ export function makeCompletion(ctxRef: CtxRef) {
           allowedPrefixes: null,
           findSuggestionMatch: completionMatcher("![["),
           shouldShow: ({ editor: ed, range }) => enabled() && completionAllowed(ed, range.from, "wiki"),
-          items: ({ query }) => wikiItems({ ctx: ctxRef.current, query, embed: true }),
+          items: ({ query }) => wikiItems({ host: hostRef.current, query, embed: true }),
           command: ({ editor: ed, range, props }) => {
             const target = props.target ?? props.label;
             const space = trailingSpaceFor({ editor: ed, range, kind: "embed" });
@@ -309,7 +309,7 @@ export function makeCompletion(ctxRef: CtxRef) {
               ])
               .run();
           },
-          render: () => suggestionRender(ctxRef, embedKey),
+          render: () => suggestionRender(hostRef, embedKey),
         }),
         Suggestion<CompletionItem, CompletionItem>({
           editor,
@@ -324,7 +324,7 @@ export function makeCompletion(ctxRef: CtxRef) {
           items: ({ query }) => {
             const q = query.trim().toLowerCase();
             const tags = new Set<string>();
-            for (const note of ctxRef.current.allNotes) for (const tag of note.tags) tags.add(tag);
+            for (const note of hostRef.current.vault.notes) for (const tag of note.tags) tags.add(tag);
             return [...tags]
               .filter((tag) => !q || tag.toLowerCase().includes(q))
               .slice(0, 8)
@@ -338,7 +338,7 @@ export function makeCompletion(ctxRef: CtxRef) {
               .insertContent(space ? `${props.label} ` : props.label)
               .run();
           },
-          render: () => suggestionRender(ctxRef, tagKey),
+          render: () => suggestionRender(hostRef, tagKey),
         }),
       ];
     },

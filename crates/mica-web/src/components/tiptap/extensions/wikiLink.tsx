@@ -1,14 +1,14 @@
-import type { CtxRef } from "./ctx";
+import type { EditorHostRef } from "../host";
 import { splitWikiInner, joinWiki } from "./shared";
 import { Node, mergeAttributes } from "@tiptap/core";
 import { NodeViewWrapper, ReactNodeViewRenderer, type ReactNodeViewProps } from "@tiptap/react";
 
 // ---------------------------------------------------------------- WikiLink
-function WikiLinkView({ node, ctxRef }: ReactNodeViewProps & { ctxRef: CtxRef }) {
-  const ctx = ctxRef.current;
+function WikiLinkView({ node, hostRef }: ReactNodeViewProps & { hostRef: EditorHostRef }) {
+  const host = hostRef.current;
   const target = String(node.attrs.target ?? "");
   const label = String(node.attrs.alias || target);
-  const unresolved = !ctx.isWikiResolved(target);
+  const unresolved = !host.vault.isWikiResolved(target);
   return (
     <NodeViewWrapper as="span" className="mica-wikilink-wrap">
       <button
@@ -16,7 +16,7 @@ function WikiLinkView({ node, ctxRef }: ReactNodeViewProps & { ctxRef: CtxRef })
         className={unresolved ? "wikilink unresolved" : "wikilink"}
         title={unresolved ? target : undefined}
         onMouseDown={(event) => event.preventDefault()}
-        onClick={() => ctx.onWiki(target, false)}
+        onClick={() => host.ui.openWiki(target, false)}
       >
         {label}
       </button>
@@ -24,7 +24,7 @@ function WikiLinkView({ node, ctxRef }: ReactNodeViewProps & { ctxRef: CtxRef })
   );
 }
 
-export function makeWikiLink(ctxRef: CtxRef) {
+export function makeWikiLink(hostRef: EditorHostRef) {
   return Node.create({
     name: "wikiLink",
     group: "inline",
@@ -49,7 +49,7 @@ export function makeWikiLink(ctxRef: CtxRef) {
       ];
     },
     addNodeView() {
-      return ReactNodeViewRenderer((props) => <WikiLinkView {...props} ctxRef={ctxRef} />);
+      return ReactNodeViewRenderer((props) => <WikiLinkView {...props} hostRef={hostRef} />);
     },
     markdownTokenizer: {
       name: "wikiLink",

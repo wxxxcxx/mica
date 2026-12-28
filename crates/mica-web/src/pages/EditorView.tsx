@@ -42,6 +42,7 @@ const TiptapEditor = lazy(() =>
   import("@/components/tiptap/TiptapEditor").then((mod) => ({ default: mod.TiptapEditor })),
 );
 import { noteBodyAndGuard } from "@/components/tiptap/guard";
+import { createEditorViewHost } from "./editorViewHost";
 import { sourceCompletionAt } from "@/components/tiptap/completion";
 import {
   applicableSourceRedo,
@@ -133,7 +134,7 @@ function NoteBodyFade({ children }: { children: ReactNode }) {
 
 export function EditorView({ note }: { note: NoteDetail }) {
   const app = useAppContext();
-  const { lang, prefs, attachments } = app;
+  const { lang, prefs, attachments, templates } = app;
   const allNotes = app.notes;
   const onSaved = (updated: NoteDetail) => {
     app.setNote(updated);
@@ -170,6 +171,8 @@ export function EditorView({ note }: { note: NoteDetail }) {
   );
   const sourceTextRef = useRef(sourceText);
   sourceTextRef.current = sourceText;
+  // Slot for the editor shell's link-dialog opener (host.commands).
+  const linkEditorRef = useRef<(() => void) | null>(null);
   // ADR 0019 guard: bodies with constructs Tiptap would corrupt open in
   // source mode until the user explicitly opts into block editing.
   const [guardOverride, setGuardOverride] = useState(false);
@@ -461,12 +464,15 @@ export function EditorView({ note }: { note: NoteDetail }) {
     restoreSourceCaret(applied.caret);
   }
 
+  // Source-mode toggle as a registered session command (command
+  // palette / search page invoke app.toggleSource; the editor's own
+  // toolbar goes through host.commands.toggleSource). Re-registered
+  // every render so the handler closure is never stale.
+  const onRegisterToggleSource = app.registerToggleSource;
   useEffect(() => {
-    const onToggleSource = () => toggleSourceMode();
-    window.addEventListener("mica:toggle-source", onToggleSource);
-    return () => window.removeEventListener("mica:toggle-source", onToggleSource);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    onRegisterToggleSource(toggleSourceMode);
+    return () => onRegisterToggleSource(null);
+  });
 
   function currentFields(): SaveFields {
     return {
@@ -975,6 +981,32 @@ export function EditorView({ note }: { note: NoteDetail }) {
     (target: string) => wikiTargets.has(target.trim().toLowerCase()),
     [wikiTargets],
   );
+  // The EditorHost adapter: everything the block editor may ask of
+  // this page / the vault, in one grouped object (see
+  // components/tiptap/host.ts). Rebuilt per render; the editor reads
+  // it through a live ref.
+  const editorHost = createEditorViewHost({
+    lang,
+    readOnly: readingMode,
+    notePath: note.path,
+    prefs,
+    value: body,
+    onChange: (next) => {
+      // Synchronous ref update: a flush during unmount or note switch
+      // must see this body before React rerenders.
+      bodyRef.current = next;
+      setBody(next);
+    },
+    notes: allNotes,
+    attachments,
+    templates,
+    isWikiResolved,
+    toast: onToast,
+    openWiki: onWiki,
+    openTag: onOpenTag,
+    toggleSource: toggleSourceMode,
+    linkEditorRef,
+  });
   const hasCover = prefs.showCover && cover.trim() !== "";
   const coverEditor = coverEditOpen && (
     <AnchoredPortal
@@ -1391,29 +1423,7 @@ export function EditorView({ note }: { note: NoteDetail }) {
                 </div>
               }
             >
-            <TiptapEditor
-              lang={lang}
-              readOnly={readingMode}
-              prefs={prefs}
-              notePath={note.path}
-              value={body}
-              allNotes={allNotes}
-              attachments={attachments}
-              onChange={(next) => {
-                // Synchronous ref update: a flush during unmount or
-                // note switch must see this body before React rerenders.
-                bodyRef.current = next;
-                setBody(next);
-              }}
-              onWiki={onWiki}
-              onOpenTag={onOpenTag}
-              isWikiResolved={isWikiResolved}
-              uploadFiles={async (files) => {
-                const result = await apiClient.uploadAttachments(files);
-                return result.files?.map((file) => file.path) ?? [result.path];
-              }}
-              onToast={onToast}
-            />
+            <TiptapEditor host={editorHost} />
             </Suspense>
           )}
           </NoteBodyFade>

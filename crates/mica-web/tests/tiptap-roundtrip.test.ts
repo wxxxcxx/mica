@@ -4,41 +4,13 @@
 // trailing newline), normalized cases pin accepted canonicalisation.
 import { describe, expect, test } from "bun:test";
 import { MarkdownManager } from "@tiptap/markdown";
-import { buildExtensions, type TiptapEditorProps } from "../src/components/tiptap/TiptapEditor";
-import type { CtxRef } from "../src/components/tiptap/extensions";
+import { buildExtensions } from "../src/components/tiptap/build";
+import { fakeHostRef } from "./fakeHost";
 
-const ctxRef = {
-  current: {
-    lang: "en",
-    allNotes: [],
-    attachments: [],
-    onWiki: () => undefined,
-    onOpenTag: () => undefined,
-    isWikiResolved: () => true,
-    wikiComplete: true,
-    uploadFiles: async () => [],
-    onToast: () => undefined,
-    loadNotePreview: async () => null,
-  },
-} as unknown as CtxRef;
-
-const props = {
-  lang: "en",
-  prefs: { spellcheck: false, wikiComplete: true },
-  notePath: "test.md",
-  value: "",
-  allNotes: [],
-  attachments: [],
-  onChange: () => undefined,
-  onWiki: () => undefined,
-  onOpenTag: () => undefined,
-  isWikiResolved: () => true,
-  uploadFiles: async () => [],
-  onToast: () => undefined,
-} as unknown as TiptapEditorProps;
+const hostRef = fakeHostRef();
 
 const manager = new MarkdownManager({
-  extensions: buildExtensions(props, ctxRef),
+  extensions: buildExtensions(hostRef),
   indentation: { style: "space", size: 2 },
 });
 const roundTrip = (src: string) => manager.serialize(manager.parse(src)).replace(/\n+$/, "");
