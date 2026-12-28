@@ -30,6 +30,7 @@ import type { EditorCtx } from "./extensions";
 import { buildExtensions, type TiptapEditorProps } from "./build";
 import {
   BlockMenuItems,
+  BlockSelectionToolbar,
   MobileToolbar,
   SelectionToolbar,
   selectionContainsAtom,
@@ -60,11 +61,7 @@ import {
   ContextMenuContent,
   ContextMenuTrigger,
 } from "../ui/context-menu";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuTrigger,
-} from "../ui/dropdown-menu";
+import { clearBlockSelection, selectBlockRange } from "./selection";
 import { Button } from "../ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip";
 import { CaptionDialog } from "./dialogs/CaptionDialog";
@@ -115,7 +112,6 @@ export function TiptapEditor(props: TiptapEditorProps) {
   propsRef.current = props;
   const wrapRef = useRef<HTMLDivElement>(null);
   const [hoverBlock, setHoverBlock] = useState<BlockRef | null>(null);
-  const [handleMenuOpen, setHandleMenuOpen] = useState(false);
   const [handleOffset, setHandleOffset] = useState(0);
   const [contextBlock, setContextBlock] = useState<BlockRef | null>(null);
   const [contextPos, setContextPos] = useState<number | null>(null);
@@ -140,7 +136,7 @@ export function TiptapEditor(props: TiptapEditorProps) {
   // True only while a drag that started on the grip is in flight:
   // Alt+drag copy must not trigger for text-selection drags.
   const gripDragRef = useRef(false);
-  const gripPressRef = useRef<{ x: number; y: number; wasOpen: boolean } | null>(null);
+  const gripPressRef = useRef<{ x: number; y: number; pointerType: string } | null>(null);
   const convertBusyRef = useRef(false);
   const longPressRef = useRef<{ timer: number; x: number; y: number } | null>(null);
   // The live editor instance. useEditor options are captured when the
@@ -171,8 +167,6 @@ export function TiptapEditor(props: TiptapEditorProps) {
     scrollTimer: number | null;
   } | null>(null);
   const [dropTop, setDropTop] = useState<number | null>(null);
-  const handleMenuOpenRef = useRef(false);
-  handleMenuOpenRef.current = handleMenuOpen;
   const contextTriggerRef = useRef<HTMLDivElement>(null);
   useEffect(
     () => () => {
@@ -488,7 +482,7 @@ export function TiptapEditor(props: TiptapEditorProps) {
     if (!editor) return;
     let laneShown = false;
     const onMove = (event: MouseEvent) => {
-      if (editor.isDestroyed || !editor.isEditable || handleMenuOpenRef.current) return;
+      if (editor.isDestroyed || !editor.isEditable) return;
       const dom = editor.view.dom;
       const rect = dom.getBoundingClientRect();
       const inDocY = event.clientY >= rect.top && event.clientY <= rect.bottom;
@@ -876,124 +870,114 @@ export function TiptapEditor(props: TiptapEditorProps) {
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={(event) => {
                   const block = hoverBlock ?? currentBlock(editor);
-                  if (block) {
-                    insertParagraphAfter(editor, block, event.altKey);
-                    editor.chain().focus().insertContent("/").run();
-                  }
+                  // AFFiNE + inserts an empty paragraph directly and
+                  // never opens a menu; typing / in it still opens
+                  // the slash menu for choosing a block type.
+                  if (block) insertParagraphAfter(editor, block, event.altKey);
                 }}
               >
                 <Plus className="size-4" />
               </Button>
             </TooltipTrigger>
             <TooltipContent side="top" sideOffset={6}>
-              {tr(props.lang, "在下方插入块（Alt+点击在上方）", "Insert block below (Alt+click above)")}
+              {tr(props.lang, "在下方插入空段落（Alt+点击在上方）", "Insert empty paragraph below (Alt+click above)")}
             </TooltipContent>
           </Tooltip>
-          <DropdownMenu open={handleMenuOpen} onOpenChange={setHandleMenuOpen}>
-            {/* The Radix trigger is only the menu anchor: it toggles
-                on pointerdown, which opened the menu before a drag
-                could start. The grip stops pointerdown/keydown from
-                reaching it (no preventDefault, so the handle's
-                native drag still begins) and opens the controlled
-                menu on click instead. */}
-            <DropdownMenuTrigger asChild>
-              <span className="inline-flex">
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-xs"
-                  className="mica-handle-btn mica-grip h-6 w-[22px] text-muted-foreground transition-[background-color,color,transform] motion-safe:active:scale-90"
-                  aria-label={tr(props.lang, "块菜单", "Block menu")}
-                  aria-haspopup="menu"
-                  aria-expanded={handleMenuOpen}
-                  onPointerDown={(event) => {
-                    event.stopPropagation();
-                    gripPressRef.current = { x: event.clientX, y: event.clientY, wasOpen: handleMenuOpen };
-                    if (event.pointerType === "touch") {
-                      const block = hoverBlock ?? currentBlock(editor);
-                      if (block) {
-                        touchDragRef.current = {
-                          pointerId: event.pointerId,
-                          block,
-                          startY: event.clientY,
-                          lastY: event.clientY,
-                          active: false,
-                          boundary: null,
-                          scrollTimer: null,
-                        };
-                        try {
-                          event.currentTarget.setPointerCapture(event.pointerId);
-                        } catch {
-                          // Capture is best-effort; move/up still fire
-                          // on the grip while the finger stays over it.
-                        }
+          {/* Grip click only selects the block (AFFiNE drag-handle
+              _clickHandler); operations live on the floating block
+              toolbar, and the full menu stays under its More button
+              and on right-click. Re-clicking the grip of the already
+              selected block clears the selection (AFFiNE D4). */}
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-xs"
+                className="mica-handle-btn mica-grip h-6 w-[22px] text-muted-foreground transition-[background-color,color,transform] motion-safe:active:scale-90"
+                aria-label={tr(props.lang, "选中块", "Select block")}
+                onPointerDown={(event) => {
+                  event.stopPropagation();
+                  gripPressRef.current = {
+                    x: event.clientX,
+                    y: event.clientY,
+                    pointerType: event.pointerType,
+                  };
+                  if (event.pointerType === "touch") {
+                    const block = hoverBlock ?? currentBlock(editor);
+                    if (block) {
+                      touchDragRef.current = {
+                        pointerId: event.pointerId,
+                        block,
+                        startY: event.clientY,
+                        lastY: event.clientY,
+                        active: false,
+                        boundary: null,
+                        scrollTimer: null,
+                      };
+                      try {
+                        event.currentTarget.setPointerCapture(event.pointerId);
+                      } catch {
+                        // Capture is best-effort; move/up still fire
+                        // on the grip while the finger stays over it.
                       }
                     }
-                  }}
-                  onPointerMove={(event) => {
-                    const drag = touchDragRef.current;
-                    if (!drag || drag.pointerId !== event.pointerId) return;
-                    updateTouchDrag(event.clientY);
-                    if (drag.active) event.preventDefault();
-                  }}
-                  onPointerUp={(event) => {
-                    const drag = touchDragRef.current;
-                    if (!drag || drag.pointerId !== event.pointerId) return;
-                    endTouchDrag(true);
-                  }}
-                  onPointerCancel={(event) => {
-                    const drag = touchDragRef.current;
-                    if (!drag || drag.pointerId !== event.pointerId) return;
-                    endTouchDrag(false);
-                  }}
-                  onKeyDown={(event) => event.stopPropagation()}
-                  onClick={(event) => {
-                    const press = gripPressRef.current;
-                    gripPressRef.current = null;
-                    // A click that travelled is the tail of a drag,
-                    // not a menu request. Keyboard clicks have no
-                    // press pos and always open.
-                    if (
-                      press &&
-                      Math.hypot(event.clientX - press.x, event.clientY - press.y) > 6
-                    ) {
-                      return;
-                    }
-                    // If the menu was open at press time, Radix's
-                    // outside-pointerdown already closed it; this
-                    // click must not reopen it.
-                    if (press?.wasOpen) {
-                      setHandleMenuOpen(false);
-                      return;
-                    }
-                    const block = hoverBlock ?? currentBlock(editor);
-                    if (block) ensureMenuSelection(editor, block);
-                    setHandleMenuOpen(true);
-                  }}
-                >
-                  <GripVertical className="size-4" />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent side="top" sideOffset={6}>
-                {tr(props.lang, "拖拽排序，点击打开块菜单", "Drag to reorder, click for block menu")}
-              </TooltipContent>
-            </Tooltip>
-              </span>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" side="bottom" className="mica-block-sheet">
-              {(hoverBlock ?? currentBlock(editor)) && (
-                <BlockMenuItems
-                  editor={editor}
-                  block={(hoverBlock ?? currentBlock(editor)) as BlockRef}
-                  ctx={ctx}
-                  actions={actions}
-                  variant="dropdown"
-                />
-              )}
-            </DropdownMenuContent>
-          </DropdownMenu>
+                  }
+                }}
+                onPointerMove={(event) => {
+                  const drag = touchDragRef.current;
+                  if (!drag || drag.pointerId !== event.pointerId) return;
+                  updateTouchDrag(event.clientY);
+                  if (drag.active) event.preventDefault();
+                }}
+                onPointerUp={(event) => {
+                  const drag = touchDragRef.current;
+                  if (!drag || drag.pointerId !== event.pointerId) return;
+                  endTouchDrag(true);
+                }}
+                onPointerCancel={(event) => {
+                  const drag = touchDragRef.current;
+                  if (!drag || drag.pointerId !== event.pointerId) return;
+                  endTouchDrag(false);
+                }}
+                onKeyDown={(event) => event.stopPropagation()}
+                onClick={(event) => {
+                  const press = gripPressRef.current;
+                  gripPressRef.current = null;
+                  // A click that travelled is the tail of a drag,
+                  // not a selection request. Keyboard clicks have no
+                  // press pos and always select.
+                  if (
+                    press &&
+                    Math.hypot(event.clientX - press.x, event.clientY - press.y) > 6
+                  ) {
+                    return;
+                  }
+                  const block = hoverBlock ?? currentBlock(editor);
+                  if (!block) return;
+                  const { selection } = editor.state;
+                  if (
+                    isNodeRangeSelection(selection) &&
+                    selection.ranges.length === 1 &&
+                    selection.from === block.pos
+                  ) {
+                    clearBlockSelection(editor);
+                    return;
+                  }
+                  // Touch selection dismisses the keyboard; desktop
+                  // keeps focus so Enter/arrows/Delete work at once.
+                  selectBlockRange(editor, block, {
+                    focus: press?.pointerType !== "touch",
+                  });
+                }}
+              >
+                <GripVertical className="size-4" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent side="top" sideOffset={6}>
+              {tr(props.lang, "拖拽排序，点击选中块", "Drag to reorder, click to select block")}
+            </TooltipContent>
+          </Tooltip>
         </span>
       </DragHandle>
 
@@ -1049,6 +1033,7 @@ export function TiptapEditor(props: TiptapEditorProps) {
       {dropTop !== null && (
         <div className="mica-drop-indicator" style={{ top: dropTop }} aria-hidden="true" />
       )}
+      <BlockSelectionToolbar editor={editor} ctx={ctx} actions={actions} wrapRef={wrapRef} />
       <TableOverlay editor={editor} ctx={ctx} wrapRef={wrapRef} />
       <FoldOverlay key={props.notePath} editor={editor} ctx={ctx} wrapRef={wrapRef} />
       <ListItemOverlay editor={editor} ctx={ctx} wrapRef={wrapRef} />

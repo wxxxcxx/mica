@@ -10,14 +10,16 @@ import { NodeSelection, TextSelection } from "@tiptap/pm/state";
 import { closeHistory } from "@tiptap/pm/history";
 import { isNodeRangeSelection } from "@tiptap/extension-node-range";
 import { currentBlock, duplicateBlock, moveBlock } from "./blockops";
-import { topLevelBlocks } from "./missing";
 import {
   deleteSelectedBlocks,
   duplicateSelectedBlocks,
+  enterBlockSelection,
+  escapeBlockSelection,
   moveSelectedBlocks,
   selectBlockRange,
   shiftBlockRangeSelection,
   setBlockRangeSelection,
+  stepBlockSelection,
 } from "./selection";
 
 /**
@@ -96,17 +98,6 @@ function deleteEmptyParagraph(editor: Editor, direction: -1 | 1): boolean {
   return true;
 }
 
-/** Collapse a block-range selection back to a caret at the range start. */
-function collapseToText(editor: Editor): boolean {
-  const { selection, doc } = editor.state;
-  if (!isNodeRangeSelection(selection)) return false;
-  const pos = Math.min(selection.from + 1, doc.content.size);
-  const next = TextSelection.near(doc.resolve(pos));
-  editor.view.dispatch(editor.state.tr.setSelection(next));
-  editor.view.focus();
-  return true;
-}
-
 /**
  * Mark shortcuts over a selection containing an inline atom (wiki
  * link/embed, image, inline math) serialise to wrappers the atom drops
@@ -155,51 +146,19 @@ export const BlockKeys = Extension.create({
   addKeyboardShortcuts() {
     const editor = this.editor as Editor;
     return {
-      Escape: () => {
-        const { selection } = editor.state;
-        if (isNodeRangeSelection(selection)) {
-          // Range -> single block -> caret (gradual exit).
-          if (selection.ranges.length > 1) {
-            const block = currentBlock(editor);
-            if (block) return selectBlockRange(editor, block);
-          }
-          return collapseToText(editor);
-        }
-        const block = currentBlock(editor);
-        if (!block) return false;
-        return selectBlockRange(editor, block);
-      },
+      // Two-stage: text -> block selection -> cleared (AFFiNE).
+      Escape: () => escapeBlockSelection(editor),
       "Shift-ArrowDown": () => shiftBlockRangeSelection(editor, 1),
       "Shift-ArrowUp": () => shiftBlockRangeSelection(editor, -1),
       "Mod-k": () => {
         window.dispatchEvent(new CustomEvent("mica:link-editor"));
         return true;
       },
-      ArrowDown: () => {
-        if (isNodeRangeSelection(editor.state.selection)) {
-          return stepSingleBlock(editor, 1);
-        }
-        const { selection } = editor.state;
-        if (!(selection instanceof NodeSelection)) return false;
-        const blocks = topLevelBlocks(editor.state.doc);
-        const index = blocks.findIndex((block) => block.pos === selection.from);
-        const next = blocks[index + 1];
-        return next ? selectBlockRange(editor, next) : false;
-      },
-      ArrowUp: () => {
-        if (isNodeRangeSelection(editor.state.selection)) {
-          return stepSingleBlock(editor, -1);
-        }
-        const { selection } = editor.state;
-        if (!(selection instanceof NodeSelection)) return false;
-        const blocks = topLevelBlocks(editor.state.doc);
-        const index = blocks.findIndex((block) => block.pos === selection.from);
-        const prev = index > 0 ? blocks[index - 1] : null;
-        return prev ? selectBlockRange(editor, prev) : false;
-      },
+      ArrowDown: () => stepBlockSelection(editor, 1),
+      ArrowUp: () => stepBlockSelection(editor, -1),
       Enter: () => {
         const { selection } = editor.state;
-        if (isNodeRangeSelection(selection)) return collapseToText(editor);
+        if (isNodeRangeSelection(selection)) return enterBlockSelection(editor);
         return handleNodeSelectionEnter(editor);
       },
       "Mod-d": () => {
@@ -266,13 +225,3 @@ export const BlockKeys = Extension.create({
   },
 });
 
-/** Arrow (no shift) moves a single-block range to the previous/next block. */
-function stepSingleBlock(editor: Editor, direction: -1 | 1): boolean {
-  const { selection, doc } = editor.state;
-  if (!isNodeRangeSelection(selection) || selection.ranges.length !== 1) return false;
-  const blocks = topLevelBlocks(doc);
-  const index = blocks.findIndex((block) => block.pos === selection.from);
-  const next = blocks[index + direction];
-  if (!next) return false;
-  return selectBlockRange(editor, next);
-}

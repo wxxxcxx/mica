@@ -318,18 +318,40 @@
    list tools, code caption. All tools are overlays (size stability);
    only fold intentionally hides content (view state). */
 .mica-fold-hidden { display: none !important; }
-/* Block-range selection (official @tiptap/extension-node-range): the
-   selected blocks get a blue tint like Notion multi-select, and the
-   native text-selection highlight is suppressed inside it. */
+/* Block-range selection (official @tiptap/extension-node-range): a
+   first-class state, so the highlight must read at a glance — blue
+   tint plus an outline ring. Outline and the ::after overlay take
+   no layout space, so selecting never changes block size (size
+   stability). The native text highlight and caret are suppressed:
+   block selection is not text editing. */
 .ProseMirror-selectednoderange {
   position: relative;
-  background: color-mix(in srgb, #2383e2 18%, transparent);
+  background: color-mix(in srgb, #2383e2 16%, transparent);
   border-radius: 4px;
+  outline: 1.5px solid color-mix(in srgb, #2383e2 55%, transparent);
+  outline-offset: 1px;
 }
+.ProseMirror-noderangeselection { caret-color: transparent; }
 .ProseMirror-noderangeselection ::selection { background: transparent; }
 .tiptap-doc .ProseMirror-selectednoderange::after {
   content: ""; position: absolute; inset: 0; pointer-events: none;
   border-radius: 4px;
+}
+/* Floating toolbar over the selected block(s): overlay only. */
+.mica-block-selection-toolbar {
+  position: absolute; z-index: 40;
+  display: flex; align-items: center; gap: 2px;
+  padding: 3px;
+  background: var(--popover, var(--background));
+  color: var(--popover-foreground, var(--foreground));
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.14);
+  max-width: calc(100% - 8px);
+}
+.mica-block-selection-count {
+  padding: 0 6px; font-size: 12px; color: var(--muted-foreground);
+  white-space: nowrap;
 }
 .mica-fold-overlay, .mica-list-item-tools { position: absolute; inset: 0; pointer-events: none; z-index: 14; }
 .mica-fold-btn {

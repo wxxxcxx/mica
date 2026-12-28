@@ -11,7 +11,13 @@ import {
   getNodeRangeDecorations,
   isNodeRangeSelection,
 } from "@tiptap/extension-node-range";
-import { blockAt, blocksMarkdown, revalidateBlock, type BlockRef } from "./blockops";
+import {
+  blockAt,
+  blocksMarkdown,
+  currentBlock,
+  revalidateBlock,
+  type BlockRef,
+} from "./blockops";
 import { topLevelBlocks } from "./missing";
 
 /**
@@ -91,8 +97,20 @@ export function selectedBlocks(editor: Editor): BlockRef[] {
   return out;
 }
 
-/** Dispatch a block-range selection over [from, to] of top-level blocks. */
-export function setBlockRangeSelection(editor: Editor, from: number, to: number): boolean {
+/**
+ * Dispatch a block-range selection over [from, to] of top-level blocks.
+ * `focus: false` is the touch path: selecting a block must dismiss the
+ * on-screen keyboard (AFFiNE mobile block selection never opens it),
+ * so the editor blurs instead of focusing; the decoration highlight
+ * stays. Desktop keeps focus so Enter/arrows/Delete work immediately
+ * (no caret is rendered for a node-range selection).
+ */
+export function setBlockRangeSelection(
+  editor: Editor,
+  from: number,
+  to: number,
+  options: { focus?: boolean } = {},
+): boolean {
   const { doc } = editor.state;
   if (doc.childCount === 0) return false;
   const start = Math.max(0, Math.min(from, doc.content.size));
@@ -100,13 +118,168 @@ export function setBlockRangeSelection(editor: Editor, from: number, to: number)
   const selection = NodeRangeSelection.create(doc, start, end, 0);
   if (!selection.ranges.length) return false;
   editor.view.dispatch(editor.state.tr.setSelection(selection));
-  editor.view.focus();
+  if (options.focus === false) editor.view.dom?.blur?.();
+  else editor.view.focus();
   return true;
 }
 
 /** Select a single top-level block (replaces the old NodeSelection mode). */
-export function selectBlockRange(editor: Editor, block: BlockRef): boolean {
-  return setBlockRangeSelection(editor, block.pos, block.pos + block.node.nodeSize);
+export function selectBlockRange(
+  editor: Editor,
+  block: BlockRef,
+  options: { focus?: boolean } = {},
+): boolean {
+  return setBlockRangeSelection(
+    editor,
+    block.pos,
+    block.pos + block.node.nodeSize,
+    options,
+  );
+}
+
+/**
+ * Clear the block selection entirely (second Escape / re-clicking the
+ * grip of the selected block, AFFiNE note-keymap `_onEsc`). ProseMirror
+ * always holds some selection, so "no selection" is a collapsed caret
+ * at the first selected block plus blur: nothing is highlighted and
+ * the keyboard stays dismissed until the user clicks back in.
+ */
+export function clearBlockSelection(editor: Editor): boolean {
+  const { selection, doc } = editor.state;
+  if (!isNodeRangeSelection(selection)) return false;
+  const caret = TextSelection.near(doc.resolve(Math.min(selection.from + 1, doc.content.size)));
+  editor.view.dispatch(editor.state.tr.setSelection(caret));
+  editor.view.dom?.blur?.();
+  return true;
+}
+
+/**
+ * Two-stage Escape (AFFiNE `textCommonKeymap.Escape` then
+ * note-keymap `_onEsc`): text caret/selection -> its top-level block
+ * selected; block selection (single or multi) -> cleared. There is
+ * no gradual multi -> single -> caret step.
+ */
+export function escapeBlockSelection(editor: Editor): boolean {
+  if (isNodeRangeSelection(editor.state.selection)) {
+    return clearBlockSelection(editor);
+  }
+  const block = currentBlock(editor);
+  if (!block) return false;
+  return selectBlockRange(editor, block);
+}
+
+/**
+ * Enter behaviour for a selected block. Text blocks (paragraph,
+ * heading, list, quote, callout, code) take the caret at the end of
+ * their last text descendant — AFFiNE `focusTextModel(blockId, end)`.
+ * Everything else (image-only paragraph, block math, mermaid,
+ * divider, table, TOC, link card, embeds) has no text keymap in
+ * AFFiNE, so Enter opens a fresh paragraph below instead
+ * (note-keymap `_onEnter`). Table counts as non-text here: AFFiNE
+ * tables own a separate TableSelection and never take the note
+ * Enter; Mica cell editing stays a click/Tab away.
+ */
+export function blockSelectionEnterKind(
+  node: BlockRef["node"],
+): "text" | "new-paragraph" {
+  const name = node.type.name;
+  if (name === "codeBlock") {
+    return String(node.attrs.language ?? "").toLowerCase() === "mermaid"
+      ? "new-paragraph"
+      : "text";
+  }
+  if (
+    ["paragraph", "heading", "bulletList", "orderedList", "taskList", "blockquote", "callout"].includes(name)
+  ) {
+    // An image/embed alone in a paragraph is a media block, not text.
+    if (
+      name === "paragraph" &&
+      node.childCount === 1 &&
+      ["image", "wikiEmbed"].includes(node.firstChild?.type.name ?? "")
+    ) {
+      return "new-paragraph";
+    }
+    return "text";
+  }
+  return "new-paragraph";
+}
+
+/** Doc pos at the end of the last textblock inside `block`. */
+function lastTextEndPos(block: BlockRef): number | null {
+  let found: number | null = null;
+  if (block.node.isTextblock) {
+    return block.pos + 1 + block.node.content.size;
+  }
+  block.node.descendants((node, offset) => {
+    if (node.isTextblock) {
+      found = block.pos + 1 + offset + 1 + node.content.size;
+    }
+    return true;
+  });
+  return found;
+}
+
+/**
+ * Enter on a block selection: acts on the last selected block
+ * (AFFiNE resolves the tail block for multi-selections).
+ */
+export function enterBlockSelection(editor: Editor): boolean {
+  const blocks = selectedBlocks(editor);
+  const block = blocks[blocks.length - 1];
+  if (!block) return false;
+  if (blockSelectionEnterKind(block.node) === "text") {
+    const pos = lastTextEndPos(block);
+    if (pos !== null) {
+      editor.view.dispatch(
+        editor.state.tr.setSelection(TextSelection.create(editor.state.doc, pos)),
+      );
+      editor.view.focus();
+      return true;
+    }
+  }
+  const at = block.pos + block.node.nodeSize;
+  const paragraph = editor.schema.nodes.paragraph.create();
+  const tr = editor.state.tr.insert(at, paragraph);
+  tr.setSelection(TextSelection.create(tr.doc, at + 1));
+  tr.scrollIntoView();
+  editor.view.dispatch(tr);
+  editor.view.focus();
+  return true;
+}
+
+/**
+ * ArrowUp/Down on a block selection: move the single-block selection
+ * to the neighbouring top-level block (nested list/quote content is
+ * one top-level block in Mica, so the whole container steps as a
+ * unit). A multi-block range collapses to the block just beyond the
+ * range in the arrow direction. At the document edge the selection
+ * stays put and the key is swallowed, so ProseMirror cannot collapse
+ * the range into a stray caret. Also accepts a NodeSelection (atom
+ * blocks clicked directly) and steps from its top-level block.
+ */
+export function stepBlockSelection(editor: Editor, direction: -1 | 1): boolean {
+  const { selection, doc } = editor.state;
+  const blocks = topLevelBlocks(doc);
+  if (!blocks.length) return false;
+  let edgeIndex: number;
+  if (isNodeRangeSelection(selection)) {
+    const first = blocks.findIndex((block) => block.pos === selection.from);
+    const last = blocks.findIndex(
+      (block) => block.pos + block.node.nodeSize === selection.to,
+    );
+    if (first < 0 || last < first) return true;
+    edgeIndex = direction === 1 ? last : first;
+  } else if (selection instanceof NodeSelection) {
+    const block = currentBlock(editor);
+    if (!block) return false;
+    edgeIndex = blocks.findIndex((entry) => entry.pos === block.pos);
+    if (edgeIndex < 0) return false;
+  } else {
+    return false;
+  }
+  const next = blocks[edgeIndex + direction];
+  if (!next) return true;
+  return selectBlockRange(editor, next);
 }
 
 /** Duplicate all blocks in the current block-range selection below them. */
