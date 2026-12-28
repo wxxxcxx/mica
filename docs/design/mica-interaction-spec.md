@@ -245,6 +245,20 @@ was not re-verified for this document.
   330px fallback with `inputmode` none/restored, page reload keeps
   editor mounted. Screenshots and `results.json` under
   `~/workspace/your_files/mica-affine-test/merged/`.
+- Reading mode (2026-12-28, `fix/p2-reading-toggle`): unit tests
+  345 passing incl. 13 new (`tests/reading-mode.test.ts`),
+  typecheck clean, production build clean. Headless Chromium
+  (mock API, production `dist`) 25/25: desktop toggle,
+  `contenteditable=false`, handle hidden, checkbox disabled and
+  click-inert, typing inert, no block menu, wikilink / relative
+  `.md` / external link navigation, reading→source→blocks,
+  caret restore; mobile toggle visible, keyboard toolbar gone,
+  body tap raises nothing, wikilink tap navigates. Screenshots
+  under `~/workspace/your_files/mica-reading-test/`. One defect
+  found by that check and fixed: React NodeViews did not re-read
+  `ctx.readOnly` on toggle (checkbox stayed enabled, code caption
+  button stayed) — they now re-render on the
+  `READONLY_TOGGLE_META` transaction (`useReadOnlyTick`).
 - Two merge-time defects found by that check and fixed:
   panel-owned `inputmode="none"` was cleared by tap-model sync;
   `MobileToolbar` effect accessed `editor.view.dom` before mount
