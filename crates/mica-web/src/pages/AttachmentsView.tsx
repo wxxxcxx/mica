@@ -11,6 +11,7 @@ import { cn } from "@/lib/utils";
 import { errorMessage } from "@/lib/errorMessage";
 import { ConfirmModal, Lens, Modal, SettingSelect } from "@/components/ui";
 import { AttachmentsSkeleton, useDelayedSkeleton } from "@/components/LoadingSkeleton";
+import { emptyIconClass, emptyStateSmallClass } from "@/lib/homeEditorClasses";
 
 export function AttachmentsView() {
   const vault = useVaultContext();
@@ -147,8 +148,8 @@ export function AttachmentsView() {
       </div>
       {showSkeleton && <AttachmentsSkeleton />}
       {!loading && visible.length === 0 && (
-        <div className="empty-state small">
-          <div className="empty-icon">📎</div>
+        <div className={emptyStateSmallClass}>
+          <div className={emptyIconClass}>📎</div>
           <h3>{tr(lang, "没有附件", "No attachments")}</h3>
         </div>
       )}

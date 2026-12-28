@@ -10,6 +10,7 @@ import { formatDateTime } from "@/lib/format";
 import { errorMessage } from "@/lib/errorMessage";
 import { ConfirmModal } from "@/components/ui";
 import { TrashSkeleton, useDelayedSkeleton } from "@/components/LoadingSkeleton";
+import { emptyIconClass, emptyStateSmallClass } from "@/lib/homeEditorClasses";
 
 export function TrashView() {
   const vault = useVaultContext();
@@ -44,8 +45,8 @@ export function TrashView() {
       </div>
       {showSkeleton && <TrashSkeleton />}
       {!loading && entries.length === 0 && (
-        <div className="empty-state small">
-          <div className="empty-icon">🗑️</div>
+        <div className={emptyStateSmallClass}>
+          <div className={emptyIconClass}>🗑️</div>
           <h3>{tr(lang, "回收站是空的", "Trash is empty")}</h3>
         </div>
       )}

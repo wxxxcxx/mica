@@ -21,6 +21,7 @@ import {
 import { tr } from "@/lib/i18n";
 import { formatDateTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { favItemClass } from "@/lib/homeEditorClasses";
 import { Dropdown, IconButton } from "./ui";
 import { ProgressiveBlur } from "./ui/progressive-blur";
 import { BorderBeam } from "./ui/border-beam";
@@ -180,7 +181,7 @@ export function Sidebar({ mobileOpen, onCloseMobile, onCollapse }: { mobileOpen:
             <button
               key={note.path}
               type="button"
-              className={cn("fav-item", selected === note.path && "active")}
+              className={cn(favItemClass, selected === note.path && "active")}
               onClick={() => {
                 onOpenNote(note.path);
                 onCloseMobile();

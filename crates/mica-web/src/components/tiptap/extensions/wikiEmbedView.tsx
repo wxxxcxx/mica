@@ -7,6 +7,8 @@ import { ImageTools, CaptionInput, EmbedResizeHandles } from "./imageTools";
 import { IMAGE_EXT } from "./shared";
 import { resolveAssetPath } from "@/lib/assetResolve";
 import { tr } from "@/lib/i18n";
+import { cn } from "@/lib/utils";
+import { wikilinkClass } from "@/lib/homeEditorClasses";
 import { useTranslation } from "@/app/preferences";
 import type { Editor } from "@tiptap/core";
 import { NodeViewWrapper, type ReactNodeViewProps } from "@tiptap/react";
@@ -299,7 +301,7 @@ function WikiEmbedMedia({
     >
       <button
         type="button"
-        className="wikilink embed"
+        className={cn(wikilinkClass, "embed")}
         onMouseDown={(event) => {
           event.preventDefault();
           tap.onMouseDown(event);

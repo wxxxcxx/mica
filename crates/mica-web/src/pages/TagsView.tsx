@@ -22,6 +22,7 @@ import { ConfirmModal, Modal, Segmented } from "@/components/ui";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { TagRowsSkeleton, useDelayedSkeleton } from "@/components/LoadingSkeleton";
+import { emptyIconClass, emptyStateSmallClass } from "@/lib/homeEditorClasses";
 
 type SortKey = "usage" | "name" | "recent" | "family";
 type FilterKey = "all" | "tidy" | "nested" | "parent";
@@ -558,8 +559,8 @@ export function TagsView() {
 
       {showSkeleton && <TagRowsSkeleton />}
       {!loading && rows.length === 0 && (
-        <div className="empty-state small">
-          <div className="empty-icon"><Hash className="size-7" /></div>
+        <div className={emptyStateSmallClass}>
+          <div className={emptyIconClass}><Hash className="size-7" /></div>
           <h3>
             {tags.length === 0
               ? tr(lang, "还没有标签", "No tags yet")

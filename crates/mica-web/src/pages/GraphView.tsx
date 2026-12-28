@@ -12,6 +12,7 @@ import { Badge } from "@/components/ui/badge";
 import { GraphCanvasSkeleton, PillSkeleton, useDelayedSkeleton } from "@/components/LoadingSkeleton";
 import { stepForceLayout, type ForceNodeState } from "@/lib/forceLayout";
 import { errorMessage } from "@/lib/errorMessage";
+import { emptyStateSmallClass } from "@/lib/homeEditorClasses";
 
 export function GraphView() {
   const navigation = useNavigationContext();
@@ -456,7 +457,7 @@ export function GraphView() {
           </svg>
         )}
         {!graph && !loading && (
-          <div className="empty-state small">
+          <div className={emptyStateSmallClass}>
             <Network className="size-6" />
             <p>{tr(lang, "没有可显示的节点。", "No nodes to show.")}</p>
           </div>

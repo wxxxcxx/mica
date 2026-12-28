@@ -11,6 +11,7 @@ import remarkGfm from "remark-gfm";
 import { stripFrontmatter } from "@/lib/markdown";
 import { diffLineCounts } from "@/lib/historyDiff";
 import { HistorySkeleton, useDelayedSkeleton } from "@/components/LoadingSkeleton";
+import { emptyIconClass } from "@/lib/homeEditorClasses";
 
 export function HistoryModal({
   path,
@@ -152,7 +153,7 @@ export function HistoryModal({
         {showSkeleton && <HistorySkeleton />}
         {status && !status.enabled && (
           <div className="history-off">
-            <div className="empty-icon"><History className="size-7" /></div>
+            <div className={emptyIconClass}><History className="size-7" /></div>
             <h3>{t("版本历史尚未开启", "Version history is off")}</h3>
             <p>
               {status.git_available
