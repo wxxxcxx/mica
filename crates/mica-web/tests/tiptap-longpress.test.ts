@@ -88,6 +88,12 @@ describe("long-press gesture machine", () => {
     expect(state.phase).toBe("idle");
   });
 
+  test("Escape cancels a pending press: the hold timer never lifts", () => {
+    const { state, effects } = run([down(), { type: "escape" }, timer(LONG_PRESS_MS + 500), up()]);
+    expect(effects).toEqual(["none", "none", "none", "none"]);
+    expect(state.phase).toBe("idle");
+  });
+
   test("pointercancel cancels; a second finger cancels pending and lifted", () => {
     expect(run([...lift, { type: "cancel", pointerId: 1 }]).effects.at(-1)).toBe("cancel");
     expect(run([down(), down(200, 200, 2)]).effects.at(-1)).toBe("cancel");

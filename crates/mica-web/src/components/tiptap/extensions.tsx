@@ -480,6 +480,7 @@ function WikiEmbedMedia({
   const label = String(node.attrs.alias || target);
   const [preview, setPreview] = useState<string | null>(null);
   const tap = useTapTracker(editor, getPos);
+  const mediaRef = useRef<HTMLVideoElement | HTMLAudioElement | null>(null);
   const isMedia = /\.(pdf|mp4|webm|mov|mp3|wav|ogg|m4a)$/i.test(target);
   const isNote = !isMedia && !/\.[a-z0-9]+$/i.test(target);
   useEffect(() => {
@@ -493,27 +494,86 @@ function WikiEmbedMedia({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [target, isNote]);
-  if (/\.pdf$/i.test(target)) {
+  if (isMedia) {
+    const isPdf = /\.pdf$/i.test(target);
+    const isVideo = /\.(mp4|webm|mov)$/i.test(target);
+    // Second-stage action: PDF opens in a new tab; video/audio
+    // toggles playback. Native controls remain the primary entry
+    // once selected (the shield below lifts), this covers the
+    // caption tap and the PDF open button.
+    const runMediaAction = () => {
+      if (isPdf) {
+        window.open(assetUrl(target, ctx), "_blank", "noopener,noreferrer");
+        return;
+      }
+      const media = mediaRef.current;
+      if (!media) return;
+      if (media.paused) void media.play().catch(() => undefined);
+      else media.pause();
+    };
     return (
-      <NodeViewWrapper as="span" className="mica-embed-media">
-        <iframe src={assetUrl(target, ctx)} title={label} className="mica-embed-pdf" />
+      <NodeViewWrapper
+        as="span"
+        className="mica-embed-media"
+        data-selected={selected || undefined}
+        onPointerDown={tap.onPointerDown}
+        onMouseDown={tap.onMouseDown}
+        onClick={(event: React.MouseEvent<HTMLElement>) => {
+          if ((event.target as HTMLElement).closest(".mica-embed-action")) return;
+          const decision = tap.decision("mediaEmbed");
+          if (decision === "select") {
+            event.preventDefault();
+            tap.select();
+          } else if (decision === "edit") {
+            // Taps on the media element itself belong to its
+            // native controls / the PDF viewer; only the caption
+            // (and wrapper surface) is the second-tap action.
+            if ((event.target as HTMLElement).closest("video, audio, iframe")) return;
+            runMediaAction();
+          }
+          // Desktop ("default"): controls and PDF viewer work
+          // immediately, ProseMirror selects the atom as before.
+        }}
+      >
+        {isPdf ? (
+          <iframe src={assetUrl(target, ctx)} title={label} className="mica-embed-pdf" />
+        ) : isVideo ? (
+          <video
+            ref={(el) => { mediaRef.current = el; }}
+            src={assetUrl(target, ctx)}
+            controls
+            className="mica-embed-video"
+          />
+        ) : (
+          <audio ref={(el) => { mediaRef.current = el; }} src={assetUrl(target, ctx)} controls />
+        )}
         <span className="mica-embed-caption">{label}</span>
-      </NodeViewWrapper>
-    );
-  }
-  if (/\.(mp4|webm|mov)$/i.test(target)) {
-    return (
-      <NodeViewWrapper as="span" className="mica-embed-media">
-        <video src={assetUrl(target, ctx)} controls className="mica-embed-video" />
-        <span className="mica-embed-caption">{label}</span>
-      </NodeViewWrapper>
-    );
-  }
-  if (/\.(mp3|wav|ogg|m4a)$/i.test(target)) {
-    return (
-      <NodeViewWrapper as="span" className="mica-embed-media">
-        <audio src={assetUrl(target, ctx)} controls />
-        <span className="mica-embed-caption">{label}</span>
+        {/* Touch shield: while unselected it covers the media
+            (controls and the PDF iframe, whose taps never reach
+            this document) so the first tap selects the block
+            instead of playing/opening. On selection CSS drops its
+            pointer-events, handing the surface to the native
+            controls; it stays mounted because unmounting it in
+            the click handler would detach the click target and
+            the tap model's document-level outside-click clear
+            would read the tap as outside the editor. CSS also
+            keeps it inert for fine pointers, so desktop is
+            unchanged. A span, not a button, so long-press drag
+            still arms. */}
+        <span className="mica-embed-shield" aria-hidden="true" />
+        {selected && isPdf && (
+          <button
+            type="button"
+            className="mica-embed-action"
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={(event) => {
+              event.stopPropagation();
+              runMediaAction();
+            }}
+          >
+            {tr(ctx.lang, "打开", "Open")}
+          </button>
+        )}
       </NodeViewWrapper>
     );
   }
@@ -602,12 +662,26 @@ function WikiEmbedMedia({
     );
   }
   return (
-    <NodeViewWrapper as="span" className="mica-embed-wrap">
+    <NodeViewWrapper
+      as="span"
+      className="mica-embed-wrap"
+      data-selected={selected || undefined}
+      onPointerDown={tap.onPointerDown}
+    >
       <button
         type="button"
         className="wikilink embed"
-        onMouseDown={(event) => event.preventDefault()}
-        onClick={() => ctx.onWiki(target, true)}
+        onMouseDown={(event) => {
+          event.preventDefault();
+          tap.onMouseDown(event);
+        }}
+        onClick={() => {
+          // Same two-stage rule as the loaded preview: touch
+          // first tap selects, second opens; desktop opens.
+          const decision = tap.decision("noteEmbed");
+          if (decision === "select") tap.select();
+          else ctx.onWiki(target, true);
+        }}
       >
         {label}
       </button>
@@ -1962,8 +2036,9 @@ export function makeLinkCard(ctxRef: CtxRef) {
 }
 
 // ---------------------------------------------------------------------- TOC
-function TocView({ editor, ctxRef }: ReactNodeViewProps & { ctxRef: CtxRef }) {
+function TocView({ editor, ctxRef, getPos, selected }: ReactNodeViewProps & { ctxRef: CtxRef }) {
   const ctx = ctxRef.current;
+  const tap = useTapTracker(editor, getPos);
   const [, setTick] = useState(0);
   useEffect(() => {
     const update = () => setTick((v) => v + 1);
@@ -1976,8 +2051,25 @@ function TocView({ editor, ctxRef }: ReactNodeViewProps & { ctxRef: CtxRef }) {
       headings.push({ pos: offset, level: Number(child.attrs.level ?? 1), text: child.textContent.trim() });
     }
   });
+  // Mobile tap model: first tap anywhere on the TOC (title, empty
+  // state, or an entry) selects the block; a second tap on an
+  // entry jumps to that heading. Desktop clicks jump immediately.
+  // Trade-off accepted: one extra tap to navigate on phones, in
+  // exchange for the TOC being selectable / movable / deletable
+  // like every other rendered block instead of a jump-only trap.
+  const onTocSurfaceClick = (event: React.MouseEvent<HTMLElement>) => {
+    if ((event.target as HTMLElement).closest(".mica-toc-item")) return;
+    if (tap.decision("toc") === "select") tap.select();
+  };
   return (
-    <NodeViewWrapper className="mica-toc" contentEditable={false}>
+    <NodeViewWrapper
+      className="mica-toc"
+      contentEditable={false}
+      data-selected={selected || undefined}
+      onPointerDown={tap.onPointerDown}
+      onMouseDown={tap.onMouseDown}
+      onClick={onTocSurfaceClick}
+    >
       <div className="mica-toc-title">{tr(ctx.lang, "目录", "Table of contents")}</div>
       {headings.length === 0 ? (
         <div className="mica-toc-empty">{tr(ctx.lang, "暂无标题", "No headings yet")}</div>
@@ -1987,8 +2079,16 @@ function TocView({ editor, ctxRef }: ReactNodeViewProps & { ctxRef: CtxRef }) {
           type="button"
           className="mica-toc-item"
           style={{ paddingLeft: `${(heading.level - 1) * 16 + 6}px` }}
-          onMouseDown={(event) => event.preventDefault()}
-          onClick={() => {
+          onMouseDown={(event) => {
+            event.preventDefault();
+            tap.onMouseDown(event);
+          }}
+          onClick={(event) => {
+            event.stopPropagation();
+            if (tap.decision("toc") === "select") {
+              tap.select();
+              return;
+            }
             editor.chain().focus().setTextSelection(heading.pos + 1).run();
             (editor.view.nodeDOM(heading.pos) as HTMLElement | null)?.scrollIntoView({ block: "center", behavior: "smooth" });
           }}

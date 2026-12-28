@@ -72,12 +72,13 @@ opens on stationary long-press release.
 | Current | Action | Condition | Next | Side effects | Evidence |
 |---|---|---|---|---|---|
 | any | tap text/heading/list/quote/callout/code/table cell | — | TextEdit | single tap edits; `inputmode` cleared at pointerdown so keyboard rises on the same tap | `tapmodel.ts` plugin `pointerdown` → `allowKeyboard` |
-| any | first tap on image / note embed (preview loaded) / block math / mermaid / divider / attachment / link card | touch pointer, not already selected at pointerdown (block math is two-stage on mouse too; a narrow-window mouse click on other rendered blocks is `default`, not this row) | RenderedSelected | `NodeSelection`; `inputmode="none"` set before focus; if keyboard was up, blur+refocus dismisses it; mobile toolbar shows the context bar, chip 公式/Math for block math, 代码/Code for mermaid, 选区/Sel otherwise | `tapmodel.ts` `decideTap`, `useTapTracker`, `selectRenderedNode`; callers in `extensions.tsx`, `codeview.tsx` (mermaid), divider in `tapmodel.ts` plugin `click`; chip: `menus.tsx` `selectionContextKind` |
-| any | tap on PDF / video / audio wiki embed | — | (no tap-model transition) | no tap handler on these branches; the tap goes to the media element's default behaviour (PDF iframe, video/audio controls), no first-select/second-edit model | `extensions.tsx` `WikiEmbedMedia` pdf/video/audio branches |
-| any | tap on note embed before its preview loads | preview not yet loaded, fallback button shown | note opens | first tap opens the note directly; the two-stage rows above/below apply only once the preview has loaded | `extensions.tsx` `WikiEmbedMedia` fallback button |
-| any | tap on a TOC entry | — | TextEdit (at that heading) | caret moves into the heading and it scrolls into view; TOC is not in the two-stage tap model — no first-select/second-edit claim for it | `extensions.tsx` `TocView` |
-| RenderedSelected | second tap on same rendered block (image / note embed with preview loaded / block math / mermaid / attachment / link card) | touch pointer (block math: any pointer), was selected at pointerdown | edit UI for that block | image → caption input; math → math editor; mermaid → source editing, caret at end of code, keyboard allowed (`enterSource`); link card → URL editor; attachment → download; note embed → open. PDF/video/audio embeds and TOC have no second-tap edit model (rows above) | `extensions.tsx` image/embed/link-card views, math view; `codeview.tsx` `enterSource` |
-| RenderedSelected | second tap on divider | touch pointer, was selected at pointerdown | RenderedSelected (unchanged) | re-selects the divider; there is no divider edit UI | `tapmodel.ts` plugin `click` → `selectRenderedNode` |
+| any | first tap on image / note embed / PDF-video-audio embed / TOC / block math / mermaid / divider / attachment / link card | touch pointer, not already selected at pointerdown (block math is two-stage on mouse too; a narrow-window mouse click on other rendered blocks is `default`, not this row) | RenderedSelected | `NodeSelection`; `inputmode="none"` set before focus; if keyboard was up, blur+refocus dismisses it; mobile toolbar shows the context bar, chip 公式/Math for block math, 代码/Code for mermaid, 选区/Sel otherwise | `tapmodel.ts` `decideTap`, `useTapTracker`, `selectRenderedNode`; callers in `extensions.tsx`, `codeview.tsx` (mermaid), divider in `tapmodel.ts` plugin `click`; chip: `menus.tsx` `selectionContextKind` |
+| any | first tap on PDF / video / audio wiki embed | touch (coarse) pointer, not already selected at pointerdown | RenderedSelected | a touch shield (`.mica-embed-shield`, inert for fine pointers) covers the media while unselected, so the tap selects instead of playing or entering the PDF iframe (whose taps never reach this document); on selection the shield drops pointer-events (staying mounted, so the click target never detaches) and native controls / the PDF viewer own the surface. Desktop mouse keeps immediate controls | `extensions.tsx` `WikiEmbedMedia` media branch; `tiptap.scss` `.mica-embed-shield`; `tapmodel.ts` `decideTap("mediaEmbed")` |
+| any | tap on note embed before its preview loads | preview not yet loaded, fallback button shown | RenderedSelected (touch first tap) / note opens (touch second tap, desktop click) | the fallback button follows the same two-stage rule as the loaded preview; it no longer opens on the first touch tap | `extensions.tsx` `WikiEmbedMedia` fallback button |
+| any | first tap on TOC (title, empty state, or an entry) | touch pointer, not already selected at pointerdown | RenderedSelected | selects the TOC block like any rendered block; no jump yet. Trade-off: one extra tap to navigate on phones, in exchange for the TOC being selectable/movable/deletable instead of a jump-only trap. Desktop entry click jumps immediately | `extensions.tsx` `TocView`; `tapmodel.ts` `decideTap("toc")` |
+| RenderedSelected (TOC) | second tap on a TOC entry | touch pointer, was selected at pointerdown (or desktop click) | TextEdit (at that heading) | caret moves into the heading and it scrolls into view | `extensions.tsx` `TocView` entry `onClick` |
+| RenderedSelected | second tap on same rendered block (image / note embed / PDF-video-audio embed / block math / mermaid / attachment / link card) | touch pointer (block math: any pointer), was selected at pointerdown | edit UI for that block | image → caption input; math → math editor; mermaid → source editing, caret at end of code, keyboard allowed (`enterSource`); link card → URL editor; attachment → download; note embed → open; video/audio → native controls own taps on the element, caption tap toggles play/pause; PDF → taps inside the viewer are the viewer's, caption tap or the selected-state 打开/Open button opens it in a new tab; TOC entry → jump (row above) | `extensions.tsx` image/embed/link-card views, math view; `codeview.tsx` `enterSource` |
+| RenderedSelected | second tap on divider | touch pointer, was selected at pointerdown | RenderedSelected (unchanged) | explicit re-select (`decideTap` returns `reselect`): the divider has no editable attributes, so there is no edit UI and a tap never mutates the document (no surprise paragraph insert); operations live on the mobile context toolbar (duplicate/delete/more) and the long-press block menu | `tapmodel.ts` `decideTap("divider")`, plugin `click` → `selectRenderedNode` |
 | RenderedSelected / BlockSelected | tap blank editor surface or outside document | target not interactive/overlay | Cleared | caret parked beside block, blur, no keyboard, no toolbar | `tapmodel.ts` `clearRenderedSelection`, plugin `mousedown` + document `click` |
 | BlockSelected / RenderedSelected | any transaction | phone viewport | (unchanged) | `inputmode="none"` re-synced; cleared when selection becomes text — unless the tool panel owns it (below) | `tapmodel.ts` plugin `syncInputMode` |
 | TextEdit | double-tap word | completes before 350ms hold | TextEdit (word selected) | native selection untouched; Aa sub-bar auto-shows | `longpress.ts` contract; `menus.tsx` `mobileBarMode` |
@@ -100,9 +101,10 @@ gestures, and a press inside an existing text selection never arms
 | Lifted | move > 10px from start | — | Lifted (dragging) | clone tracks finger, drop indicator at target boundary, scroll suppressed | `longpress.ts` `DRAG_START_PX`; `TiptapEditor.tsx` `updateTouchDrag` |
 | Lifted (dragging) | release | — | idle; BlockSelected (moved block, focused) when the drop commits | drop commits reorder at indicator boundary and selects the moved block focused (`inputmode="none"` already set, so no keyboard); own-boundary drop is a no-op and keeps the prior selection, still blurred from the lift; trailing click/contextmenu suppressed ~500ms | `longpress.ts` lifted `up`; `TiptapEditor.tsx` `feedGesture` `drop`; `blockops.ts` `moveBlockToBoundary` → `selectBlock` |
 | Lifted (unmoved) | release | travel ≤ 10px | MenuOpen | stationary long-press opens block menu at press point | `longpress.ts` lifted `up` → `menu`; `TiptapEditor.tsx` `openBlockMenuAt` |
-| Lifted | Escape, pointercancel, second finger | — | idle | cancel without committing; clone/indicator removed; selection unchanged, editor stays blurred (not Cleared) | `longpress.ts` `escape/cancel/down`; `TiptapEditor.tsx` Escape handler |
+| Lifted | Escape | — | idle | cancel without committing; clone/indicator removed; selection unchanged, editor stays blurred (not Cleared); click suppression armed at lift is cleared, so no residue eats the next legitimate click; the key is consumed (capture phase) and does not also trigger block-selection Escape | `longpress.ts` `escape`; `TiptapEditor.tsx` Escape handler (`suppressClickRef` cleared) |
+| Lifted | pointercancel, second finger | — | idle | cancel without committing; clone/indicator removed; selection unchanged, editor stays blurred (not Cleared); trailing-click suppression expires via the pointer-up timeout | `longpress.ts` `cancel/down`; `TiptapEditor.tsx` `feedGesture` |
 | pending | pointercancel, second finger | — | idle | gesture cancelled before lift; selection untouched | `longpress.ts` `cancel/down` |
-| pending | Escape | — | pending (unchanged) | **known defect**: Escape does not cancel a pending press — the handler only acts once lifted (or during a grip touch drag), so the 350ms timer still lifts; the `longpress.ts` machine has a pending+escape branch but the caller never feeds it | `TiptapEditor.tsx` Escape handler (`phase === "lifted"` check); `longpress.ts` `longPressTransition` |
+| pending | Escape | — | idle | cancels the pending press: the 350ms timer is cleared and never lifts, the captured block is dropped, selection is untouched, and the key is consumed so it does not also become a block-selection Escape. Inputs and open menus/dialogs keep their own Escape | `TiptapEditor.tsx` Escape handler (capture); `longpress.ts` pending `escape` |
 | Lifted | native contextmenu (Radix 700ms timer / word-select) | while lifted or < 500ms after | Lifted (unchanged) | vetoed; menu only from stationary release or desktop right-click | `TiptapEditor.tsx` `onContextMenuCapture`, `ContextMenu onOpenChange` |
 
 ### Toolbar, sub-bars and panel swap
@@ -156,7 +158,7 @@ stateDiagram-v2
     Cleared --> TextEdit: tap text (keyboard rises)
     Cleared --> RenderedSelected: first tap rendered block (inputmode=none)
     TextEdit --> RenderedSelected: first tap rendered block
-    RenderedSelected --> EditUI: second tap (caption / math / mermaid source / URL / open; divider re-selects)
+    RenderedSelected --> EditUI: second tap (caption / math / mermaid source / URL / open / media play / TOC jump; divider re-selects)
     RenderedSelected --> Cleared: tap blank / outside
     TextEdit --> PanelOpen: tap panel entry (insert/more on main, turn on Aa, more via keyboard-toggle; panel = keyboard height)
     PanelOpen --> TextEdit: re-tap entry / tap text / choose action
@@ -164,6 +166,7 @@ stateDiagram-v2
     Pending --> TextEdit: release < 350ms (native tap)
     Pending --> Retained: move > 10px (scroll; selection kept, back to pre-press state)
     Pending --> Lifted: hold 350ms
+    Pending --> Retained: Escape (timer cleared, never lifts, selection kept)
     Lifted --> MenuOpen: release unmoved
     Lifted --> BlockSelected: drag + release, drop commits (moved block selected, focused)
     Lifted --> Retained: Escape / cancel / 2nd finger, or own-boundary drop (selection unchanged, blurred only)
@@ -203,6 +206,14 @@ was not re-verified for this document.
   panel-owned `inputmode="none"` was cleared by tap-model sync;
   `MobileToolbar` effect accessed `editor.view.dom` before mount
   and crashed the tree on reload.
+- P2 embed/TOC/long-press-Escape fix (2026-12-28): unit tests
+  334 passing, typecheck clean; headless Chromium (production
+  harness build, mobile 390×844 touch + desktop 1280×900) 18/18 —
+  TOC first-select/second-jump, video/audio first-select then
+  caption play/pause, PDF first-select then Open button, divider
+  first-select/second re-select with no document change, pending
+  Escape never lifts, lifted Escape leaves no click suppression,
+  desktop TOC jump / shield inert / Escape block-select unchanged.
 
 ## Unconfirmed / real-device checklist
 

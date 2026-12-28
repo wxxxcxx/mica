@@ -170,6 +170,11 @@ export function TiptapEditor(props: TiptapEditorProps) {
   // lifting the finger must not also activate the wikilink/checkbox
   // under it.
   const suppressClickRef = useRef(false);
+  // True from an Escape-cancelled press until the finger lifts:
+  // Radix's own 700ms touch long-press timer would otherwise open
+  // the block menu for a press the user already cancelled (the
+  // gesture is idle by then, so the lifted-veto no longer applies).
+  const escapeCancelledPressRef = useRef(false);
   // True only during the synthetic contextmenu dispatch from the
   // long-press timer, so the selection guard below can tell it apart
   // from a native contextmenu (double-tap / long-press word select).
@@ -413,20 +418,41 @@ export function TiptapEditor(props: TiptapEditorProps) {
     };
   }, [editor]);
 
-  // Escape cancels a lifted/dragging block (and a grip touch drag)
-  // without committing.
+  // Escape cancels a pending long-press (before the hold lifts),
+  // a lifted/dragging block, and a grip touch drag, without
+  // committing. Capture phase + stopPropagation: cancelling the
+  // gesture consumes the key, so the editor keymap does not also
+  // turn it into a block-selection Escape. Inputs and open
+  // menus/dialogs keep their own Escape.
   useEffect(() => {
     if (!editor) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
-      if (gestureRef.current.state.phase === "lifted" || touchDragRef.current) {
-        gestureRef.current.state = LONG_PRESS_IDLE;
+      const target = event.target as HTMLElement | null;
+      if (target?.closest?.("input, textarea, select, [role='menu'], [role='dialog']")) return;
+      const gesture = gestureRef.current;
+      const phase = gesture.state.phase;
+      if (phase === "idle" && !touchDragRef.current) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (gesture.timer) {
+        window.clearTimeout(gesture.timer);
+        gesture.timer = null;
+      }
+      gesture.state = LONG_PRESS_IDLE;
+      gesture.block = null;
+      escapeCancelledPressRef.current = true;
+      // A lifted block armed click suppression at lift time; the
+      // cancel ends that gesture, so no residue may eat the next
+      // legitimate click.
+      suppressClickRef.current = false;
+      if (phase === "lifted" || touchDragRef.current) {
         lastLiftEndRef.current = performance.now();
         clearTouchDragRef.current();
       }
     };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
   }, [editor]);
 
   // Flush pending serialisation before the editor is recreated for
@@ -967,6 +993,7 @@ export function TiptapEditor(props: TiptapEditorProps) {
         if (
           !syntheticContextRef.current &&
           (gestureRef.current.state.phase === "lifted" ||
+            escapeCancelledPressRef.current ||
             performance.now() - lastLiftEndRef.current < 500)
         ) {
           event.preventDefault();
@@ -1050,6 +1077,7 @@ export function TiptapEditor(props: TiptapEditorProps) {
       onPointerUp={(event) => {
         if (event.pointerType === "touch") {
           feedGesture({ type: "up", pointerId: event.pointerId });
+          escapeCancelledPressRef.current = false;
         }
         // If no click follows the long-press (pointercancel etc.),
         // don't let the suppression eat a later legitimate tap.
@@ -1062,6 +1090,7 @@ export function TiptapEditor(props: TiptapEditorProps) {
       onPointerCancel={(event) => {
         if (event.pointerType === "touch") {
           feedGesture({ type: "cancel", pointerId: event.pointerId });
+          escapeCancelledPressRef.current = false;
         }
       }}
       onDragStart={(event) => {
@@ -1266,7 +1295,12 @@ export function TiptapEditor(props: TiptapEditorProps) {
       <ContextMenu
         open={contextOpen}
         onOpenChange={(open) => {
-          if (open && gestureRef.current.state.phase === "lifted") return;
+          if (
+            open &&
+            (gestureRef.current.state.phase === "lifted" || escapeCancelledPressRef.current)
+          ) {
+            return;
+          }
           setContextOpen(open);
         }}
       >

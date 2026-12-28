@@ -1,8 +1,12 @@
 // Mobile tap model (AFFiNE mobile research §3/§7): blocks you can
 // type into (text/heading/list/quote/callout/code/table cell) edit
 // on a single tap; rendered blocks (image, block math, Mermaid
-// preview, divider, attachment, link card) select on the first tap
-// and open their editor on the second tap or via their edit button.
+// preview, divider, attachment, link card, PDF/video/audio embed,
+// TOC) select on the first tap and open their editor / action on
+// the second tap or via their edit button. The divider has no
+// editable attributes, so its second tap is an explicit re-select
+// (operations live on the mobile toolbar / long-press menu), never
+// a document mutation.
 //
 // Selection is a plain ProseMirror NodeSelection on the rendered
 // node (the same selection ProseMirror itself creates for atoms),
@@ -50,18 +54,31 @@ const RENDERED_DOM_SELECTOR = [
   "hr",
 ].join(", ");
 
-export type TapKind = "image" | "math" | "mermaid" | "linkCard" | "attachment" | "noteEmbed";
-export type TapDecision = "select" | "edit" | "default";
+export type TapKind =
+  | "image"
+  | "math"
+  | "mermaid"
+  | "linkCard"
+  | "attachment"
+  | "noteEmbed"
+  | "mediaEmbed"
+  | "toc"
+  | "divider";
+/** "reselect" is the divider's second tap: stay selected, no edit
+ *  UI exists and none is faked. */
+export type TapDecision = "select" | "edit" | "reselect" | "default";
 
 /**
  * The two-stage rule in one place. `wasSelected` is the selection
  * state at pointerdown, before ProseMirror's own click handling
  * selects the atom (by click time it always looks selected).
  * Desktop (`touch: false`) keeps the old behaviour except block
- * math, which is two-stage on every pointer (AFFiNE desktop too).
+ * math, which is two-stage on every pointer (AFFiNE desktop too):
+ * a desktop TOC click jumps, media controls work immediately.
  */
 export function decideTap(kind: TapKind, wasSelected: boolean, touch: boolean): TapDecision {
   if (!touch && kind !== "math") return "default";
+  if (kind === "divider") return wasSelected ? "reselect" : "select";
   return wasSelected ? "edit" : "select";
 }
 
@@ -195,8 +212,10 @@ export function allowKeyboard(editor: Editor): void {
  * - a tap on blank editor surface while a rendered block (or block
  *   range) is selected clears the selection instead of dropping a
  *   caret at the document end;
- * - the divider has no NodeView, so its first-tap select (without
- *   keyboard) is handled here.
+ * - the divider has no NodeView, so its tap model is handled
+ *   here: first tap selects (without keyboard), second tap is an
+ *   explicit re-select — there is no divider edit UI, and a tap
+ *   must never mutate the document (no surprise paragraph insert).
  */
 export function makeTapModel() {
   return Extension.create({
@@ -204,6 +223,9 @@ export function makeTapModel() {
     addProseMirrorPlugins() {
       const editor = this.editor as Editor;
       let lastPointerTouch = false;
+      // Divider selection state at pointerdown, before ProseMirror
+      // selects the atom: distinguishes first tap from second.
+      let dividerWasSelected = false;
       const syncInputMode = () => {
         if (editor.isDestroyed) return;
         const dom = editor.view.dom as HTMLElement;
@@ -259,6 +281,10 @@ export function makeTapModel() {
               pointerdown: (_view, event) => {
                 lastPointerTouch = isTouchPointer(event as PointerEvent);
                 const target = event.target as HTMLElement;
+                const hr = target.closest("hr");
+                dividerWasSelected = Boolean(
+                  hr && isNodeSelected(editor, editor.view.posAtDOM(hr, 0)),
+                );
                 if (!target.closest(RENDERED_DOM_SELECTOR)) allowKeyboard(editor);
                 return false;
               },
@@ -278,8 +304,13 @@ export function makeTapModel() {
                 const target = event.target as HTMLElement;
                 const hr = target.closest("hr");
                 if (hr && lastPointerTouch) {
-                  const pos = editor.view.posAtDOM(hr, 0);
-                  return selectRenderedNode(editor, pos);
+                  // "select" (first tap) and "reselect" (second)
+                  // both land here; re-selecting is the whole
+                  // second-tap behaviour by design (see header).
+                  const decision = decideTap("divider", dividerWasSelected, true);
+                  if (decision === "select" || decision === "reselect") {
+                    return selectRenderedNode(editor, editor.view.posAtDOM(hr, 0));
+                  }
                 }
                 return false;
               },

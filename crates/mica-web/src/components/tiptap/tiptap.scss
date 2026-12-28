@@ -26,7 +26,14 @@
   border-left: 3px solid var(--border-strong, var(--border));
   padding: 3px 2px 3px 14px; margin: 4px 0; color: inherit;
 }
-.tiptap-doc hr { border: 0; border-top: 1px solid var(--border); margin: 14px 2px; }
+/* Divider: the visible rule is 1px centred in a 27px-tall box
+   (1px margins keep the old 14+1+14 total, so layout and line
+   position are unchanged) — a 1px-tall hr is not a tap target
+   on touch, and hr::after does not render on a void element. */
+.tiptap-doc hr {
+  border: 0; height: 27px; margin: 1px 2px;
+  background: linear-gradient(var(--border), var(--border)) center / 100% 1px no-repeat;
+}
 .tiptap-doc a { color: var(--primary, inherit); text-decoration: underline; text-underline-offset: 2px; }
 .tiptap-doc code {
   font-family: var(--mono-font-family); font-size: 0.875em;
@@ -127,6 +134,9 @@
 .mica-embed-image[data-selected] .mica-embed-frame,
 .mica-file-card-wrap[data-selected] .mica-file-card,
 .mica-embed-note[data-selected],
+.mica-embed-media[data-selected],
+.mica-embed-wrap[data-selected],
+.mica-toc[data-selected],
 .mica-link-card-wrap[data-selected] .link-card,
 .mica-code-block[data-selected] .mermaid-block {
   outline: 2px solid var(--primary, var(--border-strong));
@@ -299,9 +309,25 @@
 }
 .mica-embed-frame:hover .mica-image-tools, .mica-embed-image[data-selected] .mica-image-tools { opacity: 1; transform: none; }
 .mica-caption-input { margin-top: 4px; }
-.mica-embed-media { display: inline-block; max-width: 100%; }
+.mica-embed-media { display: inline-block; max-width: 100%; position: relative; }
 .mica-embed-pdf { width: min(720px, 100%); height: 480px; border: 1px solid var(--border); border-radius: 8px; }
 .mica-embed-video { max-width: 100%; border-radius: 8px; }
+/* Touch shield over unselected PDF/video/audio embeds: the first
+   tap selects the block, then the shield drops pointer-events
+   and native controls / the PDF viewer own the surface. Inert
+   for fine pointers so desktop interaction is unchanged.
+   Overlay only; stays mounted when selected (see extensions.tsx). */
+.mica-embed-shield { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
+@media (pointer: coarse) {
+  .mica-embed-shield { pointer-events: auto; }
+  .mica-embed-media[data-selected] .mica-embed-shield { pointer-events: none; }
+}
+.mica-embed-action {
+  position: absolute; top: 8px; right: 8px; z-index: 3;
+  padding: 4px 10px; border-radius: 8px; font-size: 12.5px;
+  background: var(--secondary, var(--muted)); color: var(--secondary-foreground, inherit);
+  border: 1px solid var(--border); cursor: pointer;
+}
 .mica-embed-note {
   display: block; border: 1px solid var(--border); border-radius: 10px;
   padding: 10px 14px; margin: 6px 0; background: var(--muted);
