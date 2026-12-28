@@ -178,6 +178,39 @@
 }
 .mica-grip { cursor: grab; }
 .mica-grip:active { cursor: grabbing; }
+/* Touch-drag insertion line (pointer-events none, overlay). */
+.mica-drop-indicator {
+  position: absolute; left: 0; right: 0; height: 2px; z-index: 21;
+  background: var(--primary, #2383e2); border-radius: 1px;
+  pointer-events: none;
+}
+/* Long-press lifted block: a clone overlay in the wrap (the real
+   block DOM is ProseMirror-managed and must not be mutated) floats
+   under the finger via inline transform (translateY + scale);
+   the original stays as the placeholder, layout never changes. */
+.mica-lift-clone {
+  position: absolute; z-index: 18; margin: 0;
+  background: var(--background);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.18), 0 2px 8px rgb(0 0 0 / 0.12);
+  pointer-events: none;
+  will-change: transform;
+}
+/* While lifted, the drag owns the gesture: no text selection may
+   start under the finger. Scoped to the drag only — idle mobile
+   keeps native selection so double-tap word select still works. */
+.mica-wrap-dragging, .mica-wrap-dragging * {
+  user-select: none !important;
+  -webkit-user-select: none !important;
+  -webkit-touch-callout: none;
+}
+/* No iOS long-press callout inside the editor on touch/narrow
+   screens; the long-press belongs to block drag. Selection itself
+   stays enabled (double-tap select). */
+@media (max-width: 767px), (hover: none) and (pointer: coarse) {
+  .tiptap-doc { -webkit-touch-callout: none; }
+}
 .mica-floating-plus-btn {
   margin-left: -30px;
   /* Same baseline alignment as the drag handle, for the empty
@@ -322,11 +355,10 @@
   .mica-mobile-link-row {
     display: flex; align-items: center; gap: 2px;
   }
-  /* Page padding is 20px here: keep the grip inside it instead of
-     half off-screen, drop the plus (MobileToolbar has insert), and
-     hide the floating plus for the same reason. */
-  .mica-handle-tools { margin-left: -20px; }
-  .mica-handle-plus { display: none; }
+  /* No block handle on phones: reorder is long-press drag, insert
+     lives in the MobileToolbar, and the block menu opens on a
+     stationary long-press release. Desktop keeps the handle. */
+  .mica-drag-handle { display: none !important; }
   .mica-floating-plus { display: none; }
 }
 
@@ -503,32 +535,7 @@
 .mica-code-block[data-active] .mica-code-actions { opacity: 1; }
 
 @media (max-width: 767px) {
-  /* Drag handle: the plugin anchors the handle element's right edge
-     to the block's left edge (20px page padding), so a 40px grip
-     would sit at x=-20. The individual `translate` property composes
-     with the inline translateY baseline offset and pulls the grip
-     fully on screen (x=0..40) as a visible pill over the first
-     characters of the active block only; -8px re-centres the 40px
-     grip on the first line (offset was measured for 24px). */
-  .mica-handle-tools { padding-right: 0; translate: 20px -8px; }
-  .mica-grip {
-    width: 40px; height: 40px; touch-action: none;
-    background: var(--background);
-    border: 1px solid var(--border);
-    border-radius: 10px;
-    box-shadow: 0 1px 6px rgb(0 0 0 / 0.14);
-    /* Dots sit right of centre so a heading's fold chevron (gutter,
-       x=0..20, layered above) and the grip stay visually separate
-       when both show on the active heading. */
-    justify-content: flex-end; padding-right: 3px;
-  }
   .mica-fold-overlay { z-index: 22; }
-  /* Touch-drag insertion line (pointer-events none, overlay). */
-  .mica-drop-indicator {
-    position: absolute; left: 0; right: 0; height: 2px; z-index: 21;
-    background: var(--primary, #2383e2); border-radius: 1px;
-    pointer-events: none;
-  }
   /* Fold button: always visible, 40px tall. The clamped variant is
      the heading case, where the 22px lane does not exist inside the
      20px page padding: it shifts into the gutter (x=0..20) so its
