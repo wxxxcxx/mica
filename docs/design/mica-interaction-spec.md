@@ -164,7 +164,7 @@ math.
 | TextEdit, collapsed caret | — | not in table | main bar | insert entry, heading/quote/list and indent transforms (indent buttons sink/lift a list item, else indent/outdent the paragraph like Tab/Shift-Tab), undo/redo, duplicate/delete, source, more entry, keyboard-toggle; **no turn entry on the main bar** | `menus.tsx` `MobileToolbar` main mode; `mobileBarMode` → `main` |
 | TextEdit, markable selection | select text | selection can carry marks | Aa sub-bar | Aa chip shown; format actions keep selection; the turn (turn-into) panel entry lives only on this sub-bar | `menus.tsx` `MobileToolbar` aa mode (`openPanel("turn")`); `mobileBarMode` → `aa` |
 | TextEdit | selection in code/math/cross-block, or rendered/block selection | non-empty, not markable | context bar | never inline format; chip 代码/Code (code), 公式/Math (math) or 选区/Sel (otherwise); undo/redo, duplicate, delete and the more entry only (code context additionally shows symbol keys) — no insert or turn entry | `menus.tsx` `MobileToolbar` context mode; `mobileBarMode` → `context`, `selectionContextKind` |
-| TextEdit, collapsed caret in table cell | — | in table | table bar | table actions leading, then undo/redo and source; no insert/turn/more entry in the row — the more panel opens via the keyboard-toggle; markable selection in cell is Aa with table actions leading | `menus.tsx` `MobileToolbar` table mode + keyboard-toggle; `mobileBarMode` → `table` |
+| TextEdit, collapsed caret in table cell | — | in table | table bar | table actions leading, then undo/redo and source; no insert/turn/more entry in the row — the more panel opens via the keyboard-toggle; markable selection in cell is Aa with table actions leading; a cell rectangle also keeps the table bar (never the context bar, whose duplicate/delete would act on the whole table) and adds TSV copy/cut/paste buttons | `menus.tsx` `MobileToolbar` table mode + keyboard-toggle; `mobileBarMode` → `table` |
 | main / Aa / context / table bar | tap an available panel entry: insert (main only), turn (Aa only), more (main/context), or keyboard-toggle (any bar; the table bar's only route to the more panel) | panel not open (or different panel) | PanelOpen | panel height = last measured keyboard height, frozen at open (330px default before any measurement); `inputmode="none"` + ownership flag `data-mica-keyboard-panel`; focus and selection kept; bar row does not move across the swap (panel pins to no-keyboard bottom, revealed as keyboard slides away) | `menus.tsx` `MobileToolbar.openPanel/hideKeyboard`; `lib/keyboardBar.ts` `panelHeightFor`, `swapPanelTranslateY`, `DEFAULT_PANEL_HEIGHT` |
 | PanelOpen | tap same panel entry again | — | bar (keyboard returns) | `inputmode` restored to pre-panel value, editor refocused, selection exactly as before | `menus.tsx` `openPanel` toggle → `closePanel(true)`, `restoreKeyboard` |
 | PanelOpen | tap back into editor text | — | TextEdit (keyboard returns) | panel closes on editor pointerdown; same tap places caret and raises keyboard | `menus.tsx` `onEditorPointerDown` |
@@ -173,6 +173,34 @@ math.
 | PanelOpen | any transaction | — | PanelOpen (unchanged) | tap-model sync must not clear panel-owned `inputmode="none"` | `tapmodel.ts` `syncInputMode` ownership check; `menus.tsx` `hideKeyboard` |
 | keyboard open | visual viewport resize / selection change | caret under keyboard+bar | (unchanged) | scroll container nudged just enough to clear bar (incl. open panel height); never on scroll | `menus.tsx` `scrollCaretIntoView` |
 | any | keyboard opens/closes | shrink below per-width baseline > 80px, or bottom inset > 160px | bar hugs keyboard top / screen bottom | measured height remembered for panel swap; omnibox alone does not count as keyboard | `lib/keyboardBar.ts` `isKeyboardOpen`, `keyboardHeight`, `useKeyboardBar` |
+
+### Table cell selection and column widths
+
+Drag-selecting across cells is stock behaviour, not Mica code: the
+table extension's `tableEditing` plugin (prosemirror-tables) turns a
+cross-cell drag into a `CellSelection` rectangle and marks its cells
+`.selectedCell`; Mica only paints that class (paint-only overlay, no
+layout shift) and adds the TSV clipboard layer stock lacks
+(`tablesel.ts`). Delete/Backspace on a rectangle is likewise stock
+(`deleteCellSelection`); Backspace with every cell selected deletes
+the table (stock `deleteTableWhenAllCellsSelected`).
+
+| Current | Action | Condition | Next | Side effects | Evidence |
+|---|---|---|---|---|---|
+| TextEdit in cell | drag across cell borders | mouse (touch drag scrolls instead; see below) | cell rectangle | `.selectedCell` highlight over the rectangle; Escape promotes to block-selecting the table, then clears (two-stage) | stock `tableEditing`; `tiptap.scss` `.selectedCell`; `selection.ts` `escapeBlockSelection` |
+| cell rectangle | Mod/Ctrl+C or block-menu Copy | — | cell rectangle | clipboard `text/plain` is TSV (tab/newline/quote fields quoted spreadsheet-style, so Mica's own paste and Sheets/Excel read it back) | `tablesel.ts` `cellSelectionTsv`, `makeTableSelectionExtension`; `menus.tsx` `BlockMenuItems` |
+| cell rectangle | Mod/Ctrl+X or block-menu Cut | copy succeeded | cell rectangle (blank) | cells emptied in one transaction; grid, header/align attrs and the rectangle itself survive | `tablesel.ts` `clearCellSelection` |
+| caret in cell or cell rectangle | paste TSV | ≥2 columns, or any lines over a rectangle | cell rectangle over the written area | anchor = rectangle top-left or caret cell; a selection larger than the TSV **tiles** it (partial final repeat clipped at the selection edge; a single value fills the rectangle, one-column lines tile across columns); TSV larger than the selection writes full-size and **expands the table** with new rows/columns rather than clipping data; pasted cells are plain text, target header/align attrs survive; spanned tables (HTML paste only) refuse distribution and fall back to inline paste | `paste.ts` cell branch; `tablesel.ts` `pasteTsvIntoTable` |
+| caret in cell | paste multi-line prose (no tabs) | no rectangle | TextEdit | unchanged: inline content with hard breaks, never distributed | `paste.ts` cell branch |
+| cell rectangle | Mod/Ctrl+A | rectangle ≠ whole table | whole-table rectangle | next Mod/Ctrl+A falls through to the block-range cycle | `tablesel.ts` `selectAllTableCells`; `keymap.ts` Mod-a |
+| TextEdit in cell | drag a column border | mouse, within ~5px of the border | TextEdit | stock `columnResizing` drag; **widths are session-only** — they live in the cell `colwidth` attr, which Markdown tables cannot express, so serialisation drops them and a reload returns to auto widths; no width syntax is invented in the file | `build.ts` `makeTable().configure({ resizable: true, cellMinWidth: 76 })`; `tiptap.scss` `.column-resize-handle` |
+| mobile, caret in cell | horizontal swipe on a wide table | table wider than viewport | (unchanged) | the `.tableWrapper` scrolls horizontally; the table bar stays (add-row/add-column leading) | `tiptap.scss` `.tableWrapper`; `menus.tsx` `MobileToolbar` |
+
+Touch has no rectangle drag-select: a touch drag on the table is
+scroll/long-press territory, so on mobile a rectangle is reachable
+only programmatically today; the table bar's copy/cut/paste buttons
+exist for whenever one is active. This is a known gap, not a
+regression.
 
 ## State diagrams
 
@@ -244,9 +272,21 @@ was not re-verified for this document.
 | Paragraph Tab indent | indent level on the block model, multiple levels | one level of 2 leading spaces stored as paragraph text; further Tab swallowed | Markdown has no paragraph-indent form: 1-3 leading spaces re-parse as the same paragraph (file-preserved, visible via `white-space: break-spaces`), 4+ becomes an indented code block. External Markdown readers strip the spaces, so the level renders in Mica only (`keymap.ts` `handleTabFallback`) |
 | Data model | AFFiNE block store | plain Markdown files remain the only source of truth | Project invariant; every state above is view/selection state only |
 | Reading mode | header toggle, local `isReadOnlyMode`, resets per document, separate from permission `store.readonly` | same shape: header toggle, per-note session state, reset on switch; no permission channel exists in Mica | Reading is a viewing lock against mis-taps, not a stored preference — a persisted lock would surprise the next note (`lib/readingMode.ts`) |
+| Table column widths | AFFiNE persists widths in its block store | session-only drag widths, dropped on save/reload | Markdown tables have no width syntax; inventing one would break the plain-file invariant (B26) |
 
 ## Verification status
 
+- Table rectangle selection + session column widths (2026-12-28,
+  `fix/p2-table-selection`): unit tests cover TSV serialisation,
+  rectangle copy/cut, tiling paste, table expansion, Mod-a and
+  colwidth non-serialisation; headless Chromium (mock API,
+  production `dist`) desktop drag-rectangle highlight, Ctrl+C TSV,
+  Ctrl+X clear, Ctrl+V restore, 1×2 TSV tiled into a 3×3 rectangle,
+  column-border drag widening, saved Markdown without width syntax,
+  width reset after reload; mobile table bar in a cell and touch
+  swipe scrolling the wide-table wrapper. Screenshots and
+  `results.json` under
+  `~/workspace/your_files/mica-affine-test/p2-table-selection/`.
 - Unit tests: 319 passing (`bun test tests` in
   `crates/mica-web`), typecheck clean, production build clean
   (2026-12-28 merge).

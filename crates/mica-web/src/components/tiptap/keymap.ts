@@ -11,6 +11,7 @@ import { NodeSelection, TextSelection } from "@tiptap/pm/state";
 import { closeHistory } from "@tiptap/pm/history";
 import { isNodeRangeSelection } from "@tiptap/extension-node-range";
 import { currentBlock, duplicateBlock, moveBlock } from "./blockops";
+import { selectAllTableCells } from "./tablesel";
 import { enterMermaidPreviewSource } from "./codeview";
 import {
   deleteSelectedBlocks,
@@ -205,6 +206,9 @@ export const BlockKeys = Extension.create({
           if (coversAll) return editor.commands.selectAll();
           return setBlockRangeSelection(editor, 0, doc.content.size);
         }
+        // Cell rectangle: first Mod-a takes the whole table, the
+        // next falls through to the block-range cycle below.
+        if (selectAllTableCells(editor)) return true;
         if (selection instanceof NodeSelection) {
           return setBlockRangeSelection(editor, 0, doc.content.size);
         }
