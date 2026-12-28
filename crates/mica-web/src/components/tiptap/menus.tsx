@@ -97,6 +97,7 @@ import {
   type TurnIntoId,
 } from "./blockops";
 import { completionAllowed, type EditorCtx } from "./extensions";
+import { handleTabFallback } from "./keymap";
 import {
   clearBlockSelection,
   deleteCapturedBlocks,
@@ -1945,14 +1946,15 @@ export function MobileToolbar({ editor, ctx }: { editor: Editor; ctx: EditorCtx 
       label: tr(ctx.lang, "缩进", "Indent"),
       run: () => {
         const item = editor.isActive("taskItem") ? "taskItem" : "listItem";
-        editor.chain().focus().sinkListItem(item).run();
+        // List sink first; a paragraph indents instead (Tab fallback).
+        if (!editor.chain().focus().sinkListItem(item).run()) handleTabFallback(editor, 1);
       },
     },
     {
       label: tr(ctx.lang, "取消缩进", "Outdent"),
       run: () => {
         const item = editor.isActive("taskItem") ? "taskItem" : "listItem";
-        editor.chain().focus().liftListItem(item).run();
+        if (!editor.chain().focus().liftListItem(item).run()) handleTabFallback(editor, -1);
       },
     },
     { label: tr(ctx.lang, "撤销", "Undo"), run: () => editor.chain().focus().undo().run() },
@@ -2253,11 +2255,11 @@ export function MobileToolbar({ editor, ctx }: { editor: Editor; ctx: EditorCtx 
             {btn(tr(ctx.lang, "待办", "To-do"), () => editor.chain().focus().toggleTaskList().run(), <ListTodo className="size-4" />, editor.isActive("taskList"))}
             {btn(tr(ctx.lang, "缩进", "Indent"), () => {
               const item = editor.isActive("taskItem") ? "taskItem" : "listItem";
-              editor.chain().focus().sinkListItem(item).run();
+              if (!editor.chain().focus().sinkListItem(item).run()) handleTabFallback(editor, 1);
             }, <IndentIncrease className="size-4" />)}
             {btn(tr(ctx.lang, "取消缩进", "Outdent"), () => {
               const item = editor.isActive("taskItem") ? "taskItem" : "listItem";
-              editor.chain().focus().liftListItem(item).run();
+              if (!editor.chain().focus().liftListItem(item).run()) handleTabFallback(editor, -1);
             }, <IndentDecrease className="size-4" />)}
             {btn(tr(ctx.lang, "撤销", "Undo"), () => editor.chain().focus().undo().run(), <Undo2 className="size-4" />)}
             {btn(tr(ctx.lang, "重做", "Redo"), () => editor.chain().focus().redo().run(), <Redo2 className="size-4" />)}

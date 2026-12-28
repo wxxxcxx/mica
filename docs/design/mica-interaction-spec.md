@@ -60,6 +60,12 @@ the on-screen keyboard stays down.
 | TextEdit | type opening bracket/quote ``( [ { ' " （ 【 《 〈 「 『 “ ‘ «`` | non-empty selection inside one text block, not code block / inline-code text | TextEdit (selection on inner text) | selection wrapped in the pair instead of replaced; the pair does not inherit the selection's marks; closing characters and collapsed caret type normally | `surround.ts` `surroundTransaction`, `SURROUND_PAIRS` (plugin `handleTextInput`) |
 | TextEdit | type `` ` `` | as above, selection is plain text without a backtick | TextEdit (selection unchanged) | selection becomes inline code (code mark), not literal backticks, so it serialises as a code span | `surround.ts` `surroundTransaction` |
 | TextEdit | type `[` with `[`/`]` already hugging the selection (i.e. `[` typed twice) | selection is plain text and a valid wiki target (no `[]\|#` or newline) | TextEdit (caret after the link) | `[选中]` converts to a `wikiLink` node `[[选中]]`; an invalid target wraps literally as `[[…]]` text instead | `surround.ts` `surroundTransaction` |
+| TextEdit | Tab / Shift-Tab in code block | — | TextEdit | indent/outdent by 2 spaces: caret inserts 2 spaces, multi-line selection indents every covered line, Shift-Tab strips up to 2 leading spaces (stock handler) | `codeview.tsx` `makeCodeBlock` (`enableTabIndentation`, `tabSize: 2`) |
+| TextEdit | Tab / Shift-Tab in list item | sink/lift possible | TextEdit | item sinks/lifts one level (stock); first item Tab / top-level Shift-Tab cannot sink/lift and is swallowed, focus stays | stock list keymap, then `keymap.ts` `TabFallbackKeys` |
+| TextEdit | Tab / Shift-Tab in table cell | — | TextEdit | jump to next/previous cell (stock; last-cell Tab adds a row); first-cell Shift-Tab is swallowed, focus stays | stock table keymap, then `keymap.ts` `TabFallbackKeys` |
+| TextEdit | Tab in paragraph (incl. quote/callout paragraph, multi-paragraph selection) | not already indented, not empty/image-only | TextEdit | one indent level: 2 leading spaces per touched paragraph, caret/selection stays with its text; saved as `  text` and re-parses to the same paragraph | `keymap.ts` `handleTabFallback` |
+| TextEdit | Shift-Tab in indented paragraph | leading spaces present | TextEdit | removes up to 2 leading spaces per touched paragraph | `keymap.ts` `handleTabFallback` |
+| TextEdit / BlockSelected / RenderedSelected | Tab / Shift-Tab anywhere else (heading, empty or already-indented paragraph, block selection) | stock Tab owners declined | unchanged | key swallowed; focus never leaves the editor (AFFiNE fallback keymap). Paragraph indent is capped at one level because 4 leading spaces would re-parse as an indented code block; headings/table cells have no leading-space Markdown form | `keymap.ts` `TabFallbackKeys` (priority 10, after stock code/list/table/menu handlers) |
 
 ## Mobile transitions
 
@@ -120,7 +126,7 @@ math.
 
 | Current | Action | Condition | Next | Side effects | Evidence |
 |---|---|---|---|---|---|
-| TextEdit, collapsed caret | — | not in table | main bar | insert entry, heading/quote/list and indent transforms, undo/redo, duplicate/delete, source, more entry, keyboard-toggle; **no turn entry on the main bar** | `menus.tsx` `MobileToolbar` main mode; `mobileBarMode` → `main` |
+| TextEdit, collapsed caret | — | not in table | main bar | insert entry, heading/quote/list and indent transforms (indent buttons sink/lift a list item, else indent/outdent the paragraph like Tab/Shift-Tab), undo/redo, duplicate/delete, source, more entry, keyboard-toggle; **no turn entry on the main bar** | `menus.tsx` `MobileToolbar` main mode; `mobileBarMode` → `main` |
 | TextEdit, markable selection | select text | selection can carry marks | Aa sub-bar | Aa chip shown; format actions keep selection; the turn (turn-into) panel entry lives only on this sub-bar | `menus.tsx` `MobileToolbar` aa mode (`openPanel("turn")`); `mobileBarMode` → `aa` |
 | TextEdit | selection in code/math/cross-block, or rendered/block selection | non-empty, not markable | context bar | never inline format; chip 代码/Code (code), 公式/Math (math) or 选区/Sel (otherwise); undo/redo, duplicate, delete and the more entry only (code context additionally shows symbol keys) — no insert or turn entry | `menus.tsx` `MobileToolbar` context mode; `mobileBarMode` → `context`, `selectionContextKind` |
 | TextEdit, collapsed caret in table cell | — | in table | table bar | table actions leading, then undo/redo and source; no insert/turn/more entry in the row — the more panel opens via the keyboard-toggle; markable selection in cell is Aa with table actions leading | `menus.tsx` `MobileToolbar` table mode + keyboard-toggle; `mobileBarMode` → `table` |
@@ -190,6 +196,7 @@ was not re-verified for this document.
 | Panel height | `staticHeight` default | measured keyboard height, 330px default before measurement, frozen at open | Toolbar row must not move across the swap (`lib/keyboardBar.ts`) |
 | Mobile reorder | — (not evidenced) | long-press lift + clone overlay; grip hidden on phones | HTML5 drag never fires for touch; clone (not the block DOM) avoids ProseMirror DOM-observer reverts (`TiptapEditor.tsx` `liftBlock`) |
 | Stationary long-press | — | opens block menu (preserves pre-existing Mica behaviour) | Grip hidden, so menu needs a touch entry |
+| Paragraph Tab indent | indent level on the block model, multiple levels | one level of 2 leading spaces stored as paragraph text; further Tab swallowed | Markdown has no paragraph-indent form: 1-3 leading spaces re-parse as the same paragraph (file-preserved, visible via `white-space: break-spaces`), 4+ becomes an indented code block. External Markdown readers strip the spaces, so the level renders in Mica only (`keymap.ts` `handleTabFallback`) |
 | Data model | AFFiNE block store | plain Markdown files remain the only source of truth | Project invariant; every state above is view/selection state only |
 
 ## Verification status
@@ -203,6 +210,15 @@ was not re-verified for this document.
   330px fallback with `inputmode` none/restored, page reload keeps
   editor mounted. Screenshots and `results.json` under
   `~/workspace/your_files/mica-affine-test/merged/`.
+- Tab handling (`fix/p2-tab`): 344 unit tests passing
+  (`tests/tiptap-tab.test.ts` covers paragraph indent round-trip,
+  cap, swallow cases, code-block stock config), typecheck clean.
+  Headless Chromium desktop (real `TiptapEditor` harness, CDP key
+  events): paragraph Tab indents/caps/Shift-Tab removes and focus
+  stays in the editor, heading Tab swallowed, code caret and
+  multi-line selection indent ±2 spaces, list sink/lift and
+  first-item swallow, table cell jump and first-cell Shift-Tab
+  swallow.
 - Two merge-time defects found by that check and fixed:
   panel-owned `inputmode="none"` was cleared by tap-model sync;
   `MobileToolbar` effect accessed `editor.view.dom` before mount

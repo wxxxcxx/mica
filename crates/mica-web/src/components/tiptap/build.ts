@@ -40,7 +40,7 @@ import { makeFoldExtension } from "./missing";
 import { makeBlockRangeExtension } from "./selection";
 import { makeTapModel } from "./tapmodel";
 import { makeSurround } from "./surround";
-import { BlockKeys } from "./keymap";
+import { BlockKeys, TabFallbackKeys } from "./keymap";
 import { lowlight } from "./languages";
 
 export type TiptapEditorProps = {
@@ -113,6 +113,9 @@ export function buildExtensions(props: TiptapEditorProps, ctxRef: CtxRef) {
     makeCodeBlock(ctxRef, lowlight),
     makeMermaidGuard(),
     BlockKeys,
+    // Tab fallback at priority 10: paragraph indent / swallow, only
+    // after stock code/list/table/menu Tab handlers decline.
+    TabFallbackKeys,
     FileHandler.configure({
       // No MIME allow-list: images embed as images, every other file
       // embeds as an attachment card (the wiki-embed NodeView renders

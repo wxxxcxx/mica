@@ -68,6 +68,8 @@ const exact: Record<string, string> = {
   "inline tag stays text": "a #tag and #nested/tag b",
   "wikilink in callout": "> [!NOTE] T\n> see [[Note]]",
   "hard break": "line one  \nline two",
+  "indented paragraph (Tab level)": "  indented para",
+  "indented quote paragraph": ">   quoted",
 };
 
 describe("exact round-trip", () => {
