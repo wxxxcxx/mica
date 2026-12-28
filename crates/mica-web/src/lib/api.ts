@@ -120,6 +120,7 @@ export const apiClient = {
     tags?: string[];
     aliases?: string[];
     template?: string;
+    clipboard?: string;
     body?: string;
     icon?: string;
     cover?: string;
