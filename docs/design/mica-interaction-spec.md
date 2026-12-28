@@ -20,7 +20,7 @@ keyboard and gesture state:
 | `BlockSelected` | One or more top-level blocks selected as units | `NodeRangeSelection` (official `@tiptap/extension-node-range`) |
 | `RenderedSelected` | A rendered block (image, embed, math, mermaid, divider, attachment, link card, TOC) selected as a unit | `NodeSelection` on a rendered node type |
 | `Cleared` | No visible selection; caret parked next to the block, editor blurred | collapsed `TextSelection`, blurred |
-| `MenuOpen` | Block menu (context menu / floating-toolbar More) open over a block | selection unchanged |
+| `MenuOpen` | Block menu (context menu / floating-toolbar More) open over a block | before opening, `blockops.ts` `ensureMenuSelection` first locates the caret at the click/press point, unless an existing text selection covering that point or a block range covering the block is preserved; atom blocks are left untouched, so the selection may stay elsewhere |
 | `Lifted` (mobile) | Long-press lifted a block; clone overlay floats, drop indicator may show | editor blurred, click suppressed |
 | `PanelOpen` (mobile) | Tool panel swapped with the keyboard at keyboard height | selection preserved, `inputmode="none"`, focus kept |
 
@@ -40,7 +40,7 @@ the on-screen keyboard stays down.
 | BlockSelected | Shift+ArrowUp/Down | — | BlockSelected (range extended/shrunk from anchor) | anchor end preserved | `keymap.ts` `Shift-Arrow*` → `selection.ts` `shiftBlockRangeSelection` |
 | BlockSelected | Enter | last selected block is text (paragraph/heading/list/quote/callout/code; image-only paragraph is not text) | TextEdit | caret at end of last text descendant | `selection.ts` `enterBlockSelection`, `blockSelectionEnterKind` |
 | BlockSelected | Enter | last selected block is non-text (image, math, mermaid, divider, table, TOC, link card, embed) | TextEdit | fresh empty paragraph inserted below, caret in it | `selection.ts` `enterBlockSelection` |
-| RenderedSelected | Enter | node is textblock / inline atom / block atom | TextEdit | caret inside / past atom / in new paragraph below respectively | `keymap.ts` `handleNodeSelectionEnter` |
+| RenderedSelected | Enter | node is textblock / inline atom / block atom | TextEdit | caret inside / past atom / in new paragraph below respectively; a mermaid preview (a `codeBlock` textblock) enters source editing with the caret inside the code | `keymap.ts` `handleNodeSelectionEnter` |
 | BlockSelected | Delete / Backspace | — | TextEdit (caret near deletion) | blocks deleted as own undo event | `keymap.ts` `Delete/Backspace` → `selection.ts` `deleteSelectedBlocks` |
 | BlockSelected | Mod-d | — | BlockSelected (the copies) | duplicated below | `keymap.ts` `Mod-d` → `selection.ts` `duplicateSelectedBlocks` |
 | BlockSelected | Mod-Shift+ArrowUp/Down | neighbour exists | BlockSelected (moved range) | blocks swapped with neighbour | `keymap.ts` → `selection.ts` `moveSelectedBlocks` |
@@ -53,7 +53,7 @@ the on-screen keyboard stays down.
 | any | grip drag | HTML5 drag from grip | (drop) BlockSelected at new position | Alt+drag copies instead of moving | `TiptapEditor.tsx` `onDragStart/onDragEnd`, DragHandle |
 | any | `+` handle click | Alt = above, plain = below | TextEdit | empty paragraph inserted directly, **no menu**; typing `/` in it opens slash menu | `TiptapEditor.tsx` plus `onClick` → `blockops.ts` `insertParagraphAfter` |
 | BlockSelected | pointerdown outside editor wrap | target not in Radix menu/dialog portal | Cleared | floating toolbar gone | `menus.tsx` `BlockSelectionToolbar` effect |
-| TextEdit | right-click | — | MenuOpen | caret/block located from click point first | `TiptapEditor.tsx` `onContextMenu`, `ContextMenu` |
+| TextEdit | right-click | — | MenuOpen | caret located from click point first (`ensureMenuSelection`; covering text/block selection preserved, atom block untouched) | `TiptapEditor.tsx` `onContextMenu`, `ContextMenu`; `blockops.ts` `ensureMenuSelection` |
 | RenderedSelected (block math) | click | math is two-stage on every pointer | edit (math editor opens) | desktop keeps old behaviour for other rendered types (`default`) | `tapmodel.ts` `decideTap`; `extensions.tsx` math view |
 | TextEdit | click rendered block (non-math) | desktop pointer | default ProseMirror behaviour | no two-stage on desktop | `tapmodel.ts` `decideTap` |
 
@@ -72,8 +72,12 @@ opens on stationary long-press release.
 | Current | Action | Condition | Next | Side effects | Evidence |
 |---|---|---|---|---|---|
 | any | tap text/heading/list/quote/callout/code/table cell | — | TextEdit | single tap edits; `inputmode` cleared at pointerdown so keyboard rises on the same tap | `tapmodel.ts` plugin `pointerdown` → `allowKeyboard` |
-| any | first tap on image / wiki embed / block math / mermaid / divider / attachment / link card | not already selected at pointerdown | RenderedSelected | `NodeSelection`; `inputmode="none"` set before focus; if keyboard was up, blur+refocus dismisses it; mobile toolbar shows context (`Sel`) bar | `tapmodel.ts` `decideTap`, `useTapTracker`, `selectRenderedNode`; callers in `extensions.tsx`, `codeview.tsx` (mermaid), divider in `tapmodel.ts` plugin `click` |
-| RenderedSelected | second tap on same rendered block | was selected at pointerdown | edit UI for that block | image/embed → caption input; math → math editor; link card → URL editor; attachment/note embed → open | `extensions.tsx` image/embed/link-card views, math view; `codeview.tsx` mermaid |
+| any | first tap on image / note embed (preview loaded) / block math / mermaid / divider / attachment / link card | touch pointer, not already selected at pointerdown (block math is two-stage on mouse too; a narrow-window mouse click on other rendered blocks is `default`, not this row) | RenderedSelected | `NodeSelection`; `inputmode="none"` set before focus; if keyboard was up, blur+refocus dismisses it; mobile toolbar shows the context bar, chip 公式/Math for block math, 代码/Code for mermaid, 选区/Sel otherwise | `tapmodel.ts` `decideTap`, `useTapTracker`, `selectRenderedNode`; callers in `extensions.tsx`, `codeview.tsx` (mermaid), divider in `tapmodel.ts` plugin `click`; chip: `menus.tsx` `selectionContextKind` |
+| any | tap on PDF / video / audio wiki embed | — | (no tap-model transition) | no tap handler on these branches; the tap goes to the media element's default behaviour (PDF iframe, video/audio controls), no first-select/second-edit model | `extensions.tsx` `WikiEmbedMedia` pdf/video/audio branches |
+| any | tap on note embed before its preview loads | preview not yet loaded, fallback button shown | note opens | first tap opens the note directly; the two-stage rows above/below apply only once the preview has loaded | `extensions.tsx` `WikiEmbedMedia` fallback button |
+| any | tap on a TOC entry | — | TextEdit (at that heading) | caret moves into the heading and it scrolls into view; TOC is not in the two-stage tap model — no first-select/second-edit claim for it | `extensions.tsx` `TocView` |
+| RenderedSelected | second tap on same rendered block (image / note embed with preview loaded / block math / mermaid / attachment / link card) | touch pointer (block math: any pointer), was selected at pointerdown | edit UI for that block | image → caption input; math → math editor; mermaid → source editing, caret at end of code, keyboard allowed (`enterSource`); link card → URL editor; attachment → download; note embed → open. PDF/video/audio embeds and TOC have no second-tap edit model (rows above) | `extensions.tsx` image/embed/link-card views, math view; `codeview.tsx` `enterSource` |
+| RenderedSelected | second tap on divider | touch pointer, was selected at pointerdown | RenderedSelected (unchanged) | re-selects the divider; there is no divider edit UI | `tapmodel.ts` plugin `click` → `selectRenderedNode` |
 | RenderedSelected / BlockSelected | tap blank editor surface or outside document | target not interactive/overlay | Cleared | caret parked beside block, blur, no keyboard, no toolbar | `tapmodel.ts` `clearRenderedSelection`, plugin `mousedown` + document `click` |
 | BlockSelected / RenderedSelected | any transaction | phone viewport | (unchanged) | `inputmode="none"` re-synced; cleared when selection becomes text — unless the tool panel owns it (below) | `tapmodel.ts` plugin `syncInputMode` |
 | TextEdit | double-tap word | completes before 350ms hold | TextEdit (word selected) | native selection untouched; Aa sub-bar auto-shows | `longpress.ts` contract; `menus.tsx` `mobileBarMode` |
@@ -90,13 +94,15 @@ gestures, and a press inside an existing text selection never arms
 | Current | Action | Condition | Next | Side effects | Evidence |
 |---|---|---|---|---|---|
 | idle | touch down on block content | editable, no live drag/selection at point | pending | block captured at press time; 350ms timer starts | `longpress.ts` `LONG_PRESS_MS`; `TiptapEditor.tsx` `onPointerDown` |
-| pending | move > 10px before hold | — | idle | scroll wins, gesture cancelled | `longpress.ts` `MOVE_CANCEL_PX` |
+| pending | move > 10px before hold | — | idle | scroll wins, gesture cancelled; the editor selection is untouched and stays in its pre-press state (not Cleared) | `longpress.ts` `MOVE_CANCEL_PX` |
 | pending | release before hold | — | idle | nothing reported; caret/double-tap stay native | `longpress.ts` pending `up` |
 | pending | hold 350ms still | jitter ≤ 10px | Lifted | clone overlay floats (original stays as placeholder), editor blurred, native selection cleared, click/contextmenu suppressed, vibration 10ms, edge auto-scroll armed | `longpress.ts` timer; `TiptapEditor.tsx` `liftBlock` |
 | Lifted | move > 10px from start | — | Lifted (dragging) | clone tracks finger, drop indicator at target boundary, scroll suppressed | `longpress.ts` `DRAG_START_PX`; `TiptapEditor.tsx` `updateTouchDrag` |
-| Lifted (dragging) | release | — | idle | drop commits reorder at indicator boundary (own-boundary = no-op); trailing click/contextmenu suppressed ~500ms | `longpress.ts` lifted `up`; `TiptapEditor.tsx` `feedGesture` `drop` |
+| Lifted (dragging) | release | — | idle; BlockSelected (moved block, focused) when the drop commits | drop commits reorder at indicator boundary and selects the moved block focused (`inputmode="none"` already set, so no keyboard); own-boundary drop is a no-op and keeps the prior selection, still blurred from the lift; trailing click/contextmenu suppressed ~500ms | `longpress.ts` lifted `up`; `TiptapEditor.tsx` `feedGesture` `drop`; `blockops.ts` `moveBlockToBoundary` → `selectBlock` |
 | Lifted (unmoved) | release | travel ≤ 10px | MenuOpen | stationary long-press opens block menu at press point | `longpress.ts` lifted `up` → `menu`; `TiptapEditor.tsx` `openBlockMenuAt` |
-| Lifted / pending | Escape, pointercancel, second finger | — | idle | cancel without committing; clone/indicator removed | `longpress.ts` `escape/cancel/down`; `TiptapEditor.tsx` Escape handler |
+| Lifted | Escape, pointercancel, second finger | — | idle | cancel without committing; clone/indicator removed; selection unchanged, editor stays blurred (not Cleared) | `longpress.ts` `escape/cancel/down`; `TiptapEditor.tsx` Escape handler |
+| pending | pointercancel, second finger | — | idle | gesture cancelled before lift; selection untouched | `longpress.ts` `cancel/down` |
+| pending | Escape | — | pending (unchanged) | **known defect**: Escape does not cancel a pending press — the handler only acts once lifted (or during a grip touch drag), so the 350ms timer still lifts; the `longpress.ts` machine has a pending+escape branch but the caller never feeds it | `TiptapEditor.tsx` Escape handler (`phase === "lifted"` check); `longpress.ts` `longPressTransition` |
 | Lifted | native contextmenu (Radix 700ms timer / word-select) | while lifted or < 500ms after | Lifted (unchanged) | vetoed; menu only from stationary release or desktop right-click | `TiptapEditor.tsx` `onContextMenuCapture`, `ContextMenu onOpenChange` |
 
 ### Toolbar, sub-bars and panel swap
@@ -110,11 +116,11 @@ math.
 
 | Current | Action | Condition | Next | Side effects | Evidence |
 |---|---|---|---|---|---|
-| TextEdit, collapsed caret | — | not in table | main bar | insert / turn / more / keyboard-toggle entries | `menus.tsx` `mobileBarMode` → `main` |
-| TextEdit, markable selection | select text | selection can carry marks | Aa sub-bar | Aa chip shown; format actions keep selection | `menus.tsx` `mobileBarMode` → `aa` |
-| TextEdit | selection in code/math/cross-block, or rendered/block selection | non-empty, not markable | context bar | context tools, never inline format; `Sel` chip for block selection | `menus.tsx` `mobileBarMode` → `context`, `selectionContextKind` |
-| TextEdit, collapsed caret in table cell | — | in table | table bar | table actions; markable selection in cell is Aa with table actions leading | `menus.tsx` `mobileBarMode` → `table` |
-| main/context bar | tap insert / turn / more | panel not open (or different panel) | PanelOpen | panel height = last measured keyboard height, frozen at open (330px default before any measurement); `inputmode="none"` + ownership flag `data-mica-keyboard-panel`; focus and selection kept; bar row does not move across the swap (panel pins to no-keyboard bottom, revealed as keyboard slides away) | `menus.tsx` `MobileToolbar.openPanel/hideKeyboard`; `lib/keyboardBar.ts` `panelHeightFor`, `swapPanelTranslateY`, `DEFAULT_PANEL_HEIGHT` |
+| TextEdit, collapsed caret | — | not in table | main bar | insert entry, heading/quote/list and indent transforms, undo/redo, duplicate/delete, source, more entry, keyboard-toggle; **no turn entry on the main bar** | `menus.tsx` `MobileToolbar` main mode; `mobileBarMode` → `main` |
+| TextEdit, markable selection | select text | selection can carry marks | Aa sub-bar | Aa chip shown; format actions keep selection; the turn (turn-into) panel entry lives only on this sub-bar | `menus.tsx` `MobileToolbar` aa mode (`openPanel("turn")`); `mobileBarMode` → `aa` |
+| TextEdit | selection in code/math/cross-block, or rendered/block selection | non-empty, not markable | context bar | never inline format; chip 代码/Code (code), 公式/Math (math) or 选区/Sel (otherwise); undo/redo, duplicate, delete and the more entry only (code context additionally shows symbol keys) — no insert or turn entry | `menus.tsx` `MobileToolbar` context mode; `mobileBarMode` → `context`, `selectionContextKind` |
+| TextEdit, collapsed caret in table cell | — | in table | table bar | table actions leading, then undo/redo and source; no insert/turn/more entry in the row — the more panel opens via the keyboard-toggle; markable selection in cell is Aa with table actions leading | `menus.tsx` `MobileToolbar` table mode + keyboard-toggle; `mobileBarMode` → `table` |
+| main / Aa / context / table bar | tap an available panel entry: insert (main only), turn (Aa only), more (main/context), or keyboard-toggle (any bar; the table bar's only route to the more panel) | panel not open (or different panel) | PanelOpen | panel height = last measured keyboard height, frozen at open (330px default before any measurement); `inputmode="none"` + ownership flag `data-mica-keyboard-panel`; focus and selection kept; bar row does not move across the swap (panel pins to no-keyboard bottom, revealed as keyboard slides away) | `menus.tsx` `MobileToolbar.openPanel/hideKeyboard`; `lib/keyboardBar.ts` `panelHeightFor`, `swapPanelTranslateY`, `DEFAULT_PANEL_HEIGHT` |
 | PanelOpen | tap same panel entry again | — | bar (keyboard returns) | `inputmode` restored to pre-panel value, editor refocused, selection exactly as before | `menus.tsx` `openPanel` toggle → `closePanel(true)`, `restoreKeyboard` |
 | PanelOpen | tap back into editor text | — | TextEdit (keyboard returns) | panel closes on editor pointerdown; same tap places caret and raises keyboard | `menus.tsx` `onEditorPointerDown` |
 | PanelOpen | choose insert/turn action | — | bar (keyboard returns) | action applied, panel closed, inputmode restored | `menus.tsx` panel item handlers |
@@ -135,7 +141,7 @@ stateDiagram-v2
     BlockSelected --> BlockSelected: Arrow / Shift+Arrow / Mod-d / Mod-Shift+Arrow
     BlockSelected --> TextEdit: Enter (text block: caret at end; non-text: new paragraph below)
     BlockSelected --> TextEdit: Delete/Backspace
-    RenderedSelected --> TextEdit: Enter
+    RenderedSelected --> TextEdit: Enter (mermaid: into source)
     TextEdit --> MenuOpen: right-click
     Cleared --> TextEdit: click text
     Cleared --> BlockSelected: grip click
@@ -145,20 +151,22 @@ Mobile:
 
 ```mermaid
 stateDiagram-v2
+    state "Prior selection retained" as Retained
     [*] --> Cleared
     Cleared --> TextEdit: tap text (keyboard rises)
     Cleared --> RenderedSelected: first tap rendered block (inputmode=none)
     TextEdit --> RenderedSelected: first tap rendered block
-    RenderedSelected --> EditUI: second tap (caption / math / URL / open)
+    RenderedSelected --> EditUI: second tap (caption / math / mermaid source / URL / open; divider re-selects)
     RenderedSelected --> Cleared: tap blank / outside
-    TextEdit --> PanelOpen: tap insert/turn/more (panel = keyboard height)
+    TextEdit --> PanelOpen: tap panel entry (insert/more on main, turn on Aa, more via keyboard-toggle; panel = keyboard height)
     PanelOpen --> TextEdit: re-tap entry / tap text / choose action
     TextEdit --> Pending: touch down on block
     Pending --> TextEdit: release < 350ms (native tap)
-    Pending --> Cleared: move > 10px (scroll)
+    Pending --> Retained: move > 10px (scroll; selection kept, back to pre-press state)
     Pending --> Lifted: hold 350ms
     Lifted --> MenuOpen: release unmoved
-    Lifted --> Cleared: drag + release (drop) / Escape / cancel / 2nd finger
+    Lifted --> BlockSelected: drag + release, drop commits (moved block selected, focused)
+    Lifted --> Retained: Escape / cancel / 2nd finger, or own-boundary drop (selection unchanged, blurred only)
 ```
 
 ## Differences from AFFiNE and trade-offs
