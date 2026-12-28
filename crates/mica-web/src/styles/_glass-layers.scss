@@ -1,198 +1,64 @@
-/* Glass chrome, floating layers and z-index scale, template picker.
+/* Glass layers: RETAINED ONLY (batch 5 residual migration).
+   Glass backgrounds (topbar/tabbar/symbolbar/popovers/cmd overlay),
+   lively interaction motion and the template picker moved to @utility
+   definitions in styles/utilities.css. What stays here cannot be a
+   utility:
+   - :root glass tokens (global custom properties)
+   - portal / data-slot z-index scale and overlay blur/background
+     (dialog/alert/dropdown/select/tooltip/sonner layers are portalled
+     to <body> and have no owner class; unlayered so they keep
+     outranking the official components' layered utilities)
+   - official switch/menu-item skin (same unlayered reason)
+   - @keyframes overlay-in/panel-in/pop-in/nav-bar-in/tab-pop and
+     @property --edge-top/--edge-bot with the scroll-driven edge-fade
+     mask (registered custom properties + @supports animation-timeline;
+     the mask targets a list of scroll regions, not one owner class)
+   - .floating-portal/.floating-anchor portal positioning and the
+     :has() anchor-reveal rules (portal mechanics, z-index 130 scale:
+     chrome 10-20 < tabbar 55-60 < sidebar 80 < right-panel 90
+     < editor floating 95-98 < modal 100 < command palette 120
+     < menus/popovers 130 < sonner/tooltip 150 < drag ghosts 175-220)
    Part of index.scss; @use order there is the cascade order. */
 
-/* Motion pass: glass chrome, stacked Progressive Blur (Magic UI ladder),
-   overlay blur, scroll-edge fades. Quiet at rest, lively on interaction. */
-:root {
-  --glass-pop: color-mix(in srgb, var(--popover) 86%, transparent);
-  --glass-bar: color-mix(in srgb, var(--background) 74%, transparent);
-  --glass-border: color-mix(in srgb, var(--border-strong) 72%, transparent);
-}
-
-/* --- Glass navigation chrome: content scrolls under, diffused --- */
-.topbar { background: var(--glass-bar); backdrop-filter: blur(16px) saturate(1.45); -webkit-backdrop-filter: blur(16px) saturate(1.45); }
-.mobile-tabbar { background: color-mix(in srgb, var(--background) 80%, transparent) !important; backdrop-filter: blur(20px) saturate(1.5) !important; -webkit-backdrop-filter: blur(20px) saturate(1.5) !important; }
-.source-symbolbar { background: color-mix(in srgb, var(--background) 82%, transparent); backdrop-filter: blur(18px) saturate(1.45); -webkit-backdrop-filter: blur(18px) saturate(1.45); }
-
-/* --- Overlay blur: modal / command palette dim + diffuse what's beneath --- */
-[data-slot="dialog-overlay"], [data-slot="alert-dialog-overlay"], .cmd-overlay { backdrop-filter: blur(10px) saturate(1.25); -webkit-backdrop-filter: blur(10px) saturate(1.25); }
-.cmd-overlay { animation: overlay-in .22s var(--ease-out) both; }
-.cmd-overlay { background: rgba(15, 15, 15, 0.30); }
-[data-slot="dialog-overlay"], [data-slot="alert-dialog-overlay"] { background: rgba(15, 15, 15, 0.38); z-index: 100; }
-[data-slot="dialog-content"], [data-slot="alert-dialog-content"] { z-index: 100; }
+:root { --glass-pop: color-mix(in srgb, var(--popover) 86%, transparent); --glass-bar: color-mix(in srgb, var(--background) 74%, transparent); --glass-border: color-mix(in srgb, var(--border-strong) 72%, transparent); }
+[data-slot="dialog-overlay"] { backdrop-filter: blur(10px) saturate(1.25); -webkit-backdrop-filter: blur(10px) saturate(1.25); }
+[data-slot="alert-dialog-overlay"] { backdrop-filter: blur(10px) saturate(1.25); -webkit-backdrop-filter: blur(10px) saturate(1.25); }
+[data-slot="dialog-overlay"] { background: rgba(15, 15, 15, 0.38); z-index: 100; }
+[data-slot="alert-dialog-overlay"] { background: rgba(15, 15, 15, 0.38); z-index: 100; }
+[data-slot="dialog-content"] { z-index: 100; }
+[data-slot="alert-dialog-content"] { z-index: 100; }
 @keyframes overlay-in { from { opacity: 0; backdrop-filter: blur(0); } to { opacity: 1; } }
-.cmd-panel { animation: panel-in .30s cubic-bezier(.22, 1.12, .36, 1) both; }
 @keyframes panel-in { from { opacity: 0; transform: translateY(10px) scale(.965); filter: blur(5px); } to { opacity: 1; transform: none; filter: blur(0); } }
-
-/* --- Floating surfaces: translucent glass + spring entrance --- */
-.avatar-menu-pop, .cover-edit, .tree-drag-ghost, .page-actions {
-  background: var(--glass-pop);
-  backdrop-filter: blur(18px) saturate(1.5); -webkit-backdrop-filter: blur(18px) saturate(1.5);
-  border-color: var(--glass-border);
-}
-.cover-edit {
-  animation: pop-in .20s cubic-bezier(.22, 1.18, .36, 1) both; transform-origin: top center;
-}
-/* Official menu/select/tooltip layers sit on the app z-index scale */
-[data-slot="dropdown-menu-content"], [data-slot="select-content"] { z-index: 130; }
-/* Unlayered button reset above would otherwise strip these official
-   components' layered Tailwind backgrounds. */
+[data-slot="dropdown-menu-content"] { z-index: 130; }
+[data-slot="select-content"] { z-index: 130; }
 [data-slot="switch"] { width: 34px; height: 20px; }
 [data-slot="switch"][data-state="checked"] { background-color: var(--brand1); }
 [data-slot="switch"][data-state="unchecked"] { background-color: var(--input); }
-[data-slot="dropdown-menu-item"]:focus, [data-slot="dropdown-menu-item"][data-highlighted] { background: var(--accent); }
+[data-slot="dropdown-menu-item"]:focus { background: var(--accent); }
+[data-slot="dropdown-menu-item"][data-highlighted] { background: var(--accent); }
 [data-slot="tooltip-content"] { z-index: 150; }
 [data-sonner-toaster] { z-index: 150; }
-/* Toasts clear the mobile tab bar (64px + safe area) instead of
-   covering it; on secondary/editor pages the extra lift also clears
-   the edit toolbar. */
 @media (max-width: 767px) {
-  [data-sonner-toaster][data-y-position="bottom"] {
-    bottom: calc(76px + env(safe-area-inset-bottom, 0px)) !important;
-  }
+  [data-sonner-toaster][data-y-position="bottom"] { bottom: calc(76px + env(safe-area-inset-bottom, 0px)) !important; }
 }
 @keyframes pop-in { from { opacity: 0; transform: translateY(-4px) scale(.96); filter: blur(4px); } to { opacity: 1; transform: none; filter: blur(0); } }
-
-/* --- Inner scroll areas: edge fade that follows scroll position
-   (scroll-driven where supported, gentle static fade otherwise) --- */
 @property --edge-top { syntax: "<length>"; inherits: false; initial-value: 0px; }
 @property --edge-bot { syntax: "<length>"; inherits: false; initial-value: 18px; }
-.modal-body, .cmd-list, .rp-scroll, .sb-tags, .sb-favorites, .move-list, .cover-edit-list, .search-page-body {
-  --edge-top: 0px; --edge-bot: 18px;
-  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 var(--edge-top), #000 calc(100% - var(--edge-bot)), transparent 100%);
-  mask-image: linear-gradient(to bottom, transparent 0, #000 var(--edge-top), #000 calc(100% - var(--edge-bot)), transparent 100%);
-}
+.modal-body, .cmd-list, .rp-scroll, .sb-tags, .sb-favorites, .move-list, .cover-edit-list, .search-page-body { --edge-top: 0px; --edge-bot: 18px; -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 var(--edge-top), #000 calc(100% - var(--edge-bot)), transparent 100%); mask-image: linear-gradient(to bottom, transparent 0, #000 var(--edge-top), #000 calc(100% - var(--edge-bot)), transparent 100%); }
 @supports (animation-timeline: scroll(self)) {
-  .modal-body, .cmd-list, .rp-scroll, .sb-tags, .sb-favorites, .move-list, .cover-edit-list, .search-page-body {
-    animation: edge-fade linear both;
-    animation-timeline: scroll(self block);
-  }
-  @keyframes edge-fade {
-    0% { --edge-top: 0px; --edge-bot: 18px; }
+  .modal-body, .cmd-list, .rp-scroll, .sb-tags, .sb-favorites, .move-list, .cover-edit-list, .search-page-body { animation: edge-fade linear both; animation-timeline: scroll(self block); }
+  @keyframes edge-fade { 0% { --edge-top: 0px; --edge-bot: 18px; }
     8% { --edge-top: 18px; }
     92% { --edge-bot: 18px; }
-    100% { --edge-top: 18px; --edge-bot: 0px; }
-  }
-}
-
-/* --- Lively interaction: nav / rows / tabs respond with springy motion --- */
-.nav-item, .tree-row, .cmd-item {
-  transition: background .16s, transform .18s var(--ease-spring-soft, cubic-bezier(.34,1.3,.64,1)), color .16s;
-}
-.nav-item:hover { transform: translateX(2px); }
-.nav-item svg { transition: transform .22s cubic-bezier(.34, 1.45, .64, 1); }
-.nav-item:hover svg { transform: scale(1.14) rotate(-4deg); }
-.nav-item.active::before {
-  content: ""; position: absolute; left: -6px; top: 20%; bottom: 20%; width: 3px; border-radius: 99px;
-  background: linear-gradient(180deg, var(--brand1), var(--brand2));
-  animation: nav-bar-in .3s cubic-bezier(.34, 1.4, .64, 1) both; transform-origin: center;
+    100% { --edge-top: 18px; --edge-bot: 0px; } }
 }
 @keyframes nav-bar-in { from { transform: scaleY(0); opacity: 0; } to { transform: scaleY(1); opacity: 1; } }
-.tree-row:active, .cmd-item:active { transform: scale(.985); }
-.mobile-tabbar .tab-btn { transition: color .18s, transform .18s cubic-bezier(.34,1.3,.64,1); }
-.mobile-tabbar .tab-btn:active { transform: scale(.92); }
-.mobile-tabbar .tab-btn.active svg { animation: tab-pop .38s cubic-bezier(.34, 1.6, .64, 1) both; }
 @keyframes tab-pop { 0% { transform: translateY(2px) scale(.85); } 60% { transform: translateY(-2px) scale(1.18); } 100% { transform: none; } }
-.mobile-tabbar .tab-plus { transition: transform .22s cubic-bezier(.34, 1.45, .64, 1), box-shadow .2s; }
-.mobile-tabbar .tab-new:active .tab-plus { transform: scale(.9) rotate(90deg); }
-.icon-btn { transition: background .15s, transform .18s cubic-bezier(.34,1.4,.64,1), color .15s; }
-.icon-btn:hover { transform: translateY(-1px); }
-.icon-btn:active { transform: scale(.88); }
-.tag-badge, .tag-chip { transition: transform .18s cubic-bezier(.34,1.4,.64,1), border-color .15s, background .15s; }
-.tag-badge:hover, .tag-chip:hover { transform: translateY(-1px) scale(1.04); }
-.tag-badge:active, .tag-chip:active { transform: scale(.94); }
-
-@media (prefers-reduced-motion: reduce) {
-  .cmd-overlay, .cmd-panel, .cover-edit, .nav-item.active::before, .mobile-tabbar .tab-btn.active svg { animation: none; }
-  .nav-item, .tree-row, .cmd-item, .icon-btn, .tag-badge, .tag-chip, .mobile-tabbar .tab-btn, .mobile-tabbar .tab-plus { transition: none; }
-  .nav-item:hover, .icon-btn:hover, .tag-badge:hover, .tag-chip:hover { transform: none; }
-}
-
-/* --- Floating layers: portalled to <body>, one z-index scale ---
-   chrome 10-20 < tabbar 55-60 < sidebar 80 < right-panel 90
-   < editor floating (completion/bars) 95-98
-   < modal 100 < command palette 120 < menus/popovers 130
-   < sonner toasts/tooltip 150 < drag ghosts 175-220.
-   Menus must never live inside scroll/overflow/transform ancestors. */
 .floating-anchor { display: none; }
-.floating-portal {
-  position: fixed; z-index: 130; right: auto; bottom: auto; margin: 0;
-  max-width: calc(100vw - 16px); max-height: calc(100dvh - 16px);
-  overflow-y: auto; overscroll-behavior: contain;
-}
+.floating-portal { position: fixed; z-index: 130; right: auto; bottom: auto; margin: 0; max-width: calc(100vw - 16px); max-height: calc(100dvh - 16px); overflow-y: auto; overscroll-behavior: contain; }
 .avatar-menu-pop.floating-portal { width: min(276px, calc(100vw - 16px)); }
 .floating-portal[data-placement="above"] { transform-origin: bottom center; }
 .cover-edit.floating-portal { width: min(360px, calc(100vw - 32px)); }
-/* Keep the trigger row revealed while its portalled menu is open.
-   Radix menus are modal: opening one sets body pointer-events:none,
-   so the row loses :hover/:focus-within and .tree-row-actions would
-   collapse to display:none, shrinking the menu anchor to 0x0 at the
-   viewport origin and sending the menu to the top-left corner. */
-.tree-row:has(.floating-anchor-open) .tree-row-actions, .tree-row:has([data-slot="dropdown-menu-trigger"][data-state="open"]) .tree-row-actions, .tree-row:has(button[aria-expanded="true"]) .tree-row-actions { display: flex; }
+.tree-row:has(.floating-anchor-open) .tree-row-actions { display: flex; }
+.tree-row:has([data-slot="dropdown-menu-trigger"][data-state="open"]) .tree-row-actions { display: flex; }
 .cover:has(.floating-anchor-open) .cover-actions { opacity: 1; }
-/* Editor floating layers stay under modal/command palette. */
-.source-symbolbar { z-index: 98; }
-.page-actions { max-width: calc(100vw - 16px); overflow-x: auto; scrollbar-width: none; }
-
-/* ---- 新建选模板弹窗（设计稿 tpl-picker）：左列表右预览，空白默认 ---- */
-.tpl-pick-manage { margin-right: auto; }
-.tpl-pick-search {
-  display: flex; align-items: center; gap: 8px; padding: 0 11px; margin-bottom: 10px;
-  background: var(--card); border: 1px solid var(--border); border-radius: 10px;
-  box-shadow: var(--shadow-sm); color: var(--muted-foreground);
-}
-.tpl-pick-search:focus-within { border-color: var(--link); box-shadow: 0 0 0 3px var(--ring); }
-.tpl-pick-search input { flex: 1; min-width: 0; border: 0; outline: none; background: none; min-height: 38px; color: var(--foreground); }
-.tpl-picker { display: grid; grid-template-columns: 248px minmax(0, 1fr); gap: 14px; align-items: start; }
-.tpl-picker > * { min-width: 0; }
-.tpl-pick-list { display: flex; flex-direction: column; gap: 4px; max-height: 52dvh; overflow-y: auto; padding: 2px; }
-.tpl-opt {
-  display: flex; gap: 10px; align-items: flex-start; width: 100%; text-align: left;
-  padding: 10px 11px; border-radius: 10px; border: 1px solid transparent; min-height: 52px;
-  background: none; color: var(--foreground); cursor: pointer;
-  transition: background .13s, border-color .13s;
-}
-.tpl-opt:hover { background: var(--sidebar-hover); }
-.tpl-opt.sel { background: var(--sidebar-active); border-color: var(--border-strong); }
-.tpl-opt .o-ic { width: 32px; height: 32px; border-radius: 8px; background: var(--secondary); display: grid; place-items: center; font-size: 16px; flex: none; }
-.tpl-opt.sel .o-ic { background: var(--card); }
-.tpl-opt .o-main { flex: 1; min-width: 0; }
-.tpl-opt .o-t { display: flex; align-items: center; gap: 6px; font-weight: 600; font-size: 13.5px; line-height: 1.35; }
-.tpl-opt .o-d {
-  font-size: 12px; color: var(--muted-foreground); line-height: 1.45; margin-top: 1px;
-  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
-}
-.tpl-opt .o-check { flex: none; color: var(--link); visibility: hidden; margin-top: 2px; }
-.tpl-opt.sel .o-check { visibility: visible; }
-.tpl-pick-preview {
-  border: 1px solid var(--border); border-radius: 12px; background: var(--card);
-  max-height: 52dvh; overflow-y: auto;
-}
-.tpl-pick-empty { padding: 26px 14px; text-align: center; color: var(--muted-foreground); font-size: 13px; line-height: 1.65; }
-.tpl-preview { padding: 22px 26px 14px; }
-.tpl-pv-icon {
-  width: 52px; height: 52px; border-radius: 13px; display: grid; place-items: center; font-size: 28px;
-  background: var(--card); border: 1px solid var(--border); box-shadow: var(--shadow-sm); margin-bottom: 12px;
-}
-.tpl-pv-title {
-  font-family: var(--editor-font-family); font-size: 27px; line-height: 1.22; font-weight: 750;
-  letter-spacing: -.015em; margin: 0 0 8px; word-break: break-word;
-}
-.tpl-pv-props { margin: 4px 0 10px; font-size: 13px; }
-.tpl-pv-prop { display: grid; grid-template-columns: 92px 1fr; gap: 8px; align-items: center; min-height: 29px; padding: 3px 6px; }
-.tpl-pv-prop .k { display: flex; align-items: center; gap: 7px; color: var(--muted-foreground); }
-.tpl-pv-prop .v { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0; }
-.tpl-pv-prop .v.mono { font-size: 12.5px; color: var(--muted-foreground); word-break: break-all; }
-.tpl-pv-body { border-top: 1px solid var(--border); padding-top: 8px; font-family: var(--editor-font-family); }
-.tpl-pv-body p { margin: 0; font-size: 15px; line-height: 1.72; white-space: pre-wrap; word-break: break-word; }
-.tpl-pv-body .tpl-pv-h1 { font-size: 24px; font-weight: 750; margin: 10px 0 2px; }
-.tpl-pv-body .tpl-pv-h2 { font-size: 20px; font-weight: 720; margin: 14px 0 2px; }
-.tpl-pv-body .tpl-pv-h3 { font-size: 17px; font-weight: 700; margin: 12px 0 2px; }
-.tpl-pv-blank { color: var(--muted-foreground); font-size: 14px; line-height: 1.7; margin: 0 0 8px; }
-@media (max-width: 767px) {
-  .tpl-picker { grid-template-columns: minmax(0, 1fr); }
-  .tpl-pick-list { max-height: 34dvh; }
-  .tpl-pick-preview { max-height: 36dvh; }
-  .tpl-preview { padding: 18px 18px 12px; }
-}
-.page-actions::-webkit-scrollbar { display: none; }
