@@ -12,7 +12,11 @@ import { EditorState, NodeSelection, TextSelection } from "@tiptap/pm/state";
 import type { Node as PMNode } from "@tiptap/pm/model";
 import { buildExtensions, type TiptapEditorProps } from "../src/components/tiptap/TiptapEditor";
 import type { CtxRef } from "../src/components/tiptap/extensions";
-import { mobileBarMode, selectionContextKind } from "../src/components/tiptap/menus";
+import {
+  mobileBarMode,
+  pointerDownKeepsBlockSelection,
+  selectionContextKind,
+} from "../src/components/tiptap/menus";
 import {
   DEFAULT_PANEL_HEIGHT,
   keyboardHeight,
@@ -212,5 +216,43 @@ describe("mobileBarMode", () => {
     });
     expect(mobileBarMode(state, false)).toBe("context");
     expect(selectionContextKind(state)).toBe("code");
+  });
+});
+
+// ------------------------------------- block-selection clear exemption
+// P1-3 (2026-12-28 audit, doc-code bug 1): BlockSelectionToolbar's
+// document pointerdown capture cleared the block selection for any
+// target outside the editor wrap except Radix portals. The mobile
+// toolbar (and its panel) renders through BodyPortal outside the
+// wrap, so tapping copy/delete/more in the context bar cleared the
+// selection before the button's click could act on it.
+describe("pointerDownKeepsBlockSelection", () => {
+  // Minimal stand-in: closest() matches iff the selector names one of
+  // the target's ancestor markers, which pins the exemption selector
+  // contents without a DOM.
+  const targetIn = (...markers: string[]) => ({
+    closest: (selector: string) =>
+      markers.some((marker) => selector.includes(marker)) ? {} : null,
+  });
+  const wrap = { contains: (node: unknown) => node === "inside-wrap" };
+
+  test("mobile toolbar and its panel keep the block selection", () => {
+    expect(pointerDownKeepsBlockSelection(targetIn(".mica-mobile-toolbar"), wrap)).toBe(true);
+    expect(pointerDownKeepsBlockSelection(targetIn(".mica-mobile-panel"), wrap)).toBe(true);
+  });
+
+  test("editor toolbars and Radix portal surfaces keep it", () => {
+    expect(pointerDownKeepsBlockSelection(targetIn(".mica-block-selection-toolbar"), wrap)).toBe(true);
+    expect(pointerDownKeepsBlockSelection(targetIn(".mica-sel-toolbar"), wrap)).toBe(true);
+    expect(pointerDownKeepsBlockSelection(targetIn("[data-radix-popper-content-wrapper]"), wrap)).toBe(true);
+    expect(pointerDownKeepsBlockSelection(targetIn("[role='menu']"), wrap)).toBe(true);
+    expect(pointerDownKeepsBlockSelection(targetIn("[role='dialog']"), wrap)).toBe(true);
+  });
+
+  test("inside the wrap keeps it; elsewhere outside clears it", () => {
+    expect(pointerDownKeepsBlockSelection("inside-wrap", wrap)).toBe(true);
+    expect(pointerDownKeepsBlockSelection(targetIn(".some-app-chrome"), wrap)).toBe(false);
+    expect(pointerDownKeepsBlockSelection(null, wrap)).toBe(false);
+    expect(pointerDownKeepsBlockSelection(targetIn(".mica-mobile-toolbar"), null)).toBe(true);
   });
 });
