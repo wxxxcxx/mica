@@ -28,7 +28,6 @@ import {
 import type { EditorHost } from "../host";
 import { tr } from "@/lib/i18n";
 import { useTranslation } from "@/app/preferences";
-import { useToast } from "@/lib/toast";
 import { cellSelectionTsv, clearCellSelection } from "../tablesel";
 import {
   ContextMenuItem,
@@ -68,7 +67,6 @@ import {
   type BlockRef,
 } from "../blockops";
 import {
-  deleteCapturedBlocks,
   deleteSelectedBlocks,
   duplicateSelectedBlocks,
   moveSelectedBlocks,
@@ -78,8 +76,10 @@ import { isNodeRangeSelection } from "@tiptap/extension-node-range";
 import { type Node as PMNode } from "@tiptap/pm/model";
 import {
   TURN_INTO,
+  copyBlocks,
   copyText,
-  pasteFromClipboard,
+  cutBlocks,
+  pasteBlock,
   runTurnIntoBlocks,
 } from "./shared";
 
@@ -101,6 +101,10 @@ export type BlockMenuActions = {
  * - "more" (floating toolbar's More dropdown): the More contents
  *   flat — the toolbar already carries Turn into as its own
  *   button, so it is not repeated here.
+ * - "overflow" (desktop selection toolbar's More): only what the
+ *   icon toolbar does not already carry — Cut / Paste / Copy as
+ *   Markdown / Turn into page / Move to… / kind submenu (multi:
+ *   Cut alone). Nothing on the toolbar repeats here.
  */
 export function BlockMenuItems({
   editor,
@@ -116,13 +120,12 @@ export function BlockMenuItems({
   host: EditorHost;
   actions: BlockMenuActions;
   variant: "dropdown" | "context";
-  surface?: "context" | "more";
+  surface?: "context" | "more" | "overflow";
   /** Doc pos the menu was opened at (right-click / long-press): table
    * row/col and list item derive from here, not the stale caret. */
   atPos?: number;
 }) {
   const { lang } = useTranslation();
-  const toast = useToast();
   const Item = variant === "dropdown" ? DropdownMenuItem : ContextMenuItem;
   const Sep = variant === "dropdown" ? DropdownMenuSeparator : ContextMenuSeparator;
   const Sub = variant === "dropdown" ? DropdownMenuSub : ContextMenuSub;
@@ -156,31 +159,18 @@ export function BlockMenuItems({
   if (multiSelected) {
     // AFFiNE More contents for a range: Copy / Duplicate / Delete,
     // with Cut and Move kept alongside (drag + ⌘⇧↑↓ also move).
+    const cutItem = (
+      <Item onSelect={() => cutBlocks(editor, rangeBlocks)}>
+        <Scissors />{tr(lang, `剪切 ${rangeBlocks.length} 个块`, `Cut ${rangeBlocks.length} blocks`)}<Shortcut>⌘X</Shortcut>
+      </Item>
+    );
+    if (surface === "overflow") return cutItem;
     const moreItems = (
       <>
-        <Item onSelect={() => void copyText(selectedText ?? "")}>
+        <Item onSelect={() => copyBlocks(editor, rangeBlocks)}>
           <Copy />{tr(lang, `复制 ${rangeBlocks.length} 个块`, `Copy ${rangeBlocks.length} blocks`)}<Shortcut>⌘C</Shortcut>
         </Item>
-        <Item
-          onSelect={() => {
-            // Cut must not delete before the copy is known to have
-            // succeeded — a blocked clipboard would lose the content.
-            const captured = [...rangeBlocks];
-            void (async () => {
-              if (!(await copyText(selectedText ?? ""))) return;
-              // Delete the captured blocks, not whatever selection is
-              // active after the clipboard write resolves.
-              if (!deleteCapturedBlocks(editor, captured)) {
-                toast(
-                  tr(lang, "块已变化，未删除（已复制）", "Blocks changed; not deleted (copied)"),
-                  "error",
-                );
-              }
-            })();
-          }}
-        >
-          <Scissors />{tr(lang, `剪切 ${rangeBlocks.length} 个块`, `Cut ${rangeBlocks.length} blocks`)}<Shortcut>⌘X</Shortcut>
-        </Item>
+        {cutItem}
         <Item onSelect={() => duplicateSelectedBlocks(editor)}>
           <CopyPlus />{tr(lang, "复制块", "Duplicate")}<Shortcut>⌘D</Shortcut>
         </Item>
@@ -451,21 +441,7 @@ export function BlockMenuItems({
       >
         <Scissors />{tr(lang, "剪切", "Cut")}<Shortcut>⌘X</Shortcut>
       </Item>
-      <Item
-        onSelect={() =>
-          pasteFromClipboard({
-            editor,
-            host,
-            messages: {
-              readBlocked: [
-                "无法读取剪贴板，请用 Cmd/Ctrl+V",
-                "Clipboard read blocked; use Cmd/Ctrl+V",
-              ],
-              selectionMoved: ["光标已移动，粘贴已取消", "Cursor moved; paste cancelled"],
-            },
-          })
-        }
-      >
+      <Item onSelect={() => pasteBlock(editor, host)}>
         <ClipboardPaste />{tr(lang, "粘贴", "Paste")}<Shortcut>⌘V</Shortcut>
       </Item>
       <Item onSelect={() => void copyText(blockMarkdown(editor, block))}>
@@ -509,6 +485,61 @@ export function BlockMenuItems({
   );
 
   if (surface === "more") return moreItems;
+  if (surface === "overflow") {
+    // The icon toolbar already carries Copy / Duplicate / Move up /
+    // Move down / Insert below / Source / Delete; More holds only
+    // the rest, in the same relative order as moreItems.
+    return (
+      <>
+        <Item
+          onSelect={() => {
+            // Same cut as moreItems: with a block-range selection
+            // selectedText is null and the whole block is cut.
+            if (selectedText !== null) {
+              void (async () => {
+                const { from, to } = selection;
+                if (!(await copyText(selectedText))) return;
+                const now = editor.state.selection;
+                if (now.from === from && now.to === to) {
+                  if (cellTsv !== null) {
+                    if (cellSelectionTsv(editor) === cellTsv) {
+                      clearCellSelection(editor);
+                    }
+                  } else if (
+                    editor.state.doc.textBetween(from, to, "\n") === selectedText
+                  ) {
+                    editor.chain().focus().deleteSelection().run();
+                  }
+                }
+              })();
+            } else {
+              cutBlocks(editor, [block]);
+            }
+          }}
+        >
+          <Scissors />{tr(lang, "剪切", "Cut")}<Shortcut>⌘X</Shortcut>
+        </Item>
+        <Item onSelect={() => pasteBlock(editor, host)}>
+          <ClipboardPaste />{tr(lang, "粘贴", "Paste")}<Shortcut>⌘V</Shortcut>
+        </Item>
+        <Item onSelect={() => void copyText(blockMarkdown(editor, block))}>
+          <FileCode2 />{tr(lang, "复制为 Markdown", "Copy as Markdown")}
+        </Item>
+        <Item onSelect={() => actions.onConvertToPage(block)}>
+          <FilePlus2 />{tr(lang, "转换为页面", "Turn into page")}
+        </Item>
+        <Item onSelect={() => actions.onMoveTo(block)}>
+          <MoveRight />{tr(lang, "移动到…", "Move to…")}
+        </Item>
+        {hasKindMenu && (
+          <>
+            <Sep />
+            {kindSubmenus}
+          </>
+        )}
+      </>
+    );
+  }
 
   return (
     <>

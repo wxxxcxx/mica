@@ -3,7 +3,17 @@
 // interacting with editor-owned surfaces.
 import { useEffect, useState } from "react";
 import { type Editor } from "@tiptap/core";
-import { Ellipsis, Repeat2 } from "lucide-react";
+import {
+  ArrowDown,
+  ArrowUp,
+  Copy,
+  CopyPlus,
+  Ellipsis,
+  Plus,
+  Repeat2,
+  SquarePen,
+  Trash2,
+} from "lucide-react";
 import { tr } from "@/lib/i18n";
 import { useTranslation } from "@/app/preferences";
 import {
@@ -12,13 +22,27 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "../../ui/dropdown-menu";
-import { canTurnInto, canTurnIntoBlocks, turnInto } from "../blockops";
+import {
+  canTurnInto,
+  canTurnIntoBlocks,
+  insertParagraphAfter,
+  turnInto,
+} from "../blockops";
 import type { EditorHost } from "../host";
-import { clearBlockSelection, selectedBlocks } from "../selection";
+import {
+  clearBlockSelection,
+  deleteSelectedBlocks,
+  duplicateSelectedBlocks,
+  moveSelectedBlocks,
+  selectedBlocks,
+} from "../selection";
 import { isNodeRangeSelection } from "@tiptap/extension-node-range";
 import { Button } from "../../ui/button";
 import { type BlockMenuActions, BlockMenuItems } from "./block-menu";
-import { TURN_INTO, runTurnIntoBlocks } from "./shared";
+import { TURN_INTO, copyBlocks, runTurnIntoBlocks } from "./shared";
+import { TipButton } from "../official";
+import { Separator } from "../../ui/separator";
+import { Tooltip, TooltipContent, TooltipTrigger } from "../../ui/tooltip";
 
 /**
  * Pointerdown targets that must not clear a block selection: the
@@ -57,10 +81,13 @@ export function pointerDownKeepsBlockSelection(
 /**
  * Floating toolbar for a block-range selection (AFFiNE Flag.Block
  * toolbar, spec U6/6.8): the grip click only selects, operations
- * live here. Turn into is the one direct action; Copy / Duplicate /
- * Delete and everything else (cut/paste, move, source, table/code/
- * image/list entries) sit under More, reusing BlockMenuItems'
- * "more" surface so no menu function is lost. Overlay only —
+ * live here as an icon row — Turn into | Copy, Duplicate, Move up,
+ * Move down, Insert below | Source | Delete | More. More is pure
+ * overflow (Cut / Paste / Copy as Markdown / Turn into page /
+ * Move to… / kind submenu; multi: Cut alone) via BlockMenuItems'
+ * "overflow" surface, so nothing on the row repeats in the menu
+ * and no menu function is lost. Multi-selection drops Insert
+ * below and Source (single-block actions). Overlay only —
  * absolute inside the wrap, never changes block layout.
  */
 export function BlockSelectionToolbar({
@@ -126,9 +153,57 @@ export function BlockSelectionToolbar({
     firstRect.top > 52
       ? firstRect.top - wrapRect.top - 42
       : lastRect.bottom - wrapRect.top + 6;
-  const left = Math.max(0, Math.min(firstRect.left - wrapRect.left, wrapRect.width - 280));
+  // Icon row width estimate (32px buttons + separators + count
+  // chip) so the bar stays inside the wrap near the right edge.
+  const estimatedWidth = blocks.length > 1 ? 330 : 360;
+  const left = Math.max(
+    0,
+    Math.min(firstRect.left - wrapRect.left, wrapRect.width - estimatedWidth),
+  );
   const single = blocks.length === 1 ? blocks[0] : null;
   const keepSelection = (event: React.MouseEvent) => event.preventDefault();
+  const iconButton = (
+    label: string,
+    onClick: () => void,
+    icon: React.ReactNode,
+    destructive = false,
+  ) => (
+    <TipButton
+      label={label}
+      side="top"
+      className={`size-8 shrink-0 ${destructive ? "text-destructive hover:text-destructive" : ""}`}
+      onMouseDown={keepSelection}
+      onClick={onClick}
+    >
+      {icon}
+    </TipButton>
+  );
+  const sep = (
+    <Separator orientation="vertical" className="mx-0.5 h-5 shrink-0 self-center" />
+  );
+  // Dropdown triggers double as tooltip triggers: both Radix
+  // primitives compose onto the same official Button via asChild.
+  const menuTrigger = (label: string, icon: React.ReactNode) => (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <DropdownMenuTrigger asChild>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            className="size-8 shrink-0"
+            aria-label={label}
+            onMouseDown={keepSelection}
+          >
+            {icon}
+          </Button>
+        </DropdownMenuTrigger>
+      </TooltipTrigger>
+      <TooltipContent side="top" sideOffset={6}>
+        {label}
+      </TooltipContent>
+    </Tooltip>
+  );
   return (
     <div
       className="mica-block-selection-toolbar"
@@ -141,63 +216,92 @@ export function BlockSelectionToolbar({
           {tr(lang, `${blocks.length} 个块`, `${blocks.length} blocks`)}
         </span>
       )}
-      {blocks.length >= 1 && (
-        <DropdownMenu modal={false}>
-          <DropdownMenuTrigger asChild>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              className="h-8 gap-1 px-2"
-              aria-label={tr(lang, "转换为", "Turn into")}
-              onMouseDown={keepSelection}
-            >
-              <Repeat2 className="size-4" />
-              {tr(lang, "转换", "Turn into")}
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent
-            align="start"
-            side="bottom"
-            className="mica-block-sheet"
-            // Turn-into refocuses the editor; Radix returning focus
-            // to the trigger would swallow the next Ctrl+Z.
-            onCloseAutoFocus={(event) => event.preventDefault()}
-          >
-            {TURN_INTO.map((entry) => (
-              <DropdownMenuItem
-                key={entry.id}
-                disabled={
-                  single
-                    ? !canTurnInto(editor.schema, single.node, entry.id)
-                    : !canTurnIntoBlocks(editor.schema, blocks, entry.id)
-                }
-                onSelect={() =>
-                  single
-                    ? turnInto(editor, single, entry.id)
-                    : runTurnIntoBlocks({ editor, blocks: blocks, id: entry.id })
-                }
-              >
-                <entry.icon />{tr(lang, entry.zh, entry.en)}
-              </DropdownMenuItem>
-            ))}
-          </DropdownMenuContent>
-        </DropdownMenu>
-      )}
       <DropdownMenu modal={false}>
-        <DropdownMenuTrigger asChild>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className="h-8 gap-1 px-2"
-            aria-label={tr(lang, "更多块操作", "More block actions")}
-            onMouseDown={keepSelection}
-          >
-            <Ellipsis className="size-4" />
-            {tr(lang, "更多", "More")}
-          </Button>
-        </DropdownMenuTrigger>
+        {menuTrigger(
+          tr(lang, "转换为", "Turn into"),
+          <Repeat2 className="size-4" />,
+        )}
+        <DropdownMenuContent
+          align="start"
+          side="bottom"
+          className="mica-block-sheet"
+          // Turn-into refocuses the editor; Radix returning focus
+          // to the trigger would swallow the next Ctrl+Z.
+          onCloseAutoFocus={(event) => event.preventDefault()}
+        >
+          {TURN_INTO.map((entry) => (
+            <DropdownMenuItem
+              key={entry.id}
+              disabled={
+                single
+                  ? !canTurnInto(editor.schema, single.node, entry.id)
+                  : !canTurnIntoBlocks(editor.schema, blocks, entry.id)
+              }
+              onSelect={() =>
+                single
+                  ? turnInto(editor, single, entry.id)
+                  : runTurnIntoBlocks({ editor, blocks: blocks, id: entry.id })
+              }
+            >
+              <entry.icon />{tr(lang, entry.zh, entry.en)}
+            </DropdownMenuItem>
+          ))}
+        </DropdownMenuContent>
+      </DropdownMenu>
+      {sep}
+      {iconButton(
+        blocks.length > 1
+          ? tr(lang, `复制 ${blocks.length} 个块`, `Copy ${blocks.length} blocks`)
+          : tr(lang, "复制", "Copy"),
+        () => copyBlocks(editor, blocks),
+        <Copy className="size-4" />,
+      )}
+      {iconButton(
+        tr(lang, "复制块", "Duplicate"),
+        () => duplicateSelectedBlocks(editor),
+        <CopyPlus className="size-4" />,
+      )}
+      {iconButton(
+        tr(lang, "上移块", "Move up"),
+        () => moveSelectedBlocks(editor, -1),
+        <ArrowUp className="size-4" />,
+      )}
+      {iconButton(
+        tr(lang, "下移块", "Move down"),
+        () => moveSelectedBlocks(editor, 1),
+        <ArrowDown className="size-4" />,
+      )}
+      {single &&
+        iconButton(
+          tr(lang, "在下方插入块", "Insert block below"),
+          () => insertParagraphAfter(editor, single),
+          <Plus className="size-4" />,
+        )}
+      {single && (
+        <>
+          {sep}
+          {iconButton(
+            tr(lang, "源码编辑此块", "Edit block source"),
+            () => actions.onSourceEdit(single),
+            <SquarePen className="size-4" />,
+          )}
+        </>
+      )}
+      {sep}
+      {iconButton(
+        blocks.length > 1
+          ? tr(lang, "删除选中块", "Delete selected blocks")
+          : tr(lang, "删除", "Delete"),
+        () => deleteSelectedBlocks(editor),
+        <Trash2 className="size-4" />,
+        true,
+      )}
+      {sep}
+      <DropdownMenu modal={false}>
+        {menuTrigger(
+          tr(lang, "更多块操作", "More block actions"),
+          <Ellipsis className="size-4" />,
+        )}
         <DropdownMenuContent align="start" side="bottom" className="mica-block-sheet">
           <BlockMenuItems
             editor={editor}
@@ -205,7 +309,7 @@ export function BlockSelectionToolbar({
             host={host}
             actions={actions}
             variant="dropdown"
-            surface="more"
+            surface="overflow"
           />
         </DropdownMenuContent>
       </DropdownMenu>

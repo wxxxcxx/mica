@@ -495,6 +495,10 @@
     font-size: 11px; color: var(--muted-foreground);
   }
   .mica-floating-plus { display: none; }
+  /* Block actions live in the bottom keyboard bar on phones; the
+     desktop floating selection toolbar would duplicate it (and
+     clip at the screen edge). */
+  .tiptap-wrap .mica-block-selection-toolbar { display: none; }
 }
 
 /* Missing-features batch: fold, multi-select, cards, TOC, corner drag,

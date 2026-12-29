@@ -3,8 +3,14 @@
 import { type Editor } from "@tiptap/core";
 import { trCurrent } from "@/lib/i18n";
 import { showToast } from "@/lib/toast";
-import { turnIntoBlocks, type BlockRef, type TurnIntoId } from "../blockops";
+import {
+  blockMarkdown,
+  turnIntoBlocks,
+  type BlockRef,
+  type TurnIntoId,
+} from "../blockops";
 import type { EditorHost } from "../host";
+import { deleteCapturedBlocks } from "../selection";
 import { insertPaste } from "../paste";
 import {
   Code2, Heading1, Heading2, Heading3, Heading4, Heading5, Heading6,
@@ -74,6 +80,54 @@ export function runTurnIntoBlocks({
       "info",
     );
   }
+}
+
+/**
+ * Block-range clipboard actions shared by the block menu, the
+ * desktop selection toolbar and the mobile block bar, so every
+ * surface copies/cuts the exact same payload. The payload is the
+ * per-block Markdown joined by a blank line (a block-range
+ * selection is not a text selection: textBetween drops atoms).
+ */
+export function copyBlocks(editor: Editor, blocks: BlockRef[]): void {
+  void copyText(blocks.map((block) => blockMarkdown(editor, block)).join("\n\n"));
+}
+
+/**
+ * Cut captured blocks: delete only after the copy is known to have
+ * succeeded (a blocked clipboard would lose the content), and
+ * delete the captured blocks — revalidated — not whatever selection
+ * is active after the clipboard write resolves.
+ */
+export function cutBlocks(editor: Editor, blocks: BlockRef[]): void {
+  const captured = [...blocks];
+  const payload = captured
+    .map((block) => blockMarkdown(editor, block))
+    .join("\n\n");
+  void (async () => {
+    if (!(await copyText(payload))) return;
+    if (!deleteCapturedBlocks(editor, captured)) {
+      showToast(
+        trCurrent("块已变化，未删除（已复制）", "Blocks changed; not deleted (copied)"),
+        "error",
+      );
+    }
+  })();
+}
+
+/** Paste at the block selection (block menu / toolbar wording). */
+export function pasteBlock(editor: Editor, host: EditorHost): void {
+  pasteFromClipboard({
+    editor,
+    host,
+    messages: {
+      readBlocked: [
+        "无法读取剪贴板，请用 Cmd/Ctrl+V",
+        "Clipboard read blocked; use Cmd/Ctrl+V",
+      ],
+      selectionMoved: ["光标已移动，粘贴已取消", "Cursor moved; paste cancelled"],
+    },
+  });
 }
 
 /**

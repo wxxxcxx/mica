@@ -242,7 +242,11 @@ kbd {
    skeleton skin, view-transition rules, ctl-progress-shimmer /
    hl-wipe keyframes. */
 :root { --ease-spring: cubic-bezier(.34, 1.35, .64, 1); --ease-spring-soft: cubic-bezier(.34, 1.18, .64, 1); --ease-out: cubic-bezier(.22, .61, .36, 1); --ctl-radius: 8px; --ctl-radius-lg: 9px; }
-:where(button, a, [tabindex]):not([data-slot$="-menu-item"]):not([data-slot$="-menu-sub-trigger"]):focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
+/* The editor surface (.tiptap-doc, tabindex=0) is excluded: its
+   focus indicator is the caret / block-selection highlight inside
+   it, and the ring would outline the whole content area whenever
+   focus arrived by keyboard (e.g. Escape into block selection). */
+:where(button, a, [tabindex]):not([data-slot$="-menu-item"]):not([data-slot$="-menu-sub-trigger"]):not(.tiptap-doc):focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .001s !important; animation-iteration-count: 1 !important; transition-duration: .001s !important; }
 }

@@ -586,7 +586,7 @@ export function TiptapEditor({ host }: { host: EditorHost }) {
       {!readOnly && <TableOverlay editor={editor} wrapRef={wrapRef} />}
       <FoldOverlay key={host.session.notePath} editor={editor} host={host} wrapRef={wrapRef} />
       {!readOnly && <ListItemOverlay editor={editor} wrapRef={wrapRef} />}
-      {!readOnly && <MobileToolbar editor={editor} host={host} />}
+      {!readOnly && <MobileToolbar editor={editor} host={host} actions={actions} />}
       <input
         ref={replaceFileRef}
         type="file"

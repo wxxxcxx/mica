@@ -4,10 +4,15 @@
 import { useEffect, useRef, useState } from "react";
 import { type Editor } from "@tiptap/core";
 import {
+  ArrowDown,
+  ArrowUp,
   Bold,
+  ClipboardPaste,
   Code,
   Copy,
+  CopyPlus,
   Ellipsis,
+  FilePlus2,
   Eraser,
   FileCode2,
   Highlighter,
@@ -17,11 +22,14 @@ import {
   Keyboard,
   Link as LinkIcon,
   List,
+  MoveRight,
   ListOrdered,
   ListTodo,
   Plus,
   Quote,
   Redo2,
+  Scissors,
+  SquarePen,
   Replace,
   Sigma,
   Strikethrough,
@@ -41,6 +49,7 @@ import {
 import { normalizeLinkHref } from "@/lib/linkSafety";
 import { cellSelectionInfo, cellSelectionTsv, clearCellSelection } from "../tablesel";
 import {
+  blockMarkdown,
   canTurnInto,
   canTurnIntoBlocks,
   currentBlock,
@@ -52,7 +61,13 @@ import {
 } from "../blockops";
 import type { EditorHost } from "../host";
 import { handleTabFallback } from "../keymap";
-import { selectedBlocks } from "../selection";
+import {
+  deleteSelectedBlocks,
+  duplicateSelectedBlocks,
+  moveSelectedBlocks,
+  selectedBlocks,
+} from "../selection";
+import type { BlockMenuActions } from "./block-menu";
 import { Button } from "../../ui/button";
 import { Input } from "../../ui/input";
 import { Separator } from "../../ui/separator";
@@ -68,7 +83,10 @@ import {
 } from "./selection";
 import {
   TURN_INTO,
+  copyBlocks,
   copyText,
+  cutBlocks,
+  pasteBlock,
   pasteFromClipboard,
   runTurnIntoBlocks,
 } from "./shared";
@@ -108,12 +126,22 @@ type MobilePanel = "insert" | "more" | "turn";
  * Android device); an ancestor enter-transition would otherwise
  * re-anchor the fixed bar to its own box.
  */
-export function MobileToolbar({ editor, host }: { editor: Editor; host: EditorHost }) {
+export function MobileToolbar({
+  editor,
+  host,
+  actions,
+}: {
+  editor: Editor;
+  host: EditorHost;
+  actions: BlockMenuActions;
+}) {
   const { lang } = useTranslation();
   const toast = useToast();
   const [focused, setFocused] = useState(false);
   const [, setTick] = useState(0);
   const [linkMode, setLinkMode] = useState(false);
+  // Block bar edge fade: which side still has off-screen actions.
+  const [scrollEdges, setScrollEdges] = useState({ left: false, right: true });
   const [linkUrl, setLinkUrl] = useState("");
   const [panel, setPanel] = useState<MobilePanel | null>(null);
   // Frozen at open time: the swap height must not drift if a new
@@ -357,6 +385,16 @@ export function MobileToolbar({ editor, host }: { editor: Editor; host: EditorHo
   // inputMode="none" the editor stays focused through a panel, so
   // `focused` alone would suffice — the panel check is belt and
   // braces against a blur racing the swap.
+  // Block-range selection gets its own scrollable bar (AFFiNE
+  // mobile): every block action inline, no More panel. Other
+  // context selections (code/math/cross-block text) keep the
+  // existing context tools and More panel untouched.
+  const blockBlocks = mode === "context" ? selectedBlocks(editor) : [];
+  const blockSelected = blockBlocks.length >= 1;
+  const singleBlock = blockBlocks.length === 1 ? blockBlocks[0] : null;
+  useEffect(() => {
+    if (blockSelected && panel === "more") closePanelRef.current(true);
+  }, [blockSelected, panel]);
   if (!focused && !linkMode && !panel) return null;
   const btn = (
     label: string,
@@ -365,6 +403,7 @@ export function MobileToolbar({ editor, host }: { editor: Editor; host: EditorHo
     active = false,
     disabled = false,
     key?: string,
+    extraClass = "",
   ) => (
     <TipButton
       key={key}
@@ -372,7 +411,7 @@ export function MobileToolbar({ editor, host }: { editor: Editor; host: EditorHo
       side="top"
       disabled={disabled}
       aria-pressed={active || undefined}
-      className={`size-11 shrink-0 transition-transform motion-safe:active:scale-90 ${active ? "bg-accent text-accent-foreground" : ""}`}
+      className={`size-11 shrink-0 transition-transform motion-safe:active:scale-90 ${active ? "bg-accent text-accent-foreground" : ""} ${extraClass}`}
       onMouseDown={(event) => event.preventDefault()}
       onClick={onClick}
     >
@@ -634,7 +673,26 @@ export function MobileToolbar({ editor, host }: { editor: Editor; host: EditorHo
         </div>
       )}
       <div className="mica-mobile-toolbar-row">
-        <div className="mica-mobile-toolbar-scroll">
+        <div
+          className="mica-mobile-toolbar-scroll"
+          style={
+            blockSelected
+              ? {
+                  maskImage: `linear-gradient(to right, ${scrollEdges.left ? "transparent, black 24px" : "black"}, ${scrollEdges.right ? "black calc(100% - 24px), transparent" : "black"})`,
+                  WebkitMaskImage: `linear-gradient(to right, ${scrollEdges.left ? "transparent, black 24px" : "black"}, ${scrollEdges.right ? "black calc(100% - 24px), transparent" : "black"})`,
+                }
+              : undefined
+          }
+          onScroll={(event) => {
+            if (!blockSelected) return;
+            const el = event.currentTarget;
+            const left = el.scrollLeft > 4;
+            const right = el.scrollLeft < el.scrollWidth - el.clientWidth - 4;
+            setScrollEdges((prev) =>
+              prev.left === left && prev.right === right ? prev : { left, right },
+            );
+          }}
+        >
         {inTable && (
           <>
             {tableBtn(
@@ -732,6 +790,65 @@ export function MobileToolbar({ editor, host }: { editor: Editor; host: EditorHo
                   hasAtom,
                 )}
               </>
+            )}
+          </>
+        ) : mode === "context" && blockSelected ? (
+          // Block-range selection: one horizontally scrollable row
+          // with every block action inline and no More panel entry
+          // (edge fade hints at the scroll). Order mirrors the
+          // desktop icon toolbar, then the desktop More overflow
+          // items follow inline; Delete sits last, pulled apart by
+          // a separator. Kind submenus (table/code/image/list)
+          // stay on the long-press sheet. Turn into still opens
+          // the turn panel.
+          <>
+            <span className="mica-mobile-aa-chip" aria-hidden="true">
+              {blockBlocks.length > 1
+                ? tr(lang, `${blockBlocks.length} 块`, `${blockBlocks.length}`)
+                : tr(lang, "块", "Blk")}
+            </span>
+            {btn(tr(lang, "转换为", "Turn into"), () => openPanel("turn"), <Replace className="size-4" />, panel === "turn")}
+            <Separator orientation="vertical" className="mx-0.5 h-6 shrink-0 self-center" />
+            {btn(
+              blockBlocks.length > 1
+                ? tr(lang, `复制 ${blockBlocks.length} 个块`, `Copy ${blockBlocks.length} blocks`)
+                : tr(lang, "复制", "Copy"),
+              () => copyBlocks(editor, blockBlocks),
+              <Copy className="size-4" />,
+            )}
+            {btn(tr(lang, "复制块", "Duplicate"), () => duplicateSelectedBlocks(editor), <CopyPlus className="size-4" />)}
+            {btn(tr(lang, "上移块", "Move up"), () => moveSelectedBlocks(editor, -1), <ArrowUp className="size-4" />)}
+            {btn(tr(lang, "下移块", "Move down"), () => moveSelectedBlocks(editor, 1), <ArrowDown className="size-4" />)}
+            {singleBlock &&
+              btn(tr(lang, "在下方插入块", "Insert block below"), () => insertParagraphAfter(editor, singleBlock), <Plus className="size-4" />)}
+            {singleBlock &&
+              btn(tr(lang, "源码编辑此块", "Edit block source"), () => actions.onSourceEdit(singleBlock), <SquarePen className="size-4" />)}
+            {btn(
+              blockBlocks.length > 1
+                ? tr(lang, `剪切 ${blockBlocks.length} 个块`, `Cut ${blockBlocks.length} blocks`)
+                : tr(lang, "剪切", "Cut"),
+              () => cutBlocks(editor, blockBlocks),
+              <Scissors className="size-4" />,
+            )}
+            {singleBlock &&
+              btn(tr(lang, "粘贴", "Paste"), () => pasteBlock(editor, host), <ClipboardPaste className="size-4" />)}
+            {singleBlock &&
+              btn(tr(lang, "复制为 Markdown", "Copy as Markdown"), () => void copyText(blockMarkdown(editor, singleBlock)), <FileCode2 className="size-4" />)}
+            {singleBlock &&
+              btn(tr(lang, "转换为页面", "Turn into page"), () => actions.onConvertToPage(singleBlock), <FilePlus2 className="size-4" />)}
+            {singleBlock &&
+              btn(tr(lang, "移动到…", "Move to…"), () => actions.onMoveTo(singleBlock), <MoveRight className="size-4" />)}
+            <Separator orientation="vertical" className="mx-2 h-6 shrink-0 self-center" />
+            {btn(
+              blockBlocks.length > 1
+                ? tr(lang, "删除选中块", "Delete selected blocks")
+                : tr(lang, "删除", "Delete"),
+              () => deleteSelectedBlocks(editor),
+              <Trash2 className="size-4" />,
+              false,
+              false,
+              undefined,
+              "text-destructive hover:text-destructive",
             )}
           </>
         ) : mode === "context" ? (
@@ -871,7 +988,13 @@ export function MobileToolbar({ editor, host }: { editor: Editor; host: EditorHo
           panel
             ? tr(lang, "显示键盘", "Show keyboard")
             : tr(lang, "收起键盘", "Hide keyboard"),
-          () => (panel ? closePanel(true) : openPanel("more")),
+          () => {
+            if (panel) closePanel(true);
+            // Block bar has no More panel: the toggle only
+            // dismisses the keyboard (blur), never opens More.
+            else if (blockSelected) editor.view.dom.blur();
+            else openPanel("more");
+          },
           <Keyboard className="size-4" />,
           Boolean(panel),
         )}
