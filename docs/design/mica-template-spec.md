@@ -1,12 +1,14 @@
 # Mica 模板功能实现方案（core / CLI / API）
 
+> **现行口径（2026-12-27 更新）**：模板固定在隐藏的 `.mica/templates/` 目录（`templates.directory` 不可配置），不进索引/图谱/审计/文件树；`{{weekday}}` 文本语言取库语言 `locale`，不取界面语言。详见 ADR-0012 与 `GLOSSARY.md`。
+
 > 2026-12-25 定稿。原则：模板是文件、变量是替换不是编程、管理即目录。
 
 ## 1. 存储
 
-- 模板是普通 Markdown 文件，放在库根 `templates/` 目录（目录名可配 `templates.dir`，默认 `templates`）。
+- 模板是普通 Markdown 文件，放在 `.mica/templates/` 目录（固定，不可配置）。
 - 无特殊格式：frontmatter（title/tags/aliases/icon）+ 正文，与普通笔记同构；外部编辑器与 Agent 可直接读写。
-- 模板文件不进搜索索引、不进图谱、不算孤儿；`templates/` 在文件树中正常显示。
+- 模板文件不进搜索索引、不进图谱、不算孤儿；`.mica/` 永远隐藏，模板不出现在文件树。
 - 模板的 `created`/`updated` 不复制到新笔记；新笔记自动生成。
 
 ## 2. 变量（创建时替换）
@@ -19,7 +21,7 @@
 | `{{date}}` | 日期 | 2026-12-25 |
 | `{{time}}` | 时间 | 14:30 |
 | `{{datetime}}` | 日期时间 | 2026-12-25 14:30 |
-| `{{weekday}}` | 星期 | 星期五 / Friday（随界面语言） |
+| `{{weekday}}` | 星期 | 星期五 / Friday（随库语言 `locale`） |
 | `{{week}}` | ISO 周数 | 52 |
 | `{{date:YYYY-MM-DD}}` | 自定义格式（chrono strftime 子集） | 2026-12-25 |
 | `{{date:+1d}}` / `{{date:-1w}}` | 偏移：`[+-]N[dwm y]`，可与格式组合 `{{date:+1d:YYYY/MM/DD}}` | 明天/上周 |
@@ -72,7 +74,7 @@ pub struct TemplateContext { title: Option<String>, folder: String, clipboard: O
 - `mica create --template <name> [--title <t>] [--folder <dir>]`（无 --template 即空白）
 - `GET /api/templates`、`GET /api/templates/{name}`
 - `POST /api/notes` 增加可选字段 `template`、`clipboard`；响应增加 `cursor_offset`。
-- 存为模板：`mica template save <note-path> --name <name>` / `POST /api/templates {from_note, name}`，复制文件到 templates/ 并去掉 created/updated。
+- 存为模板：`mica template save <note-path> --name <name>` / `POST /api/templates {from_note, name}`，复制文件到 `.mica/templates/` 并去掉 created/updated。
 - 删除模板即删文件，走回收站。
 
 ## 7. Web 交互（已在设计稿）

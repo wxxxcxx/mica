@@ -1,6 +1,6 @@
-import { useTapTracker } from "../tapmodel";
-import { useReadOnlyTick } from "./readOnlyGuard";
-import type { EditorHostRef } from "../host";
+import { useTapTracker } from "../../tapmodel";
+import { useReadOnlyTick } from "../../extensions/readOnlyGuard";
+import type { EditorHostRef } from "../../host";
 import { tr } from "@/lib/i18n";
 import { normalizeLinkCardUrl } from "@/lib/linkSafety";
 import { useTranslation } from "@/app/preferences";

@@ -2,6 +2,7 @@ import {
   Download, Image as ImageIcon, Maximize2, Paintbrush, Type,
 } from "lucide-react";
 import { imageInBlock } from "../../blockops";
+import { IMAGE_EXT } from "../shared/wiki";
 import { kindAction } from "../helpers";
 import type { ElementAction, ElementContext, ElementDefinition } from "../definition";
 
@@ -13,7 +14,7 @@ function imageTarget(ctx: ElementContext) {
   if (!image) return null;
   if (
     image.kind === "wikiEmbed" &&
-    !/\.(png|jpe?g|gif|webp|svg|bmp|ico|avif)$/i.test(
+    !IMAGE_EXT.test(
       String(image.node.attrs.target ?? ""),
     )
   ) {

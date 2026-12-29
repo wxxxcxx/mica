@@ -30,7 +30,7 @@ export const MOBILE_TAP_QUERY =
 /** Node types whose NodeSelection means "rendered block selected":
  *  selecting one must not summon the on-screen keyboard. codeBlock
  *  only reaches NodeSelection as a Mermaid preview (the guard in
- *  ./codeview) or via keyboard block selection, never while typing. */
+ *  ./elements/mermaid/extension.ts) or via keyboard block selection, never while typing. */
 export const RENDERED_NODE_TYPES = new Set([
   "image",
   "wikiEmbed",

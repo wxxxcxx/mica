@@ -52,7 +52,7 @@ function runSlashUpload(ctx: ElementContext) {
         }
         const content = paths.map((path) => ({
           type: "wikiEmbed",
-          attrs: { target: path, heading: null, alias: null, caption: "", width: null, height: null },
+          attrs: { target: path, alias: null, caption: "", width: null, height: null },
         }));
         editor.chain().focus().deleteRange(anchor).insertContent(content).run();
       })

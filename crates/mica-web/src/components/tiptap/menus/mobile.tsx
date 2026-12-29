@@ -40,7 +40,7 @@ import {
   slashItemTitle,
 } from "@/lib/slash";
 import { normalizeLinkHref } from "@/lib/linkSafety";
-import { cellSelectionInfo, cellSelectionTsv, clearCellSelection } from "../tablesel";
+import { cellSelectionInfo, cellSelectionTsv, clearCellSelection } from "../elements/table/tablesel";
 import {
   canTurnInto,
   canTurnIntoBlocks,
@@ -53,7 +53,7 @@ import {
 } from "../blockops";
 import type { EditorHost } from "../host";
 import { handleTabFallback } from "../keymap";
-import { tagRangeAtSelection } from "../extensions/tagDecoration";
+import { tagRangeAtSelection } from "../elements/tag/extension";
 import { selectedBlocks } from "../selection";
 import type { BlockMenuActions } from "./block-menu";
 import { Button } from "../../ui/button";
@@ -659,7 +659,7 @@ export function MobileToolbar({
                   .deleteRange({ from: sel.from, to: sel.to })
                   .insertContent({
                     type: "wikiLink",
-                    attrs: { target, heading: null, alias: label && label !== stem ? label : null },
+                    attrs: { target, alias: label && label !== stem ? label : null },
                   })
                   .run();
                 closeLink(false);

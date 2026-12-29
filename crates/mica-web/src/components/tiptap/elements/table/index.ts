@@ -2,7 +2,7 @@
 // clear / move / align / delete) as menu actions. One action list,
 // three presentations via ctx.axis: the whole-table block menu
 // ("both", move included as the non-drag path) and the row/column
-// handles in ../../tableui.tsx (move omitted — dragging the handle
+// handles in ./overlay.tsx (move omitted — dragging the handle
 // reorders).
 import type { Editor } from "@tiptap/core";
 import {
@@ -255,7 +255,7 @@ function tableActions(ctx: ElementContext): ElementAction[] {
   ];
 
   // Handle menus omit Move (AFFiNE T8/T10: dragging the handle
-  // reorders, tableui.tsx); the whole-table menu keeps it as the
+  // reorders, overlay.tsx); the whole-table menu keeps it as the
   // non-drag path (touch long-press, keyboard).
   const withoutMove = (actions: KindActionInput[]) =>
     actions.filter((action) => !action.id.startsWith("table.move-"));

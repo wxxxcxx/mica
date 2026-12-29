@@ -192,31 +192,25 @@ describe("wikilink alias parsing (display text vs target)", () => {
 });
 
 describe("wikilink inline source editing", () => {
-  test("source text round-trips target, heading, and alias", () => {
-    const attrs = { target: "folder/笔记", heading: null, alias: "显示" };
+  test("source text round-trips target and alias", () => {
+    const attrs = { target: "folder/笔记", alias: "显示" };
     expect(wikiLinkSourceText(attrs)).toBe("[[folder/笔记|显示]]");
     expect(parseWikiLinkSource("[[folder/笔记|显示]]")).toEqual(attrs);
-    expect(parseWikiLinkSource("[[笔记#章节]]")).toEqual({
-      target: "笔记",
-      heading: "章节",
-      alias: null,
-    });
+    // Heading links are unsupported: a draft carrying one is refused.
+    expect(parseWikiLinkSource("[[笔记#章节]]")).toBeNull();
   });
 
   test("edited draft commits new target/alias; brackets optional", () => {
     expect(parseWikiLinkSource("[[新笔记|新显示]]")).toEqual({
       target: "新笔记",
-      heading: null,
       alias: "新显示",
     });
     expect(parseWikiLinkSource("新笔记")).toEqual({
       target: "新笔记",
-      heading: null,
       alias: null,
     });
     expect(parseWikiLinkSource("[[ 笔记 | 别名 ]]")).toEqual({
       target: "笔记",
-      heading: null,
       alias: "别名",
     });
   });

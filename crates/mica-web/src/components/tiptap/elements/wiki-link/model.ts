@@ -7,7 +7,6 @@ import type { ElementRange } from "../definition";
 
 export type WikiLinkAttrs = {
   target: string;
-  heading: string | null;
   alias: string | null;
 };
 
@@ -21,7 +20,6 @@ export function wikiLinkAttrsAt(
   if (range.from + node.nodeSize !== range.to) return null;
   return {
     target: String(node.attrs.target ?? ""),
-    heading: (node.attrs.heading as string | null) ?? null,
     alias: (node.attrs.alias as string | null) ?? null,
   };
 }
@@ -32,11 +30,10 @@ export function wikiLinkEditTransaction(
   range: ElementRange,
   attrs: WikiLinkAttrs,
 ): Transaction | null {
-  if (!attrs.target.trim()) return null;
+  if (!attrs.target.trim() || attrs.target.includes("#")) return null;
   if (!wikiLinkAttrsAt(state, range)) return null;
   return state.tr.setNodeMarkup(range.from, undefined, {
     target: attrs.target.trim(),
-    heading: attrs.heading?.trim() ? attrs.heading.trim() : null,
     alias: attrs.alias?.trim() ? attrs.alias.trim() : null,
   });
 }

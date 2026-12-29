@@ -1,19 +1,17 @@
-import { Button } from "../../ui/button";
-import { Popover, PopoverAnchor, PopoverContent } from "../../ui/popover";
-import { Textarea } from "../../ui/textarea";
-import { MotionIn } from "../official";
-import { useTapTracker } from "../tapmodel";
-import { useReadOnlyTick } from "./readOnlyGuard";
-import type { EditorHostRef } from "../host";
+// Shared NodeView and TeX editor for inline and block math.
+import { Button } from "../../../ui/button";
+import { Popover, PopoverAnchor, PopoverContent } from "../../../ui/popover";
+import { Textarea } from "../../../ui/textarea";
+import { MotionIn } from "../../official";
+import { useTapTracker } from "../../tapmodel";
+import { useReadOnlyTick } from "../../extensions/readOnlyGuard";
+import type { EditorHostRef } from "../../host";
 import { tr } from "@/lib/i18n";
 import { useTranslation } from "@/app/preferences";
-import { InputRule } from "@tiptap/core";
-import { InlineMath, BlockMath } from "@tiptap/extension-mathematics";
-import { NodeViewWrapper, ReactNodeViewRenderer, type ReactNodeViewProps } from "@tiptap/react";
+import { NodeViewWrapper, type ReactNodeViewProps } from "@tiptap/react";
 import katex from "katex";
 import { useEffect, useRef, useState } from "react";
 
-// -------------------------------------------------------------------- math
 function MathEditor({
   latex,
   block,
@@ -83,7 +81,7 @@ function MathEditor({
   );
 }
 
-function makeMathView(block: boolean, hostRef: EditorHostRef) {
+export function makeMathView(block: boolean, hostRef: EditorHostRef) {
   return function MathView({ node, updateAttributes, editor, getPos, selected }: ReactNodeViewProps) {
     useReadOnlyTick(editor);
     const { lang } = useTranslation();
@@ -176,86 +174,4 @@ function makeMathView(block: boolean, hostRef: EditorHostRef) {
       </NodeViewWrapper>
     );
   };
-}
-
-/**
- * Inline-math input rule. The opening `$` may be glued to Chinese
- * text or CJK punctuation (`中文$x^2$`, `（$x$）`) exactly like the
- * completion triggers; ASCII word characters still block it so
- * `a$b$c` and prices stay literal.
- */
-export const INLINE_MATH_INPUT_RE =
-  /(?:^|[\s\u3400-\u9fff\uf900-\ufaff\u3040-\u30ff\uac00-\ud7af，。、；：？！·…—「」『』《》〈〉“”‘’（）])\$([^\s$](?:[^$\n]*[^\s$])?)\$$/;
-
-/**
- * A bare amount between dollar signs is a price, not a formula:
- * `价格$5和$10` must not turn `5和` into math when the second `$`
- * is typed. Formulas containing CJK need a TeX command (`\text{}`).
- */
-export function isInlineMathLatex(latex: string): boolean {
-  if (/^\d+(?:[.,]\d+)?$/.test(latex)) return false;
-  if (/[\u3400-\u9fff\uf900-\ufaff]/.test(latex) && !latex.includes("\\")) return false;
-  return true;
-}
-
-export function makeInlineMath(hostRef: EditorHostRef) {
-  return InlineMath.extend({
-    markdownTokenizer: {
-      name: "inlineMath",
-      level: "inline",
-      start: (src: string) => src.indexOf("$"),
-      tokenize(src: string) {
-        const match = /^\$([^\s$](?:[^$\n]*[^\s$])?)\$(?!\$)/.exec(src);
-        if (!match) return undefined;
-        return { type: "inlineMath", raw: match[0], latex: match[1].trim() };
-      },
-    },
-    // Mica convention: $…$ inline (stock input rule is $$…$$, Notion-style).
-    addInputRules() {
-      return [
-        new InputRule({
-          find: INLINE_MATH_INPUT_RE,
-          handler: ({ state, range, match }) => {
-            const latex = match[1];
-            if (!isInlineMathLatex(latex)) return;
-            const from = range.to - latex.length - 2;
-            state.tr.replaceWith(from, range.to, this.type.create({ latex }));
-          },
-        }),
-      ];
-    },
-    addNodeView() {
-      return ReactNodeViewRenderer(makeMathView(false, hostRef));
-    },
-  });
-}
-
-export function makeBlockMath(hostRef: EditorHostRef) {
-  return BlockMath.extend({
-    // Mica convention: $$…$$ block (stock input rule is $$$…$$$).
-    addInputRules() {
-      return [
-        new InputRule({
-          find: /^\$\$([^$]+)\$\$$/,
-          handler: ({ state, range, match }) => {
-            const latex = match[1].trim();
-            const $from = state.doc.resolve(range.from);
-            const node = this.type.create({ latex });
-            const replacement =
-              $from.depth > 0 &&
-              $from.parent.isTextblock &&
-              range.from === $from.start() &&
-              range.to === $from.end() &&
-              $from.node(-1).canReplaceWith($from.index(-1), $from.indexAfter(-1), this.type)
-                ? { from: $from.before(), to: $from.after() }
-                : range;
-            state.tr.replaceWith(replacement.from, replacement.to, node);
-          },
-        }),
-      ];
-    },
-    addNodeView() {
-      return ReactNodeViewRenderer(makeMathView(true, hostRef));
-    },
-  });
 }

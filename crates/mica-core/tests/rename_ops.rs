@@ -278,7 +278,7 @@ fn rename_same_directory_rewrites_wiki_and_markdown_links() {
     assert_eq!(plan.from, from);
     assert_eq!(plan.to, to);
     assert!(plan.ambiguous_blockers.is_empty());
-    assert_eq!(plan.link_edits.len(), 9);
+    assert_eq!(plan.link_edits.len(), 8);
     assert!(
         plan.link_edits
             .windows(2)
@@ -307,7 +307,7 @@ fn rename_same_directory_rewrites_wiki_and_markdown_links() {
     let report = rename_note(&store, &mut index, &from, &to).unwrap();
     assert_eq!(report.from, from);
     assert_eq!(report.to, to);
-    assert_eq!(report.rewritten_links, 9);
+    assert_eq!(report.rewritten_links, 8);
     assert_eq!(
         report.updated_notes,
         vec![note_id("notes/ref.md"), note_id("other/peer.md")]
@@ -318,7 +318,7 @@ fn rename_same_directory_rewrites_wiki_and_markdown_links() {
         read_file(root, "notes/ref.md"),
         concat!(
             "# Ref\n\n",
-            "Wiki [[new]] and [[new#Heading]] and [[new|Alias]] and [[new.md]].\n",
+            "Wiki [[new]] and [[old#Heading]] and [[new|Alias]] and [[new.md]].\n",
             "Markdown [md](new.md) and [h](new.md#heading) and [t](new.md \"title\").\n",
         )
     );
@@ -331,7 +331,7 @@ fn rename_same_directory_rewrites_wiki_and_markdown_links() {
     assert!(audit.broken_links.is_empty());
     assert!(audit.ambiguous_links.is_empty());
     let links = backlinks(&index, &to).unwrap();
-    assert_eq!(links.len(), 9);
+    assert_eq!(links.len(), 8);
     assert!(
         links
             .iter()

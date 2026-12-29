@@ -306,7 +306,7 @@ export function makeCompletion(hostRef: EditorHostRef) {
               .focus()
               .deleteRange(range)
               .insertContent([
-                { type: "wikiLink", attrs: { target, heading: null, alias: null } },
+                { type: "wikiLink", attrs: { target, alias: null } },
                 ...(space ? [{ type: "text", text: " " }] : []),
               ])
               .run();
@@ -333,7 +333,7 @@ export function makeCompletion(hostRef: EditorHostRef) {
               .insertContent([
                 {
                   type: "wikiEmbed",
-                  attrs: { target, heading: null, alias: null, caption: "", width: null, height: null },
+                  attrs: { target, alias: null, caption: "", width: null, height: null },
                 },
                 ...(space ? [{ type: "text", text: " " }] : []),
               ])

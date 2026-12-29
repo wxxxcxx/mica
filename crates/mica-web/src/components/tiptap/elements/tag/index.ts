@@ -1,9 +1,9 @@
 // #tag element: decorated text, not a node (no official Tiptap
-// inline-tag extension; decoration in extensions/tagDecoration,
+// inline-tag extension; decoration in ./extension,
 // assembled by build.ts). Plain click edits in the popover,
 // Mod/middle click and reading click open the tag search.
 import { Hash } from "lucide-react";
-import { tagRangeAtSelection } from "../../extensions/tagDecoration";
+import { tagRangeAtSelection } from "./extension";
 import { editAction, type ElementDefinition } from "../definition";
 import { catalogueSlash, slashChain } from "../helpers";
 import { TagEditor } from "./editor";

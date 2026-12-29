@@ -23,10 +23,29 @@ elements/
   overlay.tsx     inline action bar + editor popover shell
   click.ts        click-matrix executor (decide/execute)
   helpers.ts      kindAction / slashChain / slash constructors
+  editor-ui.tsx   shared popover form shell (label / footer)
   inventory.ts    completeness checklist (below)
-  <name>/index.ts one element definition per folder
-                  (+ editor.tsx / model.ts for inline popovers)
+  shared/         cross-element helpers (wiki target parsing, image
+                  tools, math NodeView, markdown angleDest, overlay tick)
+  <name>/         EVERY definition of one element lives here:
+    index.ts(x)     ElementDefinition (surfaces above)
+    extension.ts(x) its Tiptap extension (schema, tokenizer/serializer,
+                    input rules; official wrapper or custom); the NodeView
+                    lives here or in a separate view.tsx
+    editor.tsx / model.ts / view.tsx / overlay.tsx / tools.tsx
+                    element-owned popovers, models, views, overlays and tools
+extensions/
+  completion.tsx  cross-element [[ / ![[ / # completion plugin
+  readOnlyGuard.ts read-only transaction guard
+extensions.tsx    public re-export barrel (build.ts / tests / legacy imports)
 ```
+
+Capability rule: an element uses the official Tiptap extension whenever the
+official package exports one (wrapping it with `extend` for Markdown
+round-trip or Mica syntax fixes); a custom node/extension is written only
+when no official export exists. Display and the element definition stay
+Mica's own either way. `extensions/` holds only plugins that belong to no
+single element; `build.ts` assembles every element's extension.
 
 `elements/index.ts` is the only registry: a static list, one
 line per element, no plugin system, no dynamic loading. Adding
@@ -116,10 +135,10 @@ Surfaces that consume definitions today: block menu
 (`menus/block-menu.tsx`, context / More / overflow), desktop
 block toolbar and mobile block bar (`menus/block-selection.tsx`,
 `menus/mobile.tsx`), slash menu (`menus/slash.tsx`), table
-row/column handles (`tableui.tsx`, same table actions with
+row/column handles (`elements/table/overlay.tsx`, same table actions with
 `axis`/`index`; move omitted there because dragging the handle
 reorders, kept in the whole-table menu as the non-drag path),
-list item tools (`overlays.tsx`: drag handle plus add/delete;
+list item tools (`elements/list/overlay.tsx`: drag handle plus add/delete;
 dragging only measures sibling geometry and paints a drop
 indicator, the reorder is one transaction on drop, within the
 item's own parent list, subtree intact), inline selection
@@ -148,7 +167,7 @@ official shadcn primitives, no element-type branches.
   link/embed, callout, TOC, link card, tag decoration), keeping
   the data layer minimal. Callout is the example: schema attrs,
   tokenizer, serializer, and NodeView in
-  `extensions/callout.tsx`; type/emoji actions, click policy,
+  `elements/callout/extension.tsx`; type/emoji actions, click policy,
   editor popover, slash, and turn-into declared in
   `elements/callout/index.tsx`.
 

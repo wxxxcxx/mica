@@ -19,6 +19,8 @@
 - license MIT
 - 代码注释/文档英文，和用户沟通用中文
 - 改动系统/安装新工具前先问；不要手改用户配置文件
+- UI 组件优先级：Magic UI > shadcn/ui > 自己写（仅当前两者都覆盖不到时自写，并写明原因）；交互需要有动效（hover、开合、过渡等），静止状态保持朴素
+- Tiptap 编辑器结构：每个元素的全部定义（`index`、`extension`、`editor`/`model`/`view`/`overlay`）收拢在 `crates/mica-web/src/components/tiptap/elements/<name>/`；`extensions/` 只留跨元素插件；官方包有导出就用官方扩展（可 `extend` 修补），官方没有才自写节点；显示与元素定义始终自有
 
 ## Agent skills
 

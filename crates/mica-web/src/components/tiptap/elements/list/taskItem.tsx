@@ -1,7 +1,7 @@
-import { Checkbox } from "../../ui/checkbox";
-import { useReadOnlyTick } from "./readOnlyGuard";
-import type { EditorHostRef } from "../host";
-import { demoteBlockAtoms, stripBlankLineIndent } from "./lists";
+import { Checkbox } from "../../../ui/checkbox";
+import { useReadOnlyTick } from "../../extensions/readOnlyGuard";
+import type { EditorHostRef } from "../../host";
+import { demoteBlockAtoms, stripBlankLineIndent } from "./extension";
 import { tr } from "@/lib/i18n";
 import { useTranslation } from "@/app/preferences";
 import type { MarkdownToken } from "@tiptap/core";

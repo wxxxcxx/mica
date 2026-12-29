@@ -10,7 +10,7 @@ import { NodeRangeSelection, isNodeRangeSelection } from "@tiptap/extension-node
 import type { Fragment, Node as PMNode } from "@tiptap/pm/model";
 
 export * from "./turninto";
-export * from "./tableops";
+export * from "./elements/table/tableops";
 
 export type BlockRef = {
   pos: number;

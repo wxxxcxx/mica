@@ -14,7 +14,7 @@ import type { Editor } from "@tiptap/core";
 import { GripHorizontal, GripVertical, Maximize2, Plus, X } from "lucide-react";
 import { tr } from "@/lib/i18n";
 import { useTranslation } from "@/app/preferences";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "../ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "../../../ui/dropdown-menu";
 import {
   moveTableColumn,
   moveTableRow,
@@ -22,14 +22,14 @@ import {
   tableAt,
   tableAtPos,
   type TableRef,
-} from "./blockops";
-import { tableElement } from "./elements/table";
-import type { ElementContext } from "./elements/definition";
-import { MenuActionItems } from "./elements/renderers";
-import type { EditorHost } from "./host";
-import { Button } from "../ui/button";
-import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip";
-import { BodyPortal } from "../ui";
+} from "../../blockops";
+import { tableElement } from "./index";
+import type { ElementContext } from "../definition";
+import { MenuActionItems } from "../renderers";
+import type { EditorHost } from "../../host";
+import { Button } from "../../../ui/button";
+import { Tooltip, TooltipContent, TooltipTrigger } from "../../../ui/tooltip";
+import { BodyPortal } from "../../../ui";
 
 type Geometry = {
   table: TableRef;

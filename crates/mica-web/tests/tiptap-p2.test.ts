@@ -29,10 +29,8 @@ import {
   type BlockRef,
 } from "../src/components/tiptap/blockops";
 import { handleNodeSelectionEnter } from "../src/components/tiptap/keymap";
-import {
-  makeMermaidGuard,
-  registerMermaidPreview,
-} from "../src/components/tiptap/codeview";
+import { makeMermaidGuard } from "../src/components/tiptap/elements/mermaid/extension";
+import { registerMermaidPreview } from "../src/components/tiptap/elements/mermaid/preview";
 import { topLevelBlocks } from "../src/components/tiptap/missing";
 import { filterSlashItems } from "../src/lib/slash";
 import { normalizeAssetTarget, resolveAssetPath } from "../src/lib/assetResolve";
@@ -480,7 +478,7 @@ describe("wikilink trim normalisation", () => {
   test("spaces inside brackets converge", () => {
     expect(roundTrip("[[ 笔记 ]]")).toBe("[[笔记]]");
     expect(roundTrip("[[笔记 | 别名]]")).toBe("[[笔记|别名]]");
-    expect(roundTrip("[[ 笔记# 标题 | 别名 ]]")).toBe("[[笔记#标题|别名]]");
+    // Heading links are unsupported and stay literal text.
     expect(roundTrip("![[ pic.png ]]")).toBe("![[pic.png]]");
   });
 });

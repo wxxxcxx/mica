@@ -1,21 +1,20 @@
 import { useRef } from "react";
-import type { EditorHostRef } from "../host";
-import { splitWikiInner, joinWiki } from "./shared";
+import type { EditorHostRef } from "../../host";
+import { splitWikiInner, joinWiki } from "../shared/wiki";
 import { Node, mergeAttributes } from "@tiptap/core";
 import { cn } from "@/lib/utils";
 import { wikilinkClass, wikilinkUnresolvedClass } from "@/lib/homeEditorClasses";
-import { isNodeSelected, isTouchPointer, nodePos } from "../tapmodel";
+import { isNodeSelected, isTouchPointer, nodePos } from "../../tapmodel";
 import { NodeViewWrapper, ReactNodeViewRenderer, type ReactNodeViewProps } from "@tiptap/react";
 import {
   decideElementClick,
   executeElementClick,
   type ElementClickContext,
   type ElementClickEvent,
-} from "../elements/click";
-import { selectElement } from "../elements/definition";
-import type { WikiLinkAttrs } from "../elements/wiki-link/model";
+} from "../click";
+import { selectElement } from "../definition";
+import type { WikiLinkAttrs } from "./model";
 
-export type { WikiLinkAttrs };
 
 // ---------------------------------------------------------------- WikiLink
 // Official Tiptap has no wikilink extension, so the atom node is
@@ -48,11 +47,10 @@ export function wikiLinkClickOpens(
   return decideElementClick("edit-first", event, context) === "activate";
 }
 
-/** Canonical `[[target#heading|alias]]` source for the inline editor. */
+/** Canonical `[[target|alias]]` source for the inline editor. */
 export function wikiLinkSourceText(attrs: WikiLinkAttrs): string {
   return `[[${joinWiki({
     target: attrs.target,
-    heading: attrs.heading,
     aliasParts: attrs.alias ? [attrs.alias] : [],
   })}]]`;
 }
@@ -64,10 +62,10 @@ export function parseWikiLinkSource(draft: string): WikiLinkAttrs | null {
   let inner = draft.trim();
   if (inner.startsWith("[[")) inner = inner.slice(2);
   if (inner.endsWith("]]")) inner = inner.slice(0, -2);
-  const { target, heading, aliasParts } = splitWikiInner(inner);
-  if (!target) return null;
+  const { target, aliasParts } = splitWikiInner(inner);
+  if (!target || target.includes("#")) return null;
   const alias = aliasParts.length ? aliasParts.join("|") : null;
-  return { target, heading, alias: alias || null };
+  return { target, alias: alias || null };
 }
 
 function WikiLinkView({
@@ -150,7 +148,7 @@ export function makeWikiLink(hostRef: EditorHostRef) {
     atom: true,
     priority: 1050,
     addAttributes() {
-      return { target: { default: "" }, heading: { default: null }, alias: { default: null } };
+      return { target: { default: "" }, alias: { default: null } };
     },
     parseHTML() {
       return [{ tag: 'a[data-type="wiki-link"]' }];
@@ -176,13 +174,12 @@ export function makeWikiLink(hostRef: EditorHostRef) {
       tokenize(src: string) {
         const match = /^\[\[([^\]\n]+)\]\]/.exec(src);
         if (!match) return undefined;
-        const { target, heading, aliasParts } = splitWikiInner(match[1]);
-        if (!target) return undefined;
+        const { target, aliasParts } = splitWikiInner(match[1]);
+        if (!target || target.includes("#")) return undefined;
         return {
           type: "wikiLink",
           raw: match[0],
           target,
-          heading,
           alias: aliasParts.length ? aliasParts.join("|") : null,
         };
       },
@@ -190,12 +187,12 @@ export function makeWikiLink(hostRef: EditorHostRef) {
     parseMarkdown(token: Record<string, unknown>) {
       return {
         type: "wikiLink",
-        attrs: { target: token.target as string, heading: token.heading as string | null, alias: token.alias as string | null },
+        attrs: { target: token.target as string, alias: token.alias as string | null },
       };
     },
     renderMarkdown(node) {
-      const { target, heading, alias } = node.attrs ?? {};
-      return `[[${joinWiki({ target: String(target ?? ""), heading: (heading as string) ?? null, aliasParts: alias ? [String(alias)] : [] })}]]`;
+      const { target, alias } = node.attrs ?? {};
+      return `[[${joinWiki({ target: String(target ?? ""), aliasParts: alias ? [String(alias)] : [] })}]]`;
     },
   });
 }

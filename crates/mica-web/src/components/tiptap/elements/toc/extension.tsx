@@ -1,5 +1,5 @@
-import { useTapTracker } from "../tapmodel";
-import type { EditorHostRef } from "../host";
+import { useTapTracker } from "../../tapmodel";
+import type { EditorHostRef } from "../../host";
 import { tr } from "@/lib/i18n";
 import { useTranslation } from "@/app/preferences";
 import { Node, mergeAttributes } from "@tiptap/core";

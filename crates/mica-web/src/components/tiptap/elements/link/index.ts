@@ -1,5 +1,5 @@
 // External-link element: the official Tiptap Link mark owns
-// parsing/data (MicaLink in extensions/linkImage only fixes
+// parsing/data (MicaLink in ./extension only fixes
 // Markdown rendering; assembled by build.ts, openOnClick off).
 // Plain click edits in the popover, Mod/middle click and
 // reading click open.

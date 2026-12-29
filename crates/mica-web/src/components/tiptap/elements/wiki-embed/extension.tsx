@@ -1,9 +1,21 @@
-import type { EditorHostRef } from "../host";
-import { IMAGE_EXT, splitWikiInner, joinWiki } from "./shared";
-import { WikiEmbedView } from "./wikiEmbedView";
+import type { EditorHostRef } from "../../host";
+import { IMAGE_EXT, splitWikiInner, joinWiki } from "../shared/wiki";
+import { WikiEmbedView } from "./view";
 import { Node, mergeAttributes } from "@tiptap/core";
 import { ReactNodeViewRenderer } from "@tiptap/react";
 
+/**
+ * Split an image embed's alias parts into caption + size.
+ *
+ * Approved syntax (Obsidian-compatible): `![[img|400]]` is width,
+ * `![[img|图注|400]]` is caption + width, `![[img|400x300]]` is
+ * width×height. A lone numeric part is therefore always a width,
+ * which left a purely numeric caption ("2024") inexpressible: it was
+ * silently reinterpreted as a 2024px width. The explicit terminator
+ * `![[img|2024|]]` (trailing empty part) now means "caption, no
+ * size", and rendering a numeric caption without a size emits that
+ * form, so the caption survives the round-trip as a caption.
+ */
 export function parseWikiEmbedAlias(aliasParts: string[]): {
   caption: string;
   width: number | null;
@@ -54,7 +66,6 @@ export function makeWikiEmbed(hostRef: EditorHostRef) {
     addAttributes() {
       return {
         target: { default: "" },
-        heading: { default: null },
         alias: { default: null },
         caption: { default: "" },
         width: { default: null },
@@ -94,8 +105,8 @@ export function makeWikiEmbed(hostRef: EditorHostRef) {
       tokenize(src: string) {
         const match = /^!\[\[([^\]\n]+)\]\]/.exec(src);
         if (!match) return undefined;
-        const { target, heading, aliasParts } = splitWikiInner(match[1]);
-        if (!target) return undefined;
+        const { target, aliasParts } = splitWikiInner(match[1]);
+        if (!target || target.includes("#")) return undefined;
         let alias: string | null = null;
         let caption = "";
         let width: number | null = null;
@@ -105,7 +116,7 @@ export function makeWikiEmbed(hostRef: EditorHostRef) {
         } else {
           alias = aliasParts.length ? aliasParts.join("|") : null;
         }
-        return { type: "wikiEmbed", raw: match[0], target, heading, alias, caption, width, height };
+        return { type: "wikiEmbed", raw: match[0], target, alias, caption, width, height };
       },
     },
     parseMarkdown(token: Record<string, unknown>) {
@@ -113,7 +124,6 @@ export function makeWikiEmbed(hostRef: EditorHostRef) {
         type: "wikiEmbed",
         attrs: {
           target: token.target,
-          heading: token.heading,
           alias: token.alias,
           caption: token.caption,
           width: token.width,
@@ -122,16 +132,16 @@ export function makeWikiEmbed(hostRef: EditorHostRef) {
       };
     },
     renderMarkdown(node) {
-      const { target, heading, alias, caption, width, height } = node.attrs ?? {};
+      const { target, alias, caption, width, height } = node.attrs ?? {};
       if (IMAGE_EXT.test(String(target ?? ""))) {
         const parts = wikiEmbedAliasParts(
           String(caption ?? ""),
           width ? Number(width) : null,
           height ? Number(height) : null,
         );
-        return `![[${joinWiki({ target: String(target), heading: (heading as string) ?? null, aliasParts: parts })}]]`;
+        return `![[${joinWiki({ target: String(target), aliasParts: parts })}]]`;
       }
-      return `![[${joinWiki({ target: String(target ?? ""), heading: (heading as string) ?? null, aliasParts: alias ? [String(alias)] : [] })}]]`;
+      return `![[${joinWiki({ target: String(target ?? ""), aliasParts: alias ? [String(alias)] : [] })}]]`;
     },
   });
 }

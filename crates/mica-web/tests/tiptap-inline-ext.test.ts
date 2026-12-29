@@ -147,7 +147,7 @@ const text = (value: string, marks?: JSONContent["marks"]): JSONContent => ({
 describe("wikiLinkEditTransaction", () => {
   const state = stateOf([
     text("见 "),
-    { type: "wikiLink", attrs: { target: "旧笔记", heading: "章节", alias: null } },
+    { type: "wikiLink", attrs: { target: "旧笔记", alias: null } },
     text(" 尾"),
   ]);
   // Paragraph content starts at 1; "见 " is 2 chars, atom at 3..4.
@@ -155,31 +155,28 @@ describe("wikiLinkEditTransaction", () => {
   test("retarget + display name only change node attrs", () => {
     expect(wikiLinkAttrsAt(state, range)).toEqual({
       target: "旧笔记",
-      heading: "章节",
       alias: null,
     });
     const tr = wikiLinkEditTransaction(state, range, {
       target: "folder/新笔记",
-      heading: null,
       alias: "显示名",
     });
     expect(tr).not.toBeNull();
     const next = state.apply(tr!);
     expect(wikiLinkAttrsAt(next, range)).toEqual({
       target: "folder/新笔记",
-      heading: null,
       alias: "显示名",
     });
     expect(next.doc.textBetween(1, next.doc.content.size - 1, "", "￼")).toContain("见 ");
+    expect(wikiLinkEditTransaction(state, range, { target: "新#标题", alias: null })).toBeNull();
   });
   test("empty target and stale range refuse", () => {
     expect(
-      wikiLinkEditTransaction(state, range, { target: " ", heading: null, alias: null }),
+      wikiLinkEditTransaction(state, range, { target: " ", alias: null }),
     ).toBeNull();
     expect(
       wikiLinkEditTransaction(state, { from: 1, to: 2 }, {
         target: "x",
-        heading: null,
         alias: null,
       }),
     ).toBeNull();
@@ -282,7 +279,7 @@ describe("elementAtSelection", () => {
   test("wikilink atom, exact #tag and exact link ranges resolve", () => {
     const wiki = stateOf([
       text("见 "),
-      { type: "wikiLink", attrs: { target: "笔记", heading: null, alias: null } },
+      { type: "wikiLink", attrs: { target: "笔记", alias: null } },
     ]);
     const wikiSelected = EditorState.create({
       schema,

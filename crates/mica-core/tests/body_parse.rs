@@ -98,7 +98,7 @@ fn extracts_nested_and_chinese_tags_with_boundaries() {
         "# 标题 #忽略\n",
         "\n",
         "正文 #a/b/c #中文标签 #rust-lang #123 (#括号) foo#粘连 /#斜杠 :#冒号 x ##notag\n",
-        "以及 [[note#sec|别名]] 和 ![[img#frag.png]]\n",
+        "以及 [[note|别名]] 和 ![[img.png]]\n",
     );
     let note = parse_note(note_id("notes/tags.md"), content, None);
     let tags: Vec<&str> = note.tags.iter().map(|t| t.tag.as_str()).collect();
@@ -153,17 +153,16 @@ fn extracts_wikilink_forms_and_wiki_embeds_with_exact_spans() {
     );
     let note = parse_note(note_id("notes/wiki.md"), content, None);
     assert!(note.tags.is_empty());
-    assert_eq!(note.links.len(), 4);
+    // Heading wikilinks are unsupported and stay literal text.
+    assert_eq!(note.links.len(), 2);
     let expected = [
-        ("target", None, None, "[[target]]"),
-        ("target", None, Some("alias"), "[[target|alias]]"),
-        ("target", Some("sec"), None, "[[target#sec]]"),
-        ("target", Some("sec"), Some("alias"), "[[target#sec|alias]]"),
+        ("target", None, "[[target]]"),
+        ("target", Some("alias"), "[[target|alias]]"),
     ];
-    for (link, (target, heading, alias, raw)) in note.links.iter().zip(expected) {
+    for (link, (target, alias, raw)) in note.links.iter().zip(expected) {
         assert_eq!(link.kind, LinkKind::Wiki);
         assert_eq!(link.raw_target, target);
-        assert_eq!(link.heading.as_deref(), heading);
+        assert_eq!(link.heading, None);
         assert_eq!(link.alias.as_deref(), alias);
         assert_eq!(slice(content, link.span), raw);
     }

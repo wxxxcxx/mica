@@ -298,13 +298,13 @@ fn from_parsed_note_builds_reference_and_end_to_end_parse_resolves_links() {
     let resolver = LinkResolver::new([reference]);
     let source = parse_note(
         note_id("notes/source.md"),
-        "Links: [[target#Section|Alias]] and [[tgt]] and [md](target.md).\n",
+        "Links: [[target|Alias]] and [[tgt]] and [md](target.md).\n",
         None,
     );
     assert_eq!(source.links.len(), 3);
     assert_eq!(
         resolver.resolve_link(&source.id, &source.links[0]),
-        resolved_with_heading("notes/target.md", "Section")
+        resolved("notes/target.md")
     );
     assert_eq!(
         resolver.resolve_link(&source.id, &source.links[1]),

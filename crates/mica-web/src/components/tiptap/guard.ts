@@ -94,10 +94,12 @@ const GUARD_RULES: GuardRule[] = [
     pattern: /^>[ \t]?\[![A-Za-z][\w-]*\][+-]/m,
   },
   {
-    id: "heading-only-wikilink",
-    zh: "同页标题双链 [[#…]]",
-    en: "same-note heading wikilinks",
-    pattern: /!?\[\[#[^\]]+\]\]/,
+    // Heading links are unsupported; left as literal text they would be
+    // escaped by the serializer, so notes carrying one stay in source.
+    id: "heading-wikilink",
+    zh: "标题双链 [[笔记#…]]",
+    en: "heading wikilinks",
+    pattern: /!?\[\[[^\]\n]*#[^\]\n]*\]\]/,
   },
   {
     id: "inline-footnote",

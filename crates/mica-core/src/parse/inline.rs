@@ -89,7 +89,8 @@ fn push_embed(out: &mut InlineElements, inner: &str, start: usize, end: usize) {
         Some((target, alt)) => (target.trim(), Some(alt.trim())),
         None => (inner.trim(), None),
     };
-    if target.is_empty() {
+    // Heading embeds (`![[#heading]]`) are unsupported, same as heading links.
+    if target.is_empty() || target.contains('#') {
         return;
     }
     out.assets.push(AssetRef {
@@ -101,21 +102,19 @@ fn push_embed(out: &mut InlineElements, inner: &str, start: usize, end: usize) {
 }
 
 fn push_wiki_link(out: &mut InlineElements, inner: &str, start: usize, end: usize) {
-    let (before_alias, alias) = match inner.split_once('|') {
-        Some((target, alias)) => (target, Some(alias.trim())),
-        None => (inner, None),
+    let (target, alias) = match inner.split_once('|') {
+        Some((target, alias)) => (target.trim(), Some(alias.trim())),
+        None => (inner.trim(), None),
     };
-    let (target, heading) = match before_alias.split_once('#') {
-        Some((target, heading)) => (target.trim(), Some(heading.trim())),
-        None => (before_alias.trim(), None),
-    };
-    if target.is_empty() {
+    // Heading links (`[[note#heading]]`) are not supported; leave the
+    // brackets as literal text instead of indexing a broken link.
+    if target.is_empty() || target.contains('#') {
         return;
     }
     out.links.push(LinkOccurrence {
         kind: LinkKind::Wiki,
         raw_target: target.to_string(),
-        heading: heading.and_then(non_empty),
+        heading: None,
         alias: alias.and_then(non_empty),
         span: Span { start, end },
     });

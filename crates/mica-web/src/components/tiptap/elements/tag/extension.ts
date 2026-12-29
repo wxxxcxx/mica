@@ -1,5 +1,5 @@
-import { findTags } from "../completion";
-import type { EditorHostRef } from "../host";
+import { findTags } from "../../completion";
+import type { EditorHostRef } from "../../host";
 import { Extension, type Editor } from "@tiptap/core";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
@@ -9,9 +9,9 @@ import {
   executeElementClick,
   type ElementClickContext,
   type ElementClickEvent,
-} from "../elements/click";
-import { selectElement } from "../elements/definition";
-import { isTouchPointer } from "../tapmodel";
+} from "../click";
+import { selectElement } from "../definition";
+import { isTouchPointer } from "../../tapmodel";
 
 // ------------------------------------------------------------ #tag styling
 // Boundary rules live in ../completion (findTags): a tag glued to Chinese

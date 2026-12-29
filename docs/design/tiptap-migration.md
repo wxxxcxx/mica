@@ -101,7 +101,7 @@ turn-into、table-node、toc-node、image-node-pro 等）由 CLI 复制进项目
 
 | 扩展 | 语法 | 模型 | 备注 |
 | --- | --- | --- | --- |
-| `WikiLink` | `[[x]]`、`[[x\|alias]]`、`[[x#标题\|alias]]` | inline atom，attrs: target/heading/alias | 表格内须写 `[[x\\|alias]]`（GFM 规则，原型已支持且渲染回 `\\|`） |
+| `WikiLink` | `[[x]]`、`[[x\|alias]]` | inline atom，attrs: target/alias（不做标题链接；含 `#` 的双链留在源码模式） | 表格内须写 `[[x\\|alias]]`（GFM 规则，原型已支持且渲染回 `\\|`） |
 | `WikiEmbed` | `![[img.png\|400]]`、`![[img.png\|图注\|400]]`、`![[笔记]]`、`![[file.pdf]]` | inline atom，图片拆 caption/width，非图片保留 alias | 独占一段时即块级图片；缩放柄是 NodeView 事项 |
 | `Callout` | `> [!NOTE] 标题` + 引用续行 | block 节点，attrs: kind（保留大小写）/title，content 为子块 | 多段、列表、代码、任务、嵌套引用、表格均可作 body；单行形式 `> [!NOTE] 正文` 靠 `inlineBody` 属性保真 |
 | `MicaHardBreak` | 单元格内 `<br>` | 继承 HardBreak，补 `<br>` 分词 | 原装会转义成 `&lt;br&gt;`；补后单元格内逐字保真，表格外规范化为行尾两空格 |
@@ -301,7 +301,7 @@ ProseMirror 文档没有「原文跨度」概念，`getMarkdown()` 序列化整�
 - 已退役（2026-12-25）：SimpleBlockEditor / BlockTools / TableBlockEditor /
   SlashMenu / SourceEditor / block-editor/BlockShell / ExtensionBlocks
   （CALLOUT_STYLES 迁入 `lib/blockTools.ts`，MermaidBlock 迁入
-  `components/tiptap/codeview.tsx`）、`lib/blocks.ts` / `lib/blockOps.ts` /
+  `components/tiptap/elements/code-block/extension.tsx`）、`lib/blocks.ts` / `lib/blockOps.ts` /
   `lib/table.ts` / `lib/math.ts`、`lib/slash.ts` 的 slashSkeleton、
   `lib/markdown.tsx` 的行内渲染（只剩 `stripFrontmatter`，改 `.ts`），以及
   `unified` / `remark-parse` 依赖。旧撤销栈只服务全文源码模式的离散插入，

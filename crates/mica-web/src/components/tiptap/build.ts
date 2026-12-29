@@ -35,11 +35,12 @@ import {
   makeWikiLink,
 } from "./extensions";
 import type { EditorHostRef } from "./host";
-import { makeCodeBlock, makeMermaidGuard } from "./codeview";
+import { makeCodeBlock } from "./elements/code-block/extension";
+import { makeMermaidGuard } from "./elements/mermaid/extension";
 import { makeSlash } from "./menus";
 import { makeFoldExtension } from "./missing";
 import { makeBlockRangeExtension } from "./selection";
-import { makeTableSelectionExtension } from "./tablesel";
+import { makeTableSelectionExtension } from "./elements/table/tablesel";
 import { makeTapModel } from "./tapmodel";
 import { makeSurround } from "./surround";
 import { makeBlockKeys, TabFallbackKeys } from "./keymap";

@@ -85,7 +85,7 @@ export function surroundTransaction(state: EditorState, text: string): Transacti
       target &&
       !/[\[\]|#\n]/.test(target)
     ) {
-      const node = wikiLink.create({ target, heading: null, alias: null });
+      const node = wikiLink.create({ target, alias: null });
       const tr = state.tr.replaceWith(from - 1, to + 1, node);
       // Caret after the link, like completion-inserted wiki links.
       tr.setSelection(TextSelection.create(tr.doc, from - 1 + node.nodeSize));

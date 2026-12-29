@@ -17,7 +17,7 @@ import {
   pasteTsvIntoTable,
   selectAllTableCells,
   serializeTsv,
-} from "../src/components/tiptap/tablesel";
+} from "../src/components/tiptap/elements/table/tablesel";
 import { mobileBarMode } from "../src/components/tiptap/menus";
 import { tableAt } from "../src/components/tiptap/blockops";
 

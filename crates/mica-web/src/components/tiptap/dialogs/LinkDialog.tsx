@@ -136,7 +136,7 @@ export function LinkDialog({
                     if (from !== to) chain.deleteRange({ from, to });
                     chain.insertContent({
                       type: "wikiLink",
-                      attrs: { target, heading: null, alias: label && label !== stem ? label : null },
+                      attrs: { target, alias: label && label !== stem ? label : null },
                     }).run();
                     onClose();
                   }}

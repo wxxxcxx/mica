@@ -27,7 +27,7 @@ import {
   duplicateSelectedBlocks,
   moveSelectedBlocks,
 } from "../selection";
-import { cellSelectionTsv, clearCellSelection } from "../tablesel";
+import { cellSelectionTsv, clearCellSelection } from "./table/tablesel";
 import {
   copyBlocks,
   copyText,

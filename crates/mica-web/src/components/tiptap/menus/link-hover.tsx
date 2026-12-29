@@ -17,7 +17,7 @@ import { linkElement } from "../elements/link";
 import { ElementActionBar } from "../elements/overlay";
 import { tagElement } from "../elements/tag";
 import { isTouchPointer } from "../tapmodel";
-import { tagRangeAtSelection } from "../extensions/tagDecoration";
+import { tagRangeAtSelection } from "../elements/tag/extension";
 
 /**
  * Hover toolbar for external (Markdown) links: Open / Copy / Edit /
@@ -49,7 +49,7 @@ export function LinkHoverToolbar({
   } | null>(null);
   const hideTimer = useRef<number | null>(null);
   // Pointer kind + caret-inside-link at pointerdown, for the
-  // touch two-stage decision (see tagDecoration's tracker).
+  // touch two-stage decision (see elements/tag/extension.ts tracker).
   const tapRef = useRef({ touch: false, wasSelected: false, from: -1, to: -1 });
   const targetRef = useRef(target);
   targetRef.current = target;

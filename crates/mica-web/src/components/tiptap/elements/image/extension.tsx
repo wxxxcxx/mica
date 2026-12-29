@@ -1,25 +1,14 @@
-import { useTapTracker } from "../tapmodel";
-import { useReadOnlyTick } from "./readOnlyGuard";
-import type { EditorHostRef } from "../host";
-import { ImageTools, CaptionInput, EmbedResizeHandles } from "./imageTools";
+// Markdown image node: official Tiptap Image owns parsing, schema and
+// attributes; this wrapper adds the Mica width syntax `![alt](src =400x)`
+// and the caption/replace/download tools NodeView.
+import { useTapTracker } from "../../tapmodel";
+import { useReadOnlyTick } from "../../extensions/readOnlyGuard";
+import type { EditorHostRef } from "../../host";
+import { ImageTools, CaptionInput, EmbedResizeHandles } from "../shared/imageTools";
+import { angleDest } from "../shared/markdown";
 import { Image } from "@tiptap/extension-image";
-import { Link } from "@tiptap/extension-link";
 import { NodeViewWrapper, ReactNodeViewRenderer, type ReactNodeViewProps } from "@tiptap/react";
 import { useState } from "react";
-
-// ------------------------------------------------------- link / image fixes
-function angleDest(dest: string): string {
-  return /[\s()]/.test(dest) ? `<${dest.replace(/>/g, "%3E")}>` : dest;
-}
-
-export const MicaLink = Link.extend({
-  renderMarkdown(node, helpers) {
-    const href = angleDest(String(node.attrs?.href ?? ""));
-    const title = String(node.attrs?.title ?? "").replace(/["\\]/g, "\\$&");
-    const text = helpers.renderChildren(node);
-    return title ? `[${text}](${href} "${title}")` : `[${text}](${href})`;
-  },
-});
 
 function MdImageView({
   node,

@@ -18,7 +18,6 @@ const roundTrip = (src: string) => manager.serialize(manager.parse(src)).replace
 const exact: Record<string, string> = {
   "wikilink plain": "See [[Note]] here.",
   "wikilink alias": "See [[Note|alias]] here.",
-  "wikilink heading+alias": "See [[Note#Heading|alias]] here.",
   "wiki embed image width": "![[img.png|400]]",
   "wiki embed image caption+width": "![[img.png|my caption|400]]",
   "wiki embed note": "![[Other Note]]",

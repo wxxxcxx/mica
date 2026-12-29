@@ -21,7 +21,7 @@ import {
 import { Input } from "../../../ui/input";
 import type { ElementEditorClose, ElementEditorContext } from "../definition";
 import { EditorFieldLabel, EditorFooter } from "../editor-ui";
-import { parseWikiLinkSource, wikiLinkSourceText } from "../../extensions/wikiLink";
+import { parseWikiLinkSource, wikiLinkSourceText } from "./extension";
 import {
   notePickerItems,
   wikiLinkAttrsAt,
@@ -57,9 +57,6 @@ export function WikiLinkEditor({ ctx, close }: EditorProps) {
     if (!nextTarget) return null;
     return {
       target: nextTarget,
-      // A heading belongs to the old note; retargeting drops it
-      // (source mode can still write a new one explicitly).
-      heading: nextTarget === initial.target ? initial.heading : null,
       alias: alias.trim() ? alias.trim() : null,
     };
   };
@@ -166,7 +163,7 @@ export function WikiLinkEditor({ ctx, close }: EditorProps) {
               if (commit()) close({ focus: "after" });
             }}
           />
-          <p className="text-xs text-muted-foreground">{"[[目标#章节|显示名]]"}</p>
+          <p className="text-xs text-muted-foreground">{"[[目标|显示名]]"}</p>
         </div>
       )}
       {error && (
@@ -184,9 +181,7 @@ export function WikiLinkEditor({ ctx, close }: EditorProps) {
             if (mode === "picker") {
               const attrs = draftAttrs();
               setSource(
-                wikiLinkSourceText(
-                  attrs ?? { target: target.trim(), heading: initial.heading, alias: alias || null },
-                ),
+                wikiLinkSourceText(attrs ?? { target: target.trim(), alias: alias || null }),
               );
               setMode("source");
             } else {

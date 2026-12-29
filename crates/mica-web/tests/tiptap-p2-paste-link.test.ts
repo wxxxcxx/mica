@@ -174,7 +174,7 @@ describe("paste URL over selection", () => {
       content: [
         paragraph([
           text("见"),
-          { type: "wikiLink", attrs: { target: "笔记", heading: null, alias: null } },
+          { type: "wikiLink", attrs: { target: "笔记", alias: null } },
         ]),
       ],
     };

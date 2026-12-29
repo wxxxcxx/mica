@@ -31,6 +31,8 @@ pub enum LinkKind {
 pub struct LinkOccurrence {
     pub kind: LinkKind,
     pub raw_target: String,
+    /// Fragment after `#` in a Markdown link destination (ignored for
+    /// resolution; never produced for Wikilinks, which have no heading links).
     pub heading: Option<String>,
     pub alias: Option<String>,
     pub span: Span,

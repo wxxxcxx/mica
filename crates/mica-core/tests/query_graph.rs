@@ -18,7 +18,7 @@ tags: [rust]
 ---
 # Alpha
 
-Duplicate tag #rust and [[beta#Intro|B Alias]] plus [Beta](beta.md).
+Duplicate tag #rust and [[beta|B Alias]] plus [Beta](beta.md).
 Relative [Gamma](dir/gamma.md), broken [[missing]] and ambiguous [[dup]].
 
 - [x] done task
@@ -152,11 +152,11 @@ fn outgoing_links_reconstructs_every_resolution_kind() {
         OutgoingLink {
             kind: LinkKind::Wiki,
             raw_target: "beta".to_owned(),
-            heading: Some("Intro".to_owned()),
+            heading: None,
             alias: Some("B Alias".to_owned()),
             resolution: LinkResolution::Resolved {
                 target: note_id("beta.md"),
-                heading: Some("Intro".to_owned()),
+                heading: None,
             },
             span: links[0].span,
         }
@@ -197,7 +197,7 @@ fn backlinks_lists_resolved_sources_in_order() {
     assert_eq!(sources, vec!["alpha.md", "alpha.md", "dir/gamma.md"]);
     assert_eq!(links[0].source_title, "Alpha");
     assert_eq!(links[0].raw_target, "beta");
-    assert_eq!(links[0].heading.as_deref(), Some("Intro"));
+    assert_eq!(links[0].heading, None);
     assert_eq!(links[0].alias.as_deref(), Some("B Alias"));
     assert_eq!(links[2].source_title, "Gamma");
     assert_eq!(links[2].raw_target, "beta");

@@ -24,6 +24,10 @@ _Avoid_: header, metadata block
 A `#tag` written in a Note's body outside headings and code.
 _Avoid_: hashtag
 
+**Title**:
+A Note's display name, stored only in its Frontmatter; a Note may carry multiple Aliases, has no status field, and changing its Title never renames the file.
+_Avoid_: filename, status
+
 **Alias**:
 An alternative name declared in a Note's Frontmatter that links may target.
 _Avoid_: nickname
@@ -35,8 +39,12 @@ A first-class Frontmatter visual field holding a Vault-relative image path or UR
 A first-class Frontmatter visual field holding an emoji or Vault-relative asset path for a Note.
 
 **Wikilink**:
-A `[[note]]`-style link in a Note's body, optionally with `#heading` and `|alias`.
-_Avoid_: wiki link, double-bracket link
+A `[[note]]` or `[[note|alias]]` link in a Note's body (Obsidian syntax); heading links are not supported.
+_Avoid_: wiki link, double-bracket link, heading link
+
+**Wiki embed**:
+An Obsidian-style `![[note]]` or `![[asset]]` embedding in a Note's body.
+_Avoid_: transclusion, include
 
 **Markdown link**:
 A relative `[text](note.md)` link in a Note's body pointing at another Note.
@@ -134,9 +142,33 @@ A git commit identifier used to read or restore an earlier version of a Note.
 _Avoid_: snapshot, version number
 
 **Auto-commit**:
-A silent `mica serve` background commit of pending Vault changes after a quiet debounce period, authored as `mica <mica@localhost>`; optional remote pushing is opt-in.
+A silent commit of pending Vault changes after a quiet debounce period, triggered by writes through core (Web, CLI, agent), authored as `mica <mica@localhost>`; optional remote pushing is opt-in.
 
 ## Editing
+
+**Block**:
+A unit of a Note's body as edited in the Web editor (paragraph, heading, list item, table, code block, embed and so on); blocks are an editor-layer reading of the Markdown text, not stored data.
+_Avoid_: node, content block
+
+**Element**:
+A user-visible editable construct of the editor, either block-level (heading, list, table, callout, embed) or inline (wikilink, tag, link, bold); each Element is declared once and every tool and menu renders from that declaration.
+_Avoid_: block type, node kind
+
+**Action**:
+An operation an Element offers on its surfaces (desktop toolbar, More, context menu, mobile sheet), carrying its id, label, icon, placement group and shortcut; every surface renders the same Action.
+_Avoid_: command, menu item
+
+**Callout**:
+A `> [!TYPE]` blockquote rendered as a typed callout box; Mica parses the callout marker itself while the body keeps official Markdown parsing.
+_Avoid_: admonition, alert
+
+**Source mode**:
+The full-Markdown editing fallback of the editor; Notes containing constructs the block editor would corrupt (footnotes, raw HTML, `<details>`) are guarded into it instead of being rewritten.
+_Avoid_: raw mode, code mode
+
+**Reading mode**:
+The page-level view-only mode of the editor, per-Note session state that resets when switching Notes; opening a Note always starts in editing mode, and Reading mode is mutually exclusive with Source mode.
+_Avoid_: preview, read-only mode
 
 **Rename plan**:
 The dry-run description of the link edits and blockers a Note rename would produce.

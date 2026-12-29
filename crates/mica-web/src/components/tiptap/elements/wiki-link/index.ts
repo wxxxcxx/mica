@@ -1,6 +1,6 @@
 // Wikilink element: hand-written atom node (no official Tiptap
 // extension parses `[[target|alias]]`; schema in
-// extensions/wikiLink, assembled by build.ts). Plain click edits
+// ./extension, assembled by build.ts). Plain click edits
 // in the picker popover (target + display name), Mod/middle
 // click and reading click open.
 import { Braces, ExternalLink } from "lucide-react";

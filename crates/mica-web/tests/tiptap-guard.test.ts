@@ -77,10 +77,11 @@ describe("corruption guard missed constructs", () => {
     expect(ids("> [!NOTE]+ Title\n> body")).toContain("foldable-callout");
     expect(ids("> [!NOTE] Title\n> body")).toEqual([]);
   });
-  test("heading-only wikilink and embed", () => {
-    expect(ids("[[#Heading]]")).toContain("heading-only-wikilink");
-    expect(ids("![[#Heading]]")).toContain("heading-only-wikilink");
-    expect(ids("[[Note#Heading]]")).toEqual([]);
+  test("heading wikilinks and embeds are guarded", () => {
+    expect(ids("[[#Heading]]")).toContain("heading-wikilink");
+    expect(ids("![[#Heading]]")).toContain("heading-wikilink");
+    expect(ids("[[Note#Heading]]")).toContain("heading-wikilink");
+    expect(ids("[[Note|alias]]")).toEqual([]);
   });
   test("inline footnote and reference links", () => {
     expect(ids("text ^[inline note]")).toContain("inline-footnote");

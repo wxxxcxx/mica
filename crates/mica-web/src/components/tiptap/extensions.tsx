@@ -5,45 +5,52 @@
 // parse / render hooks are the prototype's, unchanged in behaviour; the
 // round-trip suite in tests/tiptap-roundtrip.test.ts pins them.
 //
-// Implementation lives in ./extensions/ split by block; this entry
-// re-exports the public surface so existing imports keep working.
+// Element-owned extensions live in ./elements/<name>/extension.*
+// (with their element definition, editor and view); ./extensions/
+// keeps only cross-element plugins (completion, read-only guard).
+// This entry re-exports the public surface so existing imports keep
+// working.
 export {
   EXTERNAL_RELOAD_META,
   READONLY_TOGGLE_META,
   makeReadOnlyGuard,
   useReadOnlyTick,
 } from "./extensions/readOnlyGuard";
-export { makeWikiLink, parseWikiLinkSource, wikiLinkClickOpens, wikiLinkSourceText } from "./extensions/wikiLink";
+export { makeWikiLink, parseWikiLinkSource, wikiLinkClickOpens, wikiLinkSourceText } from "./elements/wiki-link/extension";
 export {
   makeWikiEmbed,
   parseWikiEmbedAlias,
   wikiEmbedAliasParts,
-} from "./extensions/wikiEmbed";
-export { makeCallout } from "./extensions/callout";
-export { makeTaskItem } from "./extensions/taskItem";
+} from "./elements/wiki-embed/extension";
+export { makeCallout } from "./elements/callout/extension";
+export { makeTaskItem } from "./elements/list/taskItem";
 export {
   makeBulletList,
   makeListItem,
   makeOrderedList,
   makeTaskList,
-} from "./extensions/lists";
-export { MicaHardBreak, makeParagraph, makeTable } from "./extensions/core";
+} from "./elements/list/extension";
+export { MicaHardBreak } from "./elements/hard-break/extension";
+export { makeParagraph } from "./elements/paragraph/extension";
+export { makeTable } from "./elements/table/extension";
 export {
   INLINE_MATH_INPUT_RE,
   isInlineMathLatex,
-  makeBlockMath,
   makeInlineMath,
-} from "./extensions/math";
-export { MicaLink, makeMicaImage } from "./extensions/linkImage";
-export { makeLinkCard } from "./extensions/linkCard";
-export { makeToc } from "./extensions/toc";
+} from "./elements/inline-math/extension";
+export { makeBlockMath } from "./elements/block-math/extension";
+export { MicaLink } from "./elements/link/extension";
+export { makeMicaImage } from "./elements/image/extension";
+export { makeLinkCard } from "./elements/link-card/extension";
+export { makeToc } from "./elements/toc/extension";
+export { makeMermaidGuard } from "./elements/mermaid/extension";
 export {
   makeTagDecoration,
   scanTagDecorations,
   tagClickOpens,
   tagRangeAtSelection,
   type TagRangeAt,
-} from "./extensions/tagDecoration";
+} from "./elements/tag/extension";
 export {
   completionAllowed,
   completionMatcher,

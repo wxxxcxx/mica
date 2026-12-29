@@ -20,3 +20,5 @@
 - 0018 Notion-style block editor
 - 0019 Tiptap migration
 - 0020 TanStack Router file routes
+- 0021 Element extension framework
+- 0022 Official UI components and Tailwind-only styling

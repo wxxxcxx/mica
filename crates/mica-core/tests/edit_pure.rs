@@ -494,38 +494,24 @@ fn rewrite_in(
 }
 
 #[test]
-fn rewrite_wiki_link_preserves_heading_alias_and_whitespace() {
+fn rewrite_wiki_link_preserves_alias_and_whitespace() {
     assert_eq!(
         rewrite_in("See [[note]] here.", "[[note]]", LinkKind::Wiki, "other").unwrap(),
         "See [[other]] here."
     );
     assert_eq!(
         rewrite_in(
-            "[[note#Heading|Alias]]",
-            "[[note#Heading|Alias]]",
+            "[[ note |Alias ]]",
+            "[[ note |Alias ]]",
             LinkKind::Wiki,
             "target"
         )
         .unwrap(),
-        "[[target#Heading|Alias]]"
-    );
-    assert_eq!(
-        rewrite_in(
-            "[[ note #Heading|Alias ]]",
-            "[[ note #Heading|Alias ]]",
-            LinkKind::Wiki,
-            "target"
-        )
-        .unwrap(),
-        "[[ target #Heading|Alias ]]"
+        "[[ target |Alias ]]"
     );
     assert_eq!(
         rewrite_in("[[note|label]]", "[[note|label]]", LinkKind::Wiki, "n").unwrap(),
         "[[n|label]]"
-    );
-    assert_eq!(
-        rewrite_in("[[note#part]]", "[[note#part]]", LinkKind::Wiki, "n").unwrap(),
-        "[[n#part]]"
     );
 }
 
@@ -613,7 +599,7 @@ fn rewrite_link_rejects_bad_spans_and_syntax() {
 
 #[test]
 fn multiple_link_rewrites_via_apply_span_edits_keep_offsets() {
-    let content = "A [[one]] B [two](two.md) C [[three#h|alias]]";
+    let content = "A [[one]] B [two](two.md) C [[three|alias]]";
     let links = parse_note(note_id("links.md"), content, None).links;
     assert_eq!(links.len(), 3);
     let targets = ["wiki-one", "md-two.md", "wiki-three"];
@@ -633,7 +619,7 @@ fn multiple_link_rewrites_via_apply_span_edits_keep_offsets() {
     let out = apply_span_edits(content, &edits).unwrap();
     assert_eq!(
         out,
-        "A [[wiki-one]] B [two](md-two.md) C [[wiki-three#h|alias]]"
+        "A [[wiki-one]] B [two](md-two.md) C [[wiki-three|alias]]"
     );
 }
 

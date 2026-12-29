@@ -17,7 +17,7 @@
 import type { Editor, JSONContent } from "@tiptap/core";
 import { DOMParser as PmDomParser } from "@tiptap/pm/model";
 import { TextSelection } from "@tiptap/pm/state";
-import { cellSelectionInfo, pasteTsvIntoTable } from "./tablesel";
+import { cellSelectionInfo, pasteTsvIntoTable } from "./elements/table/tablesel";
 
 // ------------------------------------------------------------------- TSV
 

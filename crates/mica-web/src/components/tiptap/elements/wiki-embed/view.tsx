@@ -1,10 +1,10 @@
 import { File as FileIcon } from "lucide-react";
-import { fileKindLabel, formatBytes } from "../missing";
-import { decideEmbedTap, useTapTracker } from "../tapmodel";
-import { useReadOnlyTick } from "./readOnlyGuard";
-import type { EditorHostRef } from "../host";
-import { ImageTools, CaptionInput, EmbedResizeHandles } from "./imageTools";
-import { IMAGE_EXT } from "./shared";
+import { fileKindLabel, formatBytes } from "../../missing";
+import { decideEmbedTap, useTapTracker } from "../../tapmodel";
+import { useReadOnlyTick } from "../../extensions/readOnlyGuard";
+import type { EditorHostRef } from "../../host";
+import { ImageTools, CaptionInput, EmbedResizeHandles } from "../shared/imageTools";
+import { IMAGE_EXT } from "../shared/wiki";
 import { resolveAssetPath } from "@/lib/assetResolve";
 import { tr } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
@@ -87,9 +87,6 @@ export function WikiEmbedView({ node, hostRef, updateAttributes, selected, edito
     <WikiEmbedMedia node={node} hostRef={hostRef} editor={editor} getPos={getPos} selected={selected} />
   );
 }
-
-/** Side handles that write the Obsidian `|width` convention. Overlay only:
- *  they never affect layout (size-stability constraint). */
 
 function WikiEmbedMedia({
   node,
@@ -351,16 +348,3 @@ function WikiEmbedMedia({
     </NodeViewWrapper>
   );
 }
-
-/**
- * Split an image embed's alias parts into caption + size.
- *
- * Approved syntax (Obsidian-compatible): `![[img|400]]` is width,
- * `![[img|图注|400]]` is caption + width, `![[img|400x300]]` is
- * width×height. A lone numeric part is therefore always a width,
- * which left a purely numeric caption ("2024") inexpressible: it was
- * silently reinterpreted as a 2024px width. The explicit terminator
- * `![[img|2024|]]` (trailing empty part) now means "caption, no
- * size", and rendering a numeric caption without a size emits that
- * form, so the caption survives the round-trip as a caption.
- */

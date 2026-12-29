@@ -41,8 +41,9 @@ import {
   selectionMenuShouldShow,
   type BlockMenuActions,
 } from "./menus";
-import { TableOverlay } from "./tableui";
-import { FoldOverlay, ListItemOverlay } from "./overlays";
+import { TableOverlay } from "./elements/table/overlay";
+import { FoldOverlay } from "./elements/toggle-heading/overlay";
+import { ListItemOverlay } from "./elements/list/overlay";
 import {
   blockAt,
   blockMarkdown,
@@ -233,7 +234,7 @@ export function TiptapEditor({ host }: { host: EditorHost }) {
               fresh.pos,
               fresh.pos + fresh.node.nodeSize,
               editor.schema.nodes.paragraph.create(null, [
-                editor.schema.nodes.wikiLink.create({ target, heading: null, alias: null }),
+                editor.schema.nodes.wikiLink.create({ target, alias: null }),
               ]),
             ),
           );

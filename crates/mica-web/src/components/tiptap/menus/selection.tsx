@@ -21,8 +21,8 @@ import { tr } from "@/lib/i18n";
 import { useTranslation } from "@/app/preferences";
 import { useToast } from "@/lib/toast";
 import { normalizeLinkHref } from "@/lib/linkSafety";
-import { cellSelectionInfo } from "../tablesel";
-import { tagRangeAtSelection } from "../extensions/tagDecoration";
+import { cellSelectionInfo } from "../elements/table/tablesel";
+import { tagRangeAtSelection } from "../elements/tag/extension";
 import { tableAt } from "../blockops";
 import type { EditorHost } from "../host";
 import { Button } from "../../ui/button";
@@ -366,7 +366,7 @@ export function SelectionToolbar({ editor, host }: { editor: Editor; host: Edito
                   .deleteRange({ from, to })
                   .insertContent({
                     type: "wikiLink",
-                    attrs: { target, heading: null, alias: label && label !== stem ? label : null },
+                    attrs: { target, alias: label && label !== stem ? label : null },
                   })
                   .run();
                 setLinkMode(false);

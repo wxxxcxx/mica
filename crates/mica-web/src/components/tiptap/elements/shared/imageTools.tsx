@@ -1,9 +1,9 @@
 // Image overlay tools shared by wiki-embed and Markdown images:
 // caption / replace / download / full-screen, caption editor, resize handles.
-import { Button } from "../../ui/button";
-import { Input } from "../../ui/input";
-import { Tooltip, TooltipContent, TooltipTrigger } from "../../ui/tooltip";
-import type { EditorHost } from "../host";
+import { Button } from "../../../ui/button";
+import { Input } from "../../../ui/input";
+import { Tooltip, TooltipContent, TooltipTrigger } from "../../../ui/tooltip";
+import type { EditorHost } from "../../host";
 import { tr } from "@/lib/i18n";
 import { useTranslation } from "@/app/preferences";
 import type { Editor } from "@tiptap/core";

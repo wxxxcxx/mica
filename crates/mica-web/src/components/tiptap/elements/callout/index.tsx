@@ -1,6 +1,6 @@
 // Callout: the reference custom element. Tiptap ships no callout
 // node, so the schema/Markdown tokenizer is hand-written
-// (extensions/callout.tsx) — everything else about it lives here
+// (./extension.tsx) — everything else about it lives here
 // like every other element: kind actions (type / emoji), click
 // policy and the editor popover the NodeView renders. Type and
 // emoji changes are setNodeMarkup transactions on the block's
