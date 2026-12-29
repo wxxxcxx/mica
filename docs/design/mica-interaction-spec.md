@@ -310,7 +310,7 @@ the same editing-first policy and get no hover toolbar:
 
 | Action | Behaviour |
 |---|---|
-| Editing plain click | Selects the atom only; **never navigates**, so clicking a note link while writing cannot lose the editing position |
+| Editing plain click | Expands the atom to its `[[target|alias]]` source in an inline input for editing (Enter/blur commits, Esc cancels, empty target reverts); **never navigates**, so clicking a note link while writing cannot lose the editing position |
 | Editing Mod-click (Cmd/Ctrl) / middle click | Opens the note (unresolved target prompts before creating) |
 | Editing touch tap | First tap selects, second tap opens (no modifier on touch) |
 | Reading plain click / tap | Opens the note directly |

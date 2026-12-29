@@ -16,7 +16,7 @@ import {
   wikiNoteKeys,
 } from "../src/lib/wikiResolve";
 import { decideEmbedTap, type EmbedTapKind } from "../src/components/tiptap/tapmodel";
-import { wikiLinkClickOpens } from "../src/components/tiptap/extensions";
+import { parseWikiLinkSource, wikiLinkClickOpens, wikiLinkSourceText } from "../src/components/tiptap/extensions";
 import { normalizeLinkCardUrl } from "../src/lib/linkSafety";
 
 const notes = [
@@ -94,7 +94,7 @@ describe("wikiLinkClickOpens policy", () => {
   const editing = { readOnly: false, touch: false, wasSelected: false };
   const reading = { readOnly: true, touch: false, wasSelected: false };
 
-  test("editing: plain click only selects, never navigates", () => {
+  test("editing: plain click edits inline, never navigates", () => {
     expect(wikiLinkClickOpens({ button: 0, detail: 1 }, editing)).toBe(false);
     // Even when the atom was already selected, a mouse click stays.
     expect(wikiLinkClickOpens({ button: 0, detail: 1 }, { ...editing, wasSelected: true })).toBe(false);
@@ -186,5 +186,42 @@ describe("wikilink alias parsing (display text vs target)", () => {
     expect(node?.type).toBe("wikiEmbed");
     expect(node?.attrs?.target).toBe("paper.pdf");
     expect(node?.attrs?.alias).toBe("说明");
+  });
+});
+
+describe("wikilink inline source editing", () => {
+  test("source text round-trips target, heading, and alias", () => {
+    const attrs = { target: "folder/笔记", heading: null, alias: "显示" };
+    expect(wikiLinkSourceText(attrs)).toBe("[[folder/笔记|显示]]");
+    expect(parseWikiLinkSource("[[folder/笔记|显示]]")).toEqual(attrs);
+    expect(parseWikiLinkSource("[[笔记#章节]]")).toEqual({
+      target: "笔记",
+      heading: "章节",
+      alias: null,
+    });
+  });
+
+  test("edited draft commits new target/alias; brackets optional", () => {
+    expect(parseWikiLinkSource("[[新笔记|新显示]]")).toEqual({
+      target: "新笔记",
+      heading: null,
+      alias: "新显示",
+    });
+    expect(parseWikiLinkSource("新笔记")).toEqual({
+      target: "新笔记",
+      heading: null,
+      alias: null,
+    });
+    expect(parseWikiLinkSource("[[ 笔记 | 别名 ]]")).toEqual({
+      target: "笔记",
+      heading: null,
+      alias: "别名",
+    });
+  });
+
+  test("empty target refuses so the edit reverts", () => {
+    expect(parseWikiLinkSource("[[]]")).toBeNull();
+    expect(parseWikiLinkSource("[[|只有别名]]")).toBeNull();
+    expect(parseWikiLinkSource("")).toBeNull();
   });
 });

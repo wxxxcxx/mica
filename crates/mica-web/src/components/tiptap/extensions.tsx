@@ -13,7 +13,7 @@ export {
   makeReadOnlyGuard,
   useReadOnlyTick,
 } from "./extensions/readOnlyGuard";
-export { makeWikiLink, wikiLinkClickOpens } from "./extensions/wikiLink";
+export { makeWikiLink, parseWikiLinkSource, wikiLinkClickOpens, wikiLinkSourceText } from "./extensions/wikiLink";
 export {
   makeWikiEmbed,
   parseWikiEmbedAlias,
