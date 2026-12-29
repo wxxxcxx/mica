@@ -507,7 +507,11 @@ function officialMenuChildren(children: ReactNode): ReactNode {
     const className = element.props.className ?? "";
     if (element.type === "button" && className.split(/\s+/).includes("menu-item")) {
       const classes = className.split(/\s+/).filter(Boolean);
+      // asChild renders a <button>, which shrinks to its content unlike
+      // the default DropdownMenuItem div: force full-row width so the
+      // highlight spans the menu and trailing counts (ml-auto) align right.
       const rest = classes.filter((c) => !["menu-item", "danger", "active"].includes(c));
+      rest.push("w-full", "text-left");
       if (classes.includes("active")) rest.push("bg-accent", "font-semibold");
       return (
         <DropdownMenuItem

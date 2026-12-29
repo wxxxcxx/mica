@@ -110,7 +110,6 @@ export function ElementOverlay({ editor, host }: { editor: Editor; host: EditorH
   };
 
   useEffect(() => {
-    const dom = editor.view.dom;
     const onRequest = (event: Event) => {
       const detail = (event as CustomEvent<ElementEditRequest>).detail;
       if (detail) open(detail);
@@ -145,7 +144,21 @@ export function ElementOverlay({ editor, host }: { editor: Editor; host: EditorH
       }
       bump();
     };
-    dom.addEventListener(ELEMENT_EDIT_EVENT, onRequest);
+    // This overlay can mount before EditorContent creates the view
+    // (editor instance exists, view.dom throws until mount): bind on
+    // the mount event in that case instead of crashing the tree.
+    let editorDom: HTMLElement | null = null;
+    const bindEditorDom = () => {
+      if (editorDom) return;
+      try {
+        editorDom = editor.view.dom;
+      } catch {
+        return;
+      }
+      editorDom.addEventListener(ELEMENT_EDIT_EVENT, onRequest);
+    };
+    bindEditorDom();
+    if (!editorDom) editor.on("mount", bindEditorDom);
     editor.on("transaction", onTransaction);
     editor.on("selectionUpdate", bump);
     editor.on("focus", bump);
@@ -153,7 +166,8 @@ export function ElementOverlay({ editor, host }: { editor: Editor; host: EditorH
     window.addEventListener("resize", bump);
     document.addEventListener("scroll", bump, true);
     return () => {
-      dom.removeEventListener(ELEMENT_EDIT_EVENT, onRequest);
+      editor.off("mount", bindEditorDom);
+      editorDom?.removeEventListener(ELEMENT_EDIT_EVENT, onRequest);
       editor.off("transaction", onTransaction);
       editor.off("selectionUpdate", bump);
       editor.off("focus", bump);

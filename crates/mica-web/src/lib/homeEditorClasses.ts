@@ -110,14 +110,15 @@ export const favIconClass =
 export const favTitleClass = "f-title font-semibold";
 export const favTimeClass = "f-t text-[12px] text-[var(--muted-foreground)]";
 
-// .home .index-card beat _shell .index-card on margin/radius/padding,
-// and its margin:0 also beat .home-index-card/.home-health-card
-// margin-top (higher specificity), so the cards sit flush.
+// .home .index-card beat _shell .index-card on margin/radius/padding.
+// The design's inline margin-top on the two rail cards (16px / 12px)
+// is kept so they don't sit flush against the favorites list.
 const homeIndexCardBase =
-  "index-card mx-0! mt-0! mb-0! rounded-[10px]! px-[11px]! py-[9px]!";
-export const homeIndexCardClass = `${homeIndexCardBase} home-index-card`;
+  "index-card mx-0! mb-0! rounded-[10px]! px-[11px]! py-[9px]!";
+export const homeIndexCardClass =
+  `${homeIndexCardBase} mt-4! home-index-card`;
 export const homeHealthCardClass =
-  `${homeIndexCardBase} health-card home-health-card cursor-pointer`;
+  `${homeIndexCardBase} mt-3! health-card home-health-card cursor-pointer`;
 
 export const homeIndexRowClass =
   "row flex items-center gap-1.5 text-[12.5px]";
