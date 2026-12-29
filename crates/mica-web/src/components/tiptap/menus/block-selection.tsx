@@ -3,7 +3,7 @@
 // interacting with editor-owned surfaces.
 import { useEffect, useState } from "react";
 import { type Editor } from "@tiptap/core";
-import { Copy, MoreHorizontal, Repeat2, Trash2 } from "lucide-react";
+import { Ellipsis, Repeat2 } from "lucide-react";
 import { tr } from "@/lib/i18n";
 import { useTranslation } from "@/app/preferences";
 import {
@@ -14,12 +14,7 @@ import {
 } from "../../ui/dropdown-menu";
 import { canTurnInto, canTurnIntoBlocks, turnInto } from "../blockops";
 import type { EditorHost } from "../host";
-import {
-  clearBlockSelection,
-  deleteSelectedBlocks,
-  duplicateSelectedBlocks,
-  selectedBlocks,
-} from "../selection";
+import { clearBlockSelection, selectedBlocks } from "../selection";
 import { isNodeRangeSelection } from "@tiptap/extension-node-range";
 import { Button } from "../../ui/button";
 import { type BlockMenuActions, BlockMenuItems } from "./block-menu";
@@ -61,11 +56,11 @@ export function pointerDownKeepsBlockSelection(
 
 /**
  * Floating toolbar for a block-range selection (AFFiNE Flag.Block
- * toolbar): the grip click only selects, operations live here.
- * Turn-into (single block), duplicate and delete act directly; the
- * full block menu (cut/copy/paste, move, source, table/code/image
- * entries) stays reachable under More, reusing BlockMenuItems so no
- * menu function is lost in the grip-click change. Overlay only —
+ * toolbar, spec U6/6.8): the grip click only selects, operations
+ * live here. Turn into is the one direct action; Copy / Duplicate /
+ * Delete and everything else (cut/paste, move, source, table/code/
+ * image/list entries) sit under More, reusing BlockMenuItems'
+ * "more" surface so no menu function is lost. Overlay only —
  * absolute inside the wrap, never changes block layout.
  */
 export function BlockSelectionToolbar({
@@ -189,41 +184,18 @@ export function BlockSelectionToolbar({
           </DropdownMenuContent>
         </DropdownMenu>
       )}
-      <Button
-        type="button"
-        variant="ghost"
-        size="sm"
-        className="h-8 gap-1 px-2"
-        aria-label={tr(lang, "复制块", "Duplicate block")}
-        onMouseDown={keepSelection}
-        onClick={() => duplicateSelectedBlocks(editor)}
-      >
-        <Copy className="size-4" />
-        {tr(lang, "复制", "Duplicate")}
-      </Button>
-      <Button
-        type="button"
-        variant="ghost"
-        size="sm"
-        className="h-8 gap-1 px-2 text-destructive"
-        aria-label={tr(lang, "删除块", "Delete block")}
-        onMouseDown={keepSelection}
-        onClick={() => deleteSelectedBlocks(editor)}
-      >
-        <Trash2 className="size-4" />
-        {tr(lang, "删除", "Delete")}
-      </Button>
       <DropdownMenu modal={false}>
         <DropdownMenuTrigger asChild>
           <Button
             type="button"
             variant="ghost"
-            size="icon-sm"
-            className="h-8 w-8"
+            size="sm"
+            className="h-8 gap-1 px-2"
             aria-label={tr(lang, "更多块操作", "More block actions")}
             onMouseDown={keepSelection}
           >
-            <MoreHorizontal className="size-4" />
+            <Ellipsis className="size-4" />
+            {tr(lang, "更多", "More")}
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" side="bottom" className="mica-block-sheet">
@@ -233,6 +205,7 @@ export function BlockSelectionToolbar({
             host={host}
             actions={actions}
             variant="dropdown"
+            surface="more"
           />
         </DropdownMenuContent>
       </DropdownMenu>
