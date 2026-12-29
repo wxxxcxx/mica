@@ -89,6 +89,7 @@ import {
   pasteBlock,
   pasteFromClipboard,
   runTurnIntoBlocks,
+  selectOnceRef,
 } from "./shared";
 import { type SlashEntry, runSlash, slashContextAt } from "./slash";
 
@@ -593,6 +594,7 @@ export function MobileToolbar({
         <div className="mica-mobile-link-row">
           <Input
             autoFocus
+            ref={selectOnceRef}
             value={linkUrl}
             className="h-11 min-w-0 flex-1 text-base"
             placeholder={tr(lang, "链接 URL 或笔记名", "URL or note name")}

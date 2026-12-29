@@ -29,6 +29,7 @@ import { Separator } from "../../ui/separator";
 import { ToggleGroup, ToggleGroupItem } from "../../ui/toggle-group";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../../ui/tooltip";
 import { MotionIn, TipButton } from "../official";
+import { selectOnceRef } from "./shared";
 
 /**
  * True when the selection contains an inline atom that cannot carry
@@ -285,6 +286,7 @@ export function SelectionToolbar({ editor, host }: { editor: Editor; host: Edito
         <div className="mica-sel-toolbar" role="toolbar" style={{ transform: toolbarShift }}>
           <Input
             autoFocus
+            ref={selectOnceRef}
             value={linkUrl}
             className="h-8 w-52"
             placeholder={tr(lang, "链接 URL 或笔记名", "URL or note name")}
@@ -305,9 +307,13 @@ export function SelectionToolbar({ editor, host }: { editor: Editor; host: Edito
                   );
                 } else {
                   setLinkMode(false);
+                  editor.chain().focus().run();
                 }
               } else if (event.key === "Escape") {
+                // Refocus: unmounting the input otherwise drops
+                // focus on <body> and the selection is stranded.
                 setLinkMode(false);
+                editor.chain().focus().run();
               }
               // preventDefault matters: applying refocuses the editor
               // synchronously, so an unprevented Enter would then

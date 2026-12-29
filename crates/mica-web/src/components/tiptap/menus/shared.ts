@@ -37,6 +37,19 @@ export const TURN_INTO: { id: TurnIntoId; zh: string; en: string; icon: LucideIc
   { id: "table", icon: Table2, zh: "表格", en: "Table" },
 ];
 
+/**
+ * Ref callback for link-edit inputs: select the prefilled URL once
+ * on open so typing replaces it (AFFiNE/Notion edit behaviour; a
+ * caret at the end appends instead). The dataset guard keeps
+ * re-renders from re-selecting while the user types.
+ */
+export function selectOnceRef(el: HTMLInputElement | null): void {
+  if (el && !el.dataset.micaSelected) {
+    el.dataset.micaSelected = "1";
+    el.select();
+  }
+}
+
 /** Resolves true only when the text actually reached the clipboard. */
 export async function copyText(text: string): Promise<boolean> {
   if (!navigator.clipboard?.writeText) {

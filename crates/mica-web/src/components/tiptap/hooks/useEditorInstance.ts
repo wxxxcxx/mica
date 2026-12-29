@@ -11,9 +11,23 @@ import { createDebounced } from "@/lib/debounce";
 import { usePreferences } from "@/app/preferences";
 import type { EditorHost } from "../host";
 import { readingLinkAction } from "@/lib/readingMode";
+import {
+  isDuplicateReadingOpen,
+  type ReadingOpenStamp,
+} from "../linkhover";
 import { buildExtensions } from "../build";
 import { insertPaste } from "../paste";
 import { blockAt, dropBoundary, insertBlocksCopy } from "../blockops";
+
+/** Claim a repeat click on a reading-mode anchor so its native
+ *  target=_blank navigation cannot fire a second tab. */
+function claimReadingAnchor(readOnly: boolean, event: MouseEvent): boolean {
+  if (!readOnly) return false;
+  const anchor = (event.target as HTMLElement).closest?.("a[href]");
+  return Boolean(
+    anchor && !anchor.closest(".mica-link-card-wrap, .mica-file-card"),
+  );
+}
 
 export type UseEditorInstanceOptions = {
   host: EditorHost;
@@ -28,6 +42,9 @@ export function useEditorInstance(options: UseEditorInstanceOptions) {
   // editor.
   const hostRef = useRef<EditorHost>(host);
   hostRef.current = host;
+  // Last reading-mode link open, for de-duplicating ProseMirror's
+  // double dispatch of one touch tap (see isDuplicateReadingOpen).
+  const readingOpenRef = useRef<ReadingOpenStamp | null>(null);
   // The live editor instance. useEditor options are captured when the
   // editor is created, so callbacks inside them must reach the current
   // editor through this ref — closing over the render-scope `editor`
@@ -84,17 +101,36 @@ export function useEditorInstance(options: UseEditorInstanceOptions) {
           if (!hostRef.current.session.readOnly) return false;
           const anchor = (event.target as HTMLElement).closest?.("a[href]");
           if (!anchor || anchor.closest(".mica-link-card-wrap, .mica-file-card")) return false;
-          const action = readingLinkAction(anchor.getAttribute("href") ?? "");
+          const href = anchor.getAttribute("href") ?? "";
+          const action = readingLinkAction(href);
+          // Every anchor click is claimed, inert ones included:
+          // returning false let the anchor's native target=_blank
+          // navigation fire, so a #fragment, a relative attachment
+          // or an unsafe href (rendered empty) opened a duplicate
+          // or broken tab instead of staying put.
+          if (action.kind === "none") return true;
+          const stamp: ReadingOpenStamp = {
+            href,
+            x: event.clientX,
+            y: event.clientY,
+            at: performance.now(),
+          };
+          if (isDuplicateReadingOpen(readingOpenRef.current, stamp)) return true;
+          readingOpenRef.current = stamp;
           if (action.kind === "external") {
             window.open(action.href, "_blank", "noopener,noreferrer");
-            return true;
-          }
-          if (action.kind === "note") {
+          } else {
             hostRef.current.ui.openWiki(action.target, false);
-            return true;
           }
-          return false;
+          return true;
         },
+        // A double/triple click's first click already followed the
+        // link; without claiming these, the anchor's native
+        // navigation opened a second tab on the repeat click.
+        handleDoubleClick: (_view, _pos, event) =>
+          claimReadingAnchor(hostRef.current.session.readOnly, event),
+        handleTripleClick: (_view, _pos, event) =>
+          claimReadingAnchor(hostRef.current.session.readOnly, event),
         handlePaste: (_view, event) => {
           // Shared with the block menu's Paste item (see ./paste):
           // code/math pastes literal, table cells take inline content
