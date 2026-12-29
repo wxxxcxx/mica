@@ -559,6 +559,17 @@
   color: var(--muted-foreground); cursor: pointer; padding: 0;
 }
 .mica-list-item-tools button:hover { color: var(--foreground); background: var(--muted); }
+/* List-item drag handle: pointer capture owns the gesture, so the
+   browser must not turn it into a scroll (touch) or text drag. */
+.mica-list-item-tools .mica-list-item-grip { cursor: grab; touch-action: none; }
+.mica-list-item-tools .mica-list-item-grip:active { cursor: grabbing; }
+/* Drop indicator for list-item drag reorder: overlay only, the
+   document (and therefore layout) changes once, on drop. */
+.mica-list-drop-indicator {
+  position: absolute; height: 2px; z-index: 21;
+  background: var(--primary, #2383e2); border-radius: 1px;
+  pointer-events: none;
+}
 /* Matches the 10px add-row / add-column bars and sits at their
    intersection; z-index keeps it above those bars in the overlapping
    corner so the resize drag is reachable. */

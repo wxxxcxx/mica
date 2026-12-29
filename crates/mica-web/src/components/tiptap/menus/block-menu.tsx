@@ -18,11 +18,10 @@
 // tablesel.ts. No action is dropped — only regrouped.
 import { type Editor } from "@tiptap/core";
 import {
-  AlignCenter, AlignLeft, AlignRight, ArrowDown, ArrowUp, ClipboardPaste,
-  Code2, Copy, CopyPlus, Download, Ellipsis, Eraser, FileCode2, FilePlus2,
-  Image as ImageIcon, IndentDecrease, IndentIncrease, List, ListOrdered,
-  ListPlus, Maximize2, MoveRight, Paintbrush, Plus, Repeat2, Rows3,
-  Columns3, Scissors, SquarePen, Table2, Trash2, Type,
+  ArrowDown, ArrowUp, ClipboardPaste, Code2, Copy, CopyPlus, Download,
+  Ellipsis, FileCode2, FilePlus2, Image as ImageIcon, List, Maximize2,
+  MoveRight, Paintbrush, Plus, Repeat2, Scissors, SquarePen, Table2,
+  Trash2, Type,
 } from "lucide-react";
 
 import type { EditorHost } from "../host";
@@ -46,26 +45,20 @@ import {
   DropdownMenuSubTrigger,
 } from "../../ui/dropdown-menu";
 import {
-  addListItemAfter,
-  alignTableColumn,
   blockMarkdown,
   canTurnInto,
   canTurnIntoBlocks,
-  clearTableColumn,
-  clearTableRow,
-  currentListItem,
   deleteBlock,
-  deleteListItem,
   duplicateBlock,
-  duplicateTableColumn,
-  duplicateTableRow,
   imageInBlock,
   insertParagraphAfter,
   moveBlock,
-  tableAt,
   turnInto,
   type BlockRef,
 } from "../blockops";
+import { childrenDescriptorFor } from "../registry/children";
+import { calloutExtension } from "../registry/callout";
+import { ElementActionItems } from "./element-actions";
 import {
   deleteSelectedBlocks,
   duplicateSelectedBlocks,
@@ -228,62 +221,44 @@ export function BlockMenuItems({
   const hasKindMenu =
     block.node.type.name === "table" ||
     block.node.type.name === "codeBlock" ||
+    block.node.type.name === "callout" ||
     showImage ||
     isList;
 
   const kindSubmenus = (
     <>
-      {block.node.type.name === "table" && (() => {
-        const selectCell = (row: number, col: number) => {
-          let pos = block.pos + 1;
-          block.node.forEach((rowNode, rowOffset, rowIndex) => {
-            if (rowIndex !== row) return;
-            rowNode.forEach((_cell, cellOffset, colIndex) => {
-              if (colIndex === col) pos = block.pos + 1 + rowOffset + 1 + cellOffset + 2;
-            });
-          });
-          editor.chain().focus().setTextSelection(pos).run();
-          return tableAt(editor);
-        };
-        const atTable = atPos !== undefined ? tableAt(editor, atPos) : null;
-        const cur = atTable && atTable.pos === block.pos ? atTable : tableAt(editor);
-        const row = cur && cur.pos === block.pos ? cur.row : 0;
-        const col = cur && cur.pos === block.pos ? cur.col : 0;
-        const tableRef = { pos: block.pos, node: block.node, row, col };
-        return (
-          <Sub>
-            <SubTrigger><Table2 />{tr(lang, "表格", "Table")}</SubTrigger>
-            <SubContent>
-              <Item onSelect={() => { selectCell(row, col); editor.chain().focus().addRowAfter().run(); }}>
-                <Rows3 />{tr(lang, "在下方插入行", "Insert row below")}
-              </Item>
-              <Item onSelect={() => { selectCell(row, col); editor.chain().focus().addColumnAfter().run(); }}>
-                <Columns3 />{tr(lang, "在右侧插入列", "Insert column right")}
-              </Item>
-              <Sep />
-              <Item onSelect={() => duplicateTableRow(editor, tableRef, row)}><CopyPlus />{tr(lang, "复制行", "Duplicate row")}</Item>
-              <Item onSelect={() => duplicateTableColumn(editor, tableRef, col)}><CopyPlus />{tr(lang, "复制列", "Duplicate column")}</Item>
-              <Item onSelect={() => clearTableRow(editor, tableRef, row)}><Eraser />{tr(lang, "清空行", "Clear row")}</Item>
-              <Item onSelect={() => clearTableColumn(editor, tableRef, col)}><Eraser />{tr(lang, "清空列", "Clear column")}</Item>
-              <Sub>
-                <SubTrigger><AlignLeft />{tr(lang, "列对齐", "Column alignment")}</SubTrigger>
-                <SubContent>
-                  <Item onSelect={() => alignTableColumn(editor, tableRef, col, "left")}><AlignLeft />{tr(lang, "左对齐", "Align left")}</Item>
-                  <Item onSelect={() => alignTableColumn(editor, tableRef, col, "center")}><AlignCenter />{tr(lang, "居中", "Align center")}</Item>
-                  <Item onSelect={() => alignTableColumn(editor, tableRef, col, "right")}><AlignRight />{tr(lang, "右对齐", "Align right")}</Item>
-                </SubContent>
-              </Sub>
-              <Sep />
-              <Item className="text-destructive" onSelect={() => { selectCell(row, col); editor.chain().focus().deleteRow().run(); }}>
-                <Trash2 />{tr(lang, "删除行", "Delete row")}
-              </Item>
-              <Item className="text-destructive" onSelect={() => { selectCell(row, col); editor.chain().focus().deleteColumn().run(); }}>
-                <Trash2 />{tr(lang, "删除列", "Delete column")}
-              </Item>
-            </SubContent>
-          </Sub>
-        );
-      })()}
+      {block.node.type.name === "table" && (
+        <Sub>
+          <SubTrigger><Table2 />{tr(lang, "表格", "Table")}</SubTrigger>
+          <SubContent>
+            <ElementActionItems
+              variant={variant}
+              actions={
+                childrenDescriptorFor("table")?.actions({
+                  editor,
+                  block,
+                  atPos,
+                  surface,
+                }) ?? []
+              }
+            />
+          </SubContent>
+        </Sub>
+      )}
+      {block.node.type.name === "callout" && (
+        <Sub>
+          <SubTrigger>
+            <calloutExtension.icon />
+            {tr(lang, calloutExtension.label.zh, calloutExtension.label.en)}
+          </SubTrigger>
+          <SubContent>
+            <ElementActionItems
+              variant={variant}
+              actions={calloutExtension.actions({ editor, block, atPos, surface })}
+            />
+          </SubContent>
+        </Sub>
+      )}
       {block.node.type.name === "codeBlock" && (
         <Sub>
           <SubTrigger><Code2 />{tr(lang, "代码", "Code")}</SubTrigger>
@@ -347,52 +322,25 @@ export function BlockMenuItems({
           </Sub>
         );
       })()}
-      {isList && (() => {
-        // The item the menu was opened on: right-clicked item first,
-        // then the caret's item in this list, then the first item.
-        // (Previously every entry acted on the caret's item, so
-        // right-clicking another item deleted/edited the wrong one.)
-        const atItem = atPos !== undefined ? currentListItem(editor, atPos) : null;
-        const caretItem = currentListItem(editor);
-        const item =
-          atItem && atItem.listPos === block.pos
-            ? atItem
-            : caretItem && caretItem.listPos === block.pos
-              ? caretItem
-              : currentListItem(editor, block.pos + 2);
-        const itemType = block.node.type.name === "taskList" ? "taskItem" : "listItem";
-        const focusItem = () => {
-          if (item) editor.chain().focus().setTextSelection(item.pos + 2).run();
-        };
-        return (
-          <Sub>
-            <SubTrigger><List />{tr(lang, "列表", "List")}</SubTrigger>
-            <SubContent>
-              <Item onSelect={() => { if (item) addListItemAfter(editor, item); }}>
-                <ListPlus />{tr(lang, "添加列表项", "Add list item")}
-              </Item>
-              {block.node.type.name === "orderedList" && (
-                <Item onSelect={() => actions.onOrderedStart(block)}>
-                  <ListOrdered />{tr(lang, "有序列表起始编号…", "Ordered list start number…")}
-                </Item>
-              )}
-              <Item onSelect={() => { focusItem(); editor.chain().focus().sinkListItem(itemType).run(); }}>
-                <IndentIncrease />{tr(lang, "缩进列表项", "Indent item")}<Shortcut>Tab</Shortcut>
-              </Item>
-              <Item onSelect={() => { focusItem(); editor.chain().focus().liftListItem(itemType).run(); }}>
-                <IndentDecrease />{tr(lang, "取消缩进", "Outdent item")}<Shortcut>⇧Tab</Shortcut>
-              </Item>
-              <Sep />
-              <Item
-                className="text-destructive"
-                onSelect={() => { if (item) deleteListItem(editor, item); }}
-              >
-                <Trash2 />{tr(lang, "删除当前列表项", "Delete current list item")}
-              </Item>
-            </SubContent>
-          </Sub>
-        );
-      })()}
+      {isList && (
+        <Sub>
+          <SubTrigger><List />{tr(lang, "列表", "List")}</SubTrigger>
+          <SubContent>
+            <ElementActionItems
+              variant={variant}
+              actions={
+                childrenDescriptorFor(block.node.type.name)?.actions({
+                  editor,
+                  block,
+                  atPos,
+                  surface,
+                  onOrderedStart: actions.onOrderedStart,
+                }) ?? []
+              }
+            />
+          </SubContent>
+        </Sub>
+      )}
     </>
   );
 
