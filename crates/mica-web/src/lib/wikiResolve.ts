@@ -96,15 +96,16 @@ export function isAttachmentLikeTarget(target: string): boolean {
 export type WikiClickAction =
   | { kind: "note"; path: string }
   | { kind: "asset"; path: string }
-  | { kind: "create"; title: string }
+  | { kind: "missing-note"; title: string }
   | { kind: "missing-asset"; target: string };
 
 /**
  * What clicking a wikilink / note embed does. An unresolved
- * note-like target creates the note (Obsidian parity, embed or
- * not); an unresolved file-like target only reports the missing
- * attachment instead of creating a note named `x.pdf` or opening
- * a dead asset URL.
+ * note-like target is reported as missing so the caller can ask
+ * before creating it (never create silently on click); an
+ * unresolved file-like target only reports the missing attachment
+ * instead of creating a note named `x.pdf` or opening a dead
+ * asset URL.
  */
 export function wikiClickAction(input: {
   notes: readonly WikiNoteRef[];
@@ -117,5 +118,26 @@ export function wikiClickAction(input: {
   const asset = findWikiAttachment(input.attachments, target);
   if (asset) return { kind: "asset", path: asset.path };
   if (isAttachmentLikeTarget(target)) return { kind: "missing-asset", target };
-  return { kind: "create", title: target.replace(/\.md$/i, "") };
+  return { kind: "missing-note", title: target.replace(/\.md$/i, "") };
+}
+
+/**
+ * Draft for the create-missing-note prompt: a path-like target
+ * (`[[folder/note]]`) preselects that folder with the basename as
+ * the title; a bare title falls back to the caller's default folder
+ * (vault root or the current note's folder, per preference).
+ */
+export function missingNoteDraft(
+  title: string,
+  fallbackFolder: string,
+): { title: string; defaultFolder: string } {
+  const clean = title.trim().replace(/^(?:\.\/|\/)+/, "");
+  const slash = clean.lastIndexOf("/");
+  if (slash > 0 && slash < clean.length - 1) {
+    return {
+      title: clean.slice(slash + 1),
+      defaultFolder: clean.slice(0, slash),
+    };
+  }
+  return { title: clean, defaultFolder: fallbackFolder };
 }

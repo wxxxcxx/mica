@@ -1,4 +1,4 @@
-import { useNavigationContext } from "@/app/context";
+import { useNavigationContext, useVaultContext } from "@/app/context";
 import { useTranslation } from "@/app/preferences";
 import { useToast } from "@/lib/toast";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -7,7 +7,8 @@ import { apiClient } from "@/lib/api";
 import type { VaultGraph } from "@/lib/types";
 import { tr } from "@/lib/i18n";
 import { useReducedMotion } from "motion/react";
-import { ConfirmModal } from "@/components/ui";
+import { CreateMissingNoteDialog } from "@/components/CreateMissingNoteDialog";
+import { missingNoteDraft } from "@/lib/wikiResolve";
 import { Badge } from "@/components/ui/badge";
 import { GraphCanvasSkeleton, PillSkeleton, useDelayedSkeleton } from "@/components/LoadingSkeleton";
 import { stepForceLayout, type ForceNodeState } from "@/lib/forceLayout";
@@ -17,6 +18,7 @@ import { Button } from "@/components/ui/button";
 
 export function GraphView() {
   const navigation = useNavigationContext();
+  const vault = useVaultContext();
   const { lang } = useTranslation();
   const onOpenNote = navigation.openNote;
   const onOpenTag = navigation.openTagSearch;
@@ -312,11 +314,15 @@ export function GraphView() {
     event.currentTarget.releasePointerCapture?.(event.pointerId);
   }
 
-  async function createUnresolved() {
+  async function createUnresolved(folder: string) {
     if (!createTarget || creating) return;
     setCreating(true);
     try {
-      const created = await apiClient.createNote({ title: createTarget.title });
+      const draft = missingNoteDraft(createTarget.title, "");
+      const created = await apiClient.createNote({
+        title: draft.title,
+        folder: folder || undefined,
+      });
       setCreateTarget(null);
       onToast(tr(lang, "已创建笔记", "Note created"), "success");
       load();
@@ -470,17 +476,13 @@ export function GraphView() {
         <span><i style={{ background: "var(--brand3)" }} /> {tr(lang, "标签", "Tag")}</span>
         <span className="ml-auto">{tr(lang, "拖拽节点 / 拖拽空白平移 / 滚轮或双指缩放", "Drag nodes · drag canvas to pan · scroll or pinch to zoom")}</span>
       </div>
-      <ConfirmModal
-        open={!!createTarget}
-        title={tr(lang, "创建这篇笔记？", "Create this note?")}
-        message={tr(
-          lang,
-          `「${createTarget?.title ?? ""}」还不存在。创建后，指向它的链接就会连上。`,
-          `“${createTarget?.title ?? ""}” does not exist yet. Creating it will connect the links that point to it.`,
-        )}
-        confirmLabel={creating ? tr(lang, "创建中…", "Creating…") : tr(lang, "创建笔记", "Create note")}
+      <CreateMissingNoteDialog
+        target={createTarget ? missingNoteDraft(createTarget.title, "") : null}
+        folders={vault.folders}
+        folderIcons={vault.folderIcons}
+        busy={creating}
         onClose={() => setCreateTarget(null)}
-        onConfirm={() => void createUnresolved()}
+        onCreate={(folder) => void createUnresolved(folder)}
       />
     </div>
   );

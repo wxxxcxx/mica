@@ -22,6 +22,7 @@ import { ProgressiveBlur } from "@/components/ui/progressive-blur";
 import { Skeleton } from "@/components/ui/skeleton";
 import { HistoryModal } from "@/components/HistoryModal";
 import { NewNoteModal } from "@/components/NewNoteModal";
+import { CreateMissingNoteDialog } from "@/components/CreateMissingNoteDialog";
 import type { SearchScope } from "@/pages/SearchPage";
 import {
   EditorProvider,
@@ -163,6 +164,10 @@ function AppShell() {
     healthCount,
     reindex,
     handleWiki,
+    missingWiki,
+    missingWikiCreating,
+    confirmMissingWiki,
+    cancelMissingWiki,
     logout,
   } = useVaultData({
     editorSelected,
@@ -513,6 +518,15 @@ function AppShell() {
             })
             .catch((err) => toast(err instanceof Error ? err.message : "Create failed", "error"));
         }}
+      />
+
+      <CreateMissingNoteDialog
+        target={missingWiki}
+        folders={folders}
+        folderIcons={folderIcons}
+        busy={missingWikiCreating}
+        onClose={cancelMissingWiki}
+        onCreate={(folder) => void confirmMissingWiki(folder)}
       />
 
       <HistoryModal

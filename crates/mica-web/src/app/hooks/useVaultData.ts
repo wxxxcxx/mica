@@ -24,7 +24,8 @@ import { tr } from "@/lib/i18n";
 import { usePreferences } from "@/app/preferences";
 import { useToast } from "@/lib/toast";
 import { healthIssueCount } from "@/lib/health";
-import { wikiClickAction } from "@/lib/wikiResolve";
+import { missingNoteDraft, wikiClickAction } from "@/lib/wikiResolve";
+import type { MissingNoteTarget } from "@/components/CreateMissingNoteDialog";
 import { LAST_NOTE_KEY } from "./useRouteState";
 
 export type UseVaultDataOptions = {
@@ -235,13 +236,18 @@ export function useVaultData(options: UseVaultDataOptions, injectedStore?: Vault
     }
   }, [invalidateData, lang, reindexing, toast]);
 
+  // Unresolved wikilink awaiting confirmation: clicking one never
+  // creates silently — the dialog asks first and lets the user pick
+  // the folder; cancelling creates nothing and does not navigate.
+  const [missingWiki, setMissingWiki] = useState<MissingNoteTarget | null>(null);
+  const [missingWikiCreating, setMissingWikiCreating] = useState(false);
+
   const handleWiki = useCallback(
     async (target: string, _embed: boolean) => {
       // One resolver for styling, navigation, and embed preview
       // (lib/wikiResolve): a full-path target for an ambiguous
       // stem must open that note, not create a duplicate; an
-      // unresolved note embed creates the note like a wikilink
-      // instead of opening a dead asset URL.
+      // unresolved note target prompts instead of creating.
       const action = wikiClickAction({ notes, attachments, target });
       if (action.kind === "note") {
         openNote(action.path);
@@ -258,17 +264,41 @@ export function useVaultData(options: UseVaultDataOptions, injectedStore?: Vault
         );
         return;
       }
+      const currentDir =
+        selected && selected.includes("/")
+          ? selected.slice(0, selected.lastIndexOf("/"))
+          : "";
+      const fallbackFolder = prefs.newNoteLocation === "current" ? currentDir : "";
+      setMissingWiki(missingNoteDraft(action.title, fallbackFolder));
+    },
+    [attachments, lang, notes, openNote, prefs.newNoteLocation, selected, toast],
+  );
+
+  const confirmMissingWiki = useCallback(
+    async (folder: string) => {
+      if (!missingWiki || missingWikiCreating) return;
+      setMissingWikiCreating(true);
       try {
-        const created = await apiClient.createNote({ title: action.title });
+        const created = await apiClient.createNote({
+          title: missingWiki.title,
+          folder: folder || undefined,
+        });
+        setMissingWiki(null);
         await invalidateData();
         openNote(created.path);
         toast(tr(lang, "已创建链接笔记", "Linked note created"), "success");
       } catch (err) {
         toast(err instanceof Error ? err.message : "Create failed", "error");
+      } finally {
+        setMissingWikiCreating(false);
       }
     },
-    [attachments, invalidateData, lang, notes, openNote, toast],
+    [invalidateData, lang, missingWiki, missingWikiCreating, openNote, toast],
   );
+
+  const cancelMissingWiki = useCallback(() => {
+    if (!missingWikiCreating) setMissingWiki(null);
+  }, [missingWikiCreating]);
 
   const logout = useCallback(async () => {
     if (!(await flushEditor())) return;
@@ -312,6 +342,10 @@ export function useVaultData(options: UseVaultDataOptions, injectedStore?: Vault
     healthCount,
     reindex,
     handleWiki,
+    missingWiki,
+    missingWikiCreating,
+    confirmMissingWiki,
+    cancelMissingWiki,
     logout,
   };
 }

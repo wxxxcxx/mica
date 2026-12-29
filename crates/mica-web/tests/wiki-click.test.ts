@@ -9,6 +9,7 @@ import { fakeHostRef } from "./fakeHost";
 import {
   findWikiAttachment,
   findWikiNote,
+  missingNoteDraft,
   isAttachmentLikeTarget,
   normalizeWikiTarget,
   wikiClickAction,
@@ -60,11 +61,25 @@ describe("wikiClickAction", () => {
     expect(action("folder/笔记")).toEqual({ kind: "note", path: "folder/笔记.md" });
     expect(action("paper.pdf")).toEqual({ kind: "asset", path: "Assets/paper.pdf" });
   });
-  test("unresolved note-like target creates, embed or not", () => {
-    expect(action("新笔记")).toEqual({ kind: "create", title: "新笔记" });
-    expect(action("新笔记.md")).toEqual({ kind: "create", title: "新笔记" });
+  test("unresolved note-like target prompts, never creates silently", () => {
+    expect(action("新笔记")).toEqual({ kind: "missing-note", title: "新笔记" });
+    expect(action("新笔记.md")).toEqual({ kind: "missing-note", title: "新笔记" });
     // A numeric suffix is a note title, not a file extension.
-    expect(action("2025.02")).toEqual({ kind: "create", title: "2025.02" });
+    expect(action("2025.02")).toEqual({ kind: "missing-note", title: "2025.02" });
+  });
+  test("missing-note draft preselects the target folder or the fallback", () => {
+    expect(missingNoteDraft("folder/新笔记", "")).toEqual({
+      title: "新笔记",
+      defaultFolder: "folder",
+    });
+    expect(missingNoteDraft("新笔记", "当前目录")).toEqual({
+      title: "新笔记",
+      defaultFolder: "当前目录",
+    });
+    expect(missingNoteDraft("新笔记", "")).toEqual({
+      title: "新笔记",
+      defaultFolder: "",
+    });
   });
   test("unresolved file-like target reports missing instead of creating/opening dead URL", () => {
     expect(action("missing.pdf")).toEqual({ kind: "missing-asset", target: "missing.pdf" });
