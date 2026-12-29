@@ -16,6 +16,7 @@ import {
   wikiNoteKeys,
 } from "../src/lib/wikiResolve";
 import { decideEmbedTap, type EmbedTapKind } from "../src/components/tiptap/tapmodel";
+import { wikiLinkClickOpens } from "../src/components/tiptap/extensions";
 import { normalizeLinkCardUrl } from "../src/lib/linkSafety";
 
 const notes = [
@@ -86,6 +87,46 @@ describe("wikiClickAction", () => {
     expect(action("missing.png").kind).toBe("missing-asset");
     expect(isAttachmentLikeTarget("a.md")).toBe(false);
     expect(isAttachmentLikeTarget("2024.01")).toBe(false);
+  });
+});
+
+describe("wikiLinkClickOpens policy", () => {
+  const editing = { readOnly: false, touch: false, wasSelected: false };
+  const reading = { readOnly: true, touch: false, wasSelected: false };
+
+  test("editing: plain click only selects, never navigates", () => {
+    expect(wikiLinkClickOpens({ button: 0, detail: 1 }, editing)).toBe(false);
+    // Even when the atom was already selected, a mouse click stays.
+    expect(wikiLinkClickOpens({ button: 0, detail: 1 }, { ...editing, wasSelected: true })).toBe(false);
+    expect(wikiLinkClickOpens({ button: 0, detail: 2 }, editing)).toBe(false);
+  });
+
+  test("editing: Mod-click and middle click open", () => {
+    expect(wikiLinkClickOpens({ button: 0, detail: 1, metaKey: true }, editing)).toBe(true);
+    expect(wikiLinkClickOpens({ button: 0, detail: 1, ctrlKey: true }, editing)).toBe(true);
+    expect(wikiLinkClickOpens({ button: 1 }, editing)).toBe(true);
+  });
+
+  test("reading: plain click/tap opens directly", () => {
+    expect(wikiLinkClickOpens({ button: 0, detail: 1 }, reading)).toBe(true);
+    expect(wikiLinkClickOpens({ button: 0, detail: 1 }, { ...reading, touch: true })).toBe(true);
+  });
+
+  test("touch editing: first tap selects, second tap opens", () => {
+    const touch = { readOnly: false, touch: true, wasSelected: false };
+    expect(wikiLinkClickOpens({ button: 0, detail: 1 }, touch)).toBe(false);
+    expect(wikiLinkClickOpens({ button: 0, detail: 1 }, { ...touch, wasSelected: true })).toBe(true);
+  });
+
+  test("shift/alt selection gestures and right click never navigate", () => {
+    expect(wikiLinkClickOpens({ button: 0, detail: 1, shiftKey: true }, editing)).toBe(false);
+    expect(wikiLinkClickOpens({ button: 0, detail: 1, shiftKey: true }, reading)).toBe(false);
+    expect(wikiLinkClickOpens({ button: 0, detail: 1, altKey: true, metaKey: true }, editing)).toBe(false);
+    expect(wikiLinkClickOpens({ button: 2, detail: 1 }, reading)).toBe(false);
+  });
+
+  test("keyboard activation (detail 0) is explicit and opens", () => {
+    expect(wikiLinkClickOpens({ button: 0, detail: 0 }, editing)).toBe(true);
   });
 });
 

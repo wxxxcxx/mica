@@ -305,13 +305,22 @@ External (Markdown) links (`menus.tsx` `LinkHoverToolbar`,
 | Mod-click (Cmd/Ctrl) / middle click | Opens in a new tab (`noopener,noreferrer`); unsafe schemes (`javascript:` etc.) refuse with a toast |
 | Touch tap | Places the caret; no hover toolbar — the mobile Aa bar edits the link |
 
-Wiki links and link cards keep their own click behaviour and get
-no hover toolbar.
+Wikilinks (`extensions/wikiLink.tsx` `wikiLinkClickOpens`) follow
+the same editing-first policy and get no hover toolbar:
+
+| Action | Behaviour |
+|---|---|
+| Editing plain click | Selects the atom only; **never navigates**, so clicking a note link while writing cannot lose the editing position |
+| Editing Mod-click (Cmd/Ctrl) / middle click | Opens the note (unresolved target prompts before creating) |
+| Editing touch tap | First tap selects, second tap opens (no modifier on touch) |
+| Reading plain click / tap | Opens the note directly |
+| Shift/Alt click | Selection gesture only, either mode; never navigates |
+
+Link cards keep their own click behaviour.
 
 Inline `#tag` (`extensions/tagDecoration.ts` `tagClickOpens`,
 `menus/link-hover.tsx` `TagHoverToolbar`): a tag is editable plain
-text, so it follows the external-link policy above, not the
-wikilink atom policy.
+text, so it follows the external-link policy above.
 
 | Action | Behaviour |
 |---|---|
@@ -350,7 +359,7 @@ was not re-verified for this document.
 | Stationary long-press | — | opens block menu (preserves pre-existing Mica behaviour) | Grip hidden, so menu needs a touch entry |
 | Paragraph Tab indent | indent level on the block model, multiple levels | one level of 2 leading spaces stored as paragraph text; further Tab swallowed | Markdown has no paragraph-indent form: 1-3 leading spaces re-parse as the same paragraph (file-preserved, visible via `white-space: break-spaces`), 4+ becomes an indented code block. External Markdown readers strip the spaces, so the level renders in Mica only (`keymap.ts` `handleTabFallback`) |
 | Link click | opens on plain click (per gap audit B3) | plain click places caret; Mod/middle click or hover Open opens | Editing-first: a click on link text can never lose the editing position; cost is one modifier (`linkhover.ts`) |
-| Inline #tag click | no inline tags (tags are properties) | editing plain click places caret, Mod/middle click or hover/selection open opens the `#tag` search; reading plain click opens it | Same editing-first rule as link text — a tag is plain text, unlike the wikilink atom (`extensions/tagDecoration.ts` `tagClickOpens`) |
+| Inline #tag click | no inline tags (tags are properties) | editing plain click places caret, Mod/middle click or hover/selection open opens the `#tag` search; reading plain click opens it | Same editing-first rule as link text and wikilinks (`extensions/tagDecoration.ts` `tagClickOpens`, `extensions/wikiLink.tsx` `wikiLinkClickOpens`) |
 | Turn into Divider | target offered for any block | empty blocks only | Never discards text to make a rule (`blockops.ts` `dividerNode`) |
 | Batch turn into | applies to the selection | convertible blocks convert, others kept + counted in a toast | Mixed selections stay usable without silent loss (`turnIntoBlocks`) |
 | Data model | AFFiNE block store | plain Markdown files remain the only source of truth | Project invariant; every state above is view/selection state only |
