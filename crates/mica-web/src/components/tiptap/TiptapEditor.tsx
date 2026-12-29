@@ -21,7 +21,7 @@
 // marquee box selection, post-creation synchronisation).
 import { useRef, useState } from "react";
 import { EditorContent, useEditorState, type Editor } from "@tiptap/react";
-import { BubbleMenu, FloatingMenu } from "@tiptap/react/menus";
+import { BubbleMenu } from "@tiptap/react/menus";
 import { DragHandle } from "@tiptap/extension-drag-handle-react";
 import { GripVertical, Plus } from "lucide-react";
 import "katex/dist/katex.min.css";
@@ -48,7 +48,6 @@ import {
   currentBlock,
   ensureMenuSelection,
   insertParagraphAfter,
-  insertSlashBlock,
   revalidateBlock,
   revalidateNode,
   type BlockRef,
@@ -390,7 +389,7 @@ export function TiptapEditor({ host }: { host: EditorHost }) {
                 type="button"
                 variant="ghost"
                 size="icon-xs"
-                className="mica-handle-btn mica-handle-plus h-6 w-[22px] text-muted-foreground transition-[background-color,color,transform] motion-safe:active:scale-90"
+                className="mica-handle-btn mica-handle-plus text-muted-foreground transition-[background-color,color,transform] motion-safe:active:scale-90"
                 aria-label={tr(lang, "插入块", "Insert block")}
                 onPointerDown={() => { gripPressRef.current = null; }}
                 onMouseDown={(event) => event.preventDefault()}
@@ -420,7 +419,7 @@ export function TiptapEditor({ host }: { host: EditorHost }) {
                 type="button"
                 variant="ghost"
                 size="icon-xs"
-                className="mica-handle-btn mica-grip h-6 w-[22px] text-muted-foreground transition-[background-color,color,transform] motion-safe:active:scale-90"
+                className="mica-handle-btn mica-grip text-muted-foreground transition-[background-color,color,transform] motion-safe:active:scale-90"
                 aria-label={tr(lang, "选中块", "Select block")}
                 onPointerDown={(event) => {
                   event.stopPropagation();
@@ -508,27 +507,6 @@ export function TiptapEditor({ host }: { host: EditorHost }) {
           </Tooltip>
         </span>
       </DragHandle>
-
-      <FloatingMenu editor={editor} className="mica-floating-plus">
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-xs"
-              className="mica-floating-plus-btn h-6 w-[22px] text-muted-foreground transition-[background-color,color,transform] motion-safe:active:scale-90"
-              aria-label={tr(lang, "插入块（点击选择块类型）", "Insert block (click to choose a type)")}
-              onMouseDown={(event) => event.preventDefault()}
-              onClick={() => insertSlashBlock(editor)}
-            >
-              <Plus className="size-4" />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent side="top" sideOffset={6}>
-            {tr(lang, "插入块（点击选择块类型）", "Insert block (click to choose a type)")}
-          </TooltipContent>
-        </Tooltip>
-      </FloatingMenu>
 
       <BubbleMenu
         editor={editor}

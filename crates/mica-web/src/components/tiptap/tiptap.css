@@ -188,12 +188,11 @@
 /* Batch 3: handles, menus, table overlay, code/image tools, mobile bar.
    All overlays; no layout space is ever taken (size stability). */
 .mica-drag-handle { z-index: 20; }
-/* Live text selection: the handle (+/grip) and floating + hide so
-   they cannot cover the selection bubble menu or swallow its
-   clicks; collapsing the selection restores them. The bubble menu
-   also sits above the handle layer as a second line of defence. */
-.mica-text-selecting .mica-drag-handle,
-.mica-text-selecting .mica-floating-plus {
+/* Live text selection: the handle (+/grip) hides so it cannot
+   cover the selection bubble menu or swallow its clicks;
+   collapsing the selection restores it. The bubble menu also sits
+   above the handle layer as a second line of defence. */
+.mica-text-selecting .mica-drag-handle {
   opacity: 0 !important;
   pointer-events: none !important;
 }
@@ -216,6 +215,11 @@
   width: 34px; height: 28px; transform: translateY(-50%);
   pointer-events: none;
 }
+/* 22x24 handle buttons (+ and grip): sized here, not by utilities —
+   the Button icon-xs variant already sets size-6, and stacking
+   h-6/w-[22px] on top left the winner to stylesheet order. This
+   unlayered rule beats the layered size-6 utility. */
+.mica-handle-btn { width: 22px; height: 24px; }
 .mica-grip { cursor: grab; }
 .mica-grip:active { cursor: grabbing; }
 /* Touch-drag insertion line (pointer-events none, overlay). */
@@ -261,12 +265,6 @@
    stays enabled (double-tap select). */
 @media (max-width: 767px), (hover: none) and (pointer: coarse) {
   .tiptap-doc { -webkit-touch-callout: none; }
-}
-.mica-floating-plus-btn {
-  margin-left: -30px;
-  /* Same baseline alignment as the drag handle, for the empty
-     paragraph the floating menu anchors to. */
-  transform: translateY(calc(3px + var(--editor-font, 16px) * var(--editor-line-height, 1.72) / 2 - 12px));
 }
 .mica-sel-toolbar {
   display: flex; align-items: center; gap: 2px; padding: 4px;
@@ -494,7 +492,6 @@
   .mica-mobile-panel-hint {
     font-size: 11px; color: var(--muted-foreground);
   }
-  .mica-floating-plus { display: none; }
   /* Block actions live in the bottom keyboard bar on phones; the
      desktop floating selection toolbar would duplicate it (and
      clip at the screen edge). */
@@ -767,7 +764,6 @@
    disappear, view affordances (fold triangles, code copy/wrap,
    image fullscreen, links) stay. Layout never changes. */
 .mica-readonly .mica-drag-handle,
-.mica-readonly .mica-floating-plus,
 .mica-readonly .mica-resize-handle,
 .mica-readonly .mica-callout-title-menu { display: none !important; }
 .mica-readonly .tiptap-doc .is-empty::before { content: none; }

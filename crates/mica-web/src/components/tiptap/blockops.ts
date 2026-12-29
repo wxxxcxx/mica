@@ -461,20 +461,4 @@ export function imageInBlock(
   return found;
 }
 
-/**
- * Open the slash menu from a "+" button wherever the cursor is. The
- * slash suggestion only triggers at line start (typing "/" mid-text
- * must stay literal), so from a non-empty block this first opens a
- * fresh paragraph below and types "/" there.
- */
-export function insertSlashBlock(editor: Editor): void {
-  const block = currentBlock(editor);
-  const emptyParagraph =
-    block?.node.type.name === "paragraph" && block.node.content.size === 0;
-  if (block && !emptyParagraph) {
-    insertParagraphAfter(editor, block);
-  }
-  editor.chain().focus().insertContent("/").run();
-}
-
 /** Table at an exact document position (hover overlay), row/col 0. */
