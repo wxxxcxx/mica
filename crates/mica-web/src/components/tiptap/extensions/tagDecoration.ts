@@ -4,42 +4,52 @@ import { Extension, type Editor } from "@tiptap/core";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import { inlineTagClass } from "@/lib/homeEditorClasses";
+import {
+  decideElementClick,
+  executeElementClick,
+  type ElementClickContext,
+  type ElementClickEvent,
+} from "../elements/click";
+import { selectElement } from "../elements/definition";
+import { isTouchPointer } from "../tapmodel";
 
 // ------------------------------------------------------------ #tag styling
 // Boundary rules live in ../completion (findTags): a tag glued to Chinese
 // text (`中文#标签`) decorates exactly like one after a space.
+// Official Tiptap has no inline-tag extension, so the decoration
+// is hand-written; display/behaviour are declared in the element
+// definition (elements/tag: click "edit-first", editor popover).
 //
-// Click policy (editing-first, same as external links in
-// ../linkhover): a tag is editable plain text, so in editing mode a
-// plain click/tap only places the caret — clicking into a tag to fix
-// its spelling, shift-clicking to extend a selection onto it, or
-// double-clicking to select it must never navigate away. Opening the
-// #tag search is explicit: Mod-click (Cmd/Ctrl), middle click, the
-// hover toolbar, or the selection toolbar's tag button. Reading mode
-// has no caret to protect, so a plain click/tap opens the search
-// directly (interaction spec, Reading rows). Either way the search
-// opens with the `#` prefix, i.e. in tag mode, nested tags whole
-// (`#前端/react`, never just the clicked segment).
+// Click behaviour is the shared edit-first policy (elements/click),
+// same as wikilinks and external links: a desktop plain click
+// opens the tag editor popover (rename / pick an existing tag /
+// jump to search), Mod/middle click opens the #tag search
+// directly, reading plain click opens the search, and touch is
+// two-stage (first tap places the caret, second tap edits).
+// Shift/Alt are selection gestures and never navigate or edit.
+// The search always opens with the `#` prefix, i.e. in tag mode,
+// nested tags whole (`#前端/react`, never just the clicked segment).
 
 type PmDoc = Editor["state"]["doc"];
 
-export type TagClickEvent = {
-  metaKey?: boolean;
-  ctrlKey?: boolean;
-  shiftKey?: boolean;
-  altKey?: boolean;
-  button?: number;
-};
+export type TagClickEvent = ElementClickEvent;
 
 /** Whether this click on a #tag opens the tag search instead of
- *  placing/extending the caret. Shift/Alt clicks are selection
- *  gestures and never navigate, in either mode. */
-export function tagClickOpens(event: TagClickEvent, readOnly: boolean): boolean {
-  if (event.shiftKey || event.altKey) return false;
-  if (event.button === 1) return true; // middle click, both modes
-  if (event.button !== undefined && event.button !== 0) return false;
-  if (readOnly) return true;
-  return Boolean(event.metaKey || event.ctrlKey);
+ *  editing it / placing the caret. Thin wrapper over the shared
+ *  edit-first executor. */
+export function tagClickOpens(
+  event: TagClickEvent,
+  readOnly: boolean,
+  context: Partial<ElementClickContext> = {},
+): boolean {
+  return (
+    decideElementClick("edit-first", event, {
+      readOnly,
+      touch: false,
+      wasSelected: false,
+      ...context,
+    }) === "activate"
+  );
 }
 
 export type TagRangeAt = { from: number; to: number; tag: string };
@@ -101,14 +111,52 @@ export function scanTagDecorations(doc: PmDoc, from: number, to: number): Decora
 const tagDecorationKey = new PluginKey<DecorationSet>("micaTagDecoration");
 
 export function makeTagDecoration(hostRef: EditorHostRef) {
-  const openFromEvent = (event: MouseEvent): boolean => {
+  // Pointer kind + caret-inside-tag at pointerdown: by click time
+  // ProseMirror has already placed the caret in the tag, so the
+  // touch two-stage "second tap" is only observable here.
+  let tap = { touch: false, wasSelected: false, from: -1, to: -1 };
+  const tagAtEvent = (
+    view: import("@tiptap/pm/view").EditorView,
+    event: MouseEvent,
+  ): TagRangeAt | null => {
     const el = (event.target as HTMLElement).closest?.("[data-tag]");
-    if (!el) return false;
-    const tag = el.getAttribute("data-tag") ?? "";
-    if (!tag) return false;
-    if (!tagClickOpens(event, hostRef.current.session.readOnly)) return false;
-    hostRef.current.ui.openTag(tag);
-    return true;
+    if (!el) return null;
+    try {
+      const pos = view.posAtDOM(el, 0);
+      return tagRangeAtSelection(view.state.doc, pos + 1, pos + 1);
+    } catch {
+      return null;
+    }
+  };
+  const runClick = (
+    view: import("@tiptap/pm/view").EditorView,
+    event: MouseEvent,
+  ): boolean => {
+    const range = tagAtEvent(view, event);
+    if (!range) return false;
+    const decision = executeElementClick(
+      "edit-first",
+      event,
+      {
+        readOnly: hostRef.current.session.readOnly,
+        touch: tap.touch,
+        wasSelected:
+          tap.wasSelected && tap.from === range.from && tap.to === range.to,
+      },
+      {
+        activate: () => hostRef.current.ui.openTag(range.tag),
+        // Click only changes the selection (exact tag range =
+        // element); toolbar/popover derive from it.
+        edit: () =>
+          selectElement({ state: view.state, view }, range, "edit"),
+        select: () =>
+          selectElement({ state: view.state, view }, range, "select"),
+      },
+    );
+    // Selection gestures release the event so ProseMirror's own
+    // selection stands; edit/select/activate claim it (the
+    // selection transaction above already ran).
+    return decision !== "selection" && decision !== "none";
   };
   return Extension.create({
     name: "micaTagDecoration",
@@ -167,12 +215,28 @@ export function makeTagDecoration(hostRef: EditorHostRef) {
             },
             // Editable: ProseMirror calls this on mouseup (only when
             // the press did not drag), after the caret/selection has
-            // already been placed — returning false keeps that caret.
-            // Reading: called from the click event. Either way the
-            // policy above decides; a plain editing click falls
-            // through to normal caret placement.
-            handleClick: (_view, _pos, event) => openFromEvent(event),
+            // already been placed. Reading: called from the click
+            // event. The shared executor decides; selection
+            // gestures release the event so ProseMirror's own
+            // selection stands.
+            handleClick: (view, _pos, event) => runClick(view, event),
             handleDOMEvents: {
+              pointerdown: (view, event) => {
+                const range = tagAtEvent(view, event as MouseEvent);
+                const { selection } = view.state;
+                tap = {
+                  touch: isTouchPointer(event as PointerEvent),
+                  wasSelected: Boolean(
+                    range &&
+                      selection.from >= range.from &&
+                      selection.to <= range.to &&
+                      (selection.from > range.from || selection.to > selection.from),
+                  ),
+                  from: range?.from ?? -1,
+                  to: range?.to ?? -1,
+                };
+                return false;
+              },
               // Middle click never reaches handleClick (ProseMirror
               // only tracks the primary button); auxclick is its
               // click. Suppress the browser autoscroll on mousedown.
@@ -185,9 +249,9 @@ export function makeTagDecoration(hostRef: EditorHostRef) {
                 }
                 return false;
               },
-              auxclick: (_view, event) => {
+              auxclick: (view, event) => {
                 if (event.button !== 1) return false;
-                if (!openFromEvent(event)) return false;
+                if (!runClick(view, event)) return false;
                 event.preventDefault();
                 return true;
               },

@@ -16,6 +16,7 @@ import {
   type ReadingOpenStamp,
 } from "../linkhover";
 import { buildExtensions } from "../build";
+import { decideElementClick } from "../elements/click";
 import { insertPaste } from "../paste";
 import { blockAt, dropBoundary, insertBlocksCopy } from "../blockops";
 
@@ -99,6 +100,13 @@ export function useEditorInstance(options: UseEditorInstanceOptions) {
           // #tag clicks have their own handlers and never reach an
           // anchor here; unsafe schemes stay inert.
           if (!hostRef.current.session.readOnly) return false;
+          // Reading links use the activate policy; Shift/Alt are
+          // selection gestures and claim the anchor without opening.
+          const decision = decideElementClick("activate", event, {
+            readOnly: true,
+            touch: false,
+            wasSelected: false,
+          });
           const anchor = (event.target as HTMLElement).closest?.("a[href]");
           if (!anchor || anchor.closest(".mica-link-card-wrap, .mica-file-card")) return false;
           const href = anchor.getAttribute("href") ?? "";
@@ -108,7 +116,7 @@ export function useEditorInstance(options: UseEditorInstanceOptions) {
           // navigation fire, so a #fragment, a relative attachment
           // or an unsafe href (rendered empty) opened a duplicate
           // or broken tab instead of staying put.
-          if (action.kind === "none") return true;
+          if (action.kind === "none" || decision !== "activate") return true;
           const stamp: ReadingOpenStamp = {
             href,
             x: event.clientX,

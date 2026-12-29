@@ -1,14 +1,18 @@
-// External-link hover/click policy (AFFiNE gap B3).
-//
-// Mica is editing-first: a plain click on a link only places the
-// caret (never opens, so editing link text cannot navigate away by
-// accident). Opening is explicit: Mod-click (Cmd/Ctrl), middle
-// click, or the Open button on the hover toolbar. AFFiNE opens on
-// plain click in its page editor; the trade-off here is one extra
-// modifier for a click that can never lose the editing position.
+// External-link hover helpers. Click behaviour itself is the
+// shared edit-first policy (elements/click): a desktop plain
+// click opens the link editor popover (never navigates away by
+// accident), Mod/middle click opens, reading plain click opens,
+// touch is two-stage. This file keeps the link-specific data
+// helpers: range lookup, href classification, hover guards.
 import type { Node as PMNode } from "@tiptap/pm/model";
 import { isSafeHref } from "@/lib/linkSafety";
 import { readingLinkAction } from "@/lib/readingMode";
+import type { EditorHost } from "./host";
+import {
+  decideElementClick,
+  type ElementClickContext,
+  type ElementClickEvent,
+} from "./elements/click";
 
 export type LinkRange = { from: number; to: number; href: string };
 
@@ -64,13 +68,23 @@ export function linkRangeAt(doc: PMNode, pos: number): LinkRange | null {
   return { from, to, href };
 }
 
-/** Whether this click should open the link instead of placing the caret. */
-export function linkClickOpens(event: {
-  metaKey?: boolean;
-  ctrlKey?: boolean;
-  button?: number;
-}): boolean {
-  return Boolean(event.metaKey || event.ctrlKey) || event.button === 1;
+/**
+ * Whether this click opens the link (vs editing it / placing the
+ * caret). Thin wrapper over the shared edit-first executor so
+ * existing callers keep one obvious predicate.
+ */
+export function linkClickOpens(
+  event: ElementClickEvent,
+  context: Partial<ElementClickContext> = {},
+): boolean {
+  return (
+    decideElementClick("edit-first", event, {
+      readOnly: false,
+      touch: false,
+      wasSelected: false,
+      ...context,
+    }) === "activate"
+  );
 }
 
 /** Open a link target in a new tab; refuses unsafe schemes. */
@@ -107,6 +121,28 @@ export function linkOpenAction(rawHref: string): LinkOpenAction {
   if (reading.kind === "external") return { kind: "external", href: reading.href };
   if (reading.kind === "note") return { kind: "note", href };
   return { kind: "asset", href };
+}
+
+/**
+ * Explicit open (Mod/middle click, hover/popover Open) by href
+ * class: external and note targets open in a new tab, relative
+ * assets go through the vault asset resolver, fragments stay put,
+ * unsafe schemes report through onUnsafe. See linkOpenAction.
+ */
+export function openClassifiedLink(
+  href: string,
+  host: EditorHost,
+  onUnsafe: () => void,
+): void {
+  const action = linkOpenAction(href);
+  if (action.kind === "unsafe") {
+    onUnsafe();
+    return;
+  }
+  if (action.kind === "inert") return;
+  const url =
+    action.kind === "asset" ? host.vault.resolveAssetUrl(action.href) : action.href;
+  window.open(url, "_blank", "noopener,noreferrer");
 }
 
 /**

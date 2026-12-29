@@ -19,6 +19,7 @@ import { useRef } from "react";
 import { Extension, type Editor } from "@tiptap/core";
 import { NodeSelection, Plugin, PluginKey, TextSelection, type Selection } from "@tiptap/pm/state";
 import { isNodeRangeSelection } from "@tiptap/extension-node-range";
+import { decideElementClick } from "./elements/click";
 
 /** Must match MOBILE_TOOLBAR_QUERY in ./menus (phones, either
  *  orientation). Duplicated to avoid an import cycle:
@@ -78,8 +79,16 @@ export type TapDecision = "select" | "edit" | "reselect" | "default";
  */
 export function decideTap(kind: TapKind, wasSelected: boolean, touch: boolean): TapDecision {
   if (!touch && kind !== "math") return "default";
-  if (kind === "divider") return wasSelected ? "reselect" : "select";
-  return wasSelected ? "edit" : "select";
+  // The shared two-stage policy (elements/click): first tap
+  // selects, second edits. Block math is two-stage on desktop
+  // too, hence touch:true forces the policy there.
+  const decision = decideElementClick(
+    "two-stage",
+    { button: 0, detail: 1 },
+    { readOnly: false, touch: true, wasSelected },
+  );
+  if (kind === "divider") return decision === "edit" ? "reselect" : "select";
+  return decision === "edit" ? "edit" : "select";
 }
 
 export type EmbedTapKind = "image" | "mediaEmbed" | "noteEmbed" | "attachment";
@@ -102,6 +111,8 @@ export function decideEmbedTap(
   touch: boolean,
   wasSelected: boolean,
 ): EmbedTapDecision {
+  // Reading activates on the first tap under every policy
+  // (elements/click); editing keeps the two-stage model below.
   if (readOnly) return "activate";
   const decision = decideTap(kind, wasSelected, touch);
   return decision === "reselect" ? "select" : decision;
