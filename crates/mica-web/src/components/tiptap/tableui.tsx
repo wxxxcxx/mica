@@ -1,6 +1,14 @@
 // Table row/column handles + add-row/add-column bars (replication doc §8).
 // Everything is absolutely positioned over the table; nothing here takes
 // layout space, so the table never shifts when handles appear.
+//
+// Row/column menus follow AFFiNE's core set (affine-interaction-spec
+// T8/T10): Insert / Duplicate / Clear contents / Delete. AFFiNE's
+// Background color + Clear style are omitted (Mica cells have no
+// background color) and Move Up/Down/Left/Right is omitted because
+// dragging the handle reorders (AFFiNE T11). Column alignment is a
+// Mica-only extra (Markdown column alignment), so it folds into a
+// submenu instead of taking three top-level slots.
 import { useEffect, useRef, useState } from "react";
 import type { Editor } from "@tiptap/core";
 import { AlignCenter, AlignLeft, AlignRight, ArrowDownToLine, ArrowLeftToLine, ArrowRightToLine, ArrowUpToLine, CopyPlus, Eraser, GripHorizontal, GripVertical, Maximize2, Plus, Trash2, X } from "lucide-react";
@@ -11,6 +19,9 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "../ui/dropdown-menu";
 import {
@@ -607,16 +618,22 @@ export function TableOverlay({
             <DropdownMenuItem onSelect={() => clearTableColumn(editor, table, colIndex)}>
               <Eraser />{tr(lang, "清空列", "Clear column")}
             </DropdownMenuItem>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem onSelect={() => alignTableColumn(editor, table, colIndex, "left")}>
-              <AlignLeft />{tr(lang, "左对齐", "Align left")}
-            </DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => alignTableColumn(editor, table, colIndex, "center")}>
-              <AlignCenter />{tr(lang, "居中", "Align center")}
-            </DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => alignTableColumn(editor, table, colIndex, "right")}>
-              <AlignRight />{tr(lang, "右对齐", "Align right")}
-            </DropdownMenuItem>
+            <DropdownMenuSub>
+              <DropdownMenuSubTrigger>
+                <AlignCenter />{tr(lang, "列对齐", "Column alignment")}
+              </DropdownMenuSubTrigger>
+              <DropdownMenuSubContent>
+                <DropdownMenuItem onSelect={() => alignTableColumn(editor, table, colIndex, "left")}>
+                  <AlignLeft />{tr(lang, "左对齐", "Align left")}
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => alignTableColumn(editor, table, colIndex, "center")}>
+                  <AlignCenter />{tr(lang, "居中", "Align center")}
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => alignTableColumn(editor, table, colIndex, "right")}>
+                  <AlignRight />{tr(lang, "右对齐", "Align right")}
+                </DropdownMenuItem>
+              </DropdownMenuSubContent>
+            </DropdownMenuSub>
             <DropdownMenuSeparator />
             <DropdownMenuItem
               className="text-destructive"
