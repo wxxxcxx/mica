@@ -1,6 +1,6 @@
 import { File as FileIcon } from "lucide-react";
 import { fileKindLabel, formatBytes } from "../missing";
-import { useTapTracker } from "../tapmodel";
+import { decideEmbedTap, useTapTracker } from "../tapmodel";
 import { useReadOnlyTick } from "./readOnlyGuard";
 import type { EditorHostRef } from "../host";
 import { ImageTools, CaptionInput, EmbedResizeHandles } from "./imageTools";
@@ -32,12 +32,21 @@ export function WikiEmbedView({ node, hostRef, updateAttributes, selected, edito
         onPointerDown={tap.onPointerDown}
         onMouseDown={tap.onMouseDown}
         onClick={(event: React.MouseEvent<HTMLElement>) => {
-          if (host.session.readOnly) return;
           // Tool buttons / resize handles / caption input are their
           // own entries; the tap model only governs the image body.
           if ((event.target as HTMLElement).closest(".mica-image-tools, .mica-resize-handle, input")) return;
-          const decision = tap.decision("image");
-          if (decision === "select") tap.select();
+          const decision = decideEmbedTap(
+            "image",
+            host.session.readOnly,
+            tap.touch,
+            tap.wasSelected,
+          );
+          // Reading: first tap fullscreens (the hover tools are
+          // unreachable on touch). Editing: touch selects, then
+          // edits the caption; desktop keeps PM selection.
+          if (decision === "activate") {
+            window.open(host.vault.resolveAssetUrl(target), "_blank", "noopener,noreferrer");
+          } else if (decision === "select") tap.select();
           else if (decision === "edit") setEditingCaption(true);
         }}
       >
@@ -142,11 +151,16 @@ function WikiEmbedMedia({
         onMouseDown={tap.onMouseDown}
         onClick={(event: React.MouseEvent<HTMLElement>) => {
           if ((event.target as HTMLElement).closest(".mica-embed-action")) return;
-          const decision = tap.decision("mediaEmbed");
+          const decision = decideEmbedTap(
+            "mediaEmbed",
+            host.session.readOnly,
+            tap.touch,
+            tap.wasSelected,
+          );
           if (decision === "select") {
             event.preventDefault();
             tap.select();
-          } else if (decision === "edit") {
+          } else if (decision === "edit" || decision === "activate") {
             // Taps on the media element itself belong to its
             // native controls / the PDF viewer; only the caption
             // (and wrapper surface) is the second-tap action.
@@ -209,15 +223,18 @@ function WikiEmbedMedia({
         onMouseDown={tap.onMouseDown}
         onClick={() => {
           // Reading mode has no selection stage: tap opens the note.
-          if (host.session.readOnly) {
-            host.ui.openWiki(target, true);
-            return;
-          }
-          // Touch: first tap selects the embed, second opens it.
+          // Touch editing: first tap selects, second opens.
           // Desktop keeps click-to-open on the head button below.
-          const decision = tap.decision("noteEmbed");
+          const decision = decideEmbedTap(
+            "noteEmbed",
+            host.session.readOnly,
+            tap.touch,
+            tap.wasSelected,
+          );
           if (decision === "select") tap.select();
-          else if (decision === "edit") host.ui.openWiki(target, true);
+          else if (decision === "edit" || decision === "activate") {
+            host.ui.openWiki(target, true);
+          }
         }}
       >
         <button
@@ -225,15 +242,19 @@ function WikiEmbedMedia({
           className="mica-embed-note-head"
           onMouseDown={(event) => event.preventDefault()}
           onClick={(event) => {
-            if (host.session.readOnly) {
+            const decision = decideEmbedTap(
+              "noteEmbed",
+              host.session.readOnly,
+              tap.touch,
+              tap.wasSelected,
+            );
+            if (decision === "select") {
               event.stopPropagation();
-              host.ui.openWiki(target, true);
-            } else if (tap.touch) {
-              event.stopPropagation();
-              const decision = tap.decision("noteEmbed");
-              if (decision === "select") tap.select();
-              else if (decision === "edit") host.ui.openWiki(target, true);
+              tap.select();
             } else {
+              // edit / activate / desktop default: the head is the
+              // explicit open entry.
+              if (decision !== "default") event.stopPropagation();
               host.ui.openWiki(target, true);
             }
           }}
@@ -270,10 +291,16 @@ function WikiEmbedMedia({
             tap.onMouseDown(event);
           }}
           onClick={(event) => {
-            // Touch: first tap selects the attachment instead of
-            // downloading it; second tap follows the download.
-            // Reading mode downloads on the first tap.
-            if (!host.session.readOnly && tap.decision("attachment") === "select") {
+            // Touch editing: first tap selects the attachment
+            // instead of downloading it; second tap follows the
+            // download. Reading and desktop download immediately.
+            const decision = decideEmbedTap(
+              "attachment",
+              host.session.readOnly,
+              tap.touch,
+              tap.wasSelected,
+            );
+            if (decision === "select") {
               event.preventDefault();
               tap.select();
             }
@@ -307,9 +334,14 @@ function WikiEmbedMedia({
           tap.onMouseDown(event);
         }}
         onClick={() => {
-          // Same two-stage rule as the loaded preview: touch
-          // first tap selects, second opens; desktop opens.
-          const decision = tap.decision("noteEmbed");
+          // Same rule as the loaded preview: reading and desktop
+          // open on the first tap; touch editing selects first.
+          const decision = decideEmbedTap(
+            "noteEmbed",
+            host.session.readOnly,
+            tap.touch,
+            tap.wasSelected,
+          );
           if (decision === "select") tap.select();
           else host.ui.openWiki(target, true);
         }}

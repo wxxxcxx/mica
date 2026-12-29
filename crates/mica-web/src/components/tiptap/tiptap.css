@@ -385,6 +385,9 @@
 @media (pointer: coarse) {
   .mica-embed-shield { pointer-events: auto; }
   .mica-embed-media[data-selected] .mica-embed-shield { pointer-events: none; }
+  /* Reading mode has no select-first stage: controls and the PDF
+     viewer own the surface from the first tap. */
+  .mica-readonly .mica-embed-shield { pointer-events: none; }
 }
 .mica-embed-action {
   position: absolute; top: 8px; right: 8px; z-index: 3;
@@ -776,6 +779,7 @@
 .mica-readonly .mica-embed-image[data-selected] .mica-embed-frame,
 .mica-readonly .mica-file-card-wrap[data-selected] .mica-file-card,
 .mica-readonly .mica-embed-note[data-selected],
+.mica-readonly .mica-embed-media[data-selected],
 .mica-readonly .mica-link-card-wrap[data-selected] .link-card,
 .mica-readonly .mica-code-block[data-selected] .mermaid-block { outline: none; }
 .mica-readonly .mica-inline-math,

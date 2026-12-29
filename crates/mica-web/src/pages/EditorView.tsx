@@ -29,6 +29,7 @@ import {
 import { apiClient, ApiError, assetUrl } from "@/lib/api";
 import type { AttachmentInfo, NoteDetail, NoteSummary } from "@/lib/types";
 import { tr } from "@/lib/i18n";
+import { normalizeWikiTarget, wikiNoteKeys } from "@/lib/wikiResolve";
 import { matchesShortcut } from "@/lib/prefs";
 import { formatDate, formatDateTime, formatDisplay } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -985,15 +986,12 @@ export function EditorView({ note }: { note: NoteDetail }) {
   const wikiTargets = useMemo(() => {
     const set = new Set<string>();
     for (const item of allNotes) {
-      set.add(item.title.toLowerCase());
-      set.add(item.path.replace(/\.md$/i, "").toLowerCase());
-      set.add((item.path.split("/").pop() ?? "").replace(/\.md$/i, "").toLowerCase());
-      for (const alias of item.aliases ?? []) set.add(alias.toLowerCase());
+      for (const key of wikiNoteKeys(item)) set.add(key);
     }
     return set;
   }, [allNotes]);
   const isWikiResolved = useCallback(
-    (target: string) => wikiTargets.has(target.trim().toLowerCase()),
+    (target: string) => wikiTargets.has(normalizeWikiTarget(target)),
     [wikiTargets],
   );
   // The EditorHost adapter: everything the block editor may ask of

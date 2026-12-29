@@ -82,6 +82,31 @@ export function decideTap(kind: TapKind, wasSelected: boolean, touch: boolean): 
   return wasSelected ? "edit" : "select";
 }
 
+export type EmbedTapKind = "image" | "mediaEmbed" | "noteEmbed" | "attachment";
+/** "activate" is the first-tap action: open the note, download the
+ *  attachment, run the media action, or fullscreen the image. */
+export type EmbedTapDecision = "activate" | "select" | "edit" | "default";
+
+/**
+ * Embed click decision across reading/editing. Reading mode has no
+ * select-first stage (spec: wikilink / note embed / attachment act
+ * on the first tap), so every embed kind activates immediately —
+ * media and image embeds used to select (or do nothing) on the
+ * first reading tap, leaving mobile readers with no way to play a
+ * video or fullscreen an image. Editing keeps the two-stage touch
+ * model and desktop defaults from decideTap.
+ */
+export function decideEmbedTap(
+  kind: EmbedTapKind,
+  readOnly: boolean,
+  touch: boolean,
+  wasSelected: boolean,
+): EmbedTapDecision {
+  if (readOnly) return "activate";
+  const decision = decideTap(kind, wasSelected, touch);
+  return decision === "reselect" ? "select" : decision;
+}
+
 export function isMobileTapViewport(): boolean {
   return typeof window !== "undefined" && Boolean(window.matchMedia?.(MOBILE_TAP_QUERY).matches);
 }

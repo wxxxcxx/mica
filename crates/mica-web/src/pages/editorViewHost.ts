@@ -7,6 +7,7 @@ import { apiClient, assetUrl } from "@/lib/api";
 import { normalizeAssetTarget, resolveAssetPath } from "@/lib/assetResolve";
 import { isRemoteUrl } from "@/lib/blockTools";
 import { stripFrontmatter } from "@/lib/markdown";
+import { findWikiNote } from "@/lib/wikiResolve";
 import type { AttachmentInfo, NoteSummary, TemplateInfo } from "@/lib/types";
 import type { EditorHost } from "@/components/tiptap/host";
 
@@ -73,15 +74,7 @@ export function createEditorViewHost(deps: EditorViewHostDeps): EditorHost {
         }
       },
       loadNotePreview: async (target) => {
-        const wanted = target.trim().toLowerCase();
-        const note = notes.find((entry) => {
-          const stem = (entry.path.split("/").pop() ?? "").replace(/\.md$/i, "");
-          return (
-            stem.toLowerCase() === wanted ||
-            entry.title.toLowerCase() === wanted ||
-            (entry.aliases ?? []).some((alias) => alias.toLowerCase() === wanted)
-          );
-        });
+        const note = findWikiNote(notes, target);
         if (!note || note.path === notePath) return null;
         try {
           const detail = await apiClient.note(note.path);
