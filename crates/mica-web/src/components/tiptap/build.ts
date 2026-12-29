@@ -35,12 +35,12 @@ import {
   makeWikiLink,
 } from "./extensions";
 import type { EditorHostRef } from "./host";
-import { makeCodeBlock } from "./elements/code-block/extension";
-import { makeMermaidGuard } from "./elements/mermaid/extension";
+import { makeCodeBlock } from "./elements/code-block/schema";
+import { makeMermaidGuard } from "./elements/mermaid/schema";
 import { makeSlash } from "./menus";
 import { makeFoldExtension } from "./missing";
 import { makeBlockRangeExtension } from "./selection";
-import { makeTableSelectionExtension } from "./elements/table/tablesel";
+import { makeTableSelectionExtension } from "./elements/table/schema";
 import { makeTapModel } from "./tapmodel";
 import { makeSurround } from "./surround";
 import { makeBlockKeys, TabFallbackKeys } from "./keymap";
@@ -98,7 +98,7 @@ export function buildExtensions(hostRef: EditorHostRef) {
     // NodeRangeSelection (see ./selection); BlockKeys below owns the
     // keyboard shortcuts for it.
     makeBlockRangeExtension(),
-    // TSV copy/cut for stock CellSelection rectangles (./tablesel).
+    // TSV copy/cut for stock CellSelection rectangles (./elements/table/model).
     makeTableSelectionExtension(),
     // Mobile tap model: rendered blocks select first (no keyboard),
     // edit on second tap; text blocks edit on first tap (./tapmodel).

@@ -1,6 +1,6 @@
 import { Code2 } from "lucide-react";
-import { markToggleAction } from "../helpers";
-import type { ElementDefinition } from "../definition";
+import { markToggleAction } from "../../element-framework/helpers";
+import type { ElementDefinition } from "../../element-framework/definition";
 
 // The mark's ProseMirror name is "code"; the element type keeps
 // the mark/block distinction readable in the registry.

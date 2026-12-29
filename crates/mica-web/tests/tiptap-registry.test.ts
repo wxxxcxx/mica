@@ -13,8 +13,8 @@ import {
   slashExtraSpecs,
   slashSpecById,
   turnIntoEntries,
-} from "../src/components/tiptap/elements";
-import type { ElementContext } from "../src/components/tiptap/elements/definition";
+} from "../src/components/tiptap/element-framework/registry";
+import type { ElementContext } from "../src/components/tiptap/element-framework/definition";
 
 function blockCtx(name: string, attrs: Record<string, unknown> = {}): ElementContext {
   const node = {

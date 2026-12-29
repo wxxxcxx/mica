@@ -20,9 +20,9 @@
 import { type Editor } from "@tiptap/core";
 import type { EditorHost } from "../host";
 import type { BlockRef } from "../blockops";
-import { actionsForSurface, blockContext } from "../elements/actions";
-import type { BlockDialogActions } from "../elements/definition";
-import { MenuActionItems } from "../elements/renderers";
+import { actionsForSurface, blockContext } from "../element-framework/actions";
+import type { BlockDialogActions } from "../element-framework/definition";
+import { MenuActionItems } from "../element-framework/ui";
 
 /** Dialog openers owned by the editor shell; carried inside the
  *  element context (see elements/definition). */

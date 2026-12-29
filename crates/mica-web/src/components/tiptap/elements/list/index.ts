@@ -1,6 +1,6 @@
 // List element: item operations (add / move / indent / outdent /
 // ordered start / delete) as menu actions. The drag handle and
-// add/delete tools live in ./overlay.tsx; both dispatch the
+// add/delete tools live in ./ui.tsx; both dispatch the
 // same blockops transactions, so a reorder (menu move or drag
 // drop) is one document edit and the view re-renders from the
 // new document.
@@ -25,8 +25,8 @@ import type {
   ElementAction,
   ElementContext,
   ElementDefinition,
-} from "../definition";
-import { catalogueSlash, kindAction, slashChain } from "../helpers";
+} from "../../element-framework/definition";
+import { catalogueSlash, kindAction, slashChain } from "../../element-framework/helpers";
 
 export const LIST_CHILD_ACTION_IDS = [
   "list.add-item",

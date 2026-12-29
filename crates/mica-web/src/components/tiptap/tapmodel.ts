@@ -19,7 +19,7 @@ import { useRef } from "react";
 import { Extension, type Editor } from "@tiptap/core";
 import { NodeSelection, Plugin, PluginKey, TextSelection, type Selection } from "@tiptap/pm/state";
 import { isNodeRangeSelection } from "@tiptap/extension-node-range";
-import { decideElementClick } from "./elements/click";
+import { decideElementClick } from "./element-framework/click";
 
 /** Must match MOBILE_TOOLBAR_QUERY in ./menus (phones, either
  *  orientation). Duplicated to avoid an import cycle:
@@ -30,7 +30,7 @@ export const MOBILE_TAP_QUERY =
 /** Node types whose NodeSelection means "rendered block selected":
  *  selecting one must not summon the on-screen keyboard. codeBlock
  *  only reaches NodeSelection as a Mermaid preview (the guard in
- *  ./elements/mermaid/extension.ts) or via keyboard block selection, never while typing. */
+ *  ./elements/mermaid/schema.ts) or via keyboard block selection, never while typing. */
 export const RENDERED_NODE_TYPES = new Set([
   "image",
   "wikiEmbed",

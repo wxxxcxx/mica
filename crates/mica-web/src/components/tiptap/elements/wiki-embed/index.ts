@@ -1,8 +1,8 @@
 import { Paperclip } from "lucide-react";
 import { trCurrent } from "@/lib/i18n";
 import { showToast } from "@/lib/toast";
-import { catalogueSlash, extraSlash, slashChain } from "../helpers";
-import type { ElementContext, ElementDefinition } from "../definition";
+import { catalogueSlash, extraSlash, slashChain } from "../../element-framework/helpers";
+import type { ElementContext, ElementDefinition } from "../../element-framework/definition";
 
 /**
  * Slash-menu upload entry: pick files, upload them, and embed the

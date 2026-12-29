@@ -1,6 +1,6 @@
 import { Workflow } from "lucide-react";
-import { catalogueSlash, slashChain } from "../helpers";
-import type { ElementDefinition } from "../definition";
+import { catalogueSlash, slashChain } from "../../element-framework/helpers";
+import type { ElementDefinition } from "../../element-framework/definition";
 
 // Variant of codeBlock: same official node, the language narrows
 // it. It shares the Code kind submenu via the code-block element;

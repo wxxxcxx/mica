@@ -11,9 +11,9 @@ import { NodeSelection, TextSelection } from "@tiptap/pm/state";
 import { closeHistory } from "@tiptap/pm/history";
 import { isNodeRangeSelection } from "@tiptap/extension-node-range";
 import { currentBlock, duplicateBlock, moveBlock } from "./blockops";
-import { selectAllTableCells } from "./elements/table/tablesel";
+import { selectAllTableCells } from "./elements/table/model";
 import type { EditorHostRef } from "./host";
-import { enterMermaidPreviewSource } from "./elements/mermaid/preview";
+import { enterMermaidPreviewSource } from "./elements/mermaid/schema";
 import {
   deleteSelectedBlocks,
   duplicateSelectedBlocks,
@@ -248,7 +248,7 @@ export function makeBlockKeys(hostRef: EditorHostRef) {
  * Tab fallback (AFFiNE §2.16/2.17): paragraph indent + swallow.
  *
  * Registered at low priority so every stock Tab owner runs first:
- * code block indentation (elements/code-block/extension.tsx `enableTabIndentation`), list
+ * code block indentation (elements/code-block/schema.ts `enableTabIndentation`), list
  * sink/lift, table cell jump, and the slash/completion menus. This
  * handler only sees Tab when all of those declined — a plain
  * paragraph, a heading, the first list item (nothing to sink into),

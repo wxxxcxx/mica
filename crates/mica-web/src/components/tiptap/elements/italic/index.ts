@@ -1,6 +1,6 @@
 import { Italic } from "lucide-react";
-import { markToggleAction } from "../helpers";
-import type { ElementDefinition } from "../definition";
+import { markToggleAction } from "../../element-framework/helpers";
+import type { ElementDefinition } from "../../element-framework/definition";
 
 export const italicElement: ElementDefinition = {
   type: "italic",

@@ -4,7 +4,7 @@
 //
 // - code block / math / inline code: literal plain text, never parsed
 // - table cell: inline content only, never nested block structure;
-//   TSV distributes over cells instead (tile/expand, see ./tablesel)
+//   TSV distributes over cells instead (tile/expand, see ./elements/table/model)
 // - TSV (spreadsheet copy): a real table, cell text verbatim
 // - rich text (HTML with actual formatting): formatting preserved
 //   (Notion behaviour), including style-based bold/italic from
@@ -17,7 +17,7 @@
 import type { Editor, JSONContent } from "@tiptap/core";
 import { DOMParser as PmDomParser } from "@tiptap/pm/model";
 import { TextSelection } from "@tiptap/pm/state";
-import { cellSelectionInfo, pasteTsvIntoTable } from "./elements/table/tablesel";
+import { cellSelectionInfo, pasteTsvIntoTable } from "./elements/table/model";
 
 // ------------------------------------------------------------------- TSV
 
@@ -466,7 +466,7 @@ export function insertPaste(
   if (context === "cell") {
     // TSV distributes over the grid (anchor = selection top-left or
     // caret cell; tile to fill a larger selection, expand the table
-    // rather than clip — see ./tablesel). It wins over the HTML
+    // rather than clip — see ./elements/table/model). It wins over the HTML
     // flavour: spreadsheet copies carry both, and the grid shape is
     // the point. Spanned tables refuse and fall through to inline.
     if (tsv && pasteTsvIntoTable(editor, tsv)) return true;

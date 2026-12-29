@@ -21,8 +21,8 @@ import { tr } from "@/lib/i18n";
 import { useTranslation } from "@/app/preferences";
 import { useToast } from "@/lib/toast";
 import { normalizeLinkHref } from "@/lib/linkSafety";
-import { cellSelectionInfo } from "../elements/table/tablesel";
-import { tagRangeAtSelection } from "../elements/tag/extension";
+import { cellSelectionInfo } from "../elements/table/model";
+import { tagRangeAtSelection } from "../elements/tag/schema";
 import { tableAt } from "../blockops";
 import type { EditorHost } from "../host";
 import { Button } from "../../ui/button";
@@ -32,7 +32,7 @@ import { ToggleGroup, ToggleGroupItem } from "../../ui/toggle-group";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../../ui/tooltip";
 import { MotionIn, TipButton } from "../official";
 import { selectOnceRef } from "./shared";
-import { elementAtSelection } from "../elements";
+import { elementAtSelection } from "../element-framework/registry";
 
 /**
  * True when the selection contains an inline atom that cannot carry
@@ -171,7 +171,7 @@ export function selectionMenuShouldShow(editor: Editor): boolean {
     Boolean(document.activeElement?.closest?.(".mica-sel-toolbar"));
   if (!editor.isFocused && !inToolbar) return false;
   // A selection covering exactly one element (#tag/link/wikilink)
-  // belongs to the element toolbar (elements/overlay).
+  // belongs to the element toolbar (element-framework/overlay).
   if (elementAtSelection(editor.state)) return false;
   return selectionAllowsInlineFormat(editor.state);
 }

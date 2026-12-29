@@ -301,7 +301,7 @@ ProseMirror 文档没有「原文跨度」概念，`getMarkdown()` 序列化整�
 - 已退役（2026-12-25）：SimpleBlockEditor / BlockTools / TableBlockEditor /
   SlashMenu / SourceEditor / block-editor/BlockShell / ExtensionBlocks
   （CALLOUT_STYLES 迁入 `lib/blockTools.ts`，MermaidBlock 迁入
-  `components/tiptap/elements/code-block/extension.tsx`）、`lib/blocks.ts` / `lib/blockOps.ts` /
+  `components/tiptap/elements/code-block/schema.ts`）、`lib/blocks.ts` / `lib/blockOps.ts` /
   `lib/table.ts` / `lib/math.ts`、`lib/slash.ts` 的 slashSkeleton、
   `lib/markdown.tsx` 的行内渲染（只剩 `stripFrontmatter`，改 `.ts`），以及
   `unified` / `remark-parse` 依赖。旧撤销栈只服务全文源码模式的离散插入，

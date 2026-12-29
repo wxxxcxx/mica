@@ -1,12 +1,12 @@
 // Wikilink element: hand-written atom node (no official Tiptap
 // extension parses `[[target|alias]]`; schema in
-// ./extension, assembled by build.ts). Plain click edits
+// ./schema, assembled by build.ts). Plain click edits
 // in the picker popover (target + display name), Mod/middle
 // click and reading click open.
 import { Braces, ExternalLink } from "lucide-react";
-import { editAction, type ElementDefinition } from "../definition";
-import { catalogueSlash, slashChain } from "../helpers";
-import { WikiLinkEditor } from "./editor";
+import { editAction, type ElementDefinition } from "../../element-framework/definition";
+import { catalogueSlash, slashChain } from "../../element-framework/helpers";
+import { WikiLinkEditor } from "./ui";
 import { wikiLinkAttrsAt } from "./model";
 
 export const wikiLinkElement: ElementDefinition = {

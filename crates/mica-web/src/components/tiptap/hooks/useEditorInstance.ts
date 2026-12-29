@@ -16,7 +16,7 @@ import {
   type ReadingOpenStamp,
 } from "../linkhover";
 import { buildExtensions } from "../build";
-import { decideElementClick } from "../elements/click";
+import { decideElementClick } from "../element-framework/click";
 import { insertPaste } from "../paste";
 import { blockAt, dropBoundary, insertBlocksCopy } from "../blockops";
 

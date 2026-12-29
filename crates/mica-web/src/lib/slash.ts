@@ -1,5 +1,5 @@
 import { tr } from "./i18n";
-import { slashCatalogueSpecs } from "@/components/tiptap/elements";
+import { slashCatalogueSpecs } from "@/components/tiptap/element-framework/registry";
 import type { Lang } from "./i18n";
 
 export type SlashGroupId = "basic" | "list" | "insert" | "extended";

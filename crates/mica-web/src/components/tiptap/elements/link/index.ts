@@ -8,8 +8,8 @@ import { trCurrent } from "@/lib/i18n";
 import { showToast } from "@/lib/toast";
 import { linkRangeAt, openClassifiedLink } from "../../linkhover";
 import { copyText } from "../../menus/shared";
-import { editAction, type ElementDefinition } from "../definition";
-import { LinkEditor } from "./editor";
+import { editAction, type ElementDefinition } from "../../element-framework/definition";
+import { LinkEditor } from "./ui";
 import { linkEditAt, linkRemoveTransaction } from "./model";
 
 export const linkElement: ElementDefinition = {

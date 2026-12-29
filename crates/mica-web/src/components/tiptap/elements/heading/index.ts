@@ -1,8 +1,8 @@
 import {
   Heading1, Heading2, Heading3, Heading4, Heading5, Heading6,
 } from "lucide-react";
-import { catalogueSlash, slashChain } from "../helpers";
-import type { ElementDefinition, SlashSpec } from "../definition";
+import { catalogueSlash, slashChain } from "../../element-framework/helpers";
+import type { ElementDefinition, SlashSpec } from "../../element-framework/definition";
 
 const headingSlash = (
   level: 1 | 2 | 3 | 4 | 5 | 6,

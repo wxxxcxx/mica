@@ -3,7 +3,8 @@
 // schema's job and undo is one step.
 import type { EditorState, Transaction } from "@tiptap/pm/state";
 import type { EditorHost } from "../../host";
-import type { ElementRange } from "../definition";
+import type { ElementRange } from "../../element-framework/definition";
+import { joinWiki, splitWikiInner } from "../shared/model";
 
 export type WikiLinkAttrs = {
   target: string;
@@ -88,4 +89,25 @@ export function notePickerItems(
         path: note.path,
       };
     });
+}
+
+/** Canonical `[[target|alias]]` source for the inline editor. */
+export function wikiLinkSourceText(attrs: WikiLinkAttrs): string {
+  return `[[${joinWiki({
+    target: attrs.target,
+    aliasParts: attrs.alias ? [attrs.alias] : [],
+  })}]]`;
+}
+
+/** Parse the inline editor's draft back to attrs. Brackets are
+ *  optional (deleting them while editing must not lose the link);
+ *  an empty target refuses, so the caller reverts instead. */
+export function parseWikiLinkSource(draft: string): WikiLinkAttrs | null {
+  let inner = draft.trim();
+  if (inner.startsWith("[[")) inner = inner.slice(2);
+  if (inner.endsWith("]]")) inner = inner.slice(0, -2);
+  const { target, aliasParts } = splitWikiInner(inner);
+  if (!target || target.includes("#")) return null;
+  const alias = aliasParts.length ? aliasParts.join("|") : null;
+  return { target, alias: alias || null };
 }

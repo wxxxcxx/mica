@@ -28,15 +28,15 @@ import {
   elementForType,
   elementsForBlock,
   turnIntoEntries,
-} from "../src/components/tiptap/elements";
-import type { ElementContext } from "../src/components/tiptap/elements/definition";
+} from "../src/components/tiptap/element-framework/registry";
+import type { ElementContext } from "../src/components/tiptap/element-framework/definition";
 import { listElement, LIST_CHILD_ACTION_IDS } from "../src/components/tiptap/elements/list";
 import { tableElement, TABLE_CHILD_ACTION_IDS } from "../src/components/tiptap/elements/table";
 import {
   ELEMENT_INVENTORY,
   inventoryMarkNames,
   inventoryNodeNames,
-} from "../src/components/tiptap/elements/inventory";
+} from "../src/components/tiptap/element-framework/inventory";
 import { topLevelBlocks } from "../src/components/tiptap/missing";
 import { calloutElement } from "../src/components/tiptap/elements/callout";
 import { SLASH_ITEMS } from "../src/lib/slash";

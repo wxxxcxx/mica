@@ -1,5 +1,5 @@
 // Block operations for the Tiptap UI layer. Turn-into conversions live
-// in turninto.ts and table operations in tableops.ts; both are
+// in turninto.ts and table operations in elements/table/model.ts; both are
 // re-exported here so existing imports keep working. All operations
 // are ProseMirror transactions on the document; Markdown is only produced
 // by the serializer on save, so nothing here can invent file syntax.
@@ -10,7 +10,7 @@ import { NodeRangeSelection, isNodeRangeSelection } from "@tiptap/extension-node
 import type { Fragment, Node as PMNode } from "@tiptap/pm/model";
 
 export * from "./turninto";
-export * from "./elements/table/tableops";
+export * from "./elements/table/model";
 
 export type BlockRef = {
   pos: number;

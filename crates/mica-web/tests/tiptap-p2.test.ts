@@ -29,8 +29,7 @@ import {
   type BlockRef,
 } from "../src/components/tiptap/blockops";
 import { handleNodeSelectionEnter } from "../src/components/tiptap/keymap";
-import { makeMermaidGuard } from "../src/components/tiptap/elements/mermaid/extension";
-import { registerMermaidPreview } from "../src/components/tiptap/elements/mermaid/preview";
+import { makeMermaidGuard, registerMermaidPreview } from "../src/components/tiptap/elements/mermaid/schema";
 import { topLevelBlocks } from "../src/components/tiptap/missing";
 import { filterSlashItems } from "../src/lib/slash";
 import { normalizeAssetTarget, resolveAssetPath } from "../src/lib/assetResolve";

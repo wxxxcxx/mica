@@ -3,10 +3,10 @@
 // assembled by build.ts). Plain click edits in the popover,
 // Mod/middle click and reading click open the tag search.
 import { Hash } from "lucide-react";
-import { tagRangeAtSelection } from "./extension";
-import { editAction, type ElementDefinition } from "../definition";
-import { catalogueSlash, slashChain } from "../helpers";
-import { TagEditor } from "./editor";
+import { tagRangeAtSelection } from "./schema";
+import { editAction, type ElementDefinition } from "../../element-framework/definition";
+import { catalogueSlash, slashChain } from "../../element-framework/helpers";
+import { TagEditor } from "./ui";
 import { tagAtRange } from "./model";
 
 export const tagElement: ElementDefinition = {

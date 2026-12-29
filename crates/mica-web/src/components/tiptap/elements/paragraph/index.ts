@@ -1,6 +1,6 @@
 import { Type } from "lucide-react";
-import { catalogueSlash, slashChain } from "../helpers";
-import type { ElementDefinition } from "../definition";
+import { catalogueSlash, slashChain } from "../../element-framework/helpers";
+import type { ElementDefinition } from "../../element-framework/definition";
 
 export const paragraphElement: ElementDefinition = {
   type: "paragraph",

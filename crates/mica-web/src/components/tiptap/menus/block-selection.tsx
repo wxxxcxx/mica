@@ -16,8 +16,8 @@ import { clearBlockSelection, selectedBlocks } from "../selection";
 import { isNodeRangeSelection } from "@tiptap/extension-node-range";
 import { Button } from "../../ui/button";
 import { type BlockMenuActions, BlockMenuItems } from "./block-menu";
-import { actionsForSurface, blockContext } from "../elements/actions";
-import { ToolbarActionButtons } from "../elements/renderers";
+import { actionsForSurface, blockContext } from "../element-framework/actions";
+import { ToolbarActionButtons } from "../element-framework/ui";
 import { Separator } from "../../ui/separator";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../../ui/tooltip";
 

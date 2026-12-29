@@ -1,5 +1,5 @@
 import { Sigma } from "lucide-react";
-import type { ElementDefinition } from "../definition";
+import type { ElementDefinition } from "../../element-framework/definition";
 
 export const inlineMathElement: ElementDefinition = {
   type: "inlineMath",

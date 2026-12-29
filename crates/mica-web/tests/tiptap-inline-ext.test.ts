@@ -11,12 +11,12 @@ import { fakeHost, fakeHostRef } from "./fakeHost";
 import {
   decideElementClick,
   executeElementClick,
-} from "../src/components/tiptap/elements/click";
+} from "../src/components/tiptap/element-framework/click";
 import {
   ELEMENTS,
   elementAtSelection,
   elementForType,
-} from "../src/components/tiptap/elements";
+} from "../src/components/tiptap/element-framework/registry";
 import {
   notePickerItems,
   wikiLinkAttrsAt,

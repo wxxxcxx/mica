@@ -41,9 +41,9 @@ import {
   selectionMenuShouldShow,
   type BlockMenuActions,
 } from "./menus";
-import { TableOverlay } from "./elements/table/overlay";
-import { FoldOverlay } from "./elements/toggle-heading/overlay";
-import { ListItemOverlay } from "./elements/list/overlay";
+import { TableOverlay } from "./elements/table/ui";
+import { FoldOverlay } from "./elements/toggle-heading/ui";
+import { ListItemOverlay } from "./elements/list/ui";
 import {
   blockAt,
   blockMarkdown,
@@ -65,7 +65,7 @@ import { clearBlockSelection, selectBlockRange } from "./selection";
 import { Button } from "../ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip";
 import { CaptionDialog } from "./dialogs/CaptionDialog";
-import { ElementOverlay } from "./elements/overlay";
+import { ElementOverlay } from "./element-framework/overlay";
 import { LinkDialog } from "./dialogs/LinkDialog";
 import { MoveBlockDialog } from "./dialogs/MoveBlockDialog";
 import { OrderedStartDialog } from "./dialogs/OrderedStartDialog";

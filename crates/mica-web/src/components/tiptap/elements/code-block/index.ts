@@ -1,7 +1,7 @@
 import { Code2, Copy } from "lucide-react";
 import { copyText } from "../../menus/shared";
-import { catalogueSlash, kindAction, slashChain } from "../helpers";
-import type { ElementAction, ElementContext, ElementDefinition } from "../definition";
+import { catalogueSlash, kindAction, slashChain } from "../../element-framework/helpers";
+import type { ElementAction, ElementContext, ElementDefinition } from "../../element-framework/definition";
 
 const CODE_LANGUAGES = [
   "text", "bash", "javascript", "typescript", "python", "rust", "go",

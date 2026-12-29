@@ -12,7 +12,7 @@ import {
   decideElementClick,
   type ElementClickContext,
   type ElementClickEvent,
-} from "./elements/click";
+} from "./element-framework/click";
 
 export type LinkRange = { from: number; to: number; href: string };
 

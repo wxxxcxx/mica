@@ -3,7 +3,7 @@
 import type { EditorState, Transaction } from "@tiptap/pm/state";
 import { findTags } from "../../completion";
 import type { EditorHost } from "../../host";
-import type { ElementRange } from "../definition";
+import type { ElementRange } from "../../element-framework/definition";
 
 /** The tag (without `#`) at `range`, or null if the text moved on. */
 export function tagAtRange(state: EditorState, range: ElementRange): string | null {

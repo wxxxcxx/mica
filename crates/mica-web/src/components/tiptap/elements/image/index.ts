@@ -2,9 +2,9 @@ import {
   Download, Image as ImageIcon, Maximize2, Paintbrush, Type,
 } from "lucide-react";
 import { imageInBlock } from "../../blockops";
-import { IMAGE_EXT } from "../shared/wiki";
-import { kindAction } from "../helpers";
-import type { ElementAction, ElementContext, ElementDefinition } from "../definition";
+import { IMAGE_EXT } from "../shared/model";
+import { kindAction } from "../../element-framework/helpers";
+import type { ElementAction, ElementContext, ElementDefinition } from "../../element-framework/definition";
 
 /** The image a block carries, when the Image kind menu applies:
  *  an image node, or a wiki embed pointing at an image file. */

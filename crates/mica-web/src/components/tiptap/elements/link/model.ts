@@ -3,7 +3,7 @@
 // preserving the mark's other attrs and any other marks.
 import type { EditorState, Transaction } from "@tiptap/pm/state";
 import { linkRangeAt, mergedLinkAttrs } from "../../linkhover";
-import type { ElementRange } from "../definition";
+import type { ElementRange } from "../../element-framework/definition";
 
 export type LinkEdit = { href: string; text: string };
 

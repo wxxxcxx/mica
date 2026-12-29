@@ -2,7 +2,7 @@
 // clear / move / align / delete) as menu actions. One action list,
 // three presentations via ctx.axis: the whole-table block menu
 // ("both", move included as the non-drag path) and the row/column
-// handles in ./overlay.tsx (move omitted — dragging the handle
+// handles in ./ui.tsx (move omitted — dragging the handle
 // reorders).
 import type { Editor } from "@tiptap/core";
 import {
@@ -24,6 +24,7 @@ import {
   Table2,
   Trash2,
 } from "lucide-react";
+import type { BlockRef } from "../../blockops";
 import {
   alignTableColumn,
   clearTableColumn,
@@ -33,20 +34,19 @@ import {
   moveTableColumn,
   moveTableRow,
   tableAt,
-  type BlockRef,
   type TableRef,
-} from "../../blockops";
+} from "./model";
 import type {
   ElementAction,
   ElementContext,
   ElementDefinition,
-} from "../definition";
+} from "../../element-framework/definition";
 import {
   catalogueSlash,
   kindAction,
   slashChain,
   type KindActionInput,
-} from "../helpers";
+} from "../../element-framework/helpers";
 
 export const TABLE_CHILD_ACTION_IDS = [
   "table.insert-row-above",
@@ -255,7 +255,7 @@ function tableActions(ctx: ElementContext): ElementAction[] {
   ];
 
   // Handle menus omit Move (AFFiNE T8/T10: dragging the handle
-  // reorders, overlay.tsx); the whole-table menu keeps it as the
+  // reorders, element-framework/overlay.tsx); the whole-table menu keeps it as the
   // non-drag path (touch long-press, keyboard).
   const withoutMove = (actions: KindActionInput[]) =>
     actions.filter((action) => !action.id.startsWith("table.move-"));

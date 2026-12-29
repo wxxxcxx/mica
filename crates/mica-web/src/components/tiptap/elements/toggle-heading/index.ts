@@ -1,7 +1,7 @@
 import { SquareChevronDown } from "lucide-react";
 import { currentBlock } from "../../blockops";
-import { extraSlash, slashChain } from "../helpers";
-import type { ElementDefinition } from "../definition";
+import { extraSlash, slashChain } from "../../element-framework/helpers";
+import type { ElementDefinition } from "../../element-framework/definition";
 
 // Toggle is not a node: a heading whose fold state is view-only
 // (the file keeps a plain heading + blocks). It exists only as

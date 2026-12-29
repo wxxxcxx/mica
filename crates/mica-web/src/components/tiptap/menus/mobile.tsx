@@ -40,7 +40,7 @@ import {
   slashItemTitle,
 } from "@/lib/slash";
 import { normalizeLinkHref } from "@/lib/linkSafety";
-import { cellSelectionInfo, cellSelectionTsv, clearCellSelection } from "../elements/table/tablesel";
+import { cellSelectionInfo, cellSelectionTsv, clearCellSelection } from "../elements/table/model";
 import {
   canTurnInto,
   canTurnIntoBlocks,
@@ -53,7 +53,7 @@ import {
 } from "../blockops";
 import type { EditorHost } from "../host";
 import { handleTabFallback } from "../keymap";
-import { tagRangeAtSelection } from "../elements/tag/extension";
+import { tagRangeAtSelection } from "../elements/tag/schema";
 import { selectedBlocks } from "../selection";
 import type { BlockMenuActions } from "./block-menu";
 import { Button } from "../../ui/button";
@@ -75,9 +75,9 @@ import {
   runTurnIntoBlocks,
   selectOnceRef,
 } from "./shared";
-import { slashExtraSpecs, turnIntoEntries } from "../elements";
-import { actionsForSurface, blockContext } from "../elements/actions";
-import { ToolbarActionButtons } from "../elements/renderers";
+import { slashExtraSpecs, turnIntoEntries } from "../element-framework/registry";
+import { actionsForSurface, blockContext } from "../element-framework/actions";
+import { ToolbarActionButtons } from "../element-framework/ui";
 import { type SlashEntry, runSlash, slashContextAt } from "./slash";
 
 /** Symbols offered next to the inline-format actions (§13); mirrors

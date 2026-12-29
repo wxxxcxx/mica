@@ -1,6 +1,6 @@
 import { Bookmark } from "lucide-react";
-import { extraSlash, slashChain } from "../helpers";
-import type { ElementDefinition } from "../definition";
+import { extraSlash, slashChain } from "../../element-framework/helpers";
+import type { ElementDefinition } from "../../element-framework/definition";
 
 export const linkCardElement: ElementDefinition = {
   type: "linkCard",

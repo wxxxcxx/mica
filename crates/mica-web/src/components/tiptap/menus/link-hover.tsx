@@ -11,13 +11,13 @@ import {
   type LinkRange,
 } from "../linkhover";
 import type { EditorHost } from "../host";
-import { executeElementClick } from "../elements/click";
-import { selectElement } from "../elements/definition";
+import { executeElementClick } from "../element-framework/click";
+import { selectElement } from "../element-framework/definition";
 import { linkElement } from "../elements/link";
-import { ElementActionBar } from "../elements/overlay";
+import { ElementActionBar } from "../element-framework/ui";
 import { tagElement } from "../elements/tag";
 import { isTouchPointer } from "../tapmodel";
-import { tagRangeAtSelection } from "../elements/tag/extension";
+import { tagRangeAtSelection } from "../elements/tag/schema";
 
 /**
  * Hover toolbar for external (Markdown) links: Open / Copy / Edit /
@@ -25,7 +25,7 @@ import { tagRangeAtSelection } from "../elements/tag/extension";
  *
  * Click behaviour is the shared edit-first policy (elements/click),
  * same as wikilinks and #tags: a desktop plain click opens the
- * link editor popover (elements/overlay), Mod/middle click
+ * link editor popover (element-framework/overlay), Mod/middle click
  * and the Open button open the target, touch is two-stage (first
  * tap places the caret, second tap edits). Editing link text can
  * never navigate away by accident. Touch has no hover toolbar:
@@ -49,7 +49,7 @@ export function LinkHoverToolbar({
   } | null>(null);
   const hideTimer = useRef<number | null>(null);
   // Pointer kind + caret-inside-link at pointerdown, for the
-  // touch two-stage decision (see elements/tag/extension.ts tracker).
+  // touch two-stage decision (see elements/tag/schema.ts tracker).
   const tapRef = useRef({ touch: false, wasSelected: false, from: -1, to: -1 });
   const targetRef = useRef(target);
   targetRef.current = target;
