@@ -23,7 +23,7 @@ import {
   tableAtPos,
   type TableRef,
 } from "./blockops";
-import { tableChildren } from "./registry/children";
+import { tableElement } from "./elements/table";
 import { ElementActionItems } from "./menus/element-actions";
 import { Button } from "../ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip";
@@ -538,10 +538,9 @@ export function TableOverlay({
           <DropdownMenuContent align="start">
             <ElementActionItems
               variant="dropdown"
-              actions={tableChildren.actions({
+              actions={tableElement.actions({
                 editor,
                 block: { pos: table.pos, node: table.node },
-                surface: "handle",
                 axis: "row",
                 index: rowIndex,
               })}
@@ -587,10 +586,9 @@ export function TableOverlay({
           <DropdownMenuContent align="start">
             <ElementActionItems
               variant="dropdown"
-              actions={tableChildren.actions({
+              actions={tableElement.actions({
                 editor,
                 block: { pos: table.pos, node: table.node },
-                surface: "handle",
                 axis: "column",
                 index: colIndex,
               })}

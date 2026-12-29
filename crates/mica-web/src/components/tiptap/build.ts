@@ -17,6 +17,7 @@ import {
   MicaLink,
   makeBlockMath,
   makeBulletList,
+  makeCallout,
   makeCompletion,
   makeInlineMath,
   makeLinkCard,
@@ -34,7 +35,6 @@ import {
   makeWikiLink,
 } from "./extensions";
 import type { EditorHostRef } from "./host";
-import { calloutExtension } from "./registry/callout";
 import { makeCodeBlock, makeMermaidGuard } from "./codeview";
 import { makeSlash } from "./menus";
 import { makeFoldExtension } from "./missing";
@@ -90,7 +90,7 @@ export function buildExtensions(hostRef: EditorHostRef) {
     makeWikiLink(hostRef),
     makeLinkCard(hostRef),
     makeToc(hostRef),
-    calloutExtension.tiptap(hostRef),
+    makeCallout(hostRef),
     makeFoldExtension(),
     makeReadOnlyGuard(hostRef),
     // Block-range selection decorations built on the official

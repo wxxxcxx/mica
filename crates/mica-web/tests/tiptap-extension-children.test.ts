@@ -1,7 +1,7 @@
-// Extension-points steps 4-5 (docs/design/extension-points.md):
-// list children add/delete/move/drag-reorder as data-driven
-// transactions, table row/column actions in descriptor shape, and
-// the element-inventory completeness snapshot. The snapshot is
+// Element definitions (docs/design/extension-points.md): list
+// item add/delete/move/drag-reorder as data-driven transactions,
+// table row/column actions, the callout definition, and the
+// element-inventory completeness snapshot. The snapshot is
 // deliberately literal: adding a PM node/mark or an action must
 // fail here until the inventory (and this list) is updated on
 // purpose, so extension points cannot scatter again.
@@ -22,21 +22,16 @@ import {
   resolveListItem,
   type BlockRef,
 } from "../src/components/tiptap/blockops";
-import {
-  CHILDREN_DESCRIPTORS,
-  LIST_CHILD_ACTION_IDS,
-  TABLE_CHILD_ACTION_IDS,
-  childrenDescriptorFor,
-  listChildren,
-  tableChildren,
-} from "../src/components/tiptap/registry/children";
+import { ELEMENTS, elementFor, elementTypes } from "../src/components/tiptap/elements";
+import { listElement, LIST_CHILD_ACTION_IDS } from "../src/components/tiptap/elements/list";
+import { tableElement, TABLE_CHILD_ACTION_IDS } from "../src/components/tiptap/elements/table";
 import {
   ELEMENT_INVENTORY,
   inventoryMarkNames,
   inventoryNodeNames,
-} from "../src/components/tiptap/registry/inventory";
+} from "../src/components/tiptap/elements/inventory";
 import { topLevelBlocks } from "../src/components/tiptap/missing";
-import { calloutExtension } from "../src/components/tiptap/registry/callout";
+import { calloutElement } from "../src/components/tiptap/elements/callout";
 import { TURN_INTO } from "../src/components/tiptap/menus/shared";
 import { SLASH_ITEMS } from "../src/lib/slash";
 
@@ -59,7 +54,7 @@ function fakeEditor(markdown: string) {
       return state;
     },
     chain() {
-      // Descriptor actions park the caret via chain().focus()
+      // Element actions park the caret via chain().focus()
       // .setTextSelection(pos).run() before stock commands; the
       // stock commands themselves need a view, so tests assert the
       // action shape and run only the transaction-based actions.
@@ -203,15 +198,14 @@ describe("list children operations", () => {
   });
 });
 
-describe("children descriptors", () => {
+describe("element definitions", () => {
   test("list actions match the declared ids, edges disabled", () => {
     const editor = fakeEditor("- a\n- b");
     const block = blocks(editor)[0];
-    const actions = listChildren.actions({
+    const actions = listElement.actions({
       editor,
       block,
       atPos: itemAt(editor, "a").pos + 2,
-      surface: "context",
     });
     // No onOrderedStart host callback and not an ordered list:
     // every other declared id is present, in order.
@@ -220,15 +214,14 @@ describe("children descriptors", () => {
     );
     expect(actions.find((a) => a.id === "list.move-item-up")?.disabled).toBe(true);
     expect(actions.find((a) => a.id === "list.move-item-down")?.disabled).toBe(false);
-    // Running a descriptor action is the data transaction itself.
+    // Running an element action is the data transaction itself.
     actions.find((a) => a.id === "list.move-item-down")?.run();
     expect(md(editor)).toBe("- b\n- a");
 
     const ordered = fakeEditor("1. a\n2. b");
-    const orderedActions = listChildren.actions({
+    const orderedActions = listElement.actions({
       editor: ordered,
       block: blocks(ordered)[0],
-      surface: "context",
       onOrderedStart: () => undefined,
     });
     expect(orderedActions.map((action) => action.id)).toEqual([
@@ -239,7 +232,7 @@ describe("children descriptors", () => {
   test("table actions: whole-table, row handle, column handle shapes", () => {
     const editor = fakeEditor("| a | b |\n| --- | --- |\n| 1 | 2 |\n| 3 | 4 |");
     const block = blocks(editor)[0];
-    const whole = tableChildren.actions({ editor, block, surface: "context" });
+    const whole = tableElement.actions({ editor, block });
     expect(whole.map((action) => action.id)).toEqual(
       TABLE_CHILD_ACTION_IDS.filter(
         (id) => id !== "table.insert-row-above" && id !== "table.insert-column-left",
@@ -258,10 +251,9 @@ describe("children descriptors", () => {
     expect(md(editor).split("\n")[0]).toContain("1");
     expect(md(editor).split("\n")[2]).toContain("a");
 
-    const rowHandle = tableChildren.actions({
+    const rowHandle = tableElement.actions({
       editor,
       block: blocks(editor)[0],
-      surface: "handle",
       axis: "row",
       index: 1,
     });
@@ -272,10 +264,9 @@ describe("children descriptors", () => {
       "table.clear-row",
       "table.delete-row",
     ]);
-    const colHandle = tableChildren.actions({
+    const colHandle = tableElement.actions({
       editor,
       block: blocks(editor)[0],
-      surface: "handle",
       axis: "column",
       index: 0,
     });
@@ -289,40 +280,41 @@ describe("children descriptors", () => {
     ]);
   });
 
-  test("descriptor lookup covers list and table node names", () => {
-    expect(childrenDescriptorFor("bulletList")?.id).toBe("list");
-    expect(childrenDescriptorFor("taskList")?.id).toBe("list");
-    expect(childrenDescriptorFor("table")?.id).toBe("table");
-    expect(childrenDescriptorFor("paragraph")).toBeNull();
-    for (const descriptor of CHILDREN_DESCRIPTORS) {
-      expect(descriptor.draggable).toBe(true);
-      expect(descriptor.childNodeNames.length).toBeGreaterThan(0);
-    }
+  test("registration lookup covers callout, list and table node types", () => {
+    expect(elementFor("callout")).toBe(calloutElement);
+    expect(elementFor("bulletList")).toBe(listElement);
+    expect(elementFor("orderedList")).toBe(listElement);
+    expect(elementFor("taskList")).toBe(listElement);
+    expect(elementFor("table")).toBe(tableElement);
+    expect(elementFor("paragraph")).toBeNull();
+    // One registration per element, no type claimed twice.
+    const types = ELEMENTS.flatMap((element) => elementTypes(element));
+    expect(new Set(types).size).toBe(types.length);
   });
 });
 
-describe("callout descriptor (self-written parsing exemplar)", () => {
-  test("descriptor declares node, turn-into and slash metadata", () => {
-    expect(calloutExtension.nodeNames).toEqual(["callout"]);
-    expect(calloutExtension.tiptap(hostRef).name).toBe("callout");
-    // Turn-into list entry is derived from the descriptor.
+describe("callout element (self-written parsing exemplar)", () => {
+  test("definition declares type, click, turn-into and slash metadata", () => {
+    expect(calloutElement.type).toBe("callout");
+    expect(calloutElement.click).toBe("none");
+    // Turn-into list entry is derived from the definition.
     const turnInto = TURN_INTO.find((entry) => entry.id === "callout");
-    expect(turnInto?.zh).toBe(calloutExtension.turnInto.label.zh);
-    expect(turnInto?.icon).toBe(calloutExtension.turnInto.icon);
-    // Slash list is generated from descriptors in step 2; until
-    // then this pins lib/slash.ts to the descriptor metadata.
+    expect(turnInto?.zh).toBe(calloutElement.turnInto?.label.zh);
+    expect(turnInto?.icon).toBe(calloutElement.turnInto?.icon);
+    // The slash list is not generated from definitions; this pins
+    // lib/slash.ts to the declared slash metadata instead.
     const slash = SLASH_ITEMS.find((item) => item.id === "callout");
-    expect(slash?.group).toBe(calloutExtension.slash.group);
-    expect(slash?.zh).toBe(calloutExtension.slash.label.zh);
-    expect(slash?.descZh).toBe(calloutExtension.slash.description.zh);
-    expect(slash?.kwEn).toBe(calloutExtension.slash.keywords.en);
+    expect(slash?.group).toBe(calloutElement.slash?.group);
+    expect(slash?.zh).toBe(calloutElement.slash?.label.zh);
+    expect(slash?.descZh).toBe(calloutElement.slash?.description.zh);
+    expect(slash?.kwEn).toBe(calloutElement.slash?.keywords.en);
   });
 
   test("actions set type / clear emoji as document transactions", () => {
     const editor = fakeEditor("> [!NOTE] Title\n> body");
     const block = blocks(editor)[0];
     expect(block.node.type.name).toBe("callout");
-    const actions = calloutExtension.actions({ editor, block, surface: "context" });
+    const actions = calloutElement.actions({ editor, block });
     expect(actions.map((action) => action.id)).toEqual(["callout.set-type"]);
     const setType = actions[0];
     expect(setType.submenu?.find((a) => a.id === "callout.set-type-note")?.disabled).toBe(true);
@@ -331,10 +323,9 @@ describe("callout descriptor (self-written parsing exemplar)", () => {
 
     const withEmoji = fakeEditor("> [!NOTE] 🔥 Title\n> body");
     const emojiBlock = blocks(withEmoji)[0];
-    const emojiActions = calloutExtension.actions({
+    const emojiActions = calloutElement.actions({
       editor: withEmoji,
       block: emojiBlock,
-      surface: "context",
     });
     expect(emojiActions.map((action) => action.id)).toEqual([
       "callout.set-type",
@@ -344,12 +335,11 @@ describe("callout descriptor (self-written parsing exemplar)", () => {
     expect(md(withEmoji)).not.toContain("🔥");
   });
 
-  test("turnInto.insert converts a paragraph through the descriptor", () => {
+  test("turnInto.insert converts a paragraph through the definition", () => {
     const editor = fakeEditor("hello");
-    const ok = calloutExtension.turnInto.insert({
+    const ok = calloutElement.turnInto?.insert({
       editor,
       block: blocks(editor)[0],
-      surface: "slash",
     });
     expect(ok).toBe(true);
     expect(blocks(editor)[0].node.type.name).toBe("callout");
@@ -451,13 +441,21 @@ describe("element inventory completeness", () => {
     });
   });
 
-  test("children entries point at real descriptors with matching ids", () => {
-    for (const entry of ELEMENT_INVENTORY) {
-      if (!entry.children) continue;
-      const descriptor = CHILDREN_DESCRIPTORS.find((d) => d.id === entry.children);
-      expect(descriptor).toBeDefined();
-      for (const nodeName of descriptor?.nodeNames ?? []) {
-        expect(entry.nodeNames).toContain(nodeName);
+  test("registered elements are inventoried with their action ids", () => {
+    const actionIdsByType: Record<string, readonly string[]> = {
+      callout: ["callout.set-type", "callout.clear-emoji"],
+      bulletList: [...LIST_CHILD_ACTION_IDS],
+      table: [...TABLE_CHILD_ACTION_IDS],
+    };
+    for (const element of ELEMENTS) {
+      for (const type of elementTypes(element)) {
+        const entry = ELEMENT_INVENTORY.find((candidate) =>
+          candidate.nodeNames.includes(type),
+        );
+        expect(entry).toBeDefined();
+        for (const id of actionIdsByType[type] ?? []) {
+          expect(entry?.actions).toContain(id);
+        }
       }
     }
   });

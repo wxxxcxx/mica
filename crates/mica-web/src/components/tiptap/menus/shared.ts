@@ -12,12 +12,15 @@ import {
 import type { EditorHost } from "../host";
 import { deleteCapturedBlocks } from "../selection";
 import { insertPaste } from "../paste";
-import { calloutExtension } from "../registry/callout";
+import { calloutElement } from "../elements/callout";
 import {
   Code2, Heading1, Heading2, Heading3, Heading4, Heading5, Heading6,
   List, ListChecks, ListOrdered, Minus, Sigma, Table2, TextQuote, Type,
   type LucideIcon,
 } from "lucide-react";
+
+// The callout definition always declares turnInto (pinned by test).
+const calloutTurnInto = calloutElement.turnInto!;
 
 export const TURN_INTO: { id: TurnIntoId; zh: string; en: string; icon: LucideIcon }[] = [
   { id: "p", icon: Type, zh: "段落", en: "Paragraph" },
@@ -31,7 +34,7 @@ export const TURN_INTO: { id: TurnIntoId; zh: string; en: string; icon: LucideIc
   { id: "ol", icon: ListOrdered, zh: "有序列表", en: "Numbered list" },
   { id: "todo", icon: ListChecks, zh: "待办", en: "To-do" },
   { id: "quote", icon: TextQuote, zh: "引用", en: "Quote" },
-  { id: calloutExtension.turnInto.id, icon: calloutExtension.turnInto.icon, zh: calloutExtension.turnInto.label.zh, en: calloutExtension.turnInto.label.en },
+  { id: calloutTurnInto.id as TurnIntoId, icon: calloutTurnInto.icon, zh: calloutTurnInto.label.zh, en: calloutTurnInto.label.en },
   { id: "code", icon: Code2, zh: "代码块", en: "Code block" },
   { id: "math", icon: Sigma, zh: "公式", en: "Equation" },
   { id: "divider", icon: Minus, zh: "分割线", en: "Divider" },

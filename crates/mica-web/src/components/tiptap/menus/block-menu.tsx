@@ -19,8 +19,8 @@
 import { type Editor } from "@tiptap/core";
 import {
   ArrowDown, ArrowUp, ClipboardPaste, Code2, Copy, CopyPlus, Download,
-  Ellipsis, FileCode2, FilePlus2, Image as ImageIcon, List, Maximize2,
-  MoveRight, Paintbrush, Plus, Repeat2, Scissors, SquarePen, Table2,
+  Ellipsis, FileCode2, FilePlus2, Image as ImageIcon, Maximize2,
+  MoveRight, Paintbrush, Plus, Repeat2, Scissors, SquarePen,
   Trash2, Type,
 } from "lucide-react";
 
@@ -56,8 +56,7 @@ import {
   turnInto,
   type BlockRef,
 } from "../blockops";
-import { childrenDescriptorFor } from "../registry/children";
-import { calloutExtension } from "../registry/callout";
+import { elementFor } from "../elements";
 import { ElementActionItems } from "./element-actions";
 import {
   deleteSelectedBlocks,
@@ -147,7 +146,6 @@ export function BlockMenuItems({
       : hasSelection
         ? editor.state.doc.textBetween(selection.from, selection.to, "\n")
         : null;
-  const isList = ["bulletList", "orderedList", "taskList"].includes(block.node.type.name);
 
   if (multiSelected) {
     // AFFiNE More contents for a range: Copy / Duplicate / Delete,
@@ -218,43 +216,29 @@ export function BlockMenuItems({
       image.kind === "wikiEmbed" &&
       !/\.(png|jpe?g|gif|webp|svg|bmp|ico|avif)$/i.test(String(image.node.attrs.target ?? ""))
     );
+  // Registered elements (callout/list/table) contribute their
+  // submenu generically; code/image submenus are still hand-written.
+  const element = elementFor(block.node.type.name);
   const hasKindMenu =
-    block.node.type.name === "table" ||
-    block.node.type.name === "codeBlock" ||
-    block.node.type.name === "callout" ||
-    showImage ||
-    isList;
+    element !== null || block.node.type.name === "codeBlock" || showImage;
 
   const kindSubmenus = (
     <>
-      {block.node.type.name === "table" && (
-        <Sub>
-          <SubTrigger><Table2 />{tr(lang, "表格", "Table")}</SubTrigger>
-          <SubContent>
-            <ElementActionItems
-              variant={variant}
-              actions={
-                childrenDescriptorFor("table")?.actions({
-                  editor,
-                  block,
-                  atPos,
-                  surface,
-                }) ?? []
-              }
-            />
-          </SubContent>
-        </Sub>
-      )}
-      {block.node.type.name === "callout" && (
+      {element && (
         <Sub>
           <SubTrigger>
-            <calloutExtension.icon />
-            {tr(lang, calloutExtension.label.zh, calloutExtension.label.en)}
+            <element.icon />
+            {tr(lang, element.label.zh, element.label.en)}
           </SubTrigger>
           <SubContent>
             <ElementActionItems
               variant={variant}
-              actions={calloutExtension.actions({ editor, block, atPos, surface })}
+              actions={element.actions({
+                editor,
+                block,
+                atPos,
+                onOrderedStart: actions.onOrderedStart,
+              })}
             />
           </SubContent>
         </Sub>
@@ -322,25 +306,6 @@ export function BlockMenuItems({
           </Sub>
         );
       })()}
-      {isList && (
-        <Sub>
-          <SubTrigger><List />{tr(lang, "列表", "List")}</SubTrigger>
-          <SubContent>
-            <ElementActionItems
-              variant={variant}
-              actions={
-                childrenDescriptorFor(block.node.type.name)?.actions({
-                  editor,
-                  block,
-                  atPos,
-                  surface,
-                  onOrderedStart: actions.onOrderedStart,
-                }) ?? []
-              }
-            />
-          </SubContent>
-        </Sub>
-      )}
     </>
   );
 

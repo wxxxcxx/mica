@@ -1,8 +1,7 @@
-// Generic renderer for descriptor-declared ElementActions: one
-// implementation for the shadcn Dropdown and Context primitives, so
-// a surface never hand-writes per-element menu JSX again. Elements
-// declare actions (registry/children.ts today, the full registry
-// later); this file only knows the action shape.
+// Generic renderer for element-declared actions: one
+// implementation for the shadcn Dropdown and Context primitives.
+// Elements declare actions in ../elements/<name>/; this file only
+// knows the action shape.
 import { Fragment } from "react";
 import { tr } from "@/lib/i18n";
 import { useTranslation } from "@/app/preferences";
@@ -22,7 +21,7 @@ import {
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
 } from "../../ui/dropdown-menu";
-import type { ElementAction } from "../registry/children";
+import type { ElementAction } from "../elements/definition";
 
 export function ElementActionItems({
   actions,
