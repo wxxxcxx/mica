@@ -16,14 +16,16 @@ import { Button } from "../../ui/button";
 import { Popover, PopoverAnchor, PopoverContent } from "../../ui/popover";
 import type { EditorHost } from "../host";
 import { MotionIn, TipButton } from "../official";
-import { elementAtSelection, elementByType } from "./index";
+import { elementAtSelection, elementForType } from "./index";
 import {
   ELEMENT_EDIT_EVENT,
   ELEMENT_SELECTION_ORIGIN,
+  actionLabel,
   type ElementAction,
   type ElementContext,
   type ElementEditRequest,
   type ElementEditorClose,
+  type ElementEditorContext,
   type ElementSelectionOrigin,
 } from "./definition";
 
@@ -63,10 +65,11 @@ export function ElementActionBar({
       {leading}
       {visible.map((action) => {
         const Icon = action.icon;
-        const text = tr(lang, action.label.zh, action.label.en);
+        const actionText = actionLabel(action, ctx);
+        const text = tr(lang, actionText.zh, actionText.en);
         const run = () => {
           onRun?.();
-          action.run(ctx);
+          action.run?.(ctx);
         };
         return showLabels ? (
           <Button
@@ -77,12 +80,12 @@ export function ElementActionBar({
             className="transition-transform motion-safe:active:scale-95"
             onClick={run}
           >
-            <Icon className="size-3.5" />
+            {Icon && <Icon className="size-3.5" />}
             {text}
           </Button>
         ) : (
           <TipButton key={action.id} label={text} className="size-8" onClick={run}>
-            <Icon className="size-4" />
+            {Icon && <Icon className="size-4" />}
           </TipButton>
         );
       })}
@@ -180,7 +183,7 @@ export function ElementOverlay({ editor, host }: { editor: Editor; host: EditorH
 
   // Editor popover.
   if (request) {
-    const element = elementByType(request.type);
+    const element = elementForType(request.type);
     const EditorComponent = element?.editor;
     const found = element?.at?.(editor.state, request.range.from);
     if (!element || !EditorComponent || !found || found.to !== request.range.to) {
@@ -188,7 +191,9 @@ export function ElementOverlay({ editor, host }: { editor: Editor; host: EditorH
     }
     const anchor = anchorOf(request.range);
     if (!anchor) return null;
-    const ctx: ElementContext = { editor, host, range: request.range };
+    const ctx: ElementEditorContext = {
+      editor, host, blocks: [], surface: "inline", range: request.range,
+    };
     const close: ElementEditorClose = (options = {}) => {
       const current = requestRef.current;
       if (!current) return;
@@ -204,7 +209,7 @@ export function ElementOverlay({ editor, host }: { editor: Editor; host: EditorH
         // Re-derive the element's current end: a commit may have
         // changed its length after this closure captured the range.
         const elementEnd = Math.min(
-          elementByType(current.type)?.at?.(editor.state, from)?.to ?? current.range.to,
+          elementForType(current.type)?.at?.(editor.state, from)?.to ?? current.range.to,
           doc.content.size,
         );
         const node = doc.nodeAt(from);
@@ -273,7 +278,9 @@ export function ElementOverlay({ editor, host }: { editor: Editor; host: EditorH
   if (!found) return null;
   const anchor = anchorOf(found.range);
   if (!anchor) return null;
-  const ctx: ElementContext = { editor, host, range: found.range };
+  const ctx: ElementContext = {
+    editor, host, blocks: [], surface: "inline", range: found.range,
+  };
   let top = anchor.top - 46;
   if (top < 8) top = anchor.bottom + 6;
   const left = Math.max(8, Math.min(anchor.left, Math.max(8, window.innerWidth - 340)));
@@ -282,7 +289,7 @@ export function ElementOverlay({ editor, host }: { editor: Editor; host: EditorH
       <MotionIn>
         <ElementActionBar
           ctx={ctx}
-          actions={found.element.actions(ctx)}
+          actions={found.element.actions?.(ctx) ?? []}
           label={tr(
             lang,
             `${found.element.label.zh}操作`,

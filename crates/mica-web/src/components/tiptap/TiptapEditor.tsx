@@ -565,7 +565,7 @@ export function TiptapEditor({ host }: { host: EditorHost }) {
       {!readOnly && <LinkHoverToolbar editor={editor} host={host} wrapRef={wrapRef} />}
       {!readOnly && <ElementOverlay editor={editor} host={host} />}
       {!readOnly && <TagHoverToolbar editor={editor} host={host} wrapRef={wrapRef} />}
-      {!readOnly && <TableOverlay editor={editor} wrapRef={wrapRef} />}
+      {!readOnly && <TableOverlay editor={editor} host={host} wrapRef={wrapRef} />}
       <FoldOverlay key={host.session.notePath} editor={editor} host={host} wrapRef={wrapRef} />
       {!readOnly && <ListItemOverlay editor={editor} wrapRef={wrapRef} />}
       {!readOnly && <MobileToolbar editor={editor} host={host} actions={actions} />}

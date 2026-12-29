@@ -75,13 +75,9 @@ import {
   runTurnIntoBlocks,
   selectOnceRef,
 } from "./shared";
-import {
-  ToolbarActionButtons,
-  actionsForSurface,
-  blockContext,
-  slashExtraSpecs,
-  turnIntoEntries,
-} from "../registry";
+import { slashExtraSpecs, turnIntoEntries } from "../elements";
+import { actionsForSurface, blockContext } from "../elements/actions";
+import { ToolbarActionButtons } from "../elements/renderers";
 import { type SlashEntry, runSlash, slashContextAt } from "./slash";
 
 /** Symbols offered next to the inline-format actions (§13); mirrors

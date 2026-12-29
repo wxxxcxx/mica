@@ -1,5 +1,5 @@
 import { tr } from "./i18n";
-import { slashCatalogueSpecs } from "@/components/tiptap/registry/registry";
+import { slashCatalogueSpecs } from "@/components/tiptap/elements";
 import type { Lang } from "./i18n";
 
 export type SlashGroupId = "basic" | "list" | "insert" | "extended";
@@ -34,7 +34,7 @@ export function slashGroupLabel(group: SlashGroupId, lang: Lang): string {
 /**
  * The slash catalogue, generated from the element registry
  * (each element declares its own slash entry; see
- * components/tiptap/registry). This module keeps only the
+ * components/tiptap/elements). This module keeps only the
  * ranking/filtering and context rules over that catalogue.
  */
 export const SLASH_ITEMS: SlashItemDef[] = slashCatalogueSpecs().map(

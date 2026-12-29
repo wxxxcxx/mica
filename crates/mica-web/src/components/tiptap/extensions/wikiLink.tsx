@@ -13,7 +13,7 @@ import {
   type ElementClickEvent,
 } from "../elements/click";
 import { selectElement } from "../elements/definition";
-import type { WikiLinkAttrs } from "../elements/wikiLink/model";
+import type { WikiLinkAttrs } from "../elements/wiki-link/model";
 
 export type { WikiLinkAttrs };
 
@@ -21,7 +21,7 @@ export type { WikiLinkAttrs };
 // Official Tiptap has no wikilink extension, so the atom node is
 // hand-written; its display (this NodeView) and behaviour are
 // Mica's own, declared in the element definition
-// (elements/wikiLink: click "edit-first", editor popover).
+// (elements/wiki-link: click "edit-first", editor popover).
 //
 // Click behaviour is the shared edit-first policy (elements/click),
 // same as #tags and external links: a desktop plain click edits

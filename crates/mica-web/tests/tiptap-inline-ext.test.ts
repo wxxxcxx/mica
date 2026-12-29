@@ -12,12 +12,16 @@ import {
   decideElementClick,
   executeElementClick,
 } from "../src/components/tiptap/elements/click";
-import { elementAtSelection, elements } from "../src/components/tiptap/elements";
+import {
+  ELEMENTS,
+  elementAtSelection,
+  elementForType,
+} from "../src/components/tiptap/elements";
 import {
   notePickerItems,
   wikiLinkAttrsAt,
   wikiLinkEditTransaction,
-} from "../src/components/tiptap/elements/wikiLink/model";
+} from "../src/components/tiptap/elements/wiki-link/model";
 import {
   normalizeTagInput,
   tagAtRange,
@@ -92,22 +96,35 @@ describe("decideElementClick: two-stage / activate / none", () => {
 
 describe("element registry", () => {
   test("wikiLink/tag/link register one line each, edit-first + editor", () => {
-    expect(elements.map((element) => element.type)).toEqual([
+    const elements = ["wikiLink", "tag", "link"].map((type) =>
+      elementForType(type),
+    );
+    expect(elements.map((element) => element?.type)).toEqual([
       "wikiLink",
       "tag",
       "link",
     ]);
+    // One registration per element in the unified registry.
+    const types = ELEMENTS.map((element) => element.type);
+    expect(new Set(types).size).toBe(types.length);
     for (const element of elements) {
+      if (!element) throw new Error("missing inline element");
       expect(element.click).toBe("edit-first");
       expect(typeof element.editor).toBe("function");
       expect(typeof element.actions).toBe("function");
       expect(typeof element.at).toBe("function");
       expect(element.label.zh).not.toBe("");
       expect(element.label.en).not.toBe("");
-      // Inline elements fill neither block slot.
-      expect(element.slash).toBeUndefined();
+      // Inline elements never fill the block turn-into slot;
+      // wikiLink/tag contribute slash entries, link does not.
       expect(element.turnInto).toBeUndefined();
+      expect(element.icon).toBeDefined();
     }
+    expect(elementForType("wikiLink")?.slash?.map((spec) => spec.id)).toEqual([
+      "wikilink",
+    ]);
+    expect(elementForType("tag")?.slash?.map((spec) => spec.id)).toEqual(["tag"]);
+    expect(elementForType("link")?.slash).toBeUndefined();
   });
 });
 

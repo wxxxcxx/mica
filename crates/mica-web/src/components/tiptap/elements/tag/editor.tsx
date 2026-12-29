@@ -14,7 +14,7 @@ import {
   CommandItem,
   CommandList,
 } from "../../../ui/command";
-import type { ElementContext, ElementEditorClose } from "../definition";
+import type { ElementEditorClose, ElementEditorContext } from "../definition";
 import { EditorFooter } from "../editor-ui";
 import {
   normalizeTagInput,
@@ -24,7 +24,7 @@ import {
 } from "./model";
 
 type EditorProps = {
-  ctx: ElementContext;
+  ctx: ElementEditorContext;
   close: ElementEditorClose;
 };
 

@@ -8,14 +8,14 @@ import { useToast } from "@/lib/toast";
 import { normalizeLinkHref } from "@/lib/linkSafety";
 import { Button } from "../../../ui/button";
 import { Input } from "../../../ui/input";
-import type { ElementContext, ElementEditorClose } from "../definition";
+import type { ElementEditorClose, ElementEditorContext } from "../definition";
 import { EditorFieldLabel, EditorFooter } from "../editor-ui";
 import { openClassifiedLink } from "../../linkhover";
 import { copyText } from "../../menus/shared";
 import { linkEditAt, linkEditTransaction, linkRemoveTransaction } from "./model";
 
 type EditorProps = {
-  ctx: ElementContext;
+  ctx: ElementEditorContext;
   close: ElementEditorClose;
 };
 

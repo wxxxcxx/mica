@@ -13,8 +13,8 @@ import {
   slashExtraSpecs,
   slashSpecById,
   turnIntoEntries,
-} from "../src/components/tiptap/registry/registry";
-import type { ElementContext } from "../src/components/tiptap/registry/types";
+} from "../src/components/tiptap/elements";
+import type { ElementContext } from "../src/components/tiptap/elements/definition";
 
 function blockCtx(name: string, attrs: Record<string, unknown> = {}): ElementContext {
   const node = {
@@ -38,8 +38,8 @@ describe("element registry", () => {
     expect(types).toContain("callout");
     expect(types).toContain("table");
     for (const element of ELEMENTS) {
-      expect(element.click?.policy).toBeDefined();
-      expect(CLICK_MATRIX[element.type]).toBe(element.click?.policy);
+      expect(element.click).toBeDefined();
+      expect(CLICK_MATRIX[element.type]).toBe(element.click);
     }
   });
 
@@ -52,8 +52,8 @@ describe("element registry", () => {
     expect(clickPolicyFor("toggleHeading")).toBe("activate");
     expect(clickPolicyFor("paragraph")).toBe("none");
     expect(clickPolicyFor("no-such-element")).toBe("none");
-    // The callout editor popover rides on its click spec.
-    expect(elementForType("callout")?.click?.editor).toBeDefined();
+    // The callout editor popover rides on its definition.
+    expect(elementForType("callout")?.editor).toBeDefined();
   });
 
   test("block matching defaults to type, match overrides widen/narrow", () => {

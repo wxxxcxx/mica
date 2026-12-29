@@ -3,7 +3,7 @@
 // Markdown rendering; assembled by build.ts, openOnClick off).
 // Plain click edits in the popover, Mod/middle click and
 // reading click open.
-import { Copy, ExternalLink, Unlink } from "lucide-react";
+import { Copy, ExternalLink, Link as LinkIcon, Unlink } from "lucide-react";
 import { trCurrent } from "@/lib/i18n";
 import { showToast } from "@/lib/toast";
 import { linkRangeAt, openClassifiedLink } from "../../linkhover";
@@ -15,6 +15,7 @@ import { linkEditAt, linkRemoveTransaction } from "./model";
 export const linkElement: ElementDefinition = {
   type: "link",
   label: { zh: "链接", en: "Link" },
+  icon: LinkIcon,
   click: "edit-first",
   editor: LinkEditor,
   at: (state, pos) => {
@@ -22,14 +23,18 @@ export const linkElement: ElementDefinition = {
     return found && found.from === pos ? { from: found.from, to: found.to } : null;
   },
   actions: (ctx) => {
-    if (!linkEditAt(ctx.editor.state, ctx.range)) return [];
+    if (!ctx.range || !linkEditAt(ctx.editor.state, ctx.range)) return [];
     return [
       {
         id: "open",
         label: { zh: "打开链接", en: "Open link" },
         icon: ExternalLink,
+        group: "primary",
+        order: { inline: 10 },
         run: (actionCtx) => {
-          const edit = linkEditAt(actionCtx.editor.state, actionCtx.range);
+          const edit = actionCtx.range
+            ? linkEditAt(actionCtx.editor.state, actionCtx.range)
+            : null;
           if (!edit) return;
           openClassifiedLink(edit.href, actionCtx.host, () =>
             showToast(
@@ -40,14 +45,20 @@ export const linkElement: ElementDefinition = {
         },
       },
       editAction("link", (actionCtx) =>
-        Boolean(linkEditAt(actionCtx.editor.state, actionCtx.range)),
+        Boolean(
+          actionCtx.range && linkEditAt(actionCtx.editor.state, actionCtx.range),
+        ),
       ),
       {
         id: "copy",
         label: { zh: "复制", en: "Copy" },
         icon: Copy,
+        group: "primary",
+        order: { inline: 30 },
         run: (actionCtx) => {
-          const edit = linkEditAt(actionCtx.editor.state, actionCtx.range);
+          const edit = actionCtx.range
+            ? linkEditAt(actionCtx.editor.state, actionCtx.range)
+            : null;
           if (edit) void copyText(edit.href);
         },
       },
@@ -55,8 +66,11 @@ export const linkElement: ElementDefinition = {
         id: "remove",
         label: { zh: "移除", en: "Remove" },
         icon: Unlink,
+        group: "primary",
+        order: { inline: 40 },
         visible: (actionCtx) => !actionCtx.host.session.readOnly,
         run: (actionCtx) => {
+          if (!actionCtx.range) return;
           const transaction = linkRemoveTransaction(
             actionCtx.editor.state,
             actionCtx.range,

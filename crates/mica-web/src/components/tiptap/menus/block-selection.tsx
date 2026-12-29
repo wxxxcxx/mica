@@ -16,11 +16,8 @@ import { clearBlockSelection, selectedBlocks } from "../selection";
 import { isNodeRangeSelection } from "@tiptap/extension-node-range";
 import { Button } from "../../ui/button";
 import { type BlockMenuActions, BlockMenuItems } from "./block-menu";
-import {
-  ToolbarActionButtons,
-  actionsForSurface,
-  blockContext,
-} from "../registry";
+import { actionsForSurface, blockContext } from "../elements/actions";
+import { ToolbarActionButtons } from "../elements/renderers";
 import { Separator } from "../../ui/separator";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../../ui/tooltip";
 
@@ -180,7 +177,7 @@ export function BlockSelectionToolbar({
           {tr(lang, `${blocks.length} 个块`, `${blocks.length} blocks`)}
         </span>
       )}
-      {/* Icon row generated from the registry (generic actions,
+      {/* Icon row generated from the element registry (generic actions,
           toolbar placement); Turn into renders as its dropdown. */}
       <ToolbarActionButtons
         actions={actionsForSurface(ctx)}

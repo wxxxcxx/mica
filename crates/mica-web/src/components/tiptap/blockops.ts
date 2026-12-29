@@ -395,7 +395,55 @@ export function currentListItem(editor: Editor, atPos?: number): ListItemRef | n
   return null;
 }
 
-export function addListItemAfter(editor: Editor, item: ListItemRef) {
+/**
+ * Re-resolve a captured list item against the current document.
+ * Menus and the drag handle hold a ListItemRef across the gesture /
+ * menu lifetime; acting on a stale pos would edit whichever item now
+ * sits there. The exact item node must still sit at the captured pos
+ * inside the exact captured parent list — anything else (edited,
+ * shifted, replaced) returns null and the caller aborts. Identical
+ * duplicate items are deliberately not searched for elsewhere: they
+ * are indistinguishable, so guessing could move the wrong copy.
+ */
+export function revalidateListItem(editor: Editor, item: ListItemRef): ListItemRef | null {
+  const { doc } = editor.state;
+  if (item.pos < 0 || item.listPos < 0 || item.pos + item.node.nodeSize > doc.content.size) {
+    return null;
+  }
+  const listNode = doc.nodeAt(item.listPos);
+  const node = doc.nodeAt(item.pos);
+  if (!listNode || !node || !listNode.eq(item.listNode) || !node.eq(item.node)) return null;
+  if (listNode.child(item.index) !== node) return null;
+  return { ...item, node, listNode };
+}
+
+/**
+ * The list item a menu opened on `block` should act on: the item at
+ * `atPos` (right-click / long-press point) first, then the caret's
+ * item, then the block's first item. Nested items count: an item
+ * anywhere inside the block's range is a valid target, and its
+ * parent is the nested list it actually belongs to — children
+ * operations never silently retarget to the top-level list.
+ */
+export function resolveListItem(
+  editor: Editor,
+  block: BlockRef,
+  atPos?: number,
+): ListItemRef | null {
+  const insideBlock = (item: ListItemRef | null): item is ListItemRef =>
+    item !== null &&
+    item.pos >= block.pos &&
+    item.pos + item.node.nodeSize <= block.pos + block.node.nodeSize;
+  const atItem = atPos !== undefined ? currentListItem(editor, atPos) : null;
+  if (insideBlock(atItem)) return atItem;
+  const caretItem = currentListItem(editor);
+  if (insideBlock(caretItem)) return caretItem;
+  return currentListItem(editor, block.pos + 2);
+}
+
+export function addListItemAfter(editor: Editor, captured: ListItemRef): boolean {
+  const item = revalidateListItem(editor, captured);
+  if (!item) return false;
   const empty =
     item.node.type.name === "taskItem"
       ? editor.schema.nodes.taskItem.create({ checked: false }, [
@@ -407,22 +455,99 @@ export function addListItemAfter(editor: Editor, item: ListItemRef) {
   tr.setSelection(TextSelection.create(tr.doc, at + 2));
   editor.view.dispatch(tr);
   editor.view.focus();
+  return true;
 }
 
-export function deleteListItem(editor: Editor, item: ListItemRef) {
+export function deleteListItem(editor: Editor, captured: ListItemRef): boolean {
+  const item = revalidateListItem(editor, captured);
+  if (!item) return false;
   if (item.listNode.childCount <= 1) {
     // Last item: remove the whole list, leave an empty paragraph.
+    // For a nested list this removes only the nested list node from
+    // its parent item; the parent item and its text survive.
     const tr = editor.state.tr.replaceWith(
       item.listPos,
       item.listPos + item.listNode.nodeSize,
       editor.schema.nodes.paragraph.create(),
     );
     tr.setSelection(TextSelection.create(tr.doc, item.listPos + 1));
-    editor.view.dispatch(tr);
+    editor.view.dispatch(closeHistory(tr));
   } else {
-    editor.view.dispatch(editor.state.tr.delete(item.pos, item.pos + item.node.nodeSize));
+    editor.view.dispatch(
+      closeHistory(editor.state.tr.delete(item.pos, item.pos + item.node.nodeSize)),
+    );
   }
+  editor.view.dispatch(closeHistory(editor.state.tr));
   editor.view.focus();
+  return true;
+}
+
+/**
+ * Insertion boundary (0..midpoints.length) for a pointer Y over a
+ * list's items, from the sibling items' vertical midpoints. Pure
+ * geometry: the drag handle measures rects (read-only) and this
+ * decides the boundary; the document itself is only touched by
+ * moveListItemToBoundary on drop.
+ */
+export function listItemDropBoundary(midpoints: readonly number[], y: number): number {
+  let boundary = 0;
+  while (boundary < midpoints.length && y > midpoints[boundary]) boundary += 1;
+  return boundary;
+}
+
+/**
+ * Move a list item to an insertion boundary within its own parent
+ * list (drag reorder). Data-driven: one transaction deletes the
+ * item node (nested sublist included, untouched) and reinserts it
+ * at the boundary; the view re-renders from the new document. The
+ * item never changes parent, so a drag cannot re-nest or flatten
+ * it. Dropping on either of the item's own boundaries is a no-op
+ * that leaves the undo stack alone. The caret follows the item,
+ * keeping its offset when it was inside the item.
+ */
+export function moveListItemToBoundary(
+  editor: Editor,
+  captured: ListItemRef,
+  boundary: number,
+): boolean {
+  const item = revalidateListItem(editor, captured);
+  if (!item) return false;
+  const count = item.listNode.childCount;
+  const target = Math.max(0, Math.min(Math.round(boundary), count));
+  if (target === item.index || target === item.index + 1) return false;
+  // Document position of the boundary inside the parent list.
+  let boundaryPos = item.listPos + 1;
+  for (let index = 0; index < target; index += 1) {
+    boundaryPos += item.listNode.child(index).nodeSize;
+  }
+  const size = item.node.nodeSize;
+  const insertAt = boundaryPos > item.pos ? boundaryPos - size : boundaryPos;
+  const { selection } = editor.state;
+  const caretOffset =
+    selection.from > item.pos && selection.from < item.pos + size
+      ? selection.from - item.pos
+      : 2;
+  const tr = editor.state.tr;
+  tr.delete(item.pos, item.pos + size);
+  tr.insert(insertAt, item.node);
+  tr.setSelection(TextSelection.create(tr.doc, insertAt + caretOffset));
+  editor.view.dispatch(closeHistory(tr));
+  editor.view.dispatch(closeHistory(editor.state.tr));
+  editor.view.focus();
+  return true;
+}
+
+/** Move a list item one step within its parent list (menu up/down). */
+export function moveListItem(
+  editor: Editor,
+  captured: ListItemRef,
+  direction: -1 | 1,
+): boolean {
+  const item = revalidateListItem(editor, captured);
+  if (!item) return false;
+  const boundary = direction === -1 ? item.index - 1 : item.index + 2;
+  if (boundary < 0 || boundary > item.listNode.childCount) return false;
+  return moveListItemToBoundary(editor, item, boundary);
 }
 
 /** Ordered-list start clamped to the Markdown-expressible range; 0 is valid. */

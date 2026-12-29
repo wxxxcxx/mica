@@ -1,7 +1,7 @@
 import { Button } from "../../ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "../../ui/dropdown-menu";
-import { calloutElement } from "../registry/elements/callout";
-import type { ElementContext } from "../registry/types";
+import { calloutElement } from "../elements/callout";
+import type { ElementEditorContext } from "../elements/definition";
 import { Input } from "../../ui/input";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../../ui/tooltip";
 import { joinCalloutEmoji, splitCalloutEmoji } from "../missing";
@@ -145,20 +145,21 @@ function CalloutView({ node, updateAttributes, hostRef, editor, getPos }: ReactN
         </Tooltip>
         <DropdownMenuContent align="start" className="mica-callout-menu">
           {/* Type + emoji editing is the callout element's
-              editor popover (registry/elements/callout); the
+              editor popover (elements/callout); the
               NodeView only renders it. Picks dispatch
               setNodeMarkup transactions on the block attrs. */}
           {(() => {
             const pos = typeof getPos === "function" ? getPos() : undefined;
-            const EditorComponent = calloutElement.click?.editor;
+            const EditorComponent = calloutElement.editor;
             if (pos === undefined || !EditorComponent) return null;
             const block = { pos, node };
-            const ctx: ElementContext = {
+            const ctx: ElementEditorContext = {
               editor,
               host,
               hostRef,
               block,
               blocks: [block],
+              range: { from: pos, to: pos + node.nodeSize },
               surface: "context",
             };
             return (

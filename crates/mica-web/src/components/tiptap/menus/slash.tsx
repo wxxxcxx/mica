@@ -36,8 +36,8 @@ import {
   slashExtraSpecs,
   slashSpecById,
   turnIntoEntries,
-  type ElementContext,
-} from "../registry";
+} from "../elements";
+import type { ElementContext } from "../elements/definition";
 
 export type SlashEntry =
   | { item: SlashItemDef }

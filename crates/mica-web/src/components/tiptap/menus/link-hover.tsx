@@ -261,7 +261,10 @@ export function LinkHoverToolbar({
 
   if (!target) return null;
   const { range } = target;
-  const ctx = { editor, host, range: { from: range.from, to: range.to } };
+  const ctx = {
+    editor, host, blocks: [], surface: "inline" as const,
+    range: { from: range.from, to: range.to },
+  };
   return (
     <div
       className="mica-link-hover"
@@ -276,7 +279,7 @@ export function LinkHoverToolbar({
     >
       <ElementActionBar
         ctx={ctx}
-        actions={linkElement.actions(ctx)}
+        actions={linkElement.actions?.(ctx) ?? []}
         onRun={() => setTarget(null)}
         label={tr(lang, "链接操作", "Link actions")}
         leading={
@@ -380,7 +383,10 @@ export function TagHoverToolbar({
   }, [editor, wrapRef]);
 
   if (!target) return null;
-  const ctx = { editor, host, range: target.range ?? { from: -1, to: -1 } };
+  const ctx = {
+    editor, host, blocks: [], surface: "inline" as const,
+    range: target.range ?? { from: -1, to: -1 },
+  };
   return (
     <div
       className="mica-link-hover mica-tag-hover"
@@ -393,7 +399,7 @@ export function TagHoverToolbar({
     >
       <ElementActionBar
         ctx={ctx}
-        actions={tagElement.actions(ctx)}
+        actions={tagElement.actions?.(ctx) ?? []}
         onRun={() => setTarget(null)}
         label={tr(lang, "标签操作", "Tag actions")}
         leading={

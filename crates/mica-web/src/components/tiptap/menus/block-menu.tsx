@@ -4,7 +4,7 @@
 // layout).
 //
 // The menu content is generated from the element registry
-// (../registry): generic actions + the matched elements' kind
+// (../elements): generic actions + the matched elements' kind
 // actions, grouped per surface. This component only builds the
 // element context for the target block and renders — no
 // element-type branches live here any more.
@@ -20,15 +20,12 @@
 import { type Editor } from "@tiptap/core";
 import type { EditorHost } from "../host";
 import type { BlockRef } from "../blockops";
-import {
-  MenuActionItems,
-  actionsForSurface,
-  blockContext,
-  type BlockDialogActions,
-} from "../registry";
+import { actionsForSurface, blockContext } from "../elements/actions";
+import type { BlockDialogActions } from "../elements/definition";
+import { MenuActionItems } from "../elements/renderers";
 
 /** Dialog openers owned by the editor shell; carried inside the
- *  element context (see registry/types). */
+ *  element context (see elements/definition). */
 export type BlockMenuActions = BlockDialogActions;
 
 /**
