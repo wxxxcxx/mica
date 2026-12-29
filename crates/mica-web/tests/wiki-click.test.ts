@@ -112,10 +112,12 @@ describe("wikiLinkClickOpens policy", () => {
     expect(wikiLinkClickOpens({ button: 0, detail: 1 }, { ...reading, touch: true })).toBe(true);
   });
 
-  test("touch editing: first tap selects, second tap opens", () => {
+  test("touch editing: first tap selects, second tap edits, neither opens", () => {
     const touch = { readOnly: false, touch: true, wasSelected: false };
     expect(wikiLinkClickOpens({ button: 0, detail: 1 }, touch)).toBe(false);
-    expect(wikiLinkClickOpens({ button: 0, detail: 1 }, { ...touch, wasSelected: true })).toBe(true);
+    // Second tap opens the editor popover (which carries Open),
+    // it does not navigate — same edit-first rule as desktop.
+    expect(wikiLinkClickOpens({ button: 0, detail: 1 }, { ...touch, wasSelected: true })).toBe(false);
   });
 
   test("shift/alt selection gestures and right click never navigate", () => {

@@ -64,6 +64,7 @@ import { clearBlockSelection, selectBlockRange } from "./selection";
 import { Button } from "../ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip";
 import { CaptionDialog } from "./dialogs/CaptionDialog";
+import { ElementOverlay } from "./elements/overlay";
 import { LinkDialog } from "./dialogs/LinkDialog";
 import { MoveBlockDialog } from "./dialogs/MoveBlockDialog";
 import { OrderedStartDialog } from "./dialogs/OrderedStartDialog";
@@ -562,6 +563,7 @@ export function TiptapEditor({ host }: { host: EditorHost }) {
         <BlockSelectionToolbar editor={editor} host={host} actions={actions} wrapRef={wrapRef} />
       )}
       {!readOnly && <LinkHoverToolbar editor={editor} host={host} wrapRef={wrapRef} />}
+      {!readOnly && <ElementOverlay editor={editor} host={host} />}
       {!readOnly && <TagHoverToolbar editor={editor} host={host} wrapRef={wrapRef} />}
       {!readOnly && <TableOverlay editor={editor} wrapRef={wrapRef} />}
       <FoldOverlay key={host.session.notePath} editor={editor} host={host} wrapRef={wrapRef} />

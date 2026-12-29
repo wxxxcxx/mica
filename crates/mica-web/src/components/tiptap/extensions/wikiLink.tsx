@@ -1,63 +1,52 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef } from "react";
 import type { EditorHostRef } from "../host";
 import { splitWikiInner, joinWiki } from "./shared";
 import { Node, mergeAttributes } from "@tiptap/core";
-import { NodeSelection, TextSelection } from "@tiptap/pm/state";
 import { cn } from "@/lib/utils";
 import { wikilinkClass, wikilinkUnresolvedClass } from "@/lib/homeEditorClasses";
 import { isNodeSelected, isTouchPointer, nodePos } from "../tapmodel";
 import { NodeViewWrapper, ReactNodeViewRenderer, type ReactNodeViewProps } from "@tiptap/react";
+import {
+  decideElementClick,
+  executeElementClick,
+  type ElementClickContext,
+  type ElementClickEvent,
+} from "../elements/click";
+import { selectElement } from "../elements/definition";
+import type { WikiLinkAttrs } from "../elements/wikiLink/model";
+
+export type { WikiLinkAttrs };
 
 // ---------------------------------------------------------------- WikiLink
-// Click policy (editing-first, same as external links and #tags):
-// in editing mode a plain click edits the link in place — the atom
-// expands to its `[[target|alias]]` source in an inline input
-// (Obsidian live-preview style), Enter/blur commits, Esc cancels.
-// Clicking a note link while writing must never navigate away and
-// lose the editing position; opening is explicit: Mod-click
-// (Cmd/Ctrl) or middle click. Touch has no modifier, so it follows
-// the rendered-block two-stage model: first tap selects, second
-// tap opens. Reading mode has no caret to protect, so a plain
-// click/tap opens directly. Shift/Alt clicks are selection
-// gestures and never navigate, in either mode.
-export type WikiLinkClickEvent = {
-  metaKey?: boolean;
-  ctrlKey?: boolean;
-  shiftKey?: boolean;
-  altKey?: boolean;
-  button?: number;
-  /** 0 for keyboard activation (Enter/Space on the focused button). */
-  detail?: number;
-};
-
-export type WikiLinkClickContext = {
-  readOnly: boolean;
-  touch: boolean;
-  /** Selection state at pointerdown, before this click selects. */
-  wasSelected: boolean;
-};
+// Official Tiptap has no wikilink extension, so the atom node is
+// hand-written; its display (this NodeView) and behaviour are
+// Mica's own, declared in the element definition
+// (elements/wikiLink: click "edit-first", editor popover).
+//
+// Click behaviour is the shared edit-first policy (elements/click),
+// same as #tags and external links: a desktop plain click edits
+// (the official Popover+Command note picker + display-name input,
+// with source editing as a toggle inside it — the old expand-to-
+// source inline input is gone). Clicking a note link while
+// writing must never navigate away and lose the editing position;
+// opening is explicit: Mod-click (Cmd/Ctrl), middle click, or the
+// popover's Open button. Touch has no modifier, so it is
+// two-stage: first tap selects the atom, second tap edits.
+// Reading mode has no caret to protect, so a plain click/tap
+// opens directly. Shift/Alt clicks are selection gestures and
+// never navigate, in either mode.
+export type WikiLinkClickEvent = ElementClickEvent;
+export type WikiLinkClickContext = ElementClickContext;
 
 /** Whether this click on a wikilink opens the note instead of
- *  selecting the atom / extending the selection. */
+ *  editing it / selecting the atom. Thin wrapper over the shared
+ *  edit-first executor. */
 export function wikiLinkClickOpens(
   event: WikiLinkClickEvent,
   context: WikiLinkClickContext,
 ): boolean {
-  if (event.shiftKey || event.altKey) return false;
-  if (event.button === 1) return true; // middle click, both modes
-  if (event.button !== undefined && event.button !== 0) return false;
-  if (event.detail === 0) return true; // keyboard activation is explicit
-  if (context.readOnly) return true;
-  if (event.metaKey || event.ctrlKey) return true;
-  // Touch editing: second tap on the already-selected atom opens.
-  return context.touch && context.wasSelected;
+  return decideElementClick("edit-first", event, context) === "activate";
 }
-
-export type WikiLinkAttrs = {
-  target: string;
-  heading: string | null;
-  alias: string | null;
-};
 
 /** Canonical `[[target#heading|alias]]` source for the inline editor. */
 export function wikiLinkSourceText(attrs: WikiLinkAttrs): string {
@@ -86,7 +75,6 @@ function WikiLinkView({
   hostRef,
   editor,
   getPos,
-  updateAttributes,
 }: ReactNodeViewProps & { hostRef: EditorHostRef }) {
   const host = hostRef.current;
   const target = String(node.attrs.target ?? "");
@@ -96,105 +84,30 @@ function WikiLinkView({
   // this click may already have selected the atom, so "second tap"
   // is only observable here (same reason as tapmodel's tracker).
   const tapRef = useRef({ touch: false, wasSelected: false });
-  const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState("");
-  const inputRef = useRef<HTMLInputElement>(null);
-  // Caret offset (into the source text) requested by the click point.
-  const caretRef = useRef<number | null>(null);
-  // Enter/Esc settle the edit before blur fires; blur must not
-  // commit a second time (or commit an Esc-cancelled draft).
-  const settledRef = useRef(false);
-  const opens = (event: WikiLinkClickEvent) =>
-    wikiLinkClickOpens(event, {
-      readOnly: hostRef.current.session.readOnly,
-      touch: tapRef.current.touch,
-      wasSelected: tapRef.current.wasSelected,
-    });
-  const selectAtom = () => {
+  // A click only changes the selection; the toolbar/popover is
+  // a function of the resulting element selection.
+  const selectAtom = (origin: "edit" | "select") => {
     const pos = nodePos(getPos);
-    if (pos === null || editor.isDestroyed) return;
-    editor.view.dispatch(
-      editor.state.tr.setSelection(NodeSelection.create(editor.state.doc, pos)),
+    if (pos === null) return;
+    selectElement(editor, { from: pos, to: pos + node.nodeSize }, origin);
+  };
+  const runClick = (event: React.MouseEvent) =>
+    executeElementClick(
+      "edit-first",
+      event,
+      {
+        readOnly: hostRef.current.session.readOnly,
+        touch: tapRef.current.touch,
+        wasSelected: tapRef.current.wasSelected,
+      },
+      {
+        // Missing targets prompt before creating (host.openWiki);
+        // that flow is unchanged.
+        activate: () => hostRef.current.ui.openWiki(target, false),
+        select: () => selectAtom("select"),
+        edit: () => selectAtom("edit"),
+      },
     );
-    editor.view.focus();
-  };
-  const caretAfterAtom = () => {
-    const pos = nodePos(getPos);
-    if (pos === null || editor.isDestroyed) return;
-    const after = TextSelection.near(editor.state.doc.resolve(pos + node.nodeSize), 1);
-    editor.view.dispatch(editor.state.tr.setSelection(after));
-    editor.view.focus();
-  };
-  const beginEdit = (event: React.MouseEvent) => {
-    const source = wikiLinkSourceText({
-      target,
-      heading: (node.attrs.heading as string | null) ?? null,
-      alias: (node.attrs.alias as string | null) ?? null,
-    });
-    // Map the click point into the source proportionally, clamped
-    // inside the brackets so typing never lands outside them.
-    const rect = event.currentTarget.getBoundingClientRect();
-    const ratio = rect.width > 0 ? (event.clientX - rect.left) / rect.width : 1;
-    caretRef.current = Math.max(
-      2,
-      Math.min(source.length - 2, Math.round(ratio * source.length)),
-    );
-    settledRef.current = false;
-    setDraft(source);
-    setEditing(true);
-  };
-  const settleEdit = (commit: boolean, refocus: "after" | "atom" | null) => {
-    if (settledRef.current) return;
-    settledRef.current = true;
-    setEditing(false);
-    if (commit) {
-      const attrs = parseWikiLinkSource(draft);
-      // Empty target reverts: deleting the text is not a way to
-      // delete the link (select the atom and press Delete for that).
-      if (attrs) updateAttributes(attrs);
-    }
-    if (refocus === "after") caretAfterAtom();
-    else if (refocus === "atom") selectAtom();
-  };
-  useEffect(() => {
-    if (!editing) return;
-    const input = inputRef.current;
-    if (!input) return;
-    input.focus();
-    const caret = caretRef.current ?? input.value.length - 2;
-    input.setSelectionRange(caret, caret);
-  }, [editing]);
-  if (editing) {
-    return (
-      <NodeViewWrapper as="span" className="mica-wikilink-wrap" contentEditable={false}>
-        <input
-          ref={inputRef}
-          type="text"
-          value={draft}
-          aria-label={label}
-          spellCheck={false}
-          className={cn(
-            wikilinkClass,
-            "max-w-full rounded-[2px] bg-[color-mix(in_srgb,var(--link)_10%,transparent)] px-0.5 outline-none [field-sizing:content]",
-          )}
-          onChange={(event) => setDraft(event.target.value)}
-          onMouseDown={(event) => event.stopPropagation()}
-          onClick={(event) => event.stopPropagation()}
-          onBlur={() => settleEdit(true, null)}
-          onKeyDown={(event) => {
-            event.stopPropagation();
-            if (event.key === "Enter") {
-              event.preventDefault();
-              settleEdit(true, "after");
-            } else if (event.key === "Escape") {
-              event.preventDefault();
-              settleEdit(false, "atom");
-            }
-          }}
-        />
-      </NodeViewWrapper>
-    );
-  }
   return (
     <NodeViewWrapper as="span" className="mica-wikilink-wrap">
       <button
@@ -215,23 +128,12 @@ function WikiLinkView({
           if (!event.shiftKey && !event.altKey) event.preventDefault();
         }}
         onClick={(event) => {
-          if (opens(event)) {
-            hostRef.current.ui.openWiki(target, false);
-          } else if (event.shiftKey || event.altKey) {
-            // Selection gesture; ProseMirror already handled it.
-          } else if (tapRef.current.touch) {
-            // Touch editing first tap: select only (two-stage).
-            selectAtom();
-          } else {
-            // Desktop editing plain click: edit the source inline.
-            beginEdit(event);
-          }
+          runClick(event);
         }}
         onAuxClick={(event) => {
           // Middle click never reaches onClick.
-          if (event.button !== 1 || !opens(event)) return;
-          event.preventDefault();
-          hostRef.current.ui.openWiki(target, false);
+          if (event.button !== 1) return;
+          if (runClick(event) === "activate") event.preventDefault();
         }}
       >
         {label}

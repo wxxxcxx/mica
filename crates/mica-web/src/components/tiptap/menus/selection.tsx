@@ -32,6 +32,7 @@ import { ToggleGroup, ToggleGroupItem } from "../../ui/toggle-group";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../../ui/tooltip";
 import { MotionIn, TipButton } from "../official";
 import { selectOnceRef } from "./shared";
+import { elementAtSelection } from "../elements";
 
 /**
  * True when the selection contains an inline atom that cannot carry
@@ -169,6 +170,9 @@ export function selectionMenuShouldShow(editor: Editor): boolean {
     typeof document !== "undefined" &&
     Boolean(document.activeElement?.closest?.(".mica-sel-toolbar"));
   if (!editor.isFocused && !inToolbar) return false;
+  // A selection covering exactly one element (#tag/link/wikilink)
+  // belongs to the element toolbar (elements/overlay).
+  if (elementAtSelection(editor.state)) return false;
   return selectionAllowsInlineFormat(editor.state);
 }
 
