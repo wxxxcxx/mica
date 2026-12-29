@@ -45,3 +45,16 @@ export function normalizeLinkHref(raw: string): string | null {
   }
   return trimmed;
 }
+
+/**
+ * Normalise a link-card URL field, or null when it is not a web
+ * link. Bare domains gain https:// (typing `example.com` into the
+ * card editor used to be silently rejected on blur); non-http(s)
+ * schemes never land on a card, whose body opens the URL.
+ */
+export function normalizeLinkCardUrl(raw: string): string | null {
+  const normalized = normalizeLinkHref(raw);
+  if (!normalized) return null;
+  const scheme = hrefScheme(normalized);
+  return scheme === "http" || scheme === "https" ? normalized : null;
+}

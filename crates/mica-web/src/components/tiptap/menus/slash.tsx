@@ -22,6 +22,7 @@ import { splitFrontmatter } from "@/lib/markdown";
 import { scanGuard } from "../guard";
 import { currentBlock, deleteBlock, duplicateBlock, turnInto, type TurnIntoId } from "../blockops";
 import { completionAllowed } from "../extensions";
+import { completionShouldShow } from "../completion";
 import type { EditorHostRef } from "../host";
 import {
   CommandEmpty,
@@ -413,7 +414,19 @@ export function makeSlash(hostRef: EditorHostRef) {
           dismissOnOutsideClick: false,
           startOfLine: true,
           allowSpaces: false,
-          shouldShow: ({ editor: ed, range }) => completionAllowed(ed, range.from, "slash"),
+          // Typing opens the menu; clicking into an existing
+          // "/word" does not (see completionShouldShow).
+          shouldShow: ({ editor: ed, range, transaction }) => {
+            if (!completionAllowed(ed, range.from, "slash")) return false;
+            const prev = slashKey.getState(ed.state) as
+              | { active?: boolean; range?: { from: number } }
+              | undefined;
+            return completionShouldShow({
+              docChanged: transaction.docChanged,
+              rangeFrom: range.from,
+              activeRangeFrom: prev?.active ? (prev.range?.from ?? null) : null,
+            });
+          },
           items: ({ query, editor: ed }) => {
             const host = hostRef.current;
             const context = slashContextAt(ed, ed.state.selection.from);

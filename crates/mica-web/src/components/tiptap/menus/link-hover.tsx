@@ -1,22 +1,24 @@
 // Hover toolbar for external (Markdown) links.
 import { useEffect, useRef, useState } from "react";
 import { type Editor } from "@tiptap/core";
-import { Copy, ExternalLink, Pencil, Unlink } from "lucide-react";
+import { Copy, ExternalLink, Hash, Pencil, Unlink } from "lucide-react";
 import { tr, trCurrent } from "@/lib/i18n";
 import { useTranslation } from "@/app/preferences";
 import { useToast } from "@/lib/toast";
-import { isSafeHref, normalizeLinkHref } from "@/lib/linkSafety";
+import { normalizeLinkHref } from "@/lib/linkSafety";
 import {
+  hoverToolbarAllowed,
   linkClickOpens,
+  linkOpenAction,
   linkRangeAt,
-  openLinkHref,
+  mergedLinkAttrs,
   type LinkRange,
 } from "../linkhover";
 import type { EditorHost } from "../host";
 import { Button } from "../../ui/button";
 import { Input } from "../../ui/input";
 import { TipButton } from "../official";
-import { copyText } from "./shared";
+import { copyText, selectOnceRef } from "./shared";
 
 /**
  * Hover toolbar for external (Markdown) links: Open / Copy / Edit /
@@ -29,6 +31,22 @@ import { copyText } from "./shared";
  * click that cannot lose the editing position. Touch has no hover:
  * tapping a link places the caret and the mobile Aa bar edits it.
  */
+/** Explicit open (Mod/middle click, Open button) by href class:
+ *  external and note targets open in a new tab, relative assets go
+ *  through the vault asset resolver, fragments stay put, unsafe
+ *  schemes toast. See linkOpenAction. */
+function openClassified(href: string, host: EditorHost, onUnsafe: () => void) {
+  const action = linkOpenAction(href);
+  if (action.kind === "unsafe") {
+    onUnsafe();
+    return;
+  }
+  if (action.kind === "inert") return;
+  const url =
+    action.kind === "asset" ? host.vault.resolveAssetUrl(action.href) : action.href;
+  window.open(url, "_blank", "noopener,noreferrer");
+}
+
 export function LinkHoverToolbar({
   editor,
   host,
@@ -88,6 +106,17 @@ export function LinkHoverToolbar({
     const showFor = (anchor: HTMLAnchorElement) => {
       const wrap = wrapRef.current;
       if (!wrap) return;
+      // No hover toolbar over a live text selection (the selection
+      // toolbar owns that state) and none for touch taps, whose
+      // synthetic mouseover would pop this over the mobile Aa bar.
+      if (
+        !hoverToolbarAllowed({
+          selectionEmpty: editor.state.selection.empty,
+          finePointer: window.matchMedia("(hover: hover) and (pointer: fine)").matches,
+        })
+      ) {
+        return;
+      }
       let range: LinkRange | null = null;
       try {
         const pos = editor.view.posAtDOM(anchor, 0);
@@ -129,12 +158,12 @@ export function LinkHoverToolbar({
       scheduleHide();
     };
     const openHref = (href: string) => {
-      if (!openLinkHref(href)) {
+      openClassified(href, hostRef.current, () =>
         toast(
           trCurrent( "不支持的链接协议，未打开", "Unsupported link scheme; not opened"),
           "error",
-        );
-      }
+        ),
+      );
     };
     const onClick = (event: MouseEvent) => {
       const anchor = anchorOf(event);
@@ -158,7 +187,15 @@ export function LinkHoverToolbar({
     };
     const onTransaction = () => {
       const current = targetRef.current;
-      if (!current || current.range.from < 0) return;
+      if (!current) return;
+      // Selecting text (drag, double-click, keyboard) hands the
+      // surface to the selection toolbar; two toolbars over the
+      // same link is the overlap AFFiNE's flag model prevents.
+      if (!editor.state.selection.empty && !editingRef.current) {
+        setTarget(null);
+        return;
+      }
+      if (current.range.from < 0) return;
       const range = linkRangeAt(editor.state.doc, current.range.from + 1);
       if (!range || range.href !== current.range.href) {
         if (!editingRef.current) setTarget(null);
@@ -187,6 +224,13 @@ export function LinkHoverToolbar({
     setEditing(false);
     setTarget(null);
   };
+  // Cancelling the inline edit returns focus to the editor at the
+  // caret it had; without this the input unmounts and keyboard
+  // input goes to <body> until the user clicks back in.
+  const cancelEdit = () => {
+    close();
+    editor.view.focus();
+  };
   const applyEdit = () => {
     const href = normalizeLinkHref(draft);
     if (!href) {
@@ -209,9 +253,15 @@ export function LinkHoverToolbar({
       return;
     }
     const markType = editor.schema.marks.link;
+    // Preserve the mark's other attrs (title/target/rel): replacing
+    // the mark with a bare { href } silently dropped the title the
+    // Markdown file carried.
+    const existing = editor.state.doc
+      .resolve(now.from)
+      .nodeAfter?.marks.find((entry) => entry.type === markType)?.attrs;
     const trx = editor.state.tr
       .removeMark(now.from, now.to, markType)
-      .addMark(now.from, now.to, markType.create({ href }));
+      .addMark(now.from, now.to, markType.create(mergedLinkAttrs(existing, href)));
     editor.view.dispatch(trx);
     editor.view.focus();
     close();
@@ -249,6 +299,7 @@ export function LinkHoverToolbar({
         <>
           <Input
             autoFocus
+            ref={selectOnceRef}
             value={draft}
             className="h-8 w-56"
             placeholder={tr(lang, "链接 URL", "Link URL")}
@@ -256,7 +307,7 @@ export function LinkHoverToolbar({
             onChange={(event) => setDraft(event.target.value)}
             onKeyDown={(event) => {
               if (event.key === "Enter") applyEdit();
-              else if (event.key === "Escape") close();
+              else if (event.key === "Escape") cancelEdit();
               else return;
               event.preventDefault();
               event.stopPropagation();
@@ -265,7 +316,7 @@ export function LinkHoverToolbar({
           <Button type="button" variant="ghost" size="xs" onClick={applyEdit}>
             {tr(lang, "确定", "Apply")}
           </Button>
-          <Button type="button" variant="ghost" size="xs" onClick={close}>
+          <Button type="button" variant="ghost" size="xs" onClick={cancelEdit}>
             {tr(lang, "取消", "Cancel")}
           </Button>
         </>
@@ -277,15 +328,18 @@ export function LinkHoverToolbar({
           <TipButton
             label={tr(lang, "打开链接 (Cmd/Ctrl+点击)", "Open link (Cmd/Ctrl+click)")}
             className="size-8"
-            disabled={!isSafeHref(range.href)}
-            onClick={() => {
-              if (!openLinkHref(range.href)) {
+            disabled={
+              linkOpenAction(range.href).kind === "inert" ||
+              linkOpenAction(range.href).kind === "unsafe"
+            }
+            onClick={() =>
+              openClassified(range.href, host, () =>
                 toast(
                   tr(lang, "不支持的链接协议，未打开", "Unsupported link scheme; not opened"),
                   "error",
-                );
-              }
-            }}
+                ),
+              )
+            }
           >
             <ExternalLink className="size-4" />
           </TipButton>
@@ -317,6 +371,114 @@ export function LinkHoverToolbar({
           </TipButton>
         </>
       )}
+    </div>
+  );
+}
+
+/**
+ * Hover toolbar for inline #tags, the tag counterpart of the link
+ * hover toolbar above: plain click only places the caret (the tag
+ * is editable text), so the explicit open lives here, on Mod/middle
+ * click, and on the selection toolbar. Editing only — reading mode
+ * opens the search on a plain click and needs no toolbar. Touch has
+ * no hover: the mobile Aa bar carries the same open.
+ */
+export function TagHoverToolbar({
+  editor,
+  host,
+  wrapRef,
+}: {
+  editor: Editor;
+  host: EditorHost;
+  wrapRef: { current: HTMLDivElement | null };
+}) {
+  const { lang } = useTranslation();
+  const [target, setTarget] = useState<{ tag: string; top: number; left: number } | null>(null);
+  const hideTimer = useRef<number | null>(null);
+  const hostRef = useRef(host);
+  hostRef.current = host;
+
+  useEffect(() => {
+    let dom: HTMLElement;
+    try {
+      dom = editor.view.dom;
+    } catch {
+      return;
+    }
+    const tagOf = (event: Event): HTMLElement | null => {
+      const el = event.target as HTMLElement | null;
+      const tagEl = el?.closest?.("[data-tag]") as HTMLElement | null;
+      return tagEl && dom.contains(tagEl) ? tagEl : null;
+    };
+    const cancelHide = () => {
+      if (hideTimer.current !== null) window.clearTimeout(hideTimer.current);
+      hideTimer.current = null;
+    };
+    const scheduleHide = () => {
+      cancelHide();
+      hideTimer.current = window.setTimeout(() => setTarget(null), 280);
+    };
+    const onMouseOver = (event: MouseEvent) => {
+      const tagEl = tagOf(event);
+      const wrap = wrapRef.current;
+      if (!tagEl || !wrap) return;
+      const tag = tagEl.getAttribute("data-tag") ?? "";
+      if (!tag) return;
+      const wrapRect = wrap.getBoundingClientRect();
+      const rect = tagEl.getBoundingClientRect();
+      const top = rect.top - wrapRect.top - 40;
+      cancelHide();
+      setTarget({
+        tag,
+        top: top < -44 ? rect.bottom - wrapRect.top + 6 : top,
+        left: Math.max(0, Math.min(rect.left - wrapRect.left, Math.max(0, wrapRect.width - 320))),
+      });
+    };
+    const onMouseOut = (event: MouseEvent) => {
+      if (!tagOf(event)) return;
+      const next = event.relatedTarget as HTMLElement | null;
+      if (next && next.closest?.(".mica-tag-hover")) return;
+      scheduleHide();
+    };
+    const onScroll = () => setTarget(null);
+    dom.addEventListener("mouseover", onMouseOver);
+    dom.addEventListener("mouseout", onMouseOut);
+    document.addEventListener("scroll", onScroll, true);
+    return () => {
+      dom.removeEventListener("mouseover", onMouseOver);
+      dom.removeEventListener("mouseout", onMouseOut);
+      document.removeEventListener("scroll", onScroll, true);
+      cancelHide();
+    };
+  }, [editor, wrapRef]);
+
+  if (!target) return null;
+  return (
+    <div
+      className="mica-link-hover mica-tag-hover"
+      role="toolbar"
+      aria-label={tr(lang, "标签操作", "Tag actions")}
+      style={{ top: target.top, left: target.left }}
+      onMouseEnter={() => {
+        if (hideTimer.current !== null) window.clearTimeout(hideTimer.current);
+        hideTimer.current = null;
+      }}
+      onMouseLeave={() => setTarget(null)}
+      onMouseDown={(event) => event.preventDefault()}
+    >
+      <span className="mica-link-hover-href" title={`#${target.tag}`}>
+        #{target.tag}
+      </span>
+      <TipButton
+        label={tr(lang, "打开标签搜索 (Cmd/Ctrl+点击)", "Open tag search (Cmd/Ctrl+click)")}
+        className="size-8"
+        onClick={() => {
+          setTarget(null);
+          hostRef.current.ui.openTag(target.tag);
+        }}
+      >
+        <Hash className="size-4" />
+      </TipButton>
     </div>
   );
 }

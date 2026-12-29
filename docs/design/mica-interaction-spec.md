@@ -49,10 +49,10 @@ reading.
 | TextEdit / BlockSelected / RenderedSelected / Cleared | header toggle （阅读/Reading) | block editor showing | Reading | pending serialisation flushes; caret/selection saved; `editable=false`, blur (mobile keyboard drops); drag handle, floating `+`, bubble menu, block toolbar, table overlay, list-item tools and mobile keyboard toolbar hidden/unmounted; block menu vetoed (native context menu instead); title read-only, properties fieldset disabled, cover/icon editing hidden/disabled; header bar pinned so the exit stays visible | `EditorView.tsx` `readingMode`, page-actions `Toggle`; `TiptapEditor.tsx` readOnly effect + render gates; `tiptap.scss` `.mica-readonly` |
 | Reading | header toggle （编辑/Edit) | — | TextEdit | `editable=true`; saved selection restored (clamped into the current doc, nearest text position if it landed in an atom) and editor refocused — on phones the keyboard rises, since switching to edit is explicit; scroll position untouched (same DOM, no remount) | `TiptapEditor.tsx` readOnly effect; `lib/readingMode.ts` `clampSelection` |
 | Reading | type / task checkbox / keymap command / NodeView edit | — | Reading (unchanged) | `editable=false` stops typing; every document-changing transaction is additionally filtered at the plugin layer, so programmatic edits (checkbox, caption, callout title, math, link card, code language) cannot land; task checkbox renders disabled, callout title read-only, image tools keep fullscreen only, code head keeps wrap/copy only | `extensions.tsx` `makeReadOnlyGuard` (`filterTransaction`), NodeView `ctx.readOnly` branches; `codeview.tsx` |
-| Reading | click wikilink / note embed / attachment | — | (navigation) | opens the note / downloads on first tap — no select-first stage in reading | `extensions.tsx` `WikiLinkView`, `WikiEmbedMedia` readOnly branches |
+| Reading | click wikilink / note embed / attachment / PDF-video-audio embed / image embed | — | (navigation) | opens the note / downloads / native controls own the surface (caption tap opens PDF, toggles play) / image fullscreens on first tap — no select-first stage in reading for any embed kind | `extensions/wikiLink.tsx` `WikiLinkView`, `extensions/wikiEmbedView.tsx` via `tapmodel.ts` `decideEmbedTap` (readOnly → `activate`); `.mica-readonly .mica-embed-shield` drops the touch shield |
 | Reading | click Markdown link | http(s)/mailto/tel | (new tab) | plain click follows the link (editing keeps click-to-place-caret) | `TiptapEditor.tsx` `handleClick`; `lib/readingMode.ts` `readingLinkAction` |
 | Reading | click Markdown link | relative `.md` | (navigation) | opens that note via the wikilink resolver; fragments, unsafe schemes and non-note relatives stay inert | `lib/readingMode.ts` `readingLinkAction` |
-| Reading | click #tag / TOC entry / link card | — | (navigation / scroll) | tag opens the tag page; TOC scrolls without focusing; link card body opens its URL | `extensions.tsx` tag decoration, `TocView`, `LinkCardView` |
+| Reading | click #tag / TOC entry / link card | — | (navigation / scroll) | tag opens the `#tag` search (tag mode; desktop palette, phone search page; nested `#a/b` whole); TOC scrolls without focusing; link card body opens its URL | `extensions/tagDecoration.ts` `tagClickOpens`; `useNavigation.ts` `openTagSearch` |
 | Reading | fold triangle | — | Reading (fold toggled) | folding is view state and stays available | `overlays.tsx` `FoldOverlay` (not gated) |
 | Reading | source toggle / shortcut | — | Source | reading cleared; leaving source lands in editing | `EditorView.tsx` `enterSourceMode` |
 | Source (incl. guarded) | header toggle | — | Source (unchanged) | toggle disabled with explanatory title; switch to blocks first | `EditorView.tsx` `canToggleReading` |
@@ -123,7 +123,7 @@ opens on stationary long-press release.
 | any | tap text/heading/list/quote/callout/code/table cell | — | TextEdit | single tap edits; `inputmode` cleared at pointerdown so keyboard rises on the same tap | `tapmodel.ts` plugin `pointerdown` → `allowKeyboard` |
 | any | first tap on image / note embed / PDF-video-audio embed / TOC / block math / mermaid / divider / attachment / link card | touch pointer, not already selected at pointerdown (block math is two-stage on mouse too; a narrow-window mouse click on other rendered blocks is `default`, not this row) | RenderedSelected | `NodeSelection`; `inputmode="none"` set before focus; if keyboard was up, blur+refocus dismisses it; mobile toolbar shows the context bar, chip 公式/Math for block math, 代码/Code for mermaid, 选区/Sel otherwise | `tapmodel.ts` `decideTap`, `useTapTracker`, `selectRenderedNode`; callers in `extensions.tsx`, `codeview.tsx` (mermaid), divider in `tapmodel.ts` plugin `click`; chip: `menus.tsx` `selectionContextKind` |
 | any | first tap on PDF / video / audio wiki embed | touch (coarse) pointer, not already selected at pointerdown | RenderedSelected | a touch shield (`.mica-embed-shield`, inert for fine pointers) covers the media while unselected, so the tap selects instead of playing or entering the PDF iframe (whose taps never reach this document); on selection the shield drops pointer-events (staying mounted, so the click target never detaches) and native controls / the PDF viewer own the surface. Desktop mouse keeps immediate controls | `extensions.tsx` `WikiEmbedMedia` media branch; `tiptap.scss` `.mica-embed-shield`; `tapmodel.ts` `decideTap("mediaEmbed")` |
-| any | tap on note embed before its preview loads | preview not yet loaded, fallback button shown | RenderedSelected (touch first tap) / note opens (touch second tap, desktop click) | the fallback button follows the same two-stage rule as the loaded preview; it no longer opens on the first touch tap | `extensions.tsx` `WikiEmbedMedia` fallback button |
+| any | tap on note embed before its preview loads | preview not yet loaded, fallback button shown | RenderedSelected (touch first tap, editing) / note opens (touch second tap, desktop click, reading first tap) | the fallback button follows the same rule as the loaded preview, reading included | `extensions/wikiEmbedView.tsx` `WikiEmbedMedia` fallback button; `tapmodel.ts` `decideEmbedTap` |
 | any | first tap on TOC (title, empty state, or an entry) | touch pointer, not already selected at pointerdown | RenderedSelected | selects the TOC block like any rendered block; no jump yet. Trade-off: one extra tap to navigate on phones, in exchange for the TOC being selectable/movable/deletable instead of a jump-only trap. Desktop entry click jumps immediately | `extensions.tsx` `TocView`; `tapmodel.ts` `decideTap("toc")` |
 | RenderedSelected (TOC) | second tap on a TOC entry | touch pointer, was selected at pointerdown (or desktop click) | TextEdit (at that heading) | caret moves into the heading and it scrolls into view | `extensions.tsx` `TocView` entry `onClick` |
 | RenderedSelected | second tap on same rendered block (image / note embed / PDF-video-audio embed / block math / mermaid / attachment / link card) | touch pointer (block math: any pointer), was selected at pointerdown | edit UI for that block | image → caption input; math → math editor; mermaid → source editing, caret at end of code, keyboard allowed (`enterSource`); link card → URL editor; attachment → download; note embed → open; video/audio → native controls own taps on the element, caption tap toggles play/pause; PDF → taps inside the viewer are the viewer's, caption tap or the selected-state 打开/Open button opens it in a new tab; TOC entry → jump (row above) | `extensions.tsx` image/embed/link-card views, math view; `codeview.tsx` `enterSource` |
@@ -308,6 +308,28 @@ External (Markdown) links (`menus.tsx` `LinkHoverToolbar`,
 Wiki links and link cards keep their own click behaviour and get
 no hover toolbar.
 
+Inline `#tag` (`extensions/tagDecoration.ts` `tagClickOpens`,
+`menus/link-hover.tsx` `TagHoverToolbar`): a tag is editable plain
+text, so it follows the external-link policy above, not the
+wikilink atom policy.
+
+| Action | Behaviour |
+|---|---|
+| Editing plain click / touch tap | Places the caret only; **never opens**, so fixing a tag's spelling cannot navigate away. Text cursor, not pointer |
+| Editing Mod-click (Cmd/Ctrl) / middle click | Opens the `#tag` search (tag mode, nested tag whole) |
+| Editing hover (mouse) | Floating toolbar above the tag: `#tag` + open-search button |
+| Editing selection touching a tag | Selection bubble (desktop) / Aa bar (mobile) carries an open-tag-search button for the whole nested tag — the touch route, since touch has no Mod-click |
+| Shift/Alt click, drag-select onto a tag, double-click | Selection gestures only, in either mode: extend, drag-select, word-select; never navigate |
+| Reading plain click / tap | Opens the `#tag` search directly (Reading table above); pointer cursor |
+
+Completion menus (`[[`, `![[`, `#`, `/`) open on typing only
+(`completion.ts` `completionShouldShow`): clicking or arrowing the
+caret into existing trigger text does not pop the menu — Enter
+there splits the paragraph instead of accepting a suggestion, and
+the popover cannot swallow the click's mouseup. Editing the text
+reopens it on the first keystroke; a caret move inside the open
+menu's range keeps it open.
+
 ## Differences from AFFiNE and trade-offs
 
 Only differences evidenced by code comments and the merged
@@ -328,6 +350,7 @@ was not re-verified for this document.
 | Stationary long-press | — | opens block menu (preserves pre-existing Mica behaviour) | Grip hidden, so menu needs a touch entry |
 | Paragraph Tab indent | indent level on the block model, multiple levels | one level of 2 leading spaces stored as paragraph text; further Tab swallowed | Markdown has no paragraph-indent form: 1-3 leading spaces re-parse as the same paragraph (file-preserved, visible via `white-space: break-spaces`), 4+ becomes an indented code block. External Markdown readers strip the spaces, so the level renders in Mica only (`keymap.ts` `handleTabFallback`) |
 | Link click | opens on plain click (per gap audit B3) | plain click places caret; Mod/middle click or hover Open opens | Editing-first: a click on link text can never lose the editing position; cost is one modifier (`linkhover.ts`) |
+| Inline #tag click | no inline tags (tags are properties) | editing plain click places caret, Mod/middle click or hover/selection open opens the `#tag` search; reading plain click opens it | Same editing-first rule as link text — a tag is plain text, unlike the wikilink atom (`extensions/tagDecoration.ts` `tagClickOpens`) |
 | Turn into Divider | target offered for any block | empty blocks only | Never discards text to make a rule (`blockops.ts` `dividerNode`) |
 | Batch turn into | applies to the selection | convertible blocks convert, others kept + counted in a toast | Mixed selections stay usable without silent loss (`turnIntoBlocks`) |
 | Data model | AFFiNE block store | plain Markdown files remain the only source of truth | Project invariant; every state above is view/selection state only |

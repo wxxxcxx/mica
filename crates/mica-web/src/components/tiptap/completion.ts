@@ -265,3 +265,23 @@ export function sourceCompletionAt(text: string, cursor: number): SourceCompleti
   }
   return null;
 }
+
+/**
+ * Whether a completion menu may show for this transaction. Only
+ * typing (a document change) opens it, or a caret move that stays
+ * inside the already-open menu's range. Merely placing the caret
+ * inside an existing `#tag` / `[[text` / `/word` by clicking or
+ * arrowing must not pop the menu: the next Enter would accept a
+ * suggestion instead of splitting the paragraph, and the popover
+ * covering the click point swallows the mouseup, eating the click
+ * itself. Editing the tag text reopens it on the first keystroke.
+ */
+export function completionShouldShow(options: {
+  docChanged: boolean;
+  rangeFrom: number;
+  /** Range start of the currently open menu, if any. */
+  activeRangeFrom: number | null;
+}): boolean {
+  if (options.docChanged) return true;
+  return options.activeRangeFrom !== null && options.activeRangeFrom === options.rangeFrom;
+}

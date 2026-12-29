@@ -24,6 +24,7 @@ import { tr } from "@/lib/i18n";
 import { usePreferences } from "@/app/preferences";
 import { useToast } from "@/lib/toast";
 import { healthIssueCount } from "@/lib/health";
+import { wikiClickAction } from "@/lib/wikiResolve";
 import { LAST_NOTE_KEY } from "./useRouteState";
 
 export type UseVaultDataOptions = {
@@ -235,32 +236,30 @@ export function useVaultData(options: UseVaultDataOptions, injectedStore?: Vault
   }, [invalidateData, lang, reindexing, toast]);
 
   const handleWiki = useCallback(
-    async (target: string, embed: boolean) => {
-      const lower = target.toLowerCase();
-      const match = notes.find((item) => {
-        const stem = item.path.split("/").pop()?.replace(/\.md$/i, "").toLowerCase();
-        return (
-          item.path.toLowerCase() === lower ||
-          item.title.toLowerCase() === lower ||
-          stem === lower ||
-          (item.aliases ?? []).some((alias) => alias.toLowerCase() === lower)
-        );
-      });
-      if (match) {
-        openNote(match.path);
+    async (target: string, _embed: boolean) => {
+      // One resolver for styling, navigation, and embed preview
+      // (lib/wikiResolve): a full-path target for an ambiguous
+      // stem must open that note, not create a duplicate; an
+      // unresolved note embed creates the note like a wikilink
+      // instead of opening a dead asset URL.
+      const action = wikiClickAction({ notes, attachments, target });
+      if (action.kind === "note") {
+        openNote(action.path);
         return;
       }
-      const asset = attachments.find((item) => {
-        const name = item.path.split("/").pop()?.toLowerCase();
-        return item.path.toLowerCase() === lower || name === lower;
-      });
-      if (asset || embed) {
-        const path = asset?.path ?? target;
-        window.open(assetUrl(path), "_blank", "noopener,noreferrer");
+      if (action.kind === "asset") {
+        window.open(assetUrl(action.path), "_blank", "noopener,noreferrer");
+        return;
+      }
+      if (action.kind === "missing-asset") {
+        toast(
+          tr(lang, `附件不存在：${action.target}`, `Attachment not found: ${action.target}`),
+          "error",
+        );
         return;
       }
       try {
-        const created = await apiClient.createNote({ title: target });
+        const created = await apiClient.createNote({ title: action.title });
         await invalidateData();
         openNote(created.path);
         toast(tr(lang, "已创建链接笔记", "Linked note created"), "success");

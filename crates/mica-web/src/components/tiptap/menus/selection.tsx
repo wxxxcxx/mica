@@ -9,6 +9,7 @@ import {
   Bold,
   Code,
   Eraser,
+  Hash,
   Highlighter,
   Italic,
   Link as LinkIcon,
@@ -21,6 +22,7 @@ import { useTranslation } from "@/app/preferences";
 import { useToast } from "@/lib/toast";
 import { normalizeLinkHref } from "@/lib/linkSafety";
 import { cellSelectionInfo } from "../tablesel";
+import { tagRangeAtSelection } from "../extensions/tagDecoration";
 import { tableAt } from "../blockops";
 import type { EditorHost } from "../host";
 import { Button } from "../../ui/button";
@@ -29,6 +31,7 @@ import { Separator } from "../../ui/separator";
 import { ToggleGroup, ToggleGroupItem } from "../../ui/toggle-group";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../../ui/tooltip";
 import { MotionIn, TipButton } from "../official";
+import { selectOnceRef } from "./shared";
 
 /**
  * True when the selection contains an inline atom that cannot carry
@@ -213,6 +216,10 @@ export function SelectionToolbar({ editor, host }: { editor: Editor; host: Edito
       link: ed.isActive("link"),
       linkHref: String(ed.getAttributes("link").href ?? ""),
       hasAtom: selectionContainsAtom(ed),
+      // Whole nested tag the selection touches, for the tag-search
+      // button (plain click places the caret; this is the explicit
+      // open, like the link hover toolbar's Open).
+      tag: tagRangeAtSelection(ed.state.doc, ed.state.selection.from, ed.state.selection.to)?.tag ?? "",
       tableCell: (() => { const t = tableAt(ed); return t ? `${t.row}:${t.col}` : ""; })(),
     }),
   });
@@ -285,6 +292,7 @@ export function SelectionToolbar({ editor, host }: { editor: Editor; host: Edito
         <div className="mica-sel-toolbar" role="toolbar" style={{ transform: toolbarShift }}>
           <Input
             autoFocus
+            ref={selectOnceRef}
             value={linkUrl}
             className="h-8 w-52"
             placeholder={tr(lang, "链接 URL 或笔记名", "URL or note name")}
@@ -305,9 +313,13 @@ export function SelectionToolbar({ editor, host }: { editor: Editor; host: Edito
                   );
                 } else {
                   setLinkMode(false);
+                  editor.chain().focus().run();
                 }
               } else if (event.key === "Escape") {
+                // Refocus: unmounting the input otherwise drops
+                // focus on <body> and the selection is stranded.
                 setLinkMode(false);
+                editor.chain().focus().run();
               }
               // preventDefault matters: applying refocuses the editor
               // synchronously, so an unprevented Enter would then
@@ -387,6 +399,16 @@ export function SelectionToolbar({ editor, host }: { editor: Editor; host: Edito
         {!inCode && (
           <>
             <Separator orientation="vertical" className="h-5" />
+            {state?.tag && (
+              <TipButton
+                label={tr(lang, `打开标签搜索 #${state.tag}`, `Open tag search #${state.tag}`)}
+                className="size-8 transition-transform motion-safe:active:scale-90"
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => host.ui.openTag(state.tag)}
+              >
+                <Hash className="size-4" />
+              </TipButton>
+            )}
             {state?.link && (
               <TipButton
                 label={tr(lang, "移除链接", "Remove link")}

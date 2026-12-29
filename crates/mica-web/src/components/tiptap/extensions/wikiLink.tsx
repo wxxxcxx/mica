@@ -16,7 +16,7 @@ function WikiLinkView({ node, hostRef }: ReactNodeViewProps & { hostRef: EditorH
       <button
         type="button"
         className={cn(wikilinkClass, unresolved && wikilinkUnresolvedClass)}
-        title={unresolved ? target : undefined}
+        title={unresolved || label !== target ? target : undefined}
         onMouseDown={(event) => event.preventDefault()}
         onClick={() => host.ui.openWiki(target, false)}
       >

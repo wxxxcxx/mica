@@ -1,5 +1,10 @@
 import { CommandEmpty, CommandGroup, CommandItem, CommandList, CommandShortcut } from "../../ui/command";
-import { completionTrailingSpace, matchCompletion, type CompletionTrigger } from "../completion";
+import {
+  completionShouldShow,
+  completionTrailingSpace,
+  matchCompletion,
+  type CompletionTrigger,
+} from "../completion";
 import { SuggestionShell, usePointerSelect } from "../official";
 import type { EditorHost, EditorHostRef } from "../host";
 import { tr } from "@/lib/i18n";
@@ -257,6 +262,31 @@ export function makeCompletion(hostRef: EditorHostRef) {
       const wikiKey = new PluginKey("micaWikiCompletion");
       const embedKey = new PluginKey("micaEmbedCompletion");
       const tagKey = new PluginKey("micaTagCompletion");
+      // Typing opens a menu; clicking/arrowing into existing trigger
+      // text does not (see completionShouldShow). `editor.state` is
+      // still the pre-transaction state here, so it carries the
+      // currently open menu, if any.
+      const shouldShowFor =
+        (pluginKey: PluginKey, kind: "wiki" | "tag" | "slash") =>
+        ({
+          editor: ed,
+          range,
+          transaction,
+        }: {
+          editor: Editor;
+          range: { from: number; to: number };
+          transaction: { docChanged: boolean };
+        }) => {
+          if (!enabled() || !completionAllowed(ed, range.from, kind)) return false;
+          const prev = pluginKey.getState(ed.state) as
+            | { active?: boolean; range?: { from: number } }
+            | undefined;
+          return completionShouldShow({
+            docChanged: transaction.docChanged,
+            rangeFrom: range.from,
+            activeRangeFrom: prev?.active ? (prev.range?.from ?? null) : null,
+          });
+        };
       return [
         Suggestion<CompletionItem, CompletionItem>({
           editor,
@@ -267,7 +297,7 @@ export function makeCompletion(hostRef: EditorHostRef) {
           allowSpaces: true,
           allowedPrefixes: null,
           findSuggestionMatch: completionMatcher("[["),
-          shouldShow: ({ editor: ed, range }) => enabled() && completionAllowed(ed, range.from, "wiki"),
+          shouldShow: shouldShowFor(wikiKey, "wiki"),
           items: ({ query }) => wikiItems({ host: hostRef.current, query, embed: false }),
           command: ({ editor: ed, range, props }) => {
             const target = props.target ?? props.label;
@@ -292,7 +322,7 @@ export function makeCompletion(hostRef: EditorHostRef) {
           allowSpaces: true,
           allowedPrefixes: null,
           findSuggestionMatch: completionMatcher("![["),
-          shouldShow: ({ editor: ed, range }) => enabled() && completionAllowed(ed, range.from, "wiki"),
+          shouldShow: shouldShowFor(embedKey, "wiki"),
           items: ({ query }) => wikiItems({ host: hostRef.current, query, embed: true }),
           command: ({ editor: ed, range, props }) => {
             const target = props.target ?? props.label;
@@ -320,7 +350,7 @@ export function makeCompletion(hostRef: EditorHostRef) {
           allowSpaces: false,
           allowedPrefixes: null,
           findSuggestionMatch: completionMatcher("#"),
-          shouldShow: ({ editor: ed, range }) => enabled() && completionAllowed(ed, range.from, "tag"),
+          shouldShow: shouldShowFor(tagKey, "tag"),
           items: ({ query }) => {
             const q = query.trim().toLowerCase();
             const tags = new Set<string>();

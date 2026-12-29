@@ -8,6 +8,7 @@
 // modifier for a click that can never lose the editing position.
 import type { Node as PMNode } from "@tiptap/pm/model";
 import { isSafeHref } from "@/lib/linkSafety";
+import { readingLinkAction } from "@/lib/readingMode";
 
 export type LinkRange = { from: number; to: number; href: string };
 
@@ -77,4 +78,75 @@ export function openLinkHref(href: string): boolean {
   if (!isSafeHref(href)) return false;
   window.open(href, "_blank", "noopener,noreferrer");
   return true;
+}
+
+export type LinkOpenAction =
+  | { kind: "external"; href: string }
+  | { kind: "note"; href: string }
+  | { kind: "asset"; href: string }
+  | { kind: "inert" }
+  | { kind: "unsafe" };
+
+/**
+ * What an explicit open (Mod/middle click, hover Open) does with an
+ * href, sharing reading mode's classification: web/mail/phone open
+ * externally, a relative `.md` opens as a note tab (the raw href
+ * resolves against the `/note/<path>` route, so `../other.md` lands
+ * on the sibling note), other relative targets are vault assets and
+ * must go through the asset resolver instead of resolving against
+ * the note route (which produced a broken `/note/attachments/...`
+ * SPA tab), and fragments/empty hrefs stay put rather than opening
+ * a duplicate tab of the current note. Unsafe schemes (which the
+ * link mark renders with an empty href) are refused with a toast.
+ */
+export function linkOpenAction(rawHref: string): LinkOpenAction {
+  const href = rawHref.trim();
+  if (!href || href.startsWith("#")) return { kind: "inert" };
+  if (!isSafeHref(href)) return { kind: "unsafe" };
+  const reading = readingLinkAction(href);
+  if (reading.kind === "external") return { kind: "external", href: reading.href };
+  if (reading.kind === "note") return { kind: "note", href };
+  return { kind: "asset", href };
+}
+
+/**
+ * Whether the hover toolbar may show: AFFiNE's hovering flag only
+ * wins when no text selection is active (the selection toolbar owns
+ * that state; showing both stacks two toolbars over the link), and
+ * touch has no hover — a synthetic mouseover after a tap must not
+ * pop a desktop toolbar over the mobile Aa bar.
+ */
+export function hoverToolbarAllowed(input: {
+  selectionEmpty: boolean;
+  finePointer: boolean;
+}): boolean {
+  return input.selectionEmpty && input.finePointer;
+}
+
+/** Existing link mark attrs with a new href: editing the URL must
+ *  not drop the title (or target/rel) the file carried. */
+export function mergedLinkAttrs(
+  existing: Record<string, unknown> | null | undefined,
+  href: string,
+): Record<string, unknown> {
+  return { ...(existing ?? {}), href };
+}
+
+export type ReadingOpenStamp = { href: string; x: number; y: number; at: number };
+
+/**
+ * Reading-mode open de-duplication. ProseMirror dispatches
+ * handleClick twice for one touch tap in a non-editable editor
+ * (once from the synthetic mousedown after touchend, once from the
+ * click handler), and a desktop double-click's first click already
+ * opened the link, so a second dispatch at the same spot within
+ * the window is the same gesture, not a new one.
+ */
+export function isDuplicateReadingOpen(
+  last: ReadingOpenStamp | null,
+  next: ReadingOpenStamp,
+): boolean {
+  if (!last || last.href !== next.href) return false;
+  if (next.at - last.at > 700) return false;
+  return Math.abs(next.x - last.x) <= 10 && Math.abs(next.y - last.y) <= 10;
 }
