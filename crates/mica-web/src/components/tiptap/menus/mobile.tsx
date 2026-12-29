@@ -4,15 +4,10 @@
 import { useEffect, useRef, useState } from "react";
 import { type Editor } from "@tiptap/core";
 import {
-  ArrowDown,
-  ArrowUp,
   Bold,
-  ClipboardPaste,
   Code,
   Copy,
-  CopyPlus,
   Ellipsis,
-  FilePlus2,
   Eraser,
   FileCode2,
   Hash,
@@ -23,14 +18,11 @@ import {
   Keyboard,
   Link as LinkIcon,
   List,
-  MoveRight,
   ListOrdered,
   ListTodo,
   Plus,
   Quote,
   Redo2,
-  Scissors,
-  SquarePen,
   Replace,
   Sigma,
   Strikethrough,
@@ -50,7 +42,6 @@ import {
 import { normalizeLinkHref } from "@/lib/linkSafety";
 import { cellSelectionInfo, cellSelectionTsv, clearCellSelection } from "../tablesel";
 import {
-  blockMarkdown,
   canTurnInto,
   canTurnIntoBlocks,
   currentBlock,
@@ -63,12 +54,7 @@ import {
 import type { EditorHost } from "../host";
 import { handleTabFallback } from "../keymap";
 import { tagRangeAtSelection } from "../extensions/tagDecoration";
-import {
-  deleteSelectedBlocks,
-  duplicateSelectedBlocks,
-  moveSelectedBlocks,
-  selectedBlocks,
-} from "../selection";
+import { selectedBlocks } from "../selection";
 import type { BlockMenuActions } from "./block-menu";
 import { Button } from "../../ui/button";
 import { Input } from "../../ui/input";
@@ -84,15 +70,18 @@ import {
   wikiLinkMatches,
 } from "./selection";
 import {
-  TURN_INTO,
-  copyBlocks,
   copyText,
-  cutBlocks,
-  pasteBlock,
   pasteFromClipboard,
   runTurnIntoBlocks,
   selectOnceRef,
 } from "./shared";
+import {
+  ToolbarActionButtons,
+  actionsForSurface,
+  blockContext,
+  slashExtraSpecs,
+  turnIntoEntries,
+} from "../registry";
 import { type SlashEntry, runSlash, slashContextAt } from "./slash";
 
 /** Symbols offered next to the inline-format actions (§13); mirrors
@@ -394,7 +383,6 @@ export function MobileToolbar({
   // existing context tools and More panel untouched.
   const blockBlocks = mode === "context" ? selectedBlocks(editor) : [];
   const blockSelected = blockBlocks.length >= 1;
-  const singleBlock = blockBlocks.length === 1 ? blockBlocks[0] : null;
   useEffect(() => {
     if (blockSelected && panel === "more") closePanelRef.current(true);
   }, [blockSelected, panel]);
@@ -503,12 +491,16 @@ export function MobileToolbar({
       }
       group.entries.push({ item });
     }
-    const extras: SlashEntry[] = [
-      { insert: "toc", zh: "目录 (TOC)", en: "Table of contents" },
-      { insert: "toggle", zh: "Toggle 折叠标题", en: "Toggle heading" },
-      { insert: "linkCard", zh: "链接卡片", en: "Link card" },
-      { insert: "upload", zh: "上传附件", en: "Upload attachment" },
-    ];
+    // Registry slash extras; the file-block entry stays slash-only
+    // (the panel already offers upload + attachment).
+    const extras: SlashEntry[] = slashExtraSpecs()
+      .filter((spec) => spec.id !== "file")
+      .map((spec) => ({
+        insert: spec.id,
+        group: spec.group,
+        zh: spec.label.zh,
+        en: spec.label.en,
+      }));
     for (const entry of extras) {
       if (!("insert" in entry) || !slashAllowedInContext(entry.insert, insertContext)) continue;
       let group = insertGroups.find((g) => g.id === "insert");
@@ -823,49 +815,25 @@ export function MobileToolbar({
                 ? tr(lang, `${blockBlocks.length} 块`, `${blockBlocks.length}`)
                 : tr(lang, "块", "Blk")}
             </span>
-            {btn(tr(lang, "转换为", "Turn into"), () => openPanel("turn"), <Replace className="size-4" />, panel === "turn")}
-            <Separator orientation="vertical" className="mx-0.5 h-6 shrink-0 self-center" />
-            {btn(
-              blockBlocks.length > 1
-                ? tr(lang, `复制 ${blockBlocks.length} 个块`, `Copy ${blockBlocks.length} blocks`)
-                : tr(lang, "复制", "Copy"),
-              () => copyBlocks(editor, blockBlocks),
-              <Copy className="size-4" />,
-            )}
-            {btn(tr(lang, "复制块", "Duplicate"), () => duplicateSelectedBlocks(editor), <CopyPlus className="size-4" />)}
-            {btn(tr(lang, "上移块", "Move up"), () => moveSelectedBlocks(editor, -1), <ArrowUp className="size-4" />)}
-            {btn(tr(lang, "下移块", "Move down"), () => moveSelectedBlocks(editor, 1), <ArrowDown className="size-4" />)}
-            {singleBlock &&
-              btn(tr(lang, "在下方插入块", "Insert block below"), () => insertParagraphAfter(editor, singleBlock), <Plus className="size-4" />)}
-            {singleBlock &&
-              btn(tr(lang, "源码编辑此块", "Edit block source"), () => actions.onSourceEdit(singleBlock), <SquarePen className="size-4" />)}
-            {btn(
-              blockBlocks.length > 1
-                ? tr(lang, `剪切 ${blockBlocks.length} 个块`, `Cut ${blockBlocks.length} blocks`)
-                : tr(lang, "剪切", "Cut"),
-              () => cutBlocks(editor, blockBlocks),
-              <Scissors className="size-4" />,
-            )}
-            {singleBlock &&
-              btn(tr(lang, "粘贴", "Paste"), () => pasteBlock(editor, host), <ClipboardPaste className="size-4" />)}
-            {singleBlock &&
-              btn(tr(lang, "复制为 Markdown", "Copy as Markdown"), () => void copyText(blockMarkdown(editor, singleBlock)), <FileCode2 className="size-4" />)}
-            {singleBlock &&
-              btn(tr(lang, "转换为页面", "Turn into page"), () => actions.onConvertToPage(singleBlock), <FilePlus2 className="size-4" />)}
-            {singleBlock &&
-              btn(tr(lang, "移动到…", "Move to…"), () => actions.onMoveTo(singleBlock), <MoveRight className="size-4" />)}
-            <Separator orientation="vertical" className="mx-2 h-6 shrink-0 self-center" />
-            {btn(
-              blockBlocks.length > 1
-                ? tr(lang, "删除选中块", "Delete selected blocks")
-                : tr(lang, "删除", "Delete"),
-              () => deleteSelectedBlocks(editor),
-              <Trash2 className="size-4" />,
-              false,
-              false,
-              undefined,
-              "text-destructive hover:text-destructive",
-            )}
+            {/* Same generic actions as the desktop toolbar / More /
+                context sheet, mobile placement; Turn into opens
+                the panel instead of a submenu. */}
+            {(() => {
+              const ctx = blockContext(editor, host, "mobile", {
+                blocks: blockBlocks,
+                dialogs: actions,
+                openPanel: () => openPanel("turn"),
+                panelOpen: panel === "turn",
+              });
+              return (
+                <ToolbarActionButtons
+                  actions={actionsForSurface(ctx)}
+                  ctx={ctx}
+                  size="mobile"
+                  submenuAsButton
+                />
+              );
+            })()}
           </>
         ) : mode === "context" ? (
           // Code/math/cross-block selection: no inline format here
@@ -1071,7 +1039,7 @@ export function MobileToolbar({
           )}
           {panel === "turn" && (
             <div className="mica-mobile-panel-grid">
-              {TURN_INTO.map((entry) => (
+              {turnIntoEntries().map((entry) => (
                 <button
                   key={entry.id}
                   type="button"
@@ -1090,7 +1058,7 @@ export function MobileToolbar({
                     editor.view.focus();
                   }}
                 >
-                  <entry.icon className="size-4" /><span>{tr(lang, entry.zh, entry.en)}</span>
+                  <entry.icon className="size-4" /><span>{tr(lang, entry.label.zh, entry.label.en)}</span>
                 </button>
               ))}
             </div>

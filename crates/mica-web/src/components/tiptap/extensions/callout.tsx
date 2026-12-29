@@ -1,12 +1,13 @@
-import { EmojiPicker } from "../../EmojiPicker";
 import { Button } from "../../ui/button";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../../ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "../../ui/dropdown-menu";
+import { calloutElement } from "../registry/elements/callout";
+import type { ElementContext } from "../registry/types";
 import { Input } from "../../ui/input";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../../ui/tooltip";
 import { joinCalloutEmoji, splitCalloutEmoji } from "../missing";
 import { useReadOnlyTick } from "./readOnlyGuard";
 import type { EditorHostRef } from "../host";
-import { CALLOUT_STYLES, CALLOUT_TYPES } from "@/lib/blockTools";
+import { CALLOUT_STYLES } from "@/lib/blockTools";
 import { tr } from "@/lib/i18n";
 import { useTranslation } from "@/app/preferences";
 import { Node, mergeAttributes } from "@tiptap/core";
@@ -15,7 +16,7 @@ import { Bold, Code, Highlighter, Italic, Strikethrough } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 // ----------------------------------------------------------------- Callout
-function CalloutView({ node, updateAttributes, hostRef, editor }: ReactNodeViewProps & { hostRef: EditorHostRef }) {
+function CalloutView({ node, updateAttributes, hostRef, editor, getPos }: ReactNodeViewProps & { hostRef: EditorHostRef }) {
   useReadOnlyTick(editor);
   const host = hostRef.current;
   const { lang } = useTranslation();
@@ -143,24 +144,27 @@ function CalloutView({ node, updateAttributes, hostRef, editor }: ReactNodeViewP
           </TooltipContent>
         </Tooltip>
         <DropdownMenuContent align="start" className="mica-callout-menu">
-          {CALLOUT_TYPES.map((type) => (
-            <DropdownMenuItem
-              key={type}
-              disabled={type === kind}
-              onSelect={() => updateAttributes({ kind: type })}
-            >
-              <span aria-hidden="true">{CALLOUT_STYLES[type].icon}</span>
-              <span>{tr(lang, CALLOUT_STYLES[type].zh, CALLOUT_STYLES[type].en)}</span>
-              <span className="callout-type-id">{type}</span>
-            </DropdownMenuItem>
-          ))}
-          <div className="mica-callout-emoji" onKeyDown={(event) => event.stopPropagation()}>
-            <EmojiPicker
-              value={emoji}
-              onPick={(picked) => { updateAttributes({ emoji: picked }); setMenuOpen(false); }}
-              onRemove={() => { updateAttributes({ emoji: "" }); setMenuOpen(false); }}
-            />
-          </div>
+          {/* Type + emoji editing is the callout element's
+              editor popover (registry/elements/callout); the
+              NodeView only renders it. Picks dispatch
+              setNodeMarkup transactions on the block attrs. */}
+          {(() => {
+            const pos = typeof getPos === "function" ? getPos() : undefined;
+            const EditorComponent = calloutElement.click?.editor;
+            if (pos === undefined || !EditorComponent) return null;
+            const block = { pos, node };
+            const ctx: ElementContext = {
+              editor,
+              host,
+              hostRef,
+              block,
+              blocks: [block],
+              surface: "context",
+            };
+            return (
+              <EditorComponent ctx={ctx} close={() => setMenuOpen(false)} />
+            );
+          })()}
         </DropdownMenuContent>
       </DropdownMenu>
       <div className="callout-content">

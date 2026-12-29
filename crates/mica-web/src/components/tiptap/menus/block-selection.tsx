@@ -3,44 +3,24 @@
 // interacting with editor-owned surfaces.
 import { useEffect, useState } from "react";
 import { type Editor } from "@tiptap/core";
-import {
-  ArrowDown,
-  ArrowUp,
-  Copy,
-  CopyPlus,
-  Ellipsis,
-  Plus,
-  Repeat2,
-  SquarePen,
-  Trash2,
-} from "lucide-react";
+import { Ellipsis } from "lucide-react";
 import { tr } from "@/lib/i18n";
 import { useTranslation } from "@/app/preferences";
 import {
   DropdownMenu,
   DropdownMenuContent,
-  DropdownMenuItem,
   DropdownMenuTrigger,
 } from "../../ui/dropdown-menu";
-import {
-  canTurnInto,
-  canTurnIntoBlocks,
-  insertParagraphAfter,
-  turnInto,
-} from "../blockops";
 import type { EditorHost } from "../host";
-import {
-  clearBlockSelection,
-  deleteSelectedBlocks,
-  duplicateSelectedBlocks,
-  moveSelectedBlocks,
-  selectedBlocks,
-} from "../selection";
+import { clearBlockSelection, selectedBlocks } from "../selection";
 import { isNodeRangeSelection } from "@tiptap/extension-node-range";
 import { Button } from "../../ui/button";
 import { type BlockMenuActions, BlockMenuItems } from "./block-menu";
-import { TURN_INTO, copyBlocks, runTurnIntoBlocks } from "./shared";
-import { TipButton } from "../official";
+import {
+  ToolbarActionButtons,
+  actionsForSurface,
+  blockContext,
+} from "../registry";
 import { Separator } from "../../ui/separator";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../../ui/tooltip";
 
@@ -160,27 +140,11 @@ export function BlockSelectionToolbar({
     0,
     Math.min(firstRect.left - wrapRect.left, wrapRect.width - estimatedWidth),
   );
-  const single = blocks.length === 1 ? blocks[0] : null;
   const keepSelection = (event: React.MouseEvent) => event.preventDefault();
-  const iconButton = (
-    label: string,
-    onClick: () => void,
-    icon: React.ReactNode,
-    destructive = false,
-  ) => (
-    <TipButton
-      label={label}
-      side="top"
-      className={`size-8 shrink-0 ${destructive ? "text-destructive hover:text-destructive" : ""}`}
-      onMouseDown={keepSelection}
-      onClick={onClick}
-    >
-      {icon}
-    </TipButton>
-  );
-  const sep = (
-    <Separator orientation="vertical" className="mx-0.5 h-5 shrink-0 self-center" />
-  );
+  const ctx = blockContext(editor, host, "toolbar", {
+    blocks,
+    dialogs: actions,
+  });
   // Dropdown triggers double as tooltip triggers: both Radix
   // primitives compose onto the same official Button via asChild.
   const menuTrigger = (label: string, icon: React.ReactNode) => (
@@ -216,87 +180,14 @@ export function BlockSelectionToolbar({
           {tr(lang, `${blocks.length} 个块`, `${blocks.length} blocks`)}
         </span>
       )}
-      <DropdownMenu modal={false}>
-        {menuTrigger(
-          tr(lang, "转换为", "Turn into"),
-          <Repeat2 className="size-4" />,
-        )}
-        <DropdownMenuContent
-          align="start"
-          side="bottom"
-          className="mica-block-sheet"
-          // Turn-into refocuses the editor; Radix returning focus
-          // to the trigger would swallow the next Ctrl+Z.
-          onCloseAutoFocus={(event) => event.preventDefault()}
-        >
-          {TURN_INTO.map((entry) => (
-            <DropdownMenuItem
-              key={entry.id}
-              disabled={
-                single
-                  ? !canTurnInto(editor.schema, single.node, entry.id)
-                  : !canTurnIntoBlocks(editor.schema, blocks, entry.id)
-              }
-              onSelect={() =>
-                single
-                  ? turnInto(editor, single, entry.id)
-                  : runTurnIntoBlocks({ editor, blocks: blocks, id: entry.id })
-              }
-            >
-              <entry.icon />{tr(lang, entry.zh, entry.en)}
-            </DropdownMenuItem>
-          ))}
-        </DropdownMenuContent>
-      </DropdownMenu>
-      {sep}
-      {iconButton(
-        blocks.length > 1
-          ? tr(lang, `复制 ${blocks.length} 个块`, `Copy ${blocks.length} blocks`)
-          : tr(lang, "复制", "Copy"),
-        () => copyBlocks(editor, blocks),
-        <Copy className="size-4" />,
-      )}
-      {iconButton(
-        tr(lang, "复制块", "Duplicate"),
-        () => duplicateSelectedBlocks(editor),
-        <CopyPlus className="size-4" />,
-      )}
-      {iconButton(
-        tr(lang, "上移块", "Move up"),
-        () => moveSelectedBlocks(editor, -1),
-        <ArrowUp className="size-4" />,
-      )}
-      {iconButton(
-        tr(lang, "下移块", "Move down"),
-        () => moveSelectedBlocks(editor, 1),
-        <ArrowDown className="size-4" />,
-      )}
-      {single &&
-        iconButton(
-          tr(lang, "在下方插入块", "Insert block below"),
-          () => insertParagraphAfter(editor, single),
-          <Plus className="size-4" />,
-        )}
-      {single && (
-        <>
-          {sep}
-          {iconButton(
-            tr(lang, "源码编辑此块", "Edit block source"),
-            () => actions.onSourceEdit(single),
-            <SquarePen className="size-4" />,
-          )}
-        </>
-      )}
-      {sep}
-      {iconButton(
-        blocks.length > 1
-          ? tr(lang, "删除选中块", "Delete selected blocks")
-          : tr(lang, "删除", "Delete"),
-        () => deleteSelectedBlocks(editor),
-        <Trash2 className="size-4" />,
-        true,
-      )}
-      {sep}
+      {/* Icon row generated from the registry (generic actions,
+          toolbar placement); Turn into renders as its dropdown. */}
+      <ToolbarActionButtons
+        actions={actionsForSurface(ctx)}
+        ctx={ctx}
+        size="desktop"
+      />
+      <Separator orientation="vertical" className="mx-0.5 h-5 shrink-0 self-center" />
       <DropdownMenu modal={false}>
         {menuTrigger(
           tr(lang, "更多块操作", "More block actions"),

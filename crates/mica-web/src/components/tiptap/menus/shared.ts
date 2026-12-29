@@ -1,5 +1,6 @@
 // Helpers shared by the editor menu subsystems (block menu,
 // selection bubble, slash menu, mobile toolbar, link hover).
+// Turn-into entries live in the element registry (../registry).
 import { type Editor } from "@tiptap/core";
 import { trCurrent } from "@/lib/i18n";
 import { showToast } from "@/lib/toast";
@@ -12,31 +13,6 @@ import {
 import type { EditorHost } from "../host";
 import { deleteCapturedBlocks } from "../selection";
 import { insertPaste } from "../paste";
-import {
-  Code2, Heading1, Heading2, Heading3, Heading4, Heading5, Heading6,
-  List, ListChecks, ListOrdered, Megaphone, Minus, Sigma, Table2, TextQuote, Type,
-  type LucideIcon,
-} from "lucide-react";
-
-export const TURN_INTO: { id: TurnIntoId; zh: string; en: string; icon: LucideIcon }[] = [
-  { id: "p", icon: Type, zh: "段落", en: "Paragraph" },
-  { id: "h1", icon: Heading1, zh: "标题 1", en: "Heading 1" },
-  { id: "h2", icon: Heading2, zh: "标题 2", en: "Heading 2" },
-  { id: "h3", icon: Heading3, zh: "标题 3", en: "Heading 3" },
-  { id: "h4", icon: Heading4, zh: "标题 4", en: "Heading 4" },
-  { id: "h5", icon: Heading5, zh: "标题 5", en: "Heading 5" },
-  { id: "h6", icon: Heading6, zh: "标题 6", en: "Heading 6" },
-  { id: "ul", icon: List, zh: "无序列表", en: "Bulleted list" },
-  { id: "ol", icon: ListOrdered, zh: "有序列表", en: "Numbered list" },
-  { id: "todo", icon: ListChecks, zh: "待办", en: "To-do" },
-  { id: "quote", icon: TextQuote, zh: "引用", en: "Quote" },
-  { id: "callout", icon: Megaphone, zh: "Callout", en: "Callout" },
-  { id: "code", icon: Code2, zh: "代码块", en: "Code block" },
-  { id: "math", icon: Sigma, zh: "公式", en: "Equation" },
-  { id: "divider", icon: Minus, zh: "分割线", en: "Divider" },
-  { id: "table", icon: Table2, zh: "表格", en: "Table" },
-];
-
 /**
  * Ref callback for link-edit inputs: select the prefilled URL once
  * on open so typing replaces it (AFFiNE/Notion edit behaviour; a
