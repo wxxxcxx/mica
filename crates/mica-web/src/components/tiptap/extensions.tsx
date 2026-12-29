@@ -37,7 +37,13 @@ export {
 export { MicaLink, makeMicaImage } from "./extensions/linkImage";
 export { makeLinkCard } from "./extensions/linkCard";
 export { makeToc } from "./extensions/toc";
-export { makeTagDecoration, scanTagDecorations } from "./extensions/tagDecoration";
+export {
+  makeTagDecoration,
+  scanTagDecorations,
+  tagClickOpens,
+  tagRangeAtSelection,
+  type TagRangeAt,
+} from "./extensions/tagDecoration";
 export {
   completionAllowed,
   completionMatcher,

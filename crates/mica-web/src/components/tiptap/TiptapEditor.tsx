@@ -34,6 +34,7 @@ import {
   BlockMenuItems,
   BlockSelectionToolbar,
   LinkHoverToolbar,
+  TagHoverToolbar,
   MobileToolbar,
   SelectionToolbar,
   selectionHidesBlockHandle,
@@ -583,6 +584,7 @@ export function TiptapEditor({ host }: { host: EditorHost }) {
         <BlockSelectionToolbar editor={editor} host={host} actions={actions} wrapRef={wrapRef} />
       )}
       {!readOnly && <LinkHoverToolbar editor={editor} host={host} wrapRef={wrapRef} />}
+      {!readOnly && <TagHoverToolbar editor={editor} host={host} wrapRef={wrapRef} />}
       {!readOnly && <TableOverlay editor={editor} wrapRef={wrapRef} />}
       <FoldOverlay key={host.session.notePath} editor={editor} host={host} wrapRef={wrapRef} />
       {!readOnly && <ListItemOverlay editor={editor} wrapRef={wrapRef} />}

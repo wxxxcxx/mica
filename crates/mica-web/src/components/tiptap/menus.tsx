@@ -28,4 +28,4 @@ export {
 } from "./menus/selection";
 export { makeSlash, slashContextAt } from "./menus/slash";
 export { MobileToolbar } from "./menus/mobile";
-export { LinkHoverToolbar } from "./menus/link-hover";
+export { LinkHoverToolbar, TagHoverToolbar } from "./menus/link-hover";

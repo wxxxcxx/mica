@@ -15,6 +15,7 @@ import {
   FilePlus2,
   Eraser,
   FileCode2,
+  Hash,
   Highlighter,
   IndentDecrease,
   IndentIncrease,
@@ -61,6 +62,7 @@ import {
 } from "../blockops";
 import type { EditorHost } from "../host";
 import { handleTabFallback } from "../keymap";
+import { tagRangeAtSelection } from "../extensions/tagDecoration";
 import {
   deleteSelectedBlocks,
   duplicateSelectedBlocks,
@@ -459,6 +461,12 @@ export function MobileToolbar({
     }
   };
   const hasAtom = showInline && selectionContainsAtom(editor);
+  // Whole nested tag the selection touches: touch has no Mod-click,
+  // so the Aa bar carries the explicit tag-search open (a plain tap
+  // on the tag only places the caret, like desktop).
+  const selectedTag = showInline
+    ? tagRangeAtSelection(editor.state.doc, from, to)?.tag
+    : undefined;
   const inCode = editor.isActive("code");
   const wikiMatches = linkMode ? wikiLinkMatches(host, linkUrl) : [];
   const contextKind = mode === "context" ? selectionContextKind(editor.state) : null;
@@ -751,6 +759,12 @@ export function MobileToolbar({
                 <LinkIcon className="size-4" />,
                 editor.isActive("link") || linkMode,
                 hasAtom,
+              )}
+            {selectedTag &&
+              btn(
+                tr(lang, `打开标签搜索 #${selectedTag}`, `Open tag search #${selectedTag}`),
+                () => host.ui.openTag(selectedTag),
+                <Hash className="size-4" />,
               )}
             <Separator orientation="vertical" className="mx-0.5 h-6 shrink-0 self-center" />
             {MOBILE_SYMBOLS.map((symbol) =>

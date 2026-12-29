@@ -1,7 +1,7 @@
 // Hover toolbar for external (Markdown) links.
 import { useEffect, useRef, useState } from "react";
 import { type Editor } from "@tiptap/core";
-import { Copy, ExternalLink, Pencil, Unlink } from "lucide-react";
+import { Copy, ExternalLink, Hash, Pencil, Unlink } from "lucide-react";
 import { tr, trCurrent } from "@/lib/i18n";
 import { useTranslation } from "@/app/preferences";
 import { useToast } from "@/lib/toast";
@@ -317,6 +317,114 @@ export function LinkHoverToolbar({
           </TipButton>
         </>
       )}
+    </div>
+  );
+}
+
+/**
+ * Hover toolbar for inline #tags, the tag counterpart of the link
+ * hover toolbar above: plain click only places the caret (the tag
+ * is editable text), so the explicit open lives here, on Mod/middle
+ * click, and on the selection toolbar. Editing only — reading mode
+ * opens the search on a plain click and needs no toolbar. Touch has
+ * no hover: the mobile Aa bar carries the same open.
+ */
+export function TagHoverToolbar({
+  editor,
+  host,
+  wrapRef,
+}: {
+  editor: Editor;
+  host: EditorHost;
+  wrapRef: { current: HTMLDivElement | null };
+}) {
+  const { lang } = useTranslation();
+  const [target, setTarget] = useState<{ tag: string; top: number; left: number } | null>(null);
+  const hideTimer = useRef<number | null>(null);
+  const hostRef = useRef(host);
+  hostRef.current = host;
+
+  useEffect(() => {
+    let dom: HTMLElement;
+    try {
+      dom = editor.view.dom;
+    } catch {
+      return;
+    }
+    const tagOf = (event: Event): HTMLElement | null => {
+      const el = event.target as HTMLElement | null;
+      const tagEl = el?.closest?.("[data-tag]") as HTMLElement | null;
+      return tagEl && dom.contains(tagEl) ? tagEl : null;
+    };
+    const cancelHide = () => {
+      if (hideTimer.current !== null) window.clearTimeout(hideTimer.current);
+      hideTimer.current = null;
+    };
+    const scheduleHide = () => {
+      cancelHide();
+      hideTimer.current = window.setTimeout(() => setTarget(null), 280);
+    };
+    const onMouseOver = (event: MouseEvent) => {
+      const tagEl = tagOf(event);
+      const wrap = wrapRef.current;
+      if (!tagEl || !wrap) return;
+      const tag = tagEl.getAttribute("data-tag") ?? "";
+      if (!tag) return;
+      const wrapRect = wrap.getBoundingClientRect();
+      const rect = tagEl.getBoundingClientRect();
+      const top = rect.top - wrapRect.top - 40;
+      cancelHide();
+      setTarget({
+        tag,
+        top: top < -44 ? rect.bottom - wrapRect.top + 6 : top,
+        left: Math.max(0, Math.min(rect.left - wrapRect.left, Math.max(0, wrapRect.width - 320))),
+      });
+    };
+    const onMouseOut = (event: MouseEvent) => {
+      if (!tagOf(event)) return;
+      const next = event.relatedTarget as HTMLElement | null;
+      if (next && next.closest?.(".mica-tag-hover")) return;
+      scheduleHide();
+    };
+    const onScroll = () => setTarget(null);
+    dom.addEventListener("mouseover", onMouseOver);
+    dom.addEventListener("mouseout", onMouseOut);
+    document.addEventListener("scroll", onScroll, true);
+    return () => {
+      dom.removeEventListener("mouseover", onMouseOver);
+      dom.removeEventListener("mouseout", onMouseOut);
+      document.removeEventListener("scroll", onScroll, true);
+      cancelHide();
+    };
+  }, [editor, wrapRef]);
+
+  if (!target) return null;
+  return (
+    <div
+      className="mica-link-hover mica-tag-hover"
+      role="toolbar"
+      aria-label={tr(lang, "标签操作", "Tag actions")}
+      style={{ top: target.top, left: target.left }}
+      onMouseEnter={() => {
+        if (hideTimer.current !== null) window.clearTimeout(hideTimer.current);
+        hideTimer.current = null;
+      }}
+      onMouseLeave={() => setTarget(null)}
+      onMouseDown={(event) => event.preventDefault()}
+    >
+      <span className="mica-link-hover-href" title={`#${target.tag}`}>
+        #{target.tag}
+      </span>
+      <TipButton
+        label={tr(lang, "打开标签搜索 (Cmd/Ctrl+点击)", "Open tag search (Cmd/Ctrl+click)")}
+        className="size-8"
+        onClick={() => {
+          setTarget(null);
+          hostRef.current.ui.openTag(target.tag);
+        }}
+      >
+        <Hash className="size-4" />
+      </TipButton>
     </div>
   );
 }
